@@ -17,25 +17,40 @@ class HomeScreen extends StatelessWidget {
     final pagePadding = compactMode ? 16.0 : 24.0;
     final sectionSpacing = compactMode ? 12.0 : 16.0;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('DevTools Hub'),
-        actions: [
-          IconButton(
-            tooltip: 'Command palette',
-            onPressed: () =>
-                showSearch(context: context, delegate: ToolSearchDelegate()),
-            icon: const Icon(Icons.search),
-          ),
-          IconButton(
-            tooltip: 'Preferences',
-            onPressed: () =>
-                Navigator.of(context).pushNamed(ToolRegistry.preferencesRoute),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+    return ListenableBuilder(
+      listenable: AppSettings.instance,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(
+          title: const Text('DevTools Hub'),
+          actions: [
+            Chip(
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              avatar: Icon(
+                Icons.cloud_off_outlined,
+                size: 16,
+                color: theme.colorScheme.primary,
+              ),
+              label: const Text('Offline'),
+              side: BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: 0.3),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Command palette',
+              onPressed: () =>
+                  showSearch(context: context, delegate: ToolSearchDelegate()),
+              icon: const Icon(Icons.search),
+            ),
+            IconButton(
+              tooltip: 'Preferences',
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(ToolRegistry.preferencesRoute),
+              icon: const Icon(Icons.settings_outlined),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
       drawer: isDesktop
           ? null
           : Drawer(
@@ -66,7 +81,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'All tooling is wired for local navigation now, with each route landing on a dedicated placeholder shell ready for implementation.',
+                    'Pick a tool below or open the command palette — every utility runs fully on your device, no network required.',
                     style: theme.textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 16),
@@ -152,6 +167,7 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

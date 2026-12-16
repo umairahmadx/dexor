@@ -56,9 +56,8 @@ class FileService {
 
   static Future<void> share(File file, {String? subject}) async {
     try {
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: subject,
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path)], subject: subject),
       );
     } catch (e) {
       // Handle error silently
@@ -67,8 +66,8 @@ class FileService {
 
   static Future<void> shareMultiple(List<File> files) async {
     try {
-      await Share.shareXFiles(
-        files.map((f) => XFile(f.path)).toList(),
+      await SharePlus.instance.share(
+        ShareParams(files: files.map((f) => XFile(f.path)).toList()),
       );
     } catch (e) {
       // Handle error silently

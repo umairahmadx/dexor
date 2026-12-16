@@ -46,7 +46,8 @@ class ImageResizer {
     }
 
     if (rawW > config.maxDimension || rawH > config.maxDimension) {
-      final scale = config.maxDimension / rawW.clamp(rawH, rawW).toDouble();
+      final largest = rawW > rawH ? rawW : rawH;
+      final scale = config.maxDimension / largest;
       rawW = (rawW * scale).round();
       rawH = (rawH * scale).round();
     }

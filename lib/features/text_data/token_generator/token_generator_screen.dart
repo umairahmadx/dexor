@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../../core/widgets/shared_widgets.dart';
 
-class PasswordGeneratorScreen extends StatefulWidget {
-  const PasswordGeneratorScreen({super.key});
+class TokenGeneratorScreen extends StatefulWidget {
+  const TokenGeneratorScreen({super.key});
 
   @override
-  State<PasswordGeneratorScreen> createState() => _PasswordGeneratorScreenState();
+  State<TokenGeneratorScreen> createState() => _TokenGeneratorScreenState();
 }
 
-class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
+class _TokenGeneratorScreenState extends State<TokenGeneratorScreen> {
   int _length = 16;
   bool _uppercase = true;
   bool _lowercase = true;

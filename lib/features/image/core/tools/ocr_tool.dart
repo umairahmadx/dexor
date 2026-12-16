@@ -15,23 +15,26 @@ class OcrBlock {
 }
 
 class OcrTool {
-  static final _recogniser = TextRecognizer(script: TextRecognitionScript.latin);
-
   static Future<OcrResult> recognise(File imageFile) async {
-    final input = InputImage.fromFile(imageFile);
-    final result = await _recogniser.processImage(input);
+    final recogniser = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final input = InputImage.fromFile(imageFile);
+      final result = await recogniser.processImage(input);
 
-    final blocks = result.blocks.map((block) => OcrBlock(
-      text: block.text,
-      boundingBox: ui.Rect.fromLTRB(
-        block.boundingBox.left.toDouble(),
-        block.boundingBox.top.toDouble(),
-        block.boundingBox.right.toDouble(),
-        block.boundingBox.bottom.toDouble(),
-      ),
-    )).toList();
+      final blocks = result.blocks.map((block) => OcrBlock(
+        text: block.text,
+        boundingBox: ui.Rect.fromLTRB(
+          block.boundingBox.left.toDouble(),
+          block.boundingBox.top.toDouble(),
+          block.boundingBox.right.toDouble(),
+          block.boundingBox.bottom.toDouble(),
+        ),
+      )).toList();
 
-    return OcrResult(fullText: result.text, blocks: blocks);
+      return OcrResult(fullText: result.text, blocks: blocks);
+    } finally {
+      await recogniser.close();
+    }
   }
 
   static Future<File> toTextFile(File imageFile) async {
@@ -44,5 +47,5 @@ class OcrTool {
     return out;
   }
 
-  static void dispose() => _recogniser.close();
+  static void dispose() {}
 }

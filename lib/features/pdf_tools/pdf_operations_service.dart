@@ -377,7 +377,7 @@ class PdfOperationsService {
     document.security.userPassword = userPassword;
     document.security.ownerPassword = ownerPassword?.isNotEmpty == true
         ? ownerPassword!
-        : userPassword;
+        : '${userPassword}_owner_${DateTime.now().millisecondsSinceEpoch}';
     document.security.permissions.clear();
     if (allowPrinting) {
       document.security.permissions.add(sf.PdfPermissionsFlags.print);
@@ -522,6 +522,7 @@ class PdfOperationsService {
       throw ArgumentError('Select at least one image.');
     }
     final document = pw.Document();
+    var addedPages = 0;
     for (final imageFile in images) {
       final decoded = img.decodeImage(imageFile.bytes);
       if (decoded == null) continue;
@@ -540,12 +541,16 @@ class PdfOperationsService {
           ),
         ),
       );
+      addedPages++;
+    }
+    if (addedPages == 0) {
+      throw ArgumentError('Could not decode any of the selected images.');
     }
     return _result(
       'images_to_pdf',
       await document.save(),
       PdfOutputFormat.pdf,
-      message: 'Created a PDF from ${images.length} image(s).',
+      message: 'Created a PDF from $addedPages image(s).',
     );
   }
 

@@ -65,7 +65,15 @@ class ImageSplitter {
     final tmpFile = File('${dir.path}/ig_sq_${DateTime.now().millisecondsSinceEpoch}.jpg');
     await tmpFile.writeAsBytes(img.encodeJpg(square));
 
-    return splitGrid(inputFile: tmpFile, cols: 3, rows: 3);
+    try {
+      return await splitGrid(inputFile: tmpFile, cols: 3, rows: 3);
+    } finally {
+      try {
+        if (await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {}
+    }
   }
 
   static Future<List<File>> splitCustom({

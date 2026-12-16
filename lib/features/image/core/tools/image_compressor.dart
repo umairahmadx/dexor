@@ -32,6 +32,7 @@ class ImageCompressor {
     }
 
     final dir = await getApplicationDocumentsDirectory();
+    final tempDir = await getTemporaryDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
     final ext = outputFormat == 'webp' ? 'webp' : (outputFormat == 'png' ? 'png' : 'jpg');
     final outPath = '${dir.path}/compressed_$ts.$ext';
@@ -53,41 +54,54 @@ class ImageCompressor {
     int lo = config.minQuality;
     int hi = 100;
     XFile? best;
+    final List<String> tempPaths = [];
 
-    while (lo <= hi) {
-      final mid = (lo + hi) ~/ 2;
-      final tmpPath = '${dir.path}/tmp_q${mid}_$ts.$ext';
+    try {
+      while (lo <= hi) {
+        final mid = (lo + hi) ~/ 2;
+        final tmpPath = '${tempDir.path}/tmp_q${mid}_$ts.$ext';
+        tempPaths.add(tmpPath);
 
-      final result = await FlutterImageCompress.compressAndGetFile(
-        inputFile.path,
-        tmpPath,
-        quality: mid,
-        format: format,
-      );
+        final result = await FlutterImageCompress.compressAndGetFile(
+          inputFile.path,
+          tmpPath,
+          quality: mid,
+          format: format,
+        );
 
-      if (result == null) break;
-      final sizeKB = await result.length() ~/ 1024;
+        if (result == null) break;
+        final sizeKB = await result.length() ~/ 1024;
 
-      if (sizeKB <= config.targetSizeKB!) {
-        best = result;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
+        if (sizeKB <= config.targetSizeKB!) {
+          best = result;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+
+      if (best == null) {
+        final fallback = await FlutterImageCompress.compressAndGetFile(
+          inputFile.path, outPath,
+          quality: config.minQuality, format: format,
+        );
+        if (fallback == null) throw Exception('Compression failed');
+        return File(fallback.path);
+      }
+
+      final finalFile = File(outPath);
+      await finalFile.writeAsBytes(await best.readAsBytes());
+      return finalFile;
+    } finally {
+      for (final path in tempPaths) {
+        try {
+          final f = File(path);
+          if (await f.exists()) {
+            await f.delete();
+          }
+        } catch (_) {}
       }
     }
-
-    if (best == null) {
-      final fallback = await FlutterImageCompress.compressAndGetFile(
-        inputFile.path, outPath,
-        quality: config.minQuality, format: format,
-      );
-      if (fallback == null) throw Exception('Compression failed');
-      return File(fallback.path);
-    }
-
-    final finalFile = File(outPath);
-    await finalFile.writeAsBytes(await best.readAsBytes());
-    return finalFile;
   }
 
   static Future<Map<String, int>> previewSizes(File inputFile) async {

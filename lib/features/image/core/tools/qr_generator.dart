@@ -10,15 +10,21 @@ class QrGeneratorWidget extends StatefulWidget {
   final double size;
   final Color foreground;
   final Color background;
-  final GlobalKey _repaintKey = GlobalKey();
 
-  QrGeneratorWidget({
+  const QrGeneratorWidget({
     super.key,
     required this.data,
     this.size = 300,
     this.foreground = Colors.black,
     this.background = Colors.white,
   });
+
+  @override
+  State<QrGeneratorWidget> createState() => QrGeneratorWidgetState();
+}
+
+class QrGeneratorWidgetState extends State<QrGeneratorWidget> {
+  final GlobalKey _repaintKey = GlobalKey();
 
   Future<File> saveToFile() async {
     final boundary = _repaintKey.currentContext!.findRenderObject()
@@ -36,14 +42,9 @@ class QrGeneratorWidget extends StatefulWidget {
   }
 
   @override
-  State<QrGeneratorWidget> createState() => _QrGeneratorWidgetState();
-}
-
-class _QrGeneratorWidgetState extends State<QrGeneratorWidget> {
-  @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      key: widget._repaintKey,
+      key: _repaintKey,
       child: QrImageView(
         data: widget.data,
         version: QrVersions.auto,

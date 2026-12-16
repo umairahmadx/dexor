@@ -425,44 +425,6 @@ class ToolRegistry {
       ['cert', 'pem', 'der', 'x509'],
     ),
 
-    // Network tools.
-    _tool(
-      'curl',
-      'cURL Builder',
-      'Build and reverse cURL commands.',
-      Icons.terminal,
-      'Network',
-      '/network/curl',
-      ['curl', 'http', 'headers'],
-    ),
-    _tool(
-      'headers',
-      'Headers Inspector',
-      'Inspect request and response headers.',
-      Icons.receipt_long_outlined,
-      'Network',
-      '/network/headers',
-      ['headers', 'http', 'request'],
-    ),
-    _tool(
-      'ip',
-      'IP Info',
-      'View local IP and GeoIP metadata.',
-      Icons.travel_explore,
-      'Network',
-      '/network/ip',
-      ['ip', 'geoip', 'network'],
-    ),
-    _tool(
-      'port',
-      'Port Scanner',
-      'Check local and remote ports.',
-      Icons.radar,
-      'Network',
-      '/network/port-scanner',
-      ['port', 'scan', 'tcp'],
-    ),
-
     // Encoding tools.
     _tool(
       'hex',

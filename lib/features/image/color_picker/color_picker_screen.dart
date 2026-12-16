@@ -10,8 +10,21 @@ class ColorPickerScreen extends StatefulWidget {
 }
 
 class _ColorPickerScreenState extends State<ColorPickerScreen> {
-  String _hexInput = 'FF5733';
+  final String _hexInput = 'FF5733';
   Color _selectedColor = const Color(0xFFFF5733);
+  late final TextEditingController _hexController;
+
+  @override
+  void initState() {
+    super.initState();
+    _hexController = TextEditingController(text: _hexInput);
+  }
+
+  @override
+  void dispose() {
+    _hexController.dispose();
+    super.dispose();
+  }
 
   void _parseHex(String input) {
     try {
@@ -23,7 +36,6 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
 
       setState(() {
         _selectedColor = color;
-        _hexInput = clean.length == 8 ? clean : clean;
       });
     } catch (e) {
       // Invalid input
@@ -104,7 +116,7 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.all(12),
             ),
-            controller: TextEditingController(text: _hexInput),
+            controller: _hexController,
           ),
           const SizedBox(height: 16),
 
@@ -130,6 +142,7 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
                 final g = (_selectedColor.g * 255.0).round().clamp(0, 255);
                 final b = (_selectedColor.b * 255.0).round().clamp(0, 255);
                 _selectedColor = Color.fromARGB(255, value.toInt(), g, b);
+                _hexController.text = _colorToHex(_selectedColor);
               });
             },
           ),
@@ -141,6 +154,7 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
                 final r = (_selectedColor.r * 255.0).round().clamp(0, 255);
                 final b = (_selectedColor.b * 255.0).round().clamp(0, 255);
                 _selectedColor = Color.fromARGB(255, r, value.toInt(), b);
+                _hexController.text = _colorToHex(_selectedColor);
               });
             },
           ),
@@ -152,6 +166,7 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
                 final r = (_selectedColor.r * 255.0).round().clamp(0, 255);
                 final g = (_selectedColor.g * 255.0).round().clamp(0, 255);
                 _selectedColor = Color.fromARGB(255, r, g, value.toInt());
+                _hexController.text = _colorToHex(_selectedColor);
               });
             },
           ),

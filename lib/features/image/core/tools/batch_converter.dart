@@ -20,7 +20,7 @@ class BatchConverter {
       final decoded = img.decodeImage(bytes);
       if (decoded == null) continue;
 
-      final encoded = toFormat.encode(decoded, quality: quality);
+      final encoded = await toFormat.encode(decoded, quality: quality);
       final stem = files[i].path.split('/').last.split('.').first;
       final out = File('${outDir.path}/$stem.${toFormat.ext}');
       await out.writeAsBytes(encoded);

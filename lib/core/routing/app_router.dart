@@ -37,6 +37,20 @@ import 'package:dexor/features/datetime/unix_timestamp/unix_timestamp_screen.dar
 import 'package:dexor/features/security/password_strength/password_strength_screen.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_models.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_screen.dart';
+import 'package:dexor/features/colors/gradient/gradient_screen.dart';
+import 'package:dexor/features/colors/tailwind/tailwind_screen.dart';
+import 'package:dexor/features/datetime/cron/cron_screen.dart';
+import 'package:dexor/features/datetime/timezone/timezone_screen.dart';
+import 'package:dexor/features/datetime/duration/duration_screen.dart';
+import 'package:dexor/features/developer_tools/diff/diff_screen.dart';
+import 'package:dexor/features/encoding_tools/morse/morse_screen.dart';
+import 'package:dexor/features/encoding_tools/unicode_escape/unicode_escape_screen.dart';
+import 'package:dexor/features/security/certificate_inspector/certificate_inspector_screen.dart';
+import 'package:dexor/features/security/crypto_hasher/crypto_hasher_screen.dart';
+import 'package:dexor/features/security/password_generator/password_generator_screen.dart';
+import 'package:dexor/features/text_data/markdown_preview/markdown_preview_screen.dart';
+import 'package:dexor/features/text_data/text_diff/text_diff_screen.dart';
+import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -131,7 +145,7 @@ class AppRouter {
     if (name == '/text/tokens') {
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => const PasswordGeneratorScreen(),
+        builder: (_) => const TokenGeneratorScreen(),
       );
     }
 
@@ -275,11 +289,147 @@ class AppRouter {
       );
     }
 
-    final pdfTool = _pdfToolForRoute(name);
-    if (pdfTool != null) {
+    if (name == '/pdf/toolkit') {
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => PdfToolkitScreen(initialTool: pdfTool),
+        builder: (_) => const PdfToolkitScreen(initialTool: PdfToolId.create),
+      );
+    }
+    if (name == '/pdf/merge') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PdfToolkitScreen(initialTool: PdfToolId.merge),
+      );
+    }
+    if (name == '/pdf/split') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PdfToolkitScreen(initialTool: PdfToolId.split),
+      );
+    }
+    if (name == '/pdf/rotate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PdfToolkitScreen(initialTool: PdfToolId.rotate),
+      );
+    }
+    if (name == '/pdf/img-to-pdf') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            const PdfToolkitScreen(initialTool: PdfToolId.imagesToPdf),
+      );
+    }
+    if (name == '/pdf/to-img') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            const PdfToolkitScreen(initialTool: PdfToolId.pdfToImages),
+      );
+    }
+    if (name == '/pdf/compress') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PdfToolkitScreen(initialTool: PdfToolId.compress),
+      );
+    }
+    if (name == '/pdf/watermark') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            const PdfToolkitScreen(initialTool: PdfToolId.textWatermark),
+      );
+    }
+    if (name == '/pdf/extract-text') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            const PdfToolkitScreen(initialTool: PdfToolId.extractText),
+      );
+    }
+
+    if (name == '/colors/gradient') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GradientScreen(),
+      );
+    }
+    if (name == '/colors/tailwind') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TailwindColorsScreen(),
+      );
+    }
+    if (name == '/datetime/cron') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CronScreen(),
+      );
+    }
+    if (name == '/datetime/timezone') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TimezoneScreen(),
+      );
+    }
+    if (name == '/datetime/duration') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DurationScreen(),
+      );
+    }
+    if (name == '/dev/diff') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DiffScreen(),
+      );
+    }
+    if (name == '/encode/morse') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MorseScreen(),
+      );
+    }
+    if (name == '/encode/unicode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnicodeEscapeScreen(),
+      );
+    }
+    if (name == '/security/hasher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CryptoHasherScreen(),
+      );
+    }
+    if (name == '/security/cert') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CertificateInspectorScreen(),
+      );
+    }
+    if (name == '/security/password') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PasswordGeneratorScreen(),
+      );
+    }
+    if (name == '/text/markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownPreviewScreen(),
+      );
+    }
+    if (name == '/text/diff') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextDiffScreen(),
+      );
+    }
+    if (name == '/text/unicode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnicodeInspectorScreen(),
       );
     }
 
@@ -302,20 +452,5 @@ class AppRouter {
         ),
       ),
     );
-  }
-
-  static PdfToolId? _pdfToolForRoute(String route) {
-    return switch (route) {
-      '/pdf/toolkit' => PdfToolId.create,
-      '/pdf/merge' => PdfToolId.merge,
-      '/pdf/split' => PdfToolId.split,
-      '/pdf/rotate' => PdfToolId.rotate,
-      '/pdf/img-to-pdf' => PdfToolId.imagesToPdf,
-      '/pdf/to-img' => PdfToolId.pdfToImages,
-      '/pdf/compress' => PdfToolId.compress,
-      '/pdf/watermark' => PdfToolId.textWatermark,
-      '/pdf/extract-text' => PdfToolId.extractText,
-      _ => null,
-    };
   }
 }

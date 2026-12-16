@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
+import 'webp_converter.dart';
+
 class BatchConfig {
   final int? resizeWidth;
   final int? resizeHeight;
@@ -76,7 +78,7 @@ class BatchProcessor {
         final ext = config.outputFormat;
         final encoded = switch (ext) {
           'png'  => img.encodePng(image),
-          'webp' => img.encodeJpg(image, quality: config.quality),
+          'webp' => await WebpConverter.encodeImageAsWebp(image, quality: config.quality),
           _      => img.encodeJpg(image, quality: config.quality),
         };
 

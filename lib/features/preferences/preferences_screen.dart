@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/registry/tool_registry.dart';
+import '../../core/widgets/shared_widgets.dart';
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({super.key});
@@ -43,7 +46,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Configure the shell locally. Theme changes take effect instantly and other controls are wired as interactive placeholders.',
+            'Theme and layout changes take effect instantly across the app.',
             style: theme.textTheme.bodyLarge,
           ),
           SizedBox(height: sectionGap),
@@ -143,43 +146,60 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
             ),
           ),
           _SectionCard(
-            title: 'Privacy',
+            title: 'Settings',
             child: Wrap(
               spacing: 12,
               runSpacing: 12,
               children: [
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Local history would be cleared here.'),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Clear history'),
-                ),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Export settings placeholder triggered.'),
-                      ),
-                    );
-                  },
+                  onPressed: () => _exportSettings(context),
                   icon: const Icon(Icons.upload_outlined),
                   label: const Text('Export settings'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Import settings placeholder triggered.'),
-                      ),
-                    );
-                  },
+                  onPressed: () => _importSettings(context),
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('Import settings'),
+                ),
+              ],
+            ),
+          ),
+          _SectionCard(
+            title: 'Offline Mode',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Offline mode'),
+                  subtitle: const Text(
+                    'Every utility processes files on your device. '
+                    'This app makes no network requests; your data never leaves the app.',
+                  ),
+                  value: _settings.offlineMode,
+                  onChanged: (value) =>
+                      setState(() => _settings.setOfflineMode(value)),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      _settings.offlineMode
+                          ? Icons.cloud_off_outlined
+                          : Icons.cloud_outlined,
+                      size: 18,
+                      color: _settings.offlineMode
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outline,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _settings.offlineMode
+                          ? 'Active: all utilities run offline.'
+                          : 'Inactive: utilities still run offline (no network features yet).',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -227,6 +247,79 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         ],
       ),
     );
+  }
+
+  void _exportSettings(BuildContext context) {
+    final json = const JsonEncoder.withIndent('  ').convert(_settings.toJson());
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Export settings'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(child: SelectableText(json)),
+        ),
+        actions: [
+          CopyButton(text: json, label: 'Copy'),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _importSettings(BuildContext context) async {
+    final controller = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await showDialog<Map<String, dynamic>?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Import settings'),
+        content: TextField(
+          controller: controller,
+          minLines: 4,
+          maxLines: 12,
+          decoration: const InputDecoration(
+            hintText: 'Paste exported settings JSON...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              try {
+                final decoded = jsonDecode(controller.text);
+                if (decoded is Map<String, dynamic>) {
+                  Navigator.of(dialogContext).pop(decoded);
+                } else {
+                  throw const FormatException('Expected a JSON object');
+                }
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Invalid JSON: $e')),
+                );
+              }
+            },
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) {
+      _settings.applyJson(result);
+      if (mounted) {
+        setState(() {});
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Settings imported.')),
+        );
+      }
+    }
   }
 }
 

@@ -9,14 +9,8 @@ class QrGeneratorScreen extends StatefulWidget {
 }
 
 class _QrGeneratorScreenState extends State<QrGeneratorScreen> {
-  late QrGeneratorWidget _qrWidget;
+  final _qrWidgetKey = GlobalKey<QrGeneratorWidgetState>();
   final _dataController = TextEditingController(text: 'https://example.com');
-
-  @override
-  void initState() {
-    super.initState();
-    _qrWidget = QrGeneratorWidget(data: _dataController.text);
-  }
 
   @override
   void dispose() {
@@ -26,7 +20,7 @@ class _QrGeneratorScreenState extends State<QrGeneratorScreen> {
 
   Future<void> _save() async {
     try {
-      final file = await _qrWidget.saveToFile();
+      final file = await _qrWidgetKey.currentState!.saveToFile();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('QR saved: ${file.path}')),
@@ -61,9 +55,7 @@ class _QrGeneratorScreenState extends State<QrGeneratorScreen> {
               ),
             ),
             onChanged: (v) {
-              setState(() {
-                _qrWidget = QrGeneratorWidget(data: v);
-              });
+              setState(() {});
             },
             maxLines: 3,
           ),
@@ -74,7 +66,10 @@ class _QrGeneratorScreenState extends State<QrGeneratorScreen> {
               border: Border.all(color: theme.colorScheme.outline),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: _qrWidget,
+            child: QrGeneratorWidget(
+              key: _qrWidgetKey,
+              data: _dataController.text,
+            ),
           ),
           const SizedBox(height: 24),
           FilledButton.icon(

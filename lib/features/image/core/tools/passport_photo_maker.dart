@@ -84,11 +84,7 @@ class PassportPhotoMaker {
     final sheet = img.Image(width: sheetW, height: sheetH);
 
     final bgColor = backgroundColor ?? img.ColorRgb8(255, 255, 255);
-    for (int y = 0; y < sheetH; y++) {
-      for (int x = 0; x < sheetW; x++) {
-        sheet.setPixel(x, y, bgColor);
-      }
-    }
+    img.fill(sheet, color: bgColor);
 
     const cols = 2;
     final rows = (sheetH / tH).floor().clamp(1, 4);
