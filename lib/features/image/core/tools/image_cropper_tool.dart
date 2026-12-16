@@ -26,22 +26,29 @@ class ImageCropperTool {
       aspectRatio: lockRatio == null
           ? null
           : CropAspectRatio(ratioX: lockRatio.ratio, ratioY: 1),
-      aspectRatioPresets: [
-        CropAspectRatioPreset.square,
-        CropAspectRatioPreset.ratio4x3,
-        CropAspectRatioPreset.ratio16x9,
-        CropAspectRatioPreset.ratio3x2,
-        CropAspectRatioPreset.original,
-      ],
       uiSettings: [
         AndroidUiSettings(
           toolbarTitle: 'Crop Image',
           initAspectRatio: CropAspectRatioPreset.original,
           lockAspectRatio: lockRatio != null,
+          aspectRatioPresets: const [
+            CropAspectRatioPreset.square,
+            CropAspectRatioPreset.ratio4x3,
+            CropAspectRatioPreset.ratio16x9,
+            CropAspectRatioPreset.ratio3x2,
+            CropAspectRatioPreset.original,
+          ],
         ),
         IOSUiSettings(
           title: 'Crop Image',
           aspectRatioLockEnabled: lockRatio != null,
+          aspectRatioPresets: const [
+            CropAspectRatioPreset.square,
+            CropAspectRatioPreset.ratio4x3,
+            CropAspectRatioPreset.ratio16x9,
+            CropAspectRatioPreset.ratio3x2,
+            CropAspectRatioPreset.original,
+          ],
         ),
       ],
     );

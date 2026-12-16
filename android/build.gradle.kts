@@ -20,16 +20,19 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 
-// Keep Java and Kotlin bytecode targets aligned for every module, including
-// third-party plugins that otherwise inherit mismatched defaults (for example
-// Kotlin 21 with Java 8 when Gradle runs on a newer JDK).
-subprojects {
-    tasks.withType<KotlinCompile>().configureEach {
-        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
-    }
-    tasks.withType<JavaCompile>().configureEach {
-        sourceCompatibility = JavaVersion.VERSION_17.toString()
-        targetCompatibility = JavaVersion.VERSION_17.toString()
+// Some third-party plugins set their Java target to 1.8 while Kotlin defaults to
+// the Gradle JDK (for example 21), which fails release builds with an
+// "Inconsistent JVM-target compatibility" error. Match each module's Kotlin
+// bytecode target to the Java target Android Gradle Plugin configured for it.
+gradle.projectsEvaluated {
+    allprojects {
+        val javaTarget = tasks.withType<JavaCompile>().firstOrNull()?.targetCompatibility
+        val jvmTarget = javaTarget?.let { JvmTarget.fromTarget(it) }
+        if (jvmTarget != null) {
+            tasks.withType<KotlinCompile>().configureEach {
+                compilerOptions.jvmTarget.set(jvmTarget)
+            }
+        }
     }
 }
 

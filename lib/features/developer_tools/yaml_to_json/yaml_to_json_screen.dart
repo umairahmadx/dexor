@@ -58,8 +58,9 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
     if (value == 'null') return null;
     if (value == 'true') return true;
     if (value == 'false') return false;
-    if (value.startsWith('"') && value.endsWith('"'))
+    if (value.startsWith('"') && value.endsWith('"')) {
       return value.substring(1, value.length - 1);
+    }
     if (int.tryParse(value) != null) return int.parse(value);
     if (double.tryParse(value) != null) return double.parse(value);
     return value;

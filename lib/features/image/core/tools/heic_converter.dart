@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:heic_to_jpg/heic_to_jpg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
@@ -9,9 +8,16 @@ class HeicConverter {
     final outPath =
         '${dir.path}/heic_${DateTime.now().millisecondsSinceEpoch}.jpg';
 
-    final jpgPath = await HeicToJpg.convert(heicFile.path, jpgPath: outPath);
-    if (jpgPath == null) throw Exception('HEIC conversion failed');
-    return File(jpgPath);
+    // The platform codecs decode HEIC and re-encode it as JPEG, which avoids
+    // depending on an unmaintained Android v1-embedding plugin.
+    final result = await FlutterImageCompress.compressAndGetFile(
+      heicFile.path,
+      outPath,
+      format: CompressFormat.jpeg,
+      quality: quality,
+    );
+    if (result == null) throw Exception('HEIC conversion failed');
+    return File(result.path);
   }
 
   static Future<File> toPng({required File heicFile}) async {
