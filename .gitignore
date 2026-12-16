@@ -43,3 +43,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# JVM crash logs / Gradle daemons
+hs_err_pid*.log
+replay_pid*.log
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/gradle/gradle-daemon-jvm.properties
+
+# Signing material (never commit these)
+*.jks
+*.keystore
+key.properties
