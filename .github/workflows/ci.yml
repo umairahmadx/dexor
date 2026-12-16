@@ -145,7 +145,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/app-release.apk
-            dist/app-release.aab
+            dist/flutter-apk/app-release.apk
+            dist/bundle/release/app-release.aab
           generate_release_notes: true
           fail_on_unmatched_files: true
