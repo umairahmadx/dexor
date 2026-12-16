@@ -48,3 +48,36 @@ flutter run
 - ✅ **Tests passing**
 
 See `PROGRESS.md` for detailed implementation status.
+
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+1. **Analyze and test** — verifies formatting, runs `flutter analyze`, and runs `flutter test`.
+2. **Build signed Android release** — runs for pushes to `main`, tags, and manual dispatches. Produces a signed APK and AAB.
+3. **Publish GitHub release** — pushing a `v*` tag (for example `v1.0.0`) publishes the APK and AAB as a GitHub release.
+
+### Release signing
+
+CI expects these repository secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `upload-keystore.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Key password |
+| `ANDROID_KEY_ALIAS` | Key alias (`upload`) |
+
+Generate the keystore and publish the secrets with:
+
+```powershell
+pwsh ./tool/setup_android_signing.ps1 -PushSecrets
+```
+
+The script writes `android/app/upload-keystore.jks` and `android/key.properties`; both are
+git-ignored. Back them up — losing the upload key requires a Google Play key reset.
+
+For local release builds without `key.properties`, Gradle falls back to the debug keystore.
+Publishing to Google Play additionally requires a Play service-account credential and a
+`flutter build appbundle` upload step, which is not configured here.
+
