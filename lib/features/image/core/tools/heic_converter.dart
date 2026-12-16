@@ -4,10 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 class HeicConverter {
-  static Future<File> toJpg({
-    required File heicFile,
-    int quality = 90,
-  }) async {
+  static Future<File> toJpg({required File heicFile, int quality = 90}) async {
     final dir = await getApplicationDocumentsDirectory();
     final outPath =
         '${dir.path}/heic_${DateTime.now().millisecondsSinceEpoch}.jpg';

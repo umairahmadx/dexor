@@ -23,4 +23,3 @@ class ToolEntry {
   final bool isNew;
   final Color? accentOverride;
 }
-

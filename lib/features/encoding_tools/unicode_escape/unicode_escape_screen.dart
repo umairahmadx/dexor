@@ -32,13 +32,16 @@ class _UnicodeEscapeScreenState extends State<UnicodeEscapeScreen> {
             i += 2;
             if (i < s.length && s[i] == '{') {
               final end = s.indexOf('}', i);
-              if (end == -1) throw const FormatException('Unterminated \\u{...} escape');
+              if (end == -1)
+                throw const FormatException('Unterminated \\u{...} escape');
               final hex = s.substring(i + 1, end);
-              if (hex.isEmpty) throw const FormatException('Empty \\u{...} escape');
+              if (hex.isEmpty)
+                throw const FormatException('Empty \\u{...} escape');
               buffer.writeCharCode(int.parse(hex, radix: 16));
               i = end + 1;
             } else {
-              if (i + 4 > s.length) throw const FormatException('Truncated \\uXXXX escape');
+              if (i + 4 > s.length)
+                throw const FormatException('Truncated \\uXXXX escape');
               final hex = s.substring(i, i + 4);
               buffer.writeCharCode(int.parse(hex, radix: 16));
               i += 4;
@@ -52,7 +55,9 @@ class _UnicodeEscapeScreenState extends State<UnicodeEscapeScreen> {
       }
       setState(() {});
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 

@@ -57,11 +57,13 @@ class ImageConverter {
   }) async {
     final results = <File>[];
     for (int i = 0; i < files.length; i++) {
-      results.add(await convert(
-        inputFile: files[i],
-        toFormat: toFormat,
-        quality: quality,
-      ));
+      results.add(
+        await convert(
+          inputFile: files[i],
+          toFormat: toFormat,
+          quality: quality,
+        ),
+      );
       onProgress?.call(i + 1, files.length);
     }
     return results;

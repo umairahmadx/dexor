@@ -7,7 +7,8 @@ class BackgroundRemoverScreen extends StatefulWidget {
   const BackgroundRemoverScreen({super.key});
 
   @override
-  State<BackgroundRemoverScreen> createState() => _BackgroundRemoverScreenState();
+  State<BackgroundRemoverScreen> createState() =>
+      _BackgroundRemoverScreenState();
 }
 
 class _BackgroundRemoverScreenState extends State<BackgroundRemoverScreen> {
@@ -39,9 +40,9 @@ class _BackgroundRemoverScreenState extends State<BackgroundRemoverScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -93,8 +94,9 @@ class _BackgroundRemoverScreenState extends State<BackgroundRemoverScreen> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed:
-                _isProcessing || _selectedFile == null ? null : _removeBackground,
+            onPressed: _isProcessing || _selectedFile == null
+                ? null
+                : _removeBackground,
             child: _isProcessing
                 ? const SizedBox(
                     height: 20,

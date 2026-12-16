@@ -28,9 +28,9 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
       }
       setState(() {});
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -58,7 +58,8 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
     if (value == 'null') return null;
     if (value == 'true') return true;
     if (value == 'false') return false;
-    if (value.startsWith('"') && value.endsWith('"')) return value.substring(1, value.length - 1);
+    if (value.startsWith('"') && value.endsWith('"'))
+      return value.substring(1, value.length - 1);
     if (int.tryParse(value) != null) return int.parse(value);
     if (double.tryParse(value) != null) return double.parse(value);
     return value;
@@ -68,9 +69,13 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
     final prefix = ' ' * indent;
 
     if (data is Map) {
-      return data.entries.map((e) => '$prefix${e.key}: ${_jsonToYaml(e.value, indent + 2)}').join('\n');
+      return data.entries
+          .map((e) => '$prefix${e.key}: ${_jsonToYaml(e.value, indent + 2)}')
+          .join('\n');
     } else if (data is List) {
-      return data.map((item) => '$prefix- ${_jsonToYaml(item, indent + 2)}').join('\n');
+      return data
+          .map((item) => '$prefix- ${_jsonToYaml(item, indent + 2)}')
+          .join('\n');
     } else {
       return data.toString();
     }
@@ -99,7 +104,12 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(_toJson ? 'YAML' : 'JSON', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      _toJson ? 'YAML' : 'JSON',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -121,7 +131,12 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(_toJson ? 'JSON' : 'YAML', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      _toJson ? 'JSON' : 'YAML',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -144,4 +159,3 @@ class _YamlJsonScreenState extends State<YamlJsonScreen> {
     );
   }
 }
-

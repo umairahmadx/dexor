@@ -12,9 +12,7 @@ class TransparentPngMaker {
     final src = img.decodeImage(await inputFile.readAsBytes());
     if (src == null) throw Exception('Could not decode image');
 
-    final out = img.Image(
-      width: src.width, height: src.height, numChannels: 4,
-    );
+    final out = img.Image(width: src.width, height: src.height, numChannels: 4);
 
     for (int y = 0; y < src.height; y++) {
       for (int x = 0; x < src.width; x++) {
@@ -30,8 +28,11 @@ class TransparentPngMaker {
           alpha = 255;
         }
 
-        out.setPixel(x, y,
-          img.ColorRgba8(p.r.toInt(), p.g.toInt(), p.b.toInt(), alpha));
+        out.setPixel(
+          x,
+          y,
+          img.ColorRgba8(p.r.toInt(), p.g.toInt(), p.b.toInt(), alpha),
+        );
       }
     }
 

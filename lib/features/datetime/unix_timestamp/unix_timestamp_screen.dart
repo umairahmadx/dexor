@@ -69,7 +69,9 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
             decoration: InputDecoration(
               labelText: 'Unix Timestamp (seconds)',
               hintText: '1640995200',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
             keyboardType: TextInputType.number,
@@ -78,7 +80,10 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
           const SizedBox(height: 16),
 
           if (_parsedDateTime != null) ...[
-            _TimestampBit(label: 'Date (ISO)', value: _parsedDateTime!.toIso8601String()),
+            _TimestampBit(
+              label: 'Date (ISO)',
+              value: _parsedDateTime!.toIso8601String(),
+            ),
             _TimestampBit(
               label: 'Date (Local)',
               value: _parsedDateTime!.toString(),
@@ -89,12 +94,10 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
             ),
             _TimestampBit(
               label: 'Month',
-              value: '${_parsedDateTime!.month} (${_getMonthName(_parsedDateTime!.month)})',
+              value:
+                  '${_parsedDateTime!.month} (${_getMonthName(_parsedDateTime!.month)})',
             ),
-            _TimestampBit(
-              label: 'Day',
-              value: _parsedDateTime!.day.toString(),
-            ),
+            _TimestampBit(label: 'Day', value: _parsedDateTime!.day.toString()),
             _TimestampBit(
               label: 'Weekday',
               value: _getWeekday(_parsedDateTime!.weekday),
@@ -112,7 +115,12 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
               value: _parsedDateTime!.second.toString().padLeft(2, '0'),
             ),
             const SizedBox(height: 16),
-            Text('Other Formats', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              'Other Formats',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 12),
             _TimestampBit(
               label: 'Milliseconds',
@@ -124,11 +132,17 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
             ),
           ] else if (_timestamp.isNotEmpty)
             Center(
-              child: Text('Invalid timestamp', style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red)),
+              child: Text(
+                'Invalid timestamp',
+                style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red),
+              ),
             )
           else
             Center(
-              child: Text('Enter a Unix timestamp to convert', style: theme.textTheme.bodyMedium),
+              child: Text(
+                'Enter a Unix timestamp to convert',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
         ],
       ),
@@ -136,12 +150,33 @@ class _UnixTimestampScreenState extends State<UnixTimestampScreen> {
   }
 
   String _getMonthName(int month) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return months[month - 1];
   }
 
   String _getWeekday(int day) {
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
     return weekdays[day - 1];
   }
 }
@@ -166,7 +201,12 @@ class _TimestampBit extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelSmall),
               const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+              Text(
+                value,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
             ],
           ),
         ),
@@ -174,4 +214,3 @@ class _TimestampBit extends StatelessWidget {
     );
   }
 }
-

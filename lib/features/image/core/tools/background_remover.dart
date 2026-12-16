@@ -41,10 +41,13 @@ class BackgroundRemover {
               : (confidence / threshold * 255).round().clamp(0, 255);
 
           output.setPixel(
-            x, y,
+            x,
+            y,
             img.ColorRgba8(
-              pixel.r.toInt(), pixel.g.toInt(),
-              pixel.b.toInt(), alpha,
+              pixel.r.toInt(),
+              pixel.g.toInt(),
+              pixel.b.toInt(),
+              alpha,
             ),
           );
         }
@@ -78,17 +81,23 @@ class BackgroundRemover {
         for (int x = 0; x < src.width; x++) {
           final p = src.getPixel(x, y);
           final a = p.a / 255;
-          result.setPixel(x, y, img.ColorRgba8(
-            (p.r * a + bgColor.r * (1 - a)).round(),
-            (p.g * a + bgColor.g * (1 - a)).round(),
-            (p.b * a + bgColor.b * (1 - a)).round(),
-            255,
-          ));
+          result.setPixel(
+            x,
+            y,
+            img.ColorRgba8(
+              (p.r * a + bgColor.r * (1 - a)).round(),
+              (p.g * a + bgColor.g * (1 - a)).round(),
+              (p.b * a + bgColor.b * (1 - a)).round(),
+              255,
+            ),
+          );
         }
       }
 
       final dir = await getApplicationDocumentsDirectory();
-      final out = File('${dir.path}/bg_replaced_${DateTime.now().millisecondsSinceEpoch}.jpg');
+      final out = File(
+        '${dir.path}/bg_replaced_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
       await out.writeAsBytes(img.encodeJpg(result));
       return out;
     } finally {

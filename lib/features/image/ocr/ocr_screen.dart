@@ -31,9 +31,9 @@ class _OcrScreenState extends State<OcrScreen> {
       setState(() => _recognizedText = result.fullText);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -70,7 +70,9 @@ class _OcrScreenState extends State<OcrScreen> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _isProcessing || _selectedFile == null ? null : _recognize,
+            onPressed: _isProcessing || _selectedFile == null
+                ? null
+                : _recognize,
             child: _isProcessing
                 ? const SizedBox(
                     height: 20,

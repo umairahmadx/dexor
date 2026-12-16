@@ -10,10 +10,7 @@ class ToolSearchDelegate extends SearchDelegate<void> {
   List<Widget>? buildActions(BuildContext context) {
     return [
       if (query.isNotEmpty)
-        IconButton(
-          onPressed: () => query = '',
-          icon: const Icon(Icons.clear),
-        ),
+        IconButton(onPressed: () => query = '', icon: const Icon(Icons.clear)),
     ];
   }
 
@@ -35,9 +32,7 @@ class ToolSearchDelegate extends SearchDelegate<void> {
     final results = ToolRegistry.search(query);
 
     if (results.isEmpty) {
-      return const Center(
-        child: Text('No tools found.'),
-      );
+      return const Center(child: Text('No tools found.'));
     }
 
     return ListView.separated(
@@ -47,9 +42,13 @@ class ToolSearchDelegate extends SearchDelegate<void> {
       itemBuilder: (context, index) {
         final entry = results[index];
         return ListTile(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           leading: CircleAvatar(
-            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+            backgroundColor: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.14),
             foregroundColor: Theme.of(context).colorScheme.primary,
             child: Icon(entry.icon),
           ),
@@ -65,4 +64,3 @@ class ToolSearchDelegate extends SearchDelegate<void> {
     );
   }
 }
-

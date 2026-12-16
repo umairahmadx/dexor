@@ -126,8 +126,9 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                             Expanded(
                               child: Text(
                                 'Base: ${_format(_base)} ($_baseZone)',
-                                style: theme.textTheme.bodyMedium
-                                    ?.copyWith(fontFamily: 'monospace'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontFamily: 'monospace',
+                                ),
                               ),
                             ),
                             FilledButton.icon(
@@ -152,10 +153,12 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                             isDense: true,
                             underline: const SizedBox.shrink(),
                             items: _zoneOffsets.keys
-                                .map((z) => DropdownMenuItem(
-                                      value: z,
-                                      child: Text(z),
-                                    ))
+                                .map(
+                                  (z) => DropdownMenuItem(
+                                    value: z,
+                                    child: Text(z),
+                                  ),
+                                )
                                 .toList(),
                             onChanged: (z) {
                               if (z == null) return;
@@ -193,8 +196,9 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                           Text(zone, style: theme.textTheme.bodyMedium),
                           Text(
                             _format(local),
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(fontFamily: 'monospace'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFamily: 'monospace',
+                            ),
                           ),
                         ],
                       ),

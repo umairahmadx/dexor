@@ -62,9 +62,7 @@ class _MarkdownPreviewScreenState extends State<MarkdownPreviewScreen> {
               ),
             ),
           ),
-          ToolStatusBar(
-            info: ['${_source.length} chars', '$lineCount lines'],
-          ),
+          ToolStatusBar(info: ['${_source.length} chars', '$lineCount lines']),
         ],
       ),
     );
@@ -115,10 +113,12 @@ List<Widget> _parseBlocks(String md, TextStyle base, BuildContext context) {
 
     // Horizontal rule.
     if (hrRe.hasMatch(trimmed)) {
-      widgets.add(const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Divider(),
-      ));
+      widgets.add(
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Divider(),
+        ),
+      );
       i++;
       continue;
     }
@@ -371,10 +371,9 @@ List<TextSpan> _parseInline(String src, TextStyle base, BuildContext context) {
     if (pos + 1 < n && c == '*' && src[pos + 1] == '*') {
       final end = src.indexOf('**', pos + 2);
       if (end != -1) {
-        spans.add(TextSpan(
-          text: src.substring(pos + 2, end),
-          style: boldStyle,
-        ));
+        spans.add(
+          TextSpan(text: src.substring(pos + 2, end), style: boldStyle),
+        );
         pos = end + 2;
         continue;
       }
@@ -384,10 +383,9 @@ List<TextSpan> _parseInline(String src, TextStyle base, BuildContext context) {
     if (c == '*') {
       final end = src.indexOf('*', pos + 1);
       if (end != -1) {
-        spans.add(TextSpan(
-          text: src.substring(pos + 1, end),
-          style: italicStyle,
-        ));
+        spans.add(
+          TextSpan(text: src.substring(pos + 1, end), style: italicStyle),
+        );
         pos = end + 1;
         continue;
       }

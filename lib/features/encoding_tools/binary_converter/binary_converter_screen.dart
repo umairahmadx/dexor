@@ -17,7 +17,9 @@ class _BinaryConverterScreenState extends State<BinaryConverterScreen> {
   void _convert() {
     try {
       if (_toBinary) {
-        _output = _input.codeUnits.map((c) => c.toRadixString(2).padLeft(8, '0')).join(' ');
+        _output = _input.codeUnits
+            .map((c) => c.toRadixString(2).padLeft(8, '0'))
+            .join(' ');
       } else {
         final binary = _input.replaceAll(' ', '');
         final bytes = <int>[];
@@ -28,7 +30,9 @@ class _BinaryConverterScreenState extends State<BinaryConverterScreen> {
       }
       setState(() {});
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -79,4 +83,3 @@ class _BinaryConverterScreenState extends State<BinaryConverterScreen> {
     );
   }
 }
-

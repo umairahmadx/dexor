@@ -13,7 +13,8 @@ class _LoremIpsumScreenState extends State<LoremIpsumScreen> {
   int _paragraphs = 3;
   String _generated = '';
 
-  static const _loremText = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, '
+  static const _loremText =
+      'Lorem ipsum dolor sit amet, consectetur adipiscing elit, '
       'sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. '
       'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.';
 
@@ -47,7 +48,12 @@ class _LoremIpsumScreenState extends State<LoremIpsumScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Paragraphs', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  'Paragraphs',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
                 Row(
                   children: [
                     Expanded(
@@ -67,7 +73,10 @@ class _LoremIpsumScreenState extends State<LoremIpsumScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                FilledButton(onPressed: _generate, child: const Text('Generate')),
+                FilledButton(
+                  onPressed: _generate,
+                  child: const Text('Generate'),
+                ),
               ],
             ),
           ),
@@ -82,10 +91,14 @@ class _LoremIpsumScreenState extends State<LoremIpsumScreen> {
               ),
             ),
           ),
-          ToolStatusBar(info: ['$_paragraphs paragraphs', '${_generated.split(RegExp(r'\\s+')).length} words']),
+          ToolStatusBar(
+            info: [
+              '$_paragraphs paragraphs',
+              '${_generated.split(RegExp(r'\\s+')).length} words',
+            ],
+          ),
         ],
       ),
     );
   }
 }
-

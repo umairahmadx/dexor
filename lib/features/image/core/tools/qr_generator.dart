@@ -27,8 +27,8 @@ class QrGeneratorWidgetState extends State<QrGeneratorWidget> {
   final GlobalKey _repaintKey = GlobalKey();
 
   Future<File> saveToFile() async {
-    final boundary = _repaintKey.currentContext!.findRenderObject()
-        as RenderRepaintBoundary;
+    final boundary =
+        _repaintKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 3.0);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     final bytes = byteData!.buffer.asUint8List();

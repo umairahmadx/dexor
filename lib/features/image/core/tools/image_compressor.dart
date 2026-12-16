@@ -34,7 +34,9 @@ class ImageCompressor {
     final dir = await getApplicationDocumentsDirectory();
     final tempDir = await getTemporaryDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
-    final ext = outputFormat == 'webp' ? 'webp' : (outputFormat == 'png' ? 'png' : 'jpg');
+    final ext = outputFormat == 'webp'
+        ? 'webp'
+        : (outputFormat == 'png' ? 'png' : 'jpg');
     final outPath = '${dir.path}/compressed_$ts.$ext';
     final format = outputFormat == 'webp'
         ? CompressFormat.webp
@@ -82,8 +84,10 @@ class ImageCompressor {
 
       if (best == null) {
         final fallback = await FlutterImageCompress.compressAndGetFile(
-          inputFile.path, outPath,
-          quality: config.minQuality, format: format,
+          inputFile.path,
+          outPath,
+          quality: config.minQuality,
+          format: format,
         );
         if (fallback == null) throw Exception('Compression failed');
         return File(fallback.path);

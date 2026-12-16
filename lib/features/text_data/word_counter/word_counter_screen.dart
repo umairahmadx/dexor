@@ -16,10 +16,22 @@ class _WordCounterScreenState extends State<WordCounterScreen> {
     final chars = _text.length;
     final words = _text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     final lines = _text.split('\n').length;
-    final sentences = _text.split(RegExp(r'[.!?]+')).where((s) => s.isNotEmpty).length;
-    final paragraphs = _text.split(RegExp(r'\n\s*\n')).where((p) => p.isNotEmpty).length;
+    final sentences = _text
+        .split(RegExp(r'[.!?]+'))
+        .where((s) => s.isNotEmpty)
+        .length;
+    final paragraphs = _text
+        .split(RegExp(r'\n\s*\n'))
+        .where((p) => p.isNotEmpty)
+        .length;
 
-    return {'Characters': chars, 'Words': words, 'Lines': lines, 'Sentences': sentences, 'Paragraphs': paragraphs};
+    return {
+      'Characters': chars,
+      'Words': words,
+      'Lines': lines,
+      'Sentences': sentences,
+      'Paragraphs': paragraphs,
+    };
   }
 
   @override
@@ -47,7 +59,9 @@ class _WordCounterScreenState extends State<WordCounterScreen> {
             color: theme.colorScheme.surface,
             child: Wrap(
               spacing: 16,
-              children: stats.entries.map((e) => _StatBit(label: e.key, value: e.value)).toList(),
+              children: stats.entries
+                  .map((e) => _StatBit(label: e.key, value: e.value))
+                  .toList(),
             ),
           ),
         ],
@@ -67,9 +81,11 @@ class _StatBit extends StatelessWidget {
     return Column(
       children: [
         Text(label, style: Theme.of(context).textTheme.labelSmall),
-        Text(value.toString(), style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          value.toString(),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
       ],
     );
   }
 }
-

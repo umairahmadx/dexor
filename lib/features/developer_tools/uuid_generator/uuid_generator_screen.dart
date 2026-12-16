@@ -26,11 +26,26 @@ class _UuidGeneratorScreenState extends State<UuidGeneratorScreen> {
     random[8] = (random[8] & 0x3f) | 0x80;
 
     final parts = [
-      random.sublist(0, 4).map((e) => e.toRadixString(16).padLeft(2, '0')).join(),
-      random.sublist(4, 6).map((e) => e.toRadixString(16).padLeft(2, '0')).join(),
-      random.sublist(6, 8).map((e) => e.toRadixString(16).padLeft(2, '0')).join(),
-      random.sublist(8, 10).map((e) => e.toRadixString(16).padLeft(2, '0')).join(),
-      random.sublist(10, 16).map((e) => e.toRadixString(16).padLeft(2, '0')).join(),
+      random
+          .sublist(0, 4)
+          .map((e) => e.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      random
+          .sublist(4, 6)
+          .map((e) => e.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      random
+          .sublist(6, 8)
+          .map((e) => e.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      random
+          .sublist(8, 10)
+          .map((e) => e.toRadixString(16).padLeft(2, '0'))
+          .join(),
+      random
+          .sublist(10, 16)
+          .map((e) => e.toRadixString(16).padLeft(2, '0'))
+          .join(),
     ];
 
     var uuid = parts.join('-');
@@ -61,9 +76,7 @@ class _UuidGeneratorScreenState extends State<UuidGeneratorScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('UUID Generator'),
-        actions: [
-          CopyButton(text: _selected, label: 'Copy All'),
-        ],
+        actions: [CopyButton(text: _selected, label: 'Copy All')],
       ),
       body: Column(
         children: [
@@ -72,7 +85,12 @@ class _UuidGeneratorScreenState extends State<UuidGeneratorScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Count', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  'Count',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Row(
                   children: [
                     Expanded(
@@ -82,7 +100,8 @@ class _UuidGeneratorScreenState extends State<UuidGeneratorScreen> {
                         max: 100,
                         divisions: 99,
                         label: '$_count',
-                        onChanged: (value) => setState(() => _count = value.toInt()),
+                        onChanged: (value) =>
+                            setState(() => _count = value.toInt()),
                       ),
                     ),
                     Text('$_count'),
@@ -141,4 +160,3 @@ class _UuidGeneratorScreenState extends State<UuidGeneratorScreen> {
     );
   }
 }
-

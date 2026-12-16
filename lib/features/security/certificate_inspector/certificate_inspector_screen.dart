@@ -180,11 +180,7 @@ _Tlv? _readTlv(Uint8List data, int offset) {
   return _Tlv(tag, constructed, content, pos - offset + len);
 }
 
-void _visit(
-  _Tlv tlv,
-  List<_Field> fields,
-  List<String> oids,
-) {
+void _visit(_Tlv tlv, List<_Field> fields, List<String> oids) {
   if (tlv.constructed) {
     var off = 0;
     _Tlv? prevOid;
@@ -198,10 +194,12 @@ void _visit(
         oids.add(oid);
         prevOid = child;
       } else if (prevOid != null && _isStringTag(child.tag)) {
-        fields.add(_Field(
-          _oidName(_decodeOid(prevOid.content)),
-          _decodeString(child.tag & 0x1f, child.content),
-        ));
+        fields.add(
+          _Field(
+            _oidName(_decodeOid(prevOid.content)),
+            _decodeString(child.tag & 0x1f, child.content),
+          ),
+        );
         prevOid = null;
       } else {
         prevOid = null;
@@ -213,10 +211,7 @@ void _visit(
     if (tlv.tag == 0x06) {
       oids.add(_decodeOid(tlv.content));
     } else if (_isStringTag(tlv.tag)) {
-      fields.add(_Field(
-        _stringTagLabel(t),
-        _decodeString(t, tlv.content),
-      ));
+      fields.add(_Field(_stringTagLabel(t), _decodeString(t, tlv.content)));
     } else if (tlv.tag == 0x04) {
       // OCTET STRING: often wraps nested DER (e.g. extensions).
       var off = 0;
@@ -282,7 +277,8 @@ Uint8List _decodeInput(String text) {
   return Uint8List.fromList(base64Decode(b64));
 }
 
-class _CertificateInspectorScreenState extends State<CertificateInspectorScreen> {
+class _CertificateInspectorScreenState
+    extends State<CertificateInspectorScreen> {
   String _input = '';
   _CertResult _result = _CertResult(
     length: 0,
@@ -294,11 +290,13 @@ class _CertificateInspectorScreenState extends State<CertificateInspectorScreen>
     try {
       final bytes = _decodeInput(_input);
       if (bytes.isEmpty) {
-        setState(() => _result = _CertResult(
-              length: 0,
-              fields: const [],
-              oids: const [],
-            ));
+        setState(
+          () => _result = _CertResult(
+            length: 0,
+            fields: const [],
+            oids: const [],
+          ),
+        );
         return;
       }
       setState(() => _result = _parse(bytes));
@@ -363,10 +361,7 @@ class _CertificateInspectorScreenState extends State<CertificateInspectorScreen>
                         children: [
                           if (_result.error != null)
                             _resultRow('Note', _result.error!),
-                          _resultRow(
-                            'Cert length',
-                            '${_result.length} bytes',
-                          ),
+                          _resultRow('Cert length', '${_result.length} bytes'),
                           const Divider(),
                           for (final f in _result.fields)
                             _resultRow(f.label, f.value),
@@ -378,10 +373,12 @@ class _CertificateInspectorScreenState extends State<CertificateInspectorScreen>
               ),
             ),
           ),
-          ToolStatusBar(info: [
-            '${_result.length} bytes',
-            '${_result.fields.length} fields',
-          ]),
+          ToolStatusBar(
+            info: [
+              '${_result.length} bytes',
+              '${_result.fields.length} fields',
+            ],
+          ),
         ],
       ),
     );

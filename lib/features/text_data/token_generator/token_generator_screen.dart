@@ -27,7 +27,10 @@ class _TokenGeneratorScreenState extends State<TokenGeneratorScreen> {
     if (_symbols) chars.addAll('!@#\$%^&*()_+-=[]{}|;:,.<>?'.split(''));
 
     final random = Random.secure();
-    final password = List.generate(_length, (_) => chars[random.nextInt(chars.length)]).join();
+    final password = List.generate(
+      _length,
+      (_) => chars[random.nextInt(chars.length)],
+    ).join();
     setState(() => _generated = password);
   }
 
@@ -51,7 +54,9 @@ class _TokenGeneratorScreenState extends State<TokenGeneratorScreen> {
             readOnly: true,
             controller: TextEditingController(text: _generated),
             decoration: InputDecoration(
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               filled: true,
               contentPadding: const EdgeInsets.all(12),
             ),

@@ -113,7 +113,9 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
               labelText: 'Hex Color',
               prefixText: '#',
               hintText: 'FF5733',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
             controller: _hexController,
@@ -121,7 +123,10 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
           const SizedBox(height: 16),
 
           // Color details
-          _ColorInfoCard(label: 'HEX', value: '#${_colorToHex(_selectedColor)}'),
+          _ColorInfoCard(
+            label: 'HEX',
+            value: '#${_colorToHex(_selectedColor)}',
+          ),
           _ColorInfoCard(label: 'RGB', value: _colorToRgb(_selectedColor)),
           _ColorInfoCard(label: 'HSL', value: _colorToHsl(_selectedColor)),
           _ColorInfoCard(
@@ -132,7 +137,12 @@ class _ColorPickerScreenState extends State<ColorPickerScreen> {
           const SizedBox(height: 16),
 
           // Color sliders
-          Text('RGB Sliders', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'RGB Sliders',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 12),
           _ColorSlider(
             label: 'R',
@@ -196,7 +206,12 @@ class _ColorInfoCard extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelSmall),
               const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+              Text(
+                value,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
             ],
           ),
         ),
@@ -206,7 +221,11 @@ class _ColorInfoCard extends StatelessWidget {
 }
 
 class _ColorSlider extends StatelessWidget {
-  const _ColorSlider({required this.label, required this.value, required this.onChanged});
+  const _ColorSlider({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
 
   final String label;
   final int value;
@@ -228,10 +247,12 @@ class _ColorSlider extends StatelessWidget {
               onChanged: onChanged,
             ),
           ),
-          SizedBox(width: 50, child: Text(value.toString(), textAlign: TextAlign.right)),
+          SizedBox(
+            width: 50,
+            child: Text(value.toString(), textAlign: TextAlign.right),
+          ),
         ],
       ),
     );
   }
 }
-

@@ -56,7 +56,9 @@ class RawConverter {
 
       case RawOutputFormat.webp:
         final f = File('${dir.path}/${stem}_$ts.webp');
-        await f.writeAsBytes(await WebpConverter.encodeImageAsWebp(image, quality: quality));
+        await f.writeAsBytes(
+          await WebpConverter.encodeImageAsWebp(image, quality: quality),
+        );
         return f;
 
       case RawOutputFormat.svg:
@@ -65,11 +67,15 @@ class RawConverter {
   }
 
   static Future<File> _toSvg(
-    img.Image image, String stem, int ts, Directory dir,
+    img.Image image,
+    String stem,
+    int ts,
+    Directory dir,
   ) async {
     final pngBytes = img.encodePng(image);
     final b64 = base64.encode(pngBytes);
-    final svg = '''<svg xmlns="http://www.w3.org/2000/svg"
+    final svg =
+        '''<svg xmlns="http://www.w3.org/2000/svg"
   width="${image.width}" height="${image.height}"
   viewBox="0 0 ${image.width} ${image.height}">
   <image href="data:image/png;base64,$b64"
@@ -98,9 +104,11 @@ class RawConverter {
     }
 
     final sb = StringBuffer();
-    sb.write('<svg xmlns="http://www.w3.org/2000/svg" '
-        'width="${image.width}" height="${image.height}" '
-        'viewBox="0 0 ${image.width} ${image.height}">');
+    sb.write(
+      '<svg xmlns="http://www.w3.org/2000/svg" '
+      'width="${image.width}" height="${image.height}" '
+      'viewBox="0 0 ${image.width} ${image.height}">',
+    );
 
     for (int y = 0; y < image.height; y++) {
       int x = 0;
@@ -118,10 +126,13 @@ class RawConverter {
             break;
           }
         }
-        final hex = '#${r.toRadixString(16).padLeft(2,'0')}'
-                    '${g.toRadixString(16).padLeft(2,'0')}'
-                    '${b.toRadixString(16).padLeft(2,'0')}';
-        sb.write('<rect x="$x" y="$y" width="$runLen" height="1" fill="$hex"/>');
+        final hex =
+            '#${r.toRadixString(16).padLeft(2, '0')}'
+            '${g.toRadixString(16).padLeft(2, '0')}'
+            '${b.toRadixString(16).padLeft(2, '0')}';
+        sb.write(
+          '<rect x="$x" y="$y" width="$runLen" height="1" fill="$hex"/>',
+        );
         x += runLen;
       }
     }
@@ -129,7 +140,9 @@ class RawConverter {
 
     final dir = await getApplicationDocumentsDirectory();
     final stem = rawFile.path.split('/').last.split('.').first;
-    final f = File('${dir.path}/${stem}_vector_${DateTime.now().millisecondsSinceEpoch}.svg');
+    final f = File(
+      '${dir.path}/${stem}_vector_${DateTime.now().millisecondsSinceEpoch}.svg',
+    );
     await f.writeAsString(sb.toString());
     return f;
   }
@@ -154,6 +167,4 @@ class RawConverter {
     }
     return results;
   }
-
-
 }

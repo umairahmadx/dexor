@@ -47,9 +47,9 @@ class _BatchProcessorScreenState extends State<BatchProcessorScreen> {
       setState(() => _results = results);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -65,8 +65,10 @@ class _BatchProcessorScreenState extends State<BatchProcessorScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Selected Files: ${_selectedFiles.length}',
-              style: theme.textTheme.titleMedium),
+          Text(
+            'Selected Files: ${_selectedFiles.length}',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: _pickFiles,
@@ -85,7 +87,8 @@ class _BatchProcessorScreenState extends State<BatchProcessorScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  onChanged: (v) => setState(() => _resizeWidth = int.tryParse(v)),
+                  onChanged: (v) =>
+                      setState(() => _resizeWidth = int.tryParse(v)),
                 ),
               ),
               const SizedBox(width: 12),
@@ -97,7 +100,8 @@ class _BatchProcessorScreenState extends State<BatchProcessorScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  onChanged: (v) => setState(() => _resizeHeight = int.tryParse(v)),
+                  onChanged: (v) =>
+                      setState(() => _resizeHeight = int.tryParse(v)),
                 ),
               ),
             ],
@@ -124,7 +128,9 @@ class _BatchProcessorScreenState extends State<BatchProcessorScreen> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _isProcessing || _selectedFiles.isEmpty ? null : _process,
+            onPressed: _isProcessing || _selectedFiles.isEmpty
+                ? null
+                : _process,
             child: _isProcessing
                 ? const SizedBox(
                     height: 20,

@@ -9,11 +9,11 @@ class CropPreset {
   final double ratio;
   const CropPreset(this.name, this.ratio);
 
-  static const square       = CropPreset('Square 1:1', 1);
+  static const square = CropPreset('Square 1:1', 1);
   static const landscape16x9 = CropPreset('Landscape 16:9', 16 / 9);
-  static const portrait9x16  = CropPreset('Portrait 9:16', 9 / 16);
-  static const classic4x3   = CropPreset('Classic 4:3', 4 / 3);
-  static const portrait4x5  = CropPreset('Portrait 4:5', 4 / 5);
+  static const portrait9x16 = CropPreset('Portrait 9:16', 9 / 16);
+  static const classic4x3 = CropPreset('Classic 4:3', 4 / 3);
+  static const portrait4x5 = CropPreset('Portrait 4:5', 4 / 5);
 }
 
 class ImageCropperTool {

@@ -15,14 +15,46 @@ class _MorseScreenState extends State<MorseScreen> {
   bool _toMorse = true;
 
   static const Map<String, String> _morse = {
-    'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.',
-    'G': '--.', 'H': '....', 'I': '..', 'J': '.---', 'K': '-.-', 'L': '.-..',
-    'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.',
-    'S': '...', 'T': '-', 'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-',
-    'Y': '-.--', 'Z': '--..',
-    '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
-    '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
-    '.': '.-.-.-', ',': '--..--', '?': '..--..', '!': '-.-.--',
+    'A': '.-',
+    'B': '-...',
+    'C': '-.-.',
+    'D': '-..',
+    'E': '.',
+    'F': '..-.',
+    'G': '--.',
+    'H': '....',
+    'I': '..',
+    'J': '.---',
+    'K': '-.-',
+    'L': '.-..',
+    'M': '--',
+    'N': '-.',
+    'O': '---',
+    'P': '.--.',
+    'Q': '--.-',
+    'R': '.-.',
+    'S': '...',
+    'T': '-',
+    'U': '..-',
+    'V': '...-',
+    'W': '.--',
+    'X': '-..-',
+    'Y': '-.--',
+    'Z': '--..',
+    '0': '-----',
+    '1': '.----',
+    '2': '..---',
+    '3': '...--',
+    '4': '....-',
+    '5': '.....',
+    '6': '-....',
+    '7': '--...',
+    '8': '---..',
+    '9': '----.',
+    '.': '.-.-.-',
+    ',': '--..--',
+    '?': '..--..',
+    '!': '-.-.--',
   };
 
   static final Map<String, String> _reverse = {
@@ -32,23 +64,37 @@ class _MorseScreenState extends State<MorseScreen> {
   void _convert() {
     try {
       if (_toMorse) {
-        _output = _input.toUpperCase().split(' ').map((word) {
-          return word.runes
-              .map((r) => _morse[String.fromCharCode(r)] ?? '')
-              .where((m) => m.isNotEmpty)
-              .join(' ');
-        }).join(' / ');
+        _output = _input
+            .toUpperCase()
+            .split(' ')
+            .map((word) {
+              return word.runes
+                  .map((r) => _morse[String.fromCharCode(r)] ?? '')
+                  .where((m) => m.isNotEmpty)
+                  .join(' ');
+            })
+            .join(' / ');
       } else {
-        _output = _input.trim().split(' / ').map((word) {
-          return word.trim().split(' ').map((m) {
-            final code = m.trim();
-            return code.isEmpty ? '' : (_reverse[code] ?? '');
-          }).join('');
-        }).join(' ');
+        _output = _input
+            .trim()
+            .split(' / ')
+            .map((word) {
+              return word
+                  .trim()
+                  .split(' ')
+                  .map((m) {
+                    final code = m.trim();
+                    return code.isEmpty ? '' : (_reverse[code] ?? '');
+                  })
+                  .join('');
+            })
+            .join(' ');
       }
       setState(() {});
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 

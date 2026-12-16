@@ -54,7 +54,9 @@ class ToolPlaceholderScreen extends StatelessWidget {
                       children: [
                         Text(
                           entry.name,
-                          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text('${entry.category} · ${entry.route}'),
@@ -70,13 +72,16 @@ class ToolPlaceholderScreen extends StatelessWidget {
                 children: [
                   _Badge(label: 'Offline-first', color: AppColors.green),
                   _Badge(label: 'Placeholder scaffold', color: accent),
-                  if (entry.isNew) const _Badge(label: 'NEW', color: AppColors.amber),
+                  if (entry.isNew)
+                    const _Badge(label: 'NEW', color: AppColors.amber),
                 ],
               ),
               SizedBox(height: gap),
               Expanded(
                 child: GridView.count(
-                  crossAxisCount: MediaQuery.sizeOf(context).width >= 1000 ? 3 : 1,
+                  crossAxisCount: MediaQuery.sizeOf(context).width >= 1000
+                      ? 3
+                      : 1,
                   crossAxisSpacing: gap,
                   mainAxisSpacing: gap,
                   childAspectRatio: 1.5,
@@ -128,7 +133,12 @@ class _Panel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 12),
             Expanded(child: body),
           ],
@@ -182,6 +192,3 @@ class _StatusBar extends StatelessWidget {
     );
   }
 }
-
-
-

@@ -18,9 +18,9 @@ class _CronScreenState extends State<CronScreen> {
     final expr = _controller.text.trim();
     final sets = _parseCron(expr);
     if (sets == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid cron expression')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Invalid cron expression')));
       setState(() {
         _runs = [];
         _runsText = '';
@@ -76,7 +76,10 @@ class _CronScreenState extends State<CronScreen> {
 
   /// Returns the five field value-sets, or null if the expression is invalid.
   (Set<int>, Set<int>, Set<int>, Set<int>, Set<int>)? _parseCron(String expr) {
-    final fields = expr.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final fields = expr
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
     if (fields.length != 5) return null;
     final allowed = RegExp(r'^[\d*,\-/]+$');
     for (final f in fields) {
@@ -145,8 +148,7 @@ class _CronScreenState extends State<CronScreen> {
       appBar: AppBar(
         title: const Text('Cron Parser'),
         actions: [
-          if (_runsText.isNotEmpty)
-            CopyButton(text: _runsText, label: 'Copy'),
+          if (_runsText.isNotEmpty) CopyButton(text: _runsText, label: 'Copy'),
         ],
       ),
       body: Column(
@@ -187,8 +189,9 @@ class _CronScreenState extends State<CronScreen> {
                         padding: const EdgeInsets.all(12),
                         child: Text(
                           _format(r),
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontFamily: 'monospace'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFamily: 'monospace',
+                          ),
                         ),
                       ),
                     ),

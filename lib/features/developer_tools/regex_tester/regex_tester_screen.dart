@@ -19,12 +19,17 @@ class _RegexTesterScreenState extends State<RegexTesterScreen> {
 
   void _test() {
     try {
-      final regexp = RegExp(_pattern, caseSensitive: !_caseInsensitive, multiLine: _multiline);
+      final regexp = RegExp(
+        _pattern,
+        caseSensitive: !_caseInsensitive,
+        multiLine: _multiline,
+      );
       final matches = regexp.allMatches(_input);
 
       setState(() {
         _matches = matches.map((m) => m.group(0) ?? '').toList();
-        _output = 'Found ${matches.length} match${matches.length == 1 ? '' : 'es'}';
+        _output =
+            'Found ${matches.length} match${matches.length == 1 ? '' : 'es'}';
       });
     } catch (e) {
       setState(() => _output = 'Error: $e');
@@ -48,7 +53,9 @@ class _RegexTesterScreenState extends State<RegexTesterScreen> {
               },
               decoration: InputDecoration(
                 hintText: 'Enter regex pattern...',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 contentPadding: const EdgeInsets.all(12),
               ),
             ),
@@ -88,7 +95,12 @@ class _RegexTesterScreenState extends State<RegexTesterScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text('Input', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Input',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -110,7 +122,12 @@ class _RegexTesterScreenState extends State<RegexTesterScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text('Matches', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Matches',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: _matches.isEmpty
@@ -133,4 +150,3 @@ class _RegexTesterScreenState extends State<RegexTesterScreen> {
     );
   }
 }
-

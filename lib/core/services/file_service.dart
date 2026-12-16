@@ -5,9 +5,22 @@ import 'package:share_plus/share_plus.dart';
 
 class FileService {
   static const _imageExts = [
-    'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif',
-    'tiff', 'tif', 'heic', 'heif', 'dng', 'cr2',
-    'nef', 'arw', 'svg', 'ico'
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'bmp',
+    'gif',
+    'tiff',
+    'tif',
+    'heic',
+    'heif',
+    'dng',
+    'cr2',
+    'nef',
+    'arw',
+    'svg',
+    'ico',
   ];
 
   static Future<File?> pickImage() async {
@@ -32,9 +45,10 @@ class FileService {
         allowMultiple: true,
       );
       return result?.files
-          .where((f) => f.path != null)
-          .map((f) => File(f.path!))
-          .toList() ?? [];
+              .where((f) => f.path != null)
+              .map((f) => File(f.path!))
+              .toList() ??
+          [];
     } catch (e) {
       return [];
     }
@@ -44,7 +58,16 @@ class FileService {
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['dng', 'cr2', 'cr3', 'nef', 'arw', 'orf', 'raf', 'rw2'],
+        allowedExtensions: [
+          'dng',
+          'cr2',
+          'cr3',
+          'nef',
+          'arw',
+          'orf',
+          'raf',
+          'rw2',
+        ],
       );
       return result?.files.firstOrNull?.path != null
           ? File(result!.files.first.path!)

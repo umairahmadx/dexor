@@ -57,8 +57,7 @@ class _CryptoHasherScreenState extends State<CryptoHasherScreen> {
       appBar: AppBar(
         title: const Text('Crypto Hasher'),
         actions: [
-          if (_output.isNotEmpty)
-            CopyButton(text: _output, label: 'Copy'),
+          if (_output.isNotEmpty) CopyButton(text: _output, label: 'Copy'),
         ],
       ),
       body: Column(
@@ -71,8 +70,9 @@ class _CryptoHasherScreenState extends State<CryptoHasherScreen> {
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       'Input',
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -126,10 +126,7 @@ class _CryptoHasherScreenState extends State<CryptoHasherScreen> {
               ),
             ),
           ),
-          ToolStatusBar(info: [
-            '${_input.length} bytes',
-            _selected.join(', '),
-          ]),
+          ToolStatusBar(info: ['${_input.length} bytes', _selected.join(', ')]),
         ],
       ),
     );

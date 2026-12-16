@@ -42,15 +42,15 @@ class _ImageResizerScreenState extends State<ImageResizerScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Resized: ${result.path}')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Resized: ${result.path}')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -137,9 +137,7 @@ class _ImageResizerScreenState extends State<ImageResizerScreen> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _isProcessing || _selectedFile == null
-                ? null
-                : _resize,
+            onPressed: _isProcessing || _selectedFile == null ? null : _resize,
             child: _isProcessing
                 ? const SizedBox(
                     height: 20,

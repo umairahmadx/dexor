@@ -83,10 +83,7 @@ class _DiffScreenState extends State<DiffScreen> {
   Widget _paneTitle(String title) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      child: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
+      child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 
@@ -109,7 +106,8 @@ class _DiffScreenState extends State<DiffScreen> {
       appBar: AppBar(
         title: const Text('Diff Viewer'),
         actions: [
-          if (_diff.isNotEmpty) CopyButton(text: _diffText(), label: 'Copy Diff'),
+          if (_diff.isNotEmpty)
+            CopyButton(text: _diffText(), label: 'Copy Diff'),
         ],
       ),
       body: Column(
@@ -173,13 +171,13 @@ class _DiffScreenState extends State<DiffScreen> {
                       final color = line.type == 1
                           ? AppColors.valid
                           : line.type == -1
-                              ? AppColors.invalid
-                              : null;
+                          ? AppColors.invalid
+                          : null;
                       final prefix = line.type == 1
                           ? '+ '
                           : line.type == -1
-                              ? '- '
-                              : '  ';
+                          ? '- '
+                          : '  ';
                       return Container(
                         decoration: BoxDecoration(
                           border: Border(
@@ -204,10 +202,9 @@ class _DiffScreenState extends State<DiffScreen> {
                     },
                   ),
           ),
-          ToolStatusBar(info: [
-            '+$added -$removed ~$equal',
-            '$_diff.length lines',
-          ]),
+          ToolStatusBar(
+            info: ['+$added -$removed ~$equal', '$_diff.length lines'],
+          ),
         ],
       ),
     );

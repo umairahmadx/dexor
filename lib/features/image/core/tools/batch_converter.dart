@@ -11,7 +11,9 @@ class BatchConverter {
     void Function(int done, int total)? onProgress,
   }) async {
     final dir = await getApplicationDocumentsDirectory();
-    final outDir = Directory('${dir.path}/converted_${DateTime.now().millisecondsSinceEpoch}');
+    final outDir = Directory(
+      '${dir.path}/converted_${DateTime.now().millisecondsSinceEpoch}',
+    );
     await outDir.create();
 
     final results = <File>[];

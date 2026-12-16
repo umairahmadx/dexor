@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-
 class PasswordStrengthScreen extends StatefulWidget {
   const PasswordStrengthScreen({super.key});
 
@@ -19,7 +18,9 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
       'Has lowercase (a-z)': RegExp(r'[a-z]').hasMatch(_password),
       'Has uppercase (A-Z)': RegExp(r'[A-Z]').hasMatch(_password),
       'Has digits (0-9)': RegExp(r'[0-9]').hasMatch(_password),
-      'Has special chars': RegExp(r'[!@#$%^&*()_+=\[\]{};:,.<>?/~|\\]').hasMatch(_password),
+      'Has special chars': RegExp(
+        r'[!@#$%^&*()_+=\[\]{};:,.<>?/~|\\]',
+      ).hasMatch(_password),
       'Length >= 8': _password.length >= 8,
       'Length >= 12': _password.length >= 12,
       'Length >= 16': _password.length >= 16,
@@ -67,9 +68,7 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
     final meetsMinimum = characteristics.values.where((v) => v).length >= 4;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Password Strength'),
-      ),
+      appBar: AppBar(title: const Text('Password Strength')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -80,10 +79,14 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
             decoration: InputDecoration(
               labelText: 'Password',
               hintText: 'Enter a password...',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
               suffixIcon: IconButton(
-                icon: Icon(_showPassword ? Icons.visibility : Icons.visibility_off),
+                icon: Icon(
+                  _showPassword ? Icons.visibility : Icons.visibility_off,
+                ),
                 onPressed: () => setState(() => _showPassword = !_showPassword),
               ),
             ),
@@ -106,7 +109,9 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
                         value: (entropy / 120).clamp(0, 1).toDouble(),
                         minHeight: 12,
                         backgroundColor: Colors.grey[300],
-                        valueColor: AlwaysStoppedAnimation(_getStrengthColor(entropy)),
+                        valueColor: AlwaysStoppedAnimation(
+                          _getStrengthColor(entropy),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -138,14 +143,18 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
                   children: [
                     Text('Statistics', style: theme.textTheme.titleSmall),
                     const SizedBox(height: 12),
-                    _StatisticRow(label: 'Length', value: '${_password.length} characters'),
+                    _StatisticRow(
+                      label: 'Length',
+                      value: '${_password.length} characters',
+                    ),
                     _StatisticRow(
                       label: 'Unique Characters',
                       value: _password.split('').toSet().length.toString(),
                     ),
                     _StatisticRow(
                       label: 'Requirement Met',
-                      value: '${characteristics.values.where((v) => v).length}/7',
+                      value:
+                          '${characteristics.values.where((v) => v).length}/7',
                     ),
                   ],
                 ),
@@ -154,12 +163,16 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
             const SizedBox(height: 16),
 
             // Characteristics
-            Text('Character Set Requirements', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              'Character Set Requirements',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 12),
-            ...characteristics.entries.map((e) => _CharacteristicItem(
-              label: e.key,
-              met: e.value,
-            )),
+            ...characteristics.entries.map(
+              (e) => _CharacteristicItem(label: e.key, met: e.value),
+            ),
 
             const SizedBox(height: 16),
             Card(
@@ -179,7 +192,9 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
                             ? 'Meets minimum security requirements'
                             : 'Does not meet minimum security requirements',
                         style: TextStyle(
-                          color: meetsMinimum ? Colors.green[700] : Colors.red[700],
+                          color: meetsMinimum
+                              ? Colors.green[700]
+                              : Colors.red[700],
                         ),
                       ),
                     ),
@@ -189,7 +204,10 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
             ),
           ] else
             Center(
-              child: Text('Enter a password to check its strength', style: theme.textTheme.bodyMedium),
+              child: Text(
+                'Enter a password to check its strength',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
         ],
       ),

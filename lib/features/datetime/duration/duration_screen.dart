@@ -39,8 +39,13 @@ class _DurationScreenState extends State<DurationScreen> {
     );
     if (time == null) return;
     setState(() {
-      final picked =
-          DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      final picked = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
       if (isStart) {
         _start = picked;
       } else {
@@ -64,15 +69,21 @@ class _DurationScreenState extends State<DurationScreen> {
     );
     if (time == null) return;
     setState(() {
-      _addStart = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _addStart = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
     });
   }
 
   void _addDuration() {
     if (_addStart == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pick a start time first')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Pick a start time first')));
       return;
     }
     final d = int.tryParse(_addDays.text) ?? 0;
@@ -103,9 +114,7 @@ class _DurationScreenState extends State<DurationScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Duration Calculator'),
-        actions: [
-          CopyButton(text: breakdown, label: 'Copy'),
-        ],
+        actions: [CopyButton(text: breakdown, label: 'Copy')],
       ),
       body: Column(
         children: [
@@ -140,18 +149,28 @@ class _DurationScreenState extends State<DurationScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Difference',
-                            style: theme.textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700)),
+                        Text(
+                          'Difference',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 8),
-                        Text(breakdown,
-                            style: theme.textTheme.bodyMedium
-                                ?.copyWith(fontFamily: 'monospace')),
+                        Text(
+                          breakdown,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontFamily: 'monospace',
+                          ),
+                        ),
                         const SizedBox(height: 8),
-                        Text('Total seconds: $totalSeconds',
-                            style: theme.textTheme.bodySmall),
-                        Text('Total hours: $totalHours',
-                            style: theme.textTheme.bodySmall),
+                        Text(
+                          'Total seconds: $totalSeconds',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        Text(
+                          'Total hours: $totalHours',
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ],
                     ),
                   ),
@@ -163,9 +182,12 @@ class _DurationScreenState extends State<DurationScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Add duration to start',
-                            style: theme.textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700)),
+                        Text(
+                          'Add duration to start',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         _PickerRow(
                           label: 'Start',
@@ -222,9 +244,12 @@ class _DurationScreenState extends State<DurationScreen> {
                         ),
                         if (_addedResult != null) ...[
                           const SizedBox(height: 8),
-                          Text('Result: ${_fmt(_addedResult!)}',
-                              style: theme.textTheme.bodyMedium
-                                  ?.copyWith(fontFamily: 'monospace')),
+                          Text(
+                            'Result: ${_fmt(_addedResult!)}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontFamily: 'monospace',
+                            ),
+                          ),
                         ],
                       ],
                     ),
@@ -233,10 +258,7 @@ class _DurationScreenState extends State<DurationScreen> {
               ],
             ),
           ),
-          ToolStatusBar(info: [
-            'Total seconds: $totalSeconds',
-            'Days: $days',
-          ]),
+          ToolStatusBar(info: ['Total seconds: $totalSeconds', 'Days: $days']),
         ],
       ),
     );
@@ -265,9 +287,12 @@ class _PickerRow extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelSmall),
               const SizedBox(height: 4),
-              Text(value,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(fontFamily: 'monospace')),
+              Text(
+                value,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
             ],
           ),
         ),

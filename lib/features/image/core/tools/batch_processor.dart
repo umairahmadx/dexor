@@ -41,7 +41,9 @@ class BatchProcessor {
   }) async {
     final results = <BatchResult>[];
     final dir = await getApplicationDocumentsDirectory();
-    final outDir = Directory('${dir.path}/batch_${DateTime.now().millisecondsSinceEpoch}');
+    final outDir = Directory(
+      '${dir.path}/batch_${DateTime.now().millisecondsSinceEpoch}',
+    );
     await outDir.create(recursive: true);
 
     for (int i = 0; i < files.length; i++) {
@@ -77,9 +79,12 @@ class BatchProcessor {
 
         final ext = config.outputFormat;
         final encoded = switch (ext) {
-          'png'  => img.encodePng(image),
-          'webp' => await WebpConverter.encodeImageAsWebp(image, quality: config.quality),
-          _      => img.encodeJpg(image, quality: config.quality),
+          'png' => img.encodePng(image),
+          'webp' => await WebpConverter.encodeImageAsWebp(
+            image,
+            quality: config.quality,
+          ),
+          _ => img.encodeJpg(image, quality: config.quality),
         };
 
         final name = '${_stem(file.path)}_processed.$ext';

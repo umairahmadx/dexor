@@ -26,9 +26,9 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
         _isValid = true;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Invalid JSON: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
       setState(() => _isValid = false);
     }
   }
@@ -42,9 +42,9 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
         _isValid = true;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Invalid JSON: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
       setState(() => _isValid = false);
     }
   }
@@ -60,7 +60,13 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusInfo = _isValid ? ['✓ Valid JSON', '${_input.length} bytes', '${_output.split('\n').length} lines'] : ['✗ Invalid JSON'];
+    final statusInfo = _isValid
+        ? [
+            '✓ Valid JSON',
+            '${_input.length} bytes',
+            '${_output.split('\n').length} lines',
+          ]
+        : ['✗ Invalid JSON'];
 
     return Scaffold(
       appBar: AppBar(
@@ -92,7 +98,12 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text('Input', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Input',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -114,10 +125,16 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Output', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        Text(
+                          'Output',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         DropdownButton<int>(
                           value: _indent,
-                          onChanged: (value) => setState(() => _indent = value!),
+                          onChanged: (value) =>
+                              setState(() => _indent = value!),
                           items: const [
                             DropdownMenuItem(value: 2, child: Text('2 spaces')),
                             DropdownMenuItem(value: 4, child: Text('4 spaces')),
@@ -148,4 +165,3 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
     );
   }
 }
-

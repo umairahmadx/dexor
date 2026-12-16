@@ -21,15 +21,19 @@ class OcrTool {
       final input = InputImage.fromFile(imageFile);
       final result = await recogniser.processImage(input);
 
-      final blocks = result.blocks.map((block) => OcrBlock(
-        text: block.text,
-        boundingBox: ui.Rect.fromLTRB(
-          block.boundingBox.left.toDouble(),
-          block.boundingBox.top.toDouble(),
-          block.boundingBox.right.toDouble(),
-          block.boundingBox.bottom.toDouble(),
-        ),
-      )).toList();
+      final blocks = result.blocks
+          .map(
+            (block) => OcrBlock(
+              text: block.text,
+              boundingBox: ui.Rect.fromLTRB(
+                block.boundingBox.left.toDouble(),
+                block.boundingBox.top.toDouble(),
+                block.boundingBox.right.toDouble(),
+                block.boundingBox.bottom.toDouble(),
+              ),
+            ),
+          )
+          .toList();
 
       return OcrResult(fullText: result.text, blocks: blocks);
     } finally {

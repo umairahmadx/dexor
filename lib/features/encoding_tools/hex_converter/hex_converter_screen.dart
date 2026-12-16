@@ -17,7 +17,9 @@ class _HexConverterScreenState extends State<HexConverterScreen> {
   void _convert() {
     try {
       if (_toHex) {
-        _output = _input.codeUnits.map((c) => c.toRadixString(16).padLeft(2, '0')).join(' ');
+        _output = _input.codeUnits
+            .map((c) => c.toRadixString(16).padLeft(2, '0'))
+            .join(' ');
       } else {
         final hex = _input.replaceAll(' ', '');
         final bytes = <int>[];
@@ -28,7 +30,9 @@ class _HexConverterScreenState extends State<HexConverterScreen> {
       }
       setState(() {});
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
@@ -79,4 +83,3 @@ class _HexConverterScreenState extends State<HexConverterScreen> {
     );
   }
 }
-

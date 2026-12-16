@@ -11,10 +11,7 @@ class ImageRotator {
     final decoded = img.decodeImage(await inputFile.readAsBytes());
     if (decoded == null) throw Exception('Could not decode image');
 
-    final rotated = img.copyRotate(
-      decoded,
-      angle: degrees,
-    );
+    final rotated = img.copyRotate(decoded, angle: degrees);
 
     final dir = await getApplicationDocumentsDirectory();
     final out = File(
@@ -24,15 +21,17 @@ class ImageRotator {
     return out;
   }
 
-  static Future<File> rotate90CW(File f)  => rotate(inputFile: f, degrees: 90);
+  static Future<File> rotate90CW(File f) => rotate(inputFile: f, degrees: 90);
   static Future<File> rotate90CCW(File f) => rotate(inputFile: f, degrees: -90);
-  static Future<File> rotate180(File f)   => rotate(inputFile: f, degrees: 180);
+  static Future<File> rotate180(File f) => rotate(inputFile: f, degrees: 180);
 
   static Future<File> flipHorizontal(File inputFile) async {
     final src = img.decodeImage(await inputFile.readAsBytes())!;
     final flipped = img.flipHorizontal(src);
     final dir = await getApplicationDocumentsDirectory();
-    final out = File('${dir.path}/flipped_h_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final out = File(
+      '${dir.path}/flipped_h_${DateTime.now().millisecondsSinceEpoch}.jpg',
+    );
     await out.writeAsBytes(img.encodeJpg(flipped));
     return out;
   }
@@ -41,7 +40,9 @@ class ImageRotator {
     final src = img.decodeImage(await inputFile.readAsBytes())!;
     final flipped = img.flipVertical(src);
     final dir = await getApplicationDocumentsDirectory();
-    final out = File('${dir.path}/flipped_v_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final out = File(
+      '${dir.path}/flipped_v_${DateTime.now().millisecondsSinceEpoch}.jpg',
+    );
     await out.writeAsBytes(img.encodeJpg(flipped));
     return out;
   }

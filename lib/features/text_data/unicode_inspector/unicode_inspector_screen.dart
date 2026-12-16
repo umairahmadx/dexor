@@ -19,8 +19,9 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
   static String _codePoint(int cp) =>
       'U+${cp.toRadixString(16).toUpperCase().padLeft(4, '0')}';
 
-  static String _hexBytes(List<int> bytes) =>
-      bytes.map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0')).join(' ');
+  static String _hexBytes(List<int> bytes) => bytes
+      .map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0'))
+      .join(' ');
 
   String _summary() {
     final buf = StringBuffer();
@@ -82,7 +83,10 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                           final char = String.fromCharCode(cp);
                           final utf8Bytes = utf8.encode(char);
                           final utf16 = char.codeUnits
-                              .map((u) => 'U+${u.toRadixString(16).toUpperCase().padLeft(4, '0')}')
+                              .map(
+                                (u) =>
+                                    'U+${u.toRadixString(16).toUpperCase().padLeft(4, '0')}',
+                              )
                               .join(' ');
                           return Padding(
                             padding: const EdgeInsets.symmetric(
@@ -97,8 +101,9 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                                   height: 56,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary
-                                        .withValues(alpha: 0.12),
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(
                                       AppTokens.radiusSm,
                                     ),
@@ -125,8 +130,11 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                                             theme,
                                           ),
                                           const SizedBox(width: 12),
-                                          _cell('UTF-16: $utf16',
-                                              AppColors.amber, theme),
+                                          _cell(
+                                            'UTF-16: $utf16',
+                                            AppColors.amber,
+                                            theme,
+                                          ),
                                         ],
                                       ),
                                       const SizedBox(height: 4),

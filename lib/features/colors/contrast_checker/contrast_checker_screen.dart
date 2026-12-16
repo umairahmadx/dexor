@@ -77,7 +77,6 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
     };
   }
 
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -88,7 +87,10 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
       appBar: AppBar(
         title: const Text('Contrast Checker'),
         actions: [
-          CopyButton(text: '${ratio.toStringAsFixed(2)}:1', label: 'Copy Ratio'),
+          CopyButton(
+            text: '${ratio.toStringAsFixed(2)}:1',
+            label: 'Copy Ratio',
+          ),
         ],
       ),
       body: ListView(
@@ -141,15 +143,19 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
           const SizedBox(height: 16),
 
           // WCAG compliance
-          ...wcag.entries.map((e) => _ComplianceCard(
-            label: e.key,
-            compliant: e.value,
-          )),
+          ...wcag.entries.map(
+            (e) => _ComplianceCard(label: e.key, compliant: e.value),
+          ),
 
           const SizedBox(height: 16),
 
           // Color inputs
-          Text('Colors', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'Colors',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 12),
 
           TextField(
@@ -158,7 +164,9 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
               labelText: 'Foreground Color',
               prefixText: '#',
               hintText: 'FFFFFF',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
             controller: TextEditingController(text: _foregroundHex),
@@ -171,7 +179,9 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
               labelText: 'Background Color',
               prefixText: '#',
               hintText: '000000',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
             controller: TextEditingController(text: _backgroundHex),
@@ -257,10 +267,6 @@ class _PresetButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton.tonal(
-      onPressed: onPressed,
-      child: Text(label),
-    );
+    return FilledButton.tonal(onPressed: onPressed, child: Text(label));
   }
 }
-

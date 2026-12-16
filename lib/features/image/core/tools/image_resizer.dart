@@ -16,8 +16,10 @@ class ResizeConfig {
     this.maxDimension = 8000,
     this.maxFileSizeKB = 0,
     this.maintainAspect = true,
-  }) : assert(targetWidth != null || targetHeight != null,
-         'Provide at least one of targetWidth or targetHeight');
+  }) : assert(
+         targetWidth != null || targetHeight != null,
+         'Provide at least one of targetWidth or targetHeight',
+       );
 }
 
 class ImageResizer {
@@ -55,11 +57,7 @@ class ImageResizer {
     rawW = rawW.clamp(1, src.width);
     rawH = rawH.clamp(1, src.height);
 
-    final resized = img.copyResize(
-      src,
-      width: rawW,
-      height: rawH,
-    );
+    final resized = img.copyResize(src, width: rawW, height: rawH);
 
     Uint8List output;
     String ext;
@@ -68,10 +66,14 @@ class ImageResizer {
         output = Uint8List.fromList(img.encodePng(resized));
         ext = 'png';
       case 'webp':
-        output = Uint8List.fromList(img.encodeJpg(resized, quality: jpgQuality));
+        output = Uint8List.fromList(
+          img.encodeJpg(resized, quality: jpgQuality),
+        );
         ext = 'webp';
       default:
-        output = Uint8List.fromList(img.encodeJpg(resized, quality: jpgQuality));
+        output = Uint8List.fromList(
+          img.encodeJpg(resized, quality: jpgQuality),
+        );
         ext = 'jpg';
     }
 

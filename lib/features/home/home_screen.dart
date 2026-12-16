@@ -44,130 +44,132 @@ class HomeScreen extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Preferences',
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(ToolRegistry.preferencesRoute),
+              onPressed: () => Navigator.of(
+                context,
+              ).pushNamed(ToolRegistry.preferencesRoute),
               icon: const Icon(Icons.settings_outlined),
             ),
             const SizedBox(width: 8),
           ],
         ),
-      drawer: isDesktop
-          ? null
-          : Drawer(
-              child: _Sidebar(
-                onSelectTool: (route) => Navigator.of(context).pushNamed(route),
-              ),
-            ),
-      body: SafeArea(
-        child: Row(
-          children: [
-            if (isDesktop)
-              SizedBox(
-                width: compactMode ? 280 : 300,
+        drawer: isDesktop
+            ? null
+            : Drawer(
                 child: _Sidebar(
                   onSelectTool: (route) =>
                       Navigator.of(context).pushNamed(route),
                 ),
               ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.all(pagePadding),
-                children: [
-                  Text(
-                    'Offline-first developer utilities',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+        body: SafeArea(
+          child: Row(
+            children: [
+              if (isDesktop)
+                SizedBox(
+                  width: compactMode ? 280 : 300,
+                  child: _Sidebar(
+                    onSelectTool: (route) =>
+                        Navigator.of(context).pushNamed(route),
+                  ),
+                ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.all(pagePadding),
+                  children: [
+                    Text(
+                      'Offline-first developer utilities',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Pick a tool below or open the command palette — every utility runs fully on your device, no network required.',
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: sectionSpacing,
-                    runSpacing: sectionSpacing,
-                    children: [
-                      const _StatusChip(
-                        label: '100% Local Processing',
-                        color: AppColors.green,
-                      ),
-                      _StatusChip(
-                        label: '${ToolRegistry.all.length} tools registered',
-                        color: theme.colorScheme.primary,
-                      ),
-                      const _StatusChip(
-                        label: 'Command palette ready',
-                        color: AppColors.blue,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: sectionSpacing * 2),
-                  _SectionCard(
-                    title: 'Categories',
-                    child: Wrap(
+                    const SizedBox(height: 8),
+                    Text(
+                      'Pick a tool below or open the command palette — every utility runs fully on your device, no network required.',
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
                       spacing: sectionSpacing,
                       runSpacing: sectionSpacing,
                       children: [
-                        for (final category in ToolRegistry.categories)
-                          _CategoryCard(
-                            category: category,
-                            onTap: () => _openCategory(context, category),
-                          ),
+                        const _StatusChip(
+                          label: '100% Local Processing',
+                          color: AppColors.green,
+                        ),
+                        _StatusChip(
+                          label: '${ToolRegistry.all.length} tools registered',
+                          color: theme.colorScheme.primary,
+                        ),
+                        const _StatusChip(
+                          label: 'Command palette ready',
+                          color: AppColors.blue,
+                        ),
                       ],
                     ),
-                  ),
-                  _SectionCard(
-                    title: 'Recent tools',
-                    child: Wrap(
-                      spacing: sectionSpacing,
-                      runSpacing: sectionSpacing,
-                      children: [
-                        for (final entry in ToolRegistry.recentSeed)
-                          ActionChip(
-                            avatar: Icon(entry.icon, size: 18),
-                            label: Text(entry.name),
-                            onPressed: () =>
-                                Navigator.of(context).pushNamed(entry.route),
-                          ),
-                      ],
+                    SizedBox(height: sectionSpacing * 2),
+                    _SectionCard(
+                      title: 'Categories',
+                      child: Wrap(
+                        spacing: sectionSpacing,
+                        runSpacing: sectionSpacing,
+                        children: [
+                          for (final category in ToolRegistry.categories)
+                            _CategoryCard(
+                              category: category,
+                              onTap: () => _openCategory(context, category),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  _SectionCard(
-                    title: 'Featured tools',
-                    child: GridView.count(
-                      crossAxisCount: MediaQuery.sizeOf(context).width >= 1200
-                          ? 3
-                          : 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: sectionSpacing,
-                      mainAxisSpacing: sectionSpacing,
-                      childAspectRatio: 1.8,
-                      children: [
-                        for (final entry in ToolRegistry.all.take(6))
-                          _ToolCard(
-                            entry: entry,
-                            onTap: () =>
-                                Navigator.of(context).pushNamed(entry.route),
-                          ),
-                      ],
+                    _SectionCard(
+                      title: 'Recent tools',
+                      child: Wrap(
+                        spacing: sectionSpacing,
+                        runSpacing: sectionSpacing,
+                        children: [
+                          for (final entry in ToolRegistry.recentSeed)
+                            ActionChip(
+                              avatar: Icon(entry.icon, size: 18),
+                              label: Text(entry.name),
+                              onPressed: () =>
+                                  Navigator.of(context).pushNamed(entry.route),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  SizedBox(height: sectionSpacing),
-                  _StatusBar(
-                    platformLabel: _platformLabelFor(context),
-                    contextLabel:
-                        'Dashboard ready · tap any route to open a tool shell',
-                  ),
-                ],
+                    _SectionCard(
+                      title: 'Featured tools',
+                      child: GridView.count(
+                        crossAxisCount: MediaQuery.sizeOf(context).width >= 1200
+                            ? 3
+                            : 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisSpacing: sectionSpacing,
+                        mainAxisSpacing: sectionSpacing,
+                        childAspectRatio: 1.8,
+                        children: [
+                          for (final entry in ToolRegistry.all.take(6))
+                            _ToolCard(
+                              entry: entry,
+                              onTap: () =>
+                                  Navigator.of(context).pushNamed(entry.route),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: sectionSpacing),
+                    _StatusBar(
+                      platformLabel: _platformLabelFor(context),
+                      contextLabel:
+                          'Dashboard ready · tap any route to open a tool shell',
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }

@@ -28,10 +28,7 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
 
   List<String> _tokenize(String s) {
     if (_wordLevel) {
-      return RegExp(r'\s+|\S+')
-          .allMatches(s)
-          .map((m) => m.group(0)!)
-          .toList();
+      return RegExp(r'\s+|\S+').allMatches(s).map((m) => m.group(0)!).toList();
     }
     return s.runes.map((r) => String.fromCharCode(r)).toList();
   }
@@ -91,22 +88,26 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
           spans.add(TextSpan(text: op.text, style: base));
         case _Op.insert:
           inserts++;
-          spans.add(TextSpan(
-            text: op.text,
-            style: base.copyWith(
-              color: AppColors.green,
-              decoration: TextDecoration.underline,
+          spans.add(
+            TextSpan(
+              text: op.text,
+              style: base.copyWith(
+                color: AppColors.green,
+                decoration: TextDecoration.underline,
+              ),
             ),
-          ));
+          );
         case _Op.delete:
           deletes++;
-          spans.add(TextSpan(
-            text: op.text,
-            style: base.copyWith(
-              color: AppColors.red,
-              decoration: TextDecoration.lineThrough,
+          spans.add(
+            TextSpan(
+              text: op.text,
+              style: base.copyWith(
+                color: AppColors.red,
+                decoration: TextDecoration.lineThrough,
+              ),
             ),
-          ));
+          );
       }
     }
 

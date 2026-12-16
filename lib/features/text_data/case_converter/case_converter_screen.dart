@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 class CaseConverterScreen extends StatefulWidget {
   const CaseConverterScreen({super.key});
 
@@ -15,7 +14,14 @@ class _CaseConverterScreenState extends State<CaseConverterScreen> {
     return {
       'lowercase': _input.toLowerCase(),
       'UPPERCASE': _input.toUpperCase(),
-      'Title Case': _input.split(' ').map((w) => w.isEmpty ? '' : w[0].toUpperCase() + w.substring(1).toLowerCase()).join(' '),
+      'Title Case': _input
+          .split(' ')
+          .map(
+            (w) => w.isEmpty
+                ? ''
+                : w[0].toUpperCase() + w.substring(1).toLowerCase(),
+          )
+          .join(' '),
       'camelCase': _toCamelCase(_input),
       'snake_case': _toSnakeCase(_input),
       'kebab-case': _toKebabCase(_input),
@@ -25,20 +31,49 @@ class _CaseConverterScreenState extends State<CaseConverterScreen> {
 
   String _toCamelCase(String str) {
     final words = str.split(RegExp(r'[\s_-]+'));
-    return words.asMap().entries.map((e) => e.key == 0 ? e.value.toLowerCase() : (e.value.isEmpty ? '' : e.value[0].toUpperCase() + e.value.substring(1).toLowerCase())).join();
+    return words
+        .asMap()
+        .entries
+        .map(
+          (e) => e.key == 0
+              ? e.value.toLowerCase()
+              : (e.value.isEmpty
+                    ? ''
+                    : e.value[0].toUpperCase() +
+                          e.value.substring(1).toLowerCase()),
+        )
+        .join();
   }
 
   String _toSnakeCase(String str) {
-    return str.replaceAllMapped(RegExp(r'[a-z][A-Z]'), (m) => '${m.group(0)![0]}_${m.group(0)![1]}').toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+    return str
+        .replaceAllMapped(
+          RegExp(r'[a-z][A-Z]'),
+          (m) => '${m.group(0)![0]}_${m.group(0)![1]}',
+        )
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\s-]+'), '_');
   }
 
   String _toKebabCase(String str) {
-    return str.replaceAllMapped(RegExp(r'[a-z][A-Z]'), (m) => '${m.group(0)![0]}-${m.group(0)![1]}').toLowerCase().replaceAll(RegExp(r'[\s_]+'), '-');
+    return str
+        .replaceAllMapped(
+          RegExp(r'[a-z][A-Z]'),
+          (m) => '${m.group(0)![0]}-${m.group(0)![1]}',
+        )
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\s_]+'), '-');
   }
 
   String _toPascalCase(String str) {
     final words = str.split(RegExp(r'[\s_-]+'));
-    return words.map((w) => w.isEmpty ? '' : w[0].toUpperCase() + w.substring(1).toLowerCase()).join();
+    return words
+        .map(
+          (w) => w.isEmpty
+              ? ''
+              : w[0].toUpperCase() + w.substring(1).toLowerCase(),
+        )
+        .join();
   }
 
   @override
@@ -46,9 +81,7 @@ class _CaseConverterScreenState extends State<CaseConverterScreen> {
     final conversions = _convert();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Case Converter'),
-      ),
+      appBar: AppBar(title: const Text('Case Converter')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -56,12 +89,16 @@ class _CaseConverterScreenState extends State<CaseConverterScreen> {
             onChanged: (value) => setState(() => _input = value),
             decoration: InputDecoration(
               hintText: 'Enter text...',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
           ),
           const SizedBox(height: 16),
-          ...conversions.entries.map((e) => _ConversionCard(label: e.key, value: e.value)),
+          ...conversions.entries.map(
+            (e) => _ConversionCard(label: e.key, value: e.value),
+          ),
         ],
       ),
     );
@@ -89,16 +126,21 @@ class _ConversionCard extends StatelessWidget {
                   children: [
                     Text(label, style: Theme.of(context).textTheme.labelSmall),
                     const SizedBox(height: 4),
-                    Text(value, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+                    Text(
+                      value,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                    ),
                   ],
                 ),
               ),
               IconButton(
                 icon: const Icon(Icons.copy),
                 onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('$label copied!')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('$label copied!')));
                 },
               ),
             ],
@@ -108,4 +150,3 @@ class _ConversionCard extends StatelessWidget {
     );
   }
 }
-

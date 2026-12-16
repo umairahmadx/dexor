@@ -58,11 +58,14 @@ class ImageSplitter {
       src,
       x: ((src.width - side) / 2).round(),
       y: ((src.height - side) / 2).round(),
-      width: side, height: side,
+      width: side,
+      height: side,
     );
 
     final dir = await getApplicationDocumentsDirectory();
-    final tmpFile = File('${dir.path}/ig_sq_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    final tmpFile = File(
+      '${dir.path}/ig_sq_${DateTime.now().millisecondsSinceEpoch}.jpg',
+    );
     await tmpFile.writeAsBytes(img.encodeJpg(square));
 
     try {
@@ -94,7 +97,8 @@ class ImageSplitter {
       for (int col = 0; col < xs.length - 1; col++) {
         final tile = img.copyCrop(
           src,
-          x: xs[col], y: ys[row],
+          x: xs[col],
+          y: ys[row],
           width: xs[col + 1] - xs[col],
           height: ys[row + 1] - ys[row],
         );

@@ -23,20 +23,30 @@ class _JwtDecoderScreenState extends State<JwtDecoderScreen> {
       final parts = _token.split('.');
       if (parts.length != 3) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('JWT must have 3 parts separated by dots')),
+          const SnackBar(
+            content: Text('JWT must have 3 parts separated by dots'),
+          ),
         );
         return;
       }
 
-      _header = jsonEncode(jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[0])))));
-      _payload = jsonEncode(jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1])))));
+      _header = jsonEncode(
+        jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[0]))),
+        ),
+      );
+      _payload = jsonEncode(
+        jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+        ),
+      );
       _signature = parts[2];
 
       setState(() => _isValid = true);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
       setState(() => _isValid = false);
     }
   }
@@ -57,7 +67,9 @@ class _JwtDecoderScreenState extends State<JwtDecoderScreen> {
             },
             decoration: InputDecoration(
               hintText: 'Paste JWT token...',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
           ),
@@ -68,7 +80,10 @@ class _JwtDecoderScreenState extends State<JwtDecoderScreen> {
             _JwtCard(title: 'Signature', content: _signature),
           ] else
             Center(
-              child: Text('Enter a valid JWT token', style: theme.textTheme.bodyMedium),
+              child: Text(
+                'Enter a valid JWT token',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
         ],
       ),
@@ -95,12 +110,22 @@ class _JwtCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   CopyButton(text: content, label: 'Copy'),
                 ],
               ),
               const SizedBox(height: 8),
-              Text(content, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+              Text(
+                content,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              ),
             ],
           ),
         ),
@@ -108,4 +133,3 @@ class _JwtCard extends StatelessWidget {
     );
   }
 }
-

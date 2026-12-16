@@ -40,15 +40,15 @@ class _ImageCompressorScreenState extends State<ImageCompressorScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Compressed: ${result.path}')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Compressed: ${result.path}')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -117,7 +117,9 @@ class _ImageCompressorScreenState extends State<ImageCompressorScreen> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: _isProcessing || _selectedFile == null ? null : _compress,
+            onPressed: _isProcessing || _selectedFile == null
+                ? null
+                : _compress,
             child: _isProcessing
                 ? const SizedBox(
                     height: 20,

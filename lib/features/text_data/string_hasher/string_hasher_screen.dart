@@ -49,7 +49,12 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text('Text', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Text',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -75,8 +80,14 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
                       items: const [
                         DropdownMenuItem(value: 'MD5', child: Text('MD5')),
                         DropdownMenuItem(value: 'SHA-1', child: Text('SHA-1')),
-                        DropdownMenuItem(value: 'SHA-256', child: Text('SHA-256')),
-                        DropdownMenuItem(value: 'SHA-512', child: Text('SHA-512')),
+                        DropdownMenuItem(
+                          value: 'SHA-256',
+                          child: Text('SHA-256'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'SHA-512',
+                          child: Text('SHA-512'),
+                        ),
                       ],
                     ),
                   ),
@@ -96,10 +107,14 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
               ),
             ),
           ),
-           ToolStatusBar(info: ['${_input.length} bytes', hash.isNotEmpty ? '${hash.substring(0, 16)}...' : '']),
+          ToolStatusBar(
+            info: [
+              '${_input.length} bytes',
+              hash.isNotEmpty ? '${hash.substring(0, 16)}...' : '',
+            ],
+          ),
         ],
       ),
     );
   }
 }
-

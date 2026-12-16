@@ -6,7 +6,10 @@ import 'package:path_provider/path_provider.dart';
 
 class WebpConverter {
   // The `image` package cannot encode WebP, so route through flutter_image_compress.
-  static Future<Uint8List> encodeImageAsWebp(img.Image image, {int quality = 85}) async {
+  static Future<Uint8List> encodeImageAsWebp(
+    img.Image image, {
+    int quality = 85,
+  }) async {
     final intermediate = img.encodeJpg(image, quality: quality);
     return FlutterImageCompress.compressWithList(
       intermediate,
@@ -40,10 +43,12 @@ class WebpConverter {
   }) async {
     final dir = await getApplicationDocumentsDirectory();
     final ext = outputFormat == 'png' ? 'png' : 'jpg';
-    final outPath = '${dir.path}/from_webp_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final outPath =
+        '${dir.path}/from_webp_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
     final result = await FlutterImageCompress.compressAndGetFile(
-      webpFile.path, outPath,
+      webpFile.path,
+      outPath,
       format: ext == 'png' ? CompressFormat.png : CompressFormat.jpeg,
       quality: quality,
     );

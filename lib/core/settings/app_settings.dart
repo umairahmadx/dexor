@@ -78,12 +78,12 @@ class AppSettings extends ChangeNotifier {
   }
 
   Map<String, dynamic> toJson() => {
-        'themeMode': _themeMode.name,
-        'compactMode': _compactMode,
-        'fontScale': _fontScale,
-        'accentIndex': _accentIndex,
-        'offlineMode': _offlineMode,
-      };
+    'themeMode': _themeMode.name,
+    'compactMode': _compactMode,
+    'fontScale': _fontScale,
+    'accentIndex': _accentIndex,
+    'offlineMode': _offlineMode,
+  };
 
   void applyJson(Map<String, dynamic> json) {
     if (json case {'themeMode': final String name}) {

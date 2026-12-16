@@ -13,7 +13,10 @@ class GradientScreen extends StatefulWidget {
 }
 
 class _GradientScreenState extends State<GradientScreen> {
-  final List<Color> _colors = [const Color(0xFF000000), const Color(0xFFFFFFFF)];
+  final List<Color> _colors = [
+    const Color(0xFF000000),
+    const Color(0xFFFFFFFF),
+  ];
   final List<TextEditingController> _controllers = [
     TextEditingController(text: '000000'),
     TextEditingController(text: 'FFFFFF'),
@@ -49,7 +52,9 @@ class _GradientScreenState extends State<GradientScreen> {
     if (color == null) {
       if (value.replaceAll('#', '').trim().isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invalid hex. Use 6 hex digits (e.g. FF8800).')),
+          const SnackBar(
+            content: Text('Invalid hex. Use 6 hex digits (e.g. FF8800).'),
+          ),
         );
       }
       return;
@@ -175,8 +180,9 @@ class _GradientScreenState extends State<GradientScreen> {
                         prefixText: '#',
                         hintText: 'RRGGBB',
                         border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppTokens.radiusSm),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusSm,
+                          ),
                         ),
                         contentPadding: const EdgeInsets.all(12),
                       ),

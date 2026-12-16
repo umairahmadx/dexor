@@ -8,7 +8,8 @@ class PasswordGeneratorScreen extends StatefulWidget {
   const PasswordGeneratorScreen({super.key});
 
   @override
-  State<PasswordGeneratorScreen> createState() => _PasswordGeneratorScreenState();
+  State<PasswordGeneratorScreen> createState() =>
+      _PasswordGeneratorScreenState();
 }
 
 class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
@@ -96,9 +97,7 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Password Generator'),
-        actions: [
-          CopyButton(text: _generated, label: 'Copy'),
-        ],
+        actions: [CopyButton(text: _generated, label: 'Copy')],
       ),
       body: Column(
         children: [
@@ -194,10 +193,7 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
               ],
             ),
           ),
-          ToolStatusBar(info: [
-            'Length: $_length',
-            'Strength: $_strength',
-          ]),
+          ToolStatusBar(info: ['Length: $_length', 'Strength: $_strength']),
         ],
       ),
     );

@@ -9,7 +9,7 @@ class PassportStandard {
   final double widthMm;
   final double heightMm;
 
-  int get widthPx  => (widthMm  / 25.4 * 300).round();
+  int get widthPx => (widthMm / 25.4 * 300).round();
   int get heightPx => (heightMm / 25.4 * 300).round();
 
   const PassportStandard({
@@ -20,13 +20,48 @@ class PassportStandard {
   });
 
   static const standards = [
-    PassportStandard(country: 'India',       name: 'Passport / Visa', widthMm: 35, heightMm: 45),
-    PassportStandard(country: 'USA',         name: 'US Passport',     widthMm: 50.8, heightMm: 50.8),
-    PassportStandard(country: 'UK',          name: 'UK Passport',     widthMm: 35, heightMm: 45),
-    PassportStandard(country: 'Schengen EU', name: 'EU Visa',         widthMm: 35, heightMm: 45),
-    PassportStandard(country: 'China',       name: 'China Passport',  widthMm: 33, heightMm: 48),
-    PassportStandard(country: 'Canada',      name: 'Canada Passport', widthMm: 50, heightMm: 70),
-    PassportStandard(country: 'Australia',   name: 'AU Passport',     widthMm: 35, heightMm: 45),
+    PassportStandard(
+      country: 'India',
+      name: 'Passport / Visa',
+      widthMm: 35,
+      heightMm: 45,
+    ),
+    PassportStandard(
+      country: 'USA',
+      name: 'US Passport',
+      widthMm: 50.8,
+      heightMm: 50.8,
+    ),
+    PassportStandard(
+      country: 'UK',
+      name: 'UK Passport',
+      widthMm: 35,
+      heightMm: 45,
+    ),
+    PassportStandard(
+      country: 'Schengen EU',
+      name: 'EU Visa',
+      widthMm: 35,
+      heightMm: 45,
+    ),
+    PassportStandard(
+      country: 'China',
+      name: 'China Passport',
+      widthMm: 33,
+      heightMm: 48,
+    ),
+    PassportStandard(
+      country: 'Canada',
+      name: 'Canada Passport',
+      widthMm: 50,
+      heightMm: 70,
+    ),
+    PassportStandard(
+      country: 'Australia',
+      name: 'AU Passport',
+      widthMm: 35,
+      heightMm: 45,
+    ),
   ];
 }
 
@@ -94,7 +129,8 @@ class PassportPhotoMaker {
     for (int row = 0; row < rows; row++) {
       for (int col = 0; col < cols; col++) {
         img.compositeImage(
-          sheet, photo,
+          sheet,
+          photo,
           dstX: paddingX + col * (tW + paddingX),
           dstY: paddingY + row * (tH + paddingY),
         );

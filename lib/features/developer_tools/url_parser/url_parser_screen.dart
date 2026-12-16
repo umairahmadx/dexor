@@ -51,9 +51,7 @@ class _UrlParserScreenState extends State<UrlParserScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('URL Parser'),
-        actions: [
-          if (_parsed != null) CopyButton(text: _url, label: 'Copy'),
-        ],
+        actions: [if (_parsed != null) CopyButton(text: _url, label: 'Copy')],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -65,31 +63,49 @@ class _UrlParserScreenState extends State<UrlParserScreen> {
             },
             decoration: InputDecoration(
               hintText: 'Paste URL here...',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
           ),
           const SizedBox(height: 16),
           if (_error != null)
             Center(
-              child: Text('Invalid URL: $_error', style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red)),
+              child: Text(
+                'Invalid URL: $_error',
+                style: theme.textTheme.bodyMedium?.copyWith(color: Colors.red),
+              ),
             )
           else if (_parsed != null && _parsed!.hasScheme) ...[
             _UrlBit(label: 'Scheme', value: _parsed!.scheme),
             _UrlBit(label: 'Host', value: _parsed!.host),
-            _UrlBit(label: 'Port', value: _parsed!.hasPort ? _parsed!.port.toString() : ''),
+            _UrlBit(
+              label: 'Port',
+              value: _parsed!.hasPort ? _parsed!.port.toString() : '',
+            ),
             _UrlBit(label: 'Path', value: _parsed!.path),
             _UrlBit(label: 'Query', value: _parsed!.query),
             _UrlBit(label: 'Fragment', value: _parsed!.fragment),
             _UrlBit(label: 'Origin', value: _safeOrigin(_parsed!)),
             if (_parsed!.queryParameters.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text('Query Parameters', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              ..._parsed!.queryParameters.entries.map((e) => _QueryBit(param: e.key, value: e.value)),
+              Text(
+                'Query Parameters',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              ..._parsed!.queryParameters.entries.map(
+                (e) => _QueryBit(param: e.key, value: e.value),
+              ),
             ],
           ] else
             Center(
-              child: Text('Enter a URL to parse', style: theme.textTheme.bodyMedium),
+              child: Text(
+                'Enter a URL to parse',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
         ],
       ),
@@ -118,7 +134,12 @@ class _UrlBit extends StatelessWidget {
             children: [
               Text(label, style: theme.textTheme.labelSmall),
               const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+              Text(
+                value,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
             ],
           ),
         ),

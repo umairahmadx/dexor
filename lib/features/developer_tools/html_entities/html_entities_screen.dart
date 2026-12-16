@@ -87,4 +87,3 @@ class _HtmlEntitiesScreenState extends State<HtmlEntitiesScreen> {
     );
   }
 }
-

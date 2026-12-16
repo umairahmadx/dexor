@@ -105,16 +105,24 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
 
       case 'analogous':
         // 3 colors 30° apart
-        palette.add(_hslToColor(HSL((baseHsl.h + 330) % 360, baseHsl.s, baseHsl.l)));
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 330) % 360, baseHsl.s, baseHsl.l)),
+        );
         palette.add(_hslToColor(baseHsl));
-        palette.add(_hslToColor(HSL((baseHsl.h + 30) % 360, baseHsl.s, baseHsl.l)));
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 30) % 360, baseHsl.s, baseHsl.l)),
+        );
         break;
 
       case 'triadic':
         // 3 colors 120° apart
         palette.add(_hslToColor(baseHsl));
-        palette.add(_hslToColor(HSL((baseHsl.h + 120) % 360, baseHsl.s, baseHsl.l)));
-        palette.add(_hslToColor(HSL((baseHsl.h + 240) % 360, baseHsl.s, baseHsl.l)));
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 120) % 360, baseHsl.s, baseHsl.l)),
+        );
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 240) % 360, baseHsl.s, baseHsl.l)),
+        );
         break;
 
       case 'shades':
@@ -157,9 +165,7 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Palette Generator'),
-      ),
+      appBar: AppBar(title: const Text('Palette Generator')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -170,7 +176,9 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
               labelText: 'Base Color (Hex)',
               prefixText: '#',
               hintText: 'FF5733',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               contentPadding: const EdgeInsets.all(12),
             ),
             controller: TextEditingController(text: _baseColorHex),
@@ -239,7 +247,12 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
           const SizedBox(height: 24),
 
           // Generated palette
-          Text('Generated Palette', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'Generated Palette',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 12),
           ..._generatedPalette.map((color) => _PaletteColorCard(color: color)),
         ],
@@ -292,9 +305,9 @@ class _PaletteColorCard extends StatelessWidget {
       child: Card(
         child: InkWell(
           onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('#$hex copied!')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('#$hex copied!')));
           },
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -315,7 +328,12 @@ class _PaletteColorCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('HEX', style: theme.textTheme.labelSmall),
-                      Text('#$hex', style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace')),
+                      Text(
+                        '#$hex',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -336,4 +354,3 @@ class HSL {
 
   HSL(this.h, this.s, this.l);
 }
-
