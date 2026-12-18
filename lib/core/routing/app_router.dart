@@ -29,6 +29,10 @@ import 'package:dexor/features/image/ocr/ocr_screen.dart';
 import 'package:dexor/features/image/qr_generator/qr_generator_screen.dart';
 import 'package:dexor/features/image/social_media_resizer/social_media_resizer_screen.dart';
 import 'package:dexor/features/image/batch_processor/batch_processor_screen.dart';
+import 'package:dexor/features/image/image_cropper/image_cropper_screen.dart';
+import 'package:dexor/features/image/image_splitter/image_splitter_screen.dart';
+import 'package:dexor/features/image/passport_photo/passport_photo_screen.dart';
+import 'package:dexor/features/image/transparent_png/transparent_png_screen.dart';
 import 'package:dexor/features/image/svg_optimizer/svg_optimizer_screen.dart';
 import 'package:dexor/features/image/exif_viewer/exif_viewer_screen.dart';
 import 'package:dexor/features/colors/contrast_checker/contrast_checker_screen.dart';
@@ -258,6 +262,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const BatchProcessorScreen(),
+      );
+    }
+
+    if (name == '/image/cropper') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageCropperScreen(),
+      );
+    }
+
+    if (name == '/image/splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageSplitterScreen(),
+      );
+    }
+
+    if (name == '/image/passport') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PassportPhotoScreen(),
+      );
+    }
+
+    if (name == '/image/transparent-png') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TransparentPngScreen(),
       );
     }
 

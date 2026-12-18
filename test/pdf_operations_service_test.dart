@@ -24,46 +24,39 @@ void main() {
     );
   });
 
-  test(
-    'organizes pages with merge, split, delete, rotate, rearrange, and numbering',
-    () async {
-      final first = _picked(
-        'first.pdf',
-        _samplePdf(['First page', 'Second page']),
-      );
-      final second = _picked('second.pdf', _samplePdf(['Third page']));
+  test('organizes pages with merge, split, delete, rotate, rearrange, and numbering', () async {
+    final first = _picked(
+      'first.pdf',
+      _samplePdf(['First page', 'Second page']),
+    );
+    final second = _picked('second.pdf', _samplePdf(['Third page']));
 
-      final merged = await service.mergePdfs([first, second]);
-      final mergedFile = _picked('merged.pdf', merged.bytes);
-      expect(service.pageCount(mergedFile), 3);
+    final merged = await service.mergePdfs([first, second]);
+    final mergedFile = _picked('merged.pdf', merged.bytes);
+    expect(service.pageCount(mergedFile), 3);
 
-      final split = await service.splitPdf(
-        mergedFile,
-        startPage: 1,
-        endPage: 1,
-      );
-      expect(service.pageCount(_picked('split.pdf', split.bytes)), 1);
+    final split = await service.splitPdf(mergedFile, startPage: 1, endPage: 1);
+    expect(service.pageCount(_picked('split.pdf', split.bytes)), 1);
 
-      final deleted = await service.deletePages(mergedFile, [0]);
-      expect(service.pageCount(_picked('deleted.pdf', deleted.bytes)), 2);
+    final deleted = await service.deletePages(mergedFile, [0]);
+    expect(service.pageCount(_picked('deleted.pdf', deleted.bytes)), 2);
 
-      final rotated = await service.rotatePages(
-        mergedFile,
-        selection: const PdfPageSelection(allPages: true),
-        degrees: 90,
-      );
-      expect(service.pageCount(_picked('rotated.pdf', rotated.bytes)), 3);
+    final rotated = await service.rotatePages(
+      mergedFile,
+      selection: const PdfPageSelection(allPages: true),
+      degrees: 90,
+    );
+    expect(service.pageCount(_picked('rotated.pdf', rotated.bytes)), 3);
 
-      final rearranged = await service.rearrangePages(mergedFile, [2, 0]);
-      expect(service.pageCount(_picked('rearranged.pdf', rearranged.bytes)), 2);
+    final rearranged = await service.rearrangePages(mergedFile, [2, 0]);
+    expect(service.pageCount(_picked('rearranged.pdf', rearranged.bytes)), 2);
 
-      final numbered = await service.addPageNumbers(mergedFile);
-      expect(
-        await service.extractText(_picked('numbered.pdf', numbered.bytes)),
-        contains('Page 1 of 3'),
-      );
-    },
-  );
+    final numbered = await service.addPageNumbers(mergedFile);
+    expect(
+      await service.extractText(_picked('numbered.pdf', numbered.bytes)),
+      contains('Page 1 of 3'),
+    );
+  });
 
   test('edits metadata', () async {
     final input = _picked('metadata.pdf', _samplePdf(['Metadata']));

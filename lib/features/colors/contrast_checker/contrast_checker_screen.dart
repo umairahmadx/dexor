@@ -16,35 +16,61 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
   String _backgroundHex = '000000';
   Color _fgColor = const Color(0xFFFFFFFF);
   Color _bgColor = const Color(0xFF000000);
+  final _fgController = TextEditingController(text: 'FFFFFF');
+  final _bgController = TextEditingController(text: '000000');
+
+  @override
+  void dispose() {
+    _fgController.dispose();
+    _bgController.dispose();
+    super.dispose();
+  }
 
   void _updateForeground(String hex) {
-    try {
-      final clean = hex.replaceAll('#', '').toUpperCase();
-      if (clean.length == 6) {
-        final color = Color(int.parse('FF$clean', radix: 16));
-        setState(() {
-          _fgColor = color;
-          _foregroundHex = clean;
-        });
-      }
-    } catch (e) {
-      // Invalid input
-    }
+    final color = _parseHex(hex);
+    if (color == null) return;
+    setState(() {
+      _fgColor = color;
+      _foregroundHex = _normalizedHex(hex);
+    });
   }
 
   void _updateBackground(String hex) {
-    try {
-      final clean = hex.replaceAll('#', '').toUpperCase();
-      if (clean.length == 6) {
-        final color = Color(int.parse('FF$clean', radix: 16));
-        setState(() {
-          _bgColor = color;
-          _backgroundHex = clean;
-        });
-      }
-    } catch (e) {
-      // Invalid input
+    final color = _parseHex(hex);
+    if (color == null) return;
+    setState(() {
+      _bgColor = color;
+      _backgroundHex = _normalizedHex(hex);
+    });
+  }
+
+  static String _normalizedHex(String hex) {
+    return hex.replaceAll('#', '').trim().toUpperCase();
+  }
+
+  static Color? _parseHex(String hex) {
+    var clean = _normalizedHex(hex);
+    if (clean.length == 3) {
+      clean = clean.split('').map((c) => '$c$c').join();
     }
+    if (!RegExp(r'^[0-9A-F]{6}$').hasMatch(clean)) return null;
+    return Color(int.parse('FF$clean', radix: 16));
+  }
+
+  void _applyPreset(String foreground, String background) {
+    _fgController.text = foreground;
+    _bgController.text = background;
+    _updateForeground(foreground);
+    _updateBackground(background);
+  }
+
+  void _swapColors() {
+    final fg = _foregroundHex;
+    final bg = _backgroundHex;
+    _fgController.text = bg;
+    _bgController.text = fg;
+    _updateForeground(bg);
+    _updateBackground(fg);
   }
 
   double _getRelativeLuminance(Color color) {
@@ -87,6 +113,11 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
       appBar: AppBar(
         title: const Text('Contrast Checker'),
         actions: [
+          IconButton(
+            tooltip: 'Swap foreground and background',
+            onPressed: _swapColors,
+            icon: const Icon(Icons.swap_vert),
+          ),
           CopyButton(
             text: '${ratio.toStringAsFixed(2)}:1',
             label: 'Copy Ratio',
@@ -169,7 +200,7 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
               ),
               contentPadding: const EdgeInsets.all(12),
             ),
-            controller: TextEditingController(text: _foregroundHex),
+            controller: _fgController,
           ),
           const SizedBox(height: 12),
 
@@ -184,7 +215,7 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
               ),
               contentPadding: const EdgeInsets.all(12),
             ),
-            controller: TextEditingController(text: _backgroundHex),
+            controller: _bgController,
           ),
           const SizedBox(height: 16),
 
@@ -197,26 +228,17 @@ class _ContrastCheckerScreenState extends State<ContrastCheckerScreen> {
               children: [
                 _PresetButton(
                   label: 'Black on White',
-                  onPressed: () {
-                    _updateForeground('000000');
-                    _updateBackground('FFFFFF');
-                  },
+                  onPressed: () => _applyPreset('000000', 'FFFFFF'),
                 ),
                 const SizedBox(width: 8),
                 _PresetButton(
                   label: 'White on Black',
-                  onPressed: () {
-                    _updateForeground('FFFFFF');
-                    _updateBackground('000000');
-                  },
+                  onPressed: () => _applyPreset('FFFFFF', '000000'),
                 ),
                 const SizedBox(width: 8),
                 _PresetButton(
                   label: 'Blue on White',
-                  onPressed: () {
-                    _updateForeground('0000FF');
-                    _updateBackground('FFFFFF');
-                  },
+                  onPressed: () => _applyPreset('0000FF', 'FFFFFF'),
                 ),
               ],
             ),

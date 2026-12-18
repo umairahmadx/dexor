@@ -275,6 +275,42 @@ class ToolRegistry {
       '/image/batch',
       ['batch', 'multiple', 'bulk', 'process'],
     ),
+    _tool(
+      'image-cropper',
+      'Image Cropper',
+      'Crop images interactively or to a locked aspect ratio.',
+      Icons.crop,
+      'Image',
+      '/image/cropper',
+      ['crop', 'trim', 'aspect', 'square'],
+    ),
+    _tool(
+      'image-splitter',
+      'Image Splitter',
+      'Split images into grids, Instagram tiles, or custom cuts.',
+      Icons.grid_on,
+      'Image',
+      '/image/splitter',
+      ['split', 'grid', 'tiles', 'instagram'],
+    ),
+    _tool(
+      'passport-photo',
+      'Passport Photo Maker',
+      'Create print-ready passport photo sheets.',
+      Icons.badge,
+      'Image',
+      '/image/passport',
+      ['passport', 'visa', 'photo', 'id'],
+    ),
+    _tool(
+      'transparent-png',
+      'Transparent PNG Maker',
+      'Remove a solid background color to transparent.',
+      Icons.layers_clear,
+      'Image',
+      '/image/transparent-png',
+      ['transparent', 'png', 'background', 'color'],
+    ),
 
     // PDF tools.
     _tool(

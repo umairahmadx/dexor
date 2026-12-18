@@ -1,6 +1,7 @@
 import 'dart:convert' show utf8;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_tokens.dart';
@@ -23,31 +24,105 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
       .map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0'))
       .join(' ');
 
-  String _summary() {
-    final buf = StringBuffer();
-    for (final cp in _text.runes) {
-      final char = String.fromCharCode(cp);
-      final utf8Bytes = utf8.encode(char);
-      final utf16 = char.codeUnits
+  static bool _isRegionalIndicator(int rune) =>
+      rune >= 0x1F1E6 && rune <= 0x1F1FF;
+
+  static bool _isExtend(int rune) {
+    return (rune >= 0x0300 && rune <= 0x036F) ||
+        (rune >= 0x1AB0 && rune <= 0x1AFF) ||
+        (rune >= 0x1DC0 && rune <= 0x1DFF) ||
+        (rune >= 0x20D0 && rune <= 0x20FF) ||
+        (rune >= 0xFE20 && rune <= 0xFE2F) ||
+        (rune >= 0xFE00 && rune <= 0xFE0F) ||
+        (rune >= 0x1F3FB && rune <= 0x1F3FF) ||
+        (rune >= 0xE0020 && rune <= 0xE007F) ||
+        rune == 0x200D ||
+        rune == 0x20E3;
+  }
+
+  static List<List<int>> _graphemes(String text) {
+    final runes = text.runes.toList();
+    final clusters = <List<int>>[];
+    var i = 0;
+    while (i < runes.length) {
+      final cluster = <int>[runes[i]];
+      i++;
+      if (_isRegionalIndicator(cluster.first) &&
+          i < runes.length &&
+          _isRegionalIndicator(runes[i])) {
+        cluster.add(runes[i]);
+        i++;
+      }
+      while (i < runes.length) {
+        final rune = runes[i];
+        if (_isExtend(rune) || cluster.last == 0x200D) {
+          cluster.add(rune);
+          i++;
+        } else {
+          break;
+        }
+      }
+      clusters.add(cluster);
+    }
+    return clusters;
+  }
+
+  static String _displayCluster(List<int> cluster) {
+    final buffer = StringBuffer();
+    for (final rune in cluster) {
+      if (rune == 0x0A) {
+        buffer.write(r'\n');
+      } else if (rune == 0x0D) {
+        buffer.write(r'\r');
+      } else if (rune == 0x09) {
+        buffer.write(r'\t');
+      } else if (rune == 0x20) {
+        buffer.write('␠');
+      } else if (rune < 0x20 || (rune >= 0x7F && rune < 0xA0)) {
+        buffer.write(_codePoint(rune));
+      } else {
+        buffer.writeCharCode(rune);
+      }
+    }
+    return buffer.toString();
+  }
+
+  String _summary(List<List<int>> clusters) {
+    final buffer = StringBuffer();
+    for (final cluster in clusters) {
+      final text = String.fromCharCodes(cluster);
+      final utf8Bytes = utf8.encode(text);
+      final utf16 = text.codeUnits
           .map((u) => u.toRadixString(16).toUpperCase().padLeft(4, '0'))
           .join(' ');
-      buf.writeln(
-        '${_codePoint(cp)}\t$char\tutf8: ${_hexBytes(utf8Bytes)}\tutf16: $utf16',
+      final points = cluster.map(_codePoint).join(' ');
+      buffer.writeln(
+        '$points\t"${_displayCluster(cluster)}"\t'
+        'utf8: ${_hexBytes(utf8Bytes)}\tutf16: $utf16',
       );
     }
-    return buf.toString();
+    return buffer.toString();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final runes = _text.runes.toList();
-    final summary = _summary();
+    final clusters = _graphemes(_text);
+    final summary = _summary(clusters);
+    final codePointCount = _text.runes.length;
+    final utf8Length = utf8.encode(_text).length;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Unicode Inspector'),
-        actions: [CopyButton(text: summary, label: 'Copy')],
+        actions: [
+          if (_text.isNotEmpty) CopyButton(text: summary, label: 'Copy'),
+          IconButton(
+            tooltip: 'Clear',
+            onPressed: _text.isEmpty ? null : () => setState(() => _text = ''),
+            icon: const Icon(Icons.clear_all),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -66,28 +141,30 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
               ),
               right: Container(
                 padding: const EdgeInsets.all(AppTokens.spacingMd),
-                child: runes.isEmpty
+                child: clusters.isEmpty
                     ? Center(
                         child: Text(
-                          'Rune breakdown will appear here.',
+                          'Grapheme breakdown will appear here.',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.outline,
                           ),
                         ),
                       )
                     : ListView.separated(
-                        itemCount: runes.length,
+                        itemCount: clusters.length,
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
-                          final cp = runes[index];
-                          final char = String.fromCharCode(cp);
-                          final utf8Bytes = utf8.encode(char);
-                          final utf16 = char.codeUnits
+                          final cluster = clusters[index];
+                          final text = String.fromCharCodes(cluster);
+                          final utf8Bytes = utf8.encode(text);
+                          final utf16 = text.codeUnits
                               .map(
                                 (u) =>
                                     'U+${u.toRadixString(16).toUpperCase().padLeft(4, '0')}',
                               )
                               .join(' ');
+                          final display = _displayCluster(cluster);
+                          final points = cluster.map(_codePoint).join(' ');
                           return Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -108,10 +185,12 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                                       AppTokens.radiusSm,
                                     ),
                                   ),
-                                  child: SelectableText(
-                                    char,
+                                  child: Text(
+                                    display,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 26,
+                                      fontSize: 22,
                                       fontFamily: 'monospace',
                                     ),
                                   ),
@@ -122,14 +201,11 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
+                                      Wrap(
+                                        spacing: 12,
+                                        runSpacing: 4,
                                         children: [
-                                          _cell(
-                                            _codePoint(cp),
-                                            AppColors.cyan,
-                                            theme,
-                                          ),
-                                          const SizedBox(width: 12),
+                                          _cell(points, AppColors.cyan, theme),
                                           _cell(
                                             'UTF-16: $utf16',
                                             AppColors.amber,
@@ -139,12 +215,31 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
                                       ),
                                       const SizedBox(height: 4),
                                       _cell(
-                                        'UTF-8: ${_hexBytes(utf8Bytes)}',
+                                        'UTF-8 (${utf8Bytes.length} bytes): ${_hexBytes(utf8Bytes)}',
                                         AppColors.blue,
                                         theme,
                                       ),
+                                      if (cluster.length > 1)
+                                        Text(
+                                          'Grapheme with ${cluster.length} code points',
+                                          style: theme.textTheme.labelSmall,
+                                        ),
                                     ],
                                   ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Copy code points',
+                                  icon: const Icon(Icons.copy, size: 18),
+                                  onPressed: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: points),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('$points copied!'),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                             ),
@@ -155,7 +250,12 @@ class _UnicodeInspectorScreenState extends State<UnicodeInspectorScreen> {
             ),
           ),
           ToolStatusBar(
-            info: ['${runes.length} runes', '${_text.length} chars'],
+            info: [
+              '${clusters.length} graphemes',
+              '$codePointCount code points',
+              '${_text.length} UTF-16 units',
+              '$utf8Length UTF-8 bytes',
+            ],
           ),
         ],
       ),

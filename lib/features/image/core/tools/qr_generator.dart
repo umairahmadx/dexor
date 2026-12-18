@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -27,11 +28,17 @@ class QrGeneratorWidgetState extends State<QrGeneratorWidget> {
   final GlobalKey _repaintKey = GlobalKey();
 
   Future<File> saveToFile() async {
-    final boundary =
-        _repaintKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final context = _repaintKey.currentContext;
+    if (context == null) {
+      throw StateError('QR code is not rendered yet.');
+    }
+    final boundary = context.findRenderObject() as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 3.0);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    final bytes = byteData!.buffer.asUint8List();
+    if (byteData == null) {
+      throw StateError('Could not encode QR code image.');
+    }
+    final bytes = byteData.buffer.asUint8List();
 
     final dir = await getApplicationDocumentsDirectory();
     final file = File(

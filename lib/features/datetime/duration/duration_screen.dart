@@ -18,6 +18,14 @@ class _DurationScreenState extends State<DurationScreen> {
   final _addMinutes = TextEditingController(text: '0');
   DateTime? _addedResult;
 
+  @override
+  void dispose() {
+    _addDays.dispose();
+    _addHours.dispose();
+    _addMinutes.dispose();
+    super.dispose();
+  }
+
   String _fmt(DateTime dt) =>
       '${dt.year}-${_p(dt.month)}-${_p(dt.day)} ${_p(dt.hour)}:${_p(dt.minute)}';
 

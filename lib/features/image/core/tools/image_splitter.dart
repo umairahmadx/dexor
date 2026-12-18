@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -17,21 +18,31 @@ class ImageSplitter {
     String outputFormat = 'jpg',
     bool addGutter = false,
   }) async {
+    if (cols <= 0 || rows <= 0) {
+      throw ArgumentError('Columns and rows must be greater than zero.');
+    }
     final src = img.decodeImage(await inputFile.readAsBytes());
     if (src == null) throw Exception('Could not decode image');
 
-    final tileW = (src.width / cols).floor();
-    final tileH = (src.height / rows).floor();
+    final xEdges = [
+      for (var i = 0; i <= cols; i++) (i * src.width / cols).round(),
+    ];
+    final yEdges = [
+      for (var i = 0; i <= rows; i++) (i * src.height / rows).round(),
+    ];
     final dir = await getApplicationDocumentsDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
     final tiles = <File>[];
 
     for (int row = 0; row < rows; row++) {
       for (int col = 0; col < cols; col++) {
+        final tileW = xEdges[col + 1] - xEdges[col];
+        final tileH = yEdges[row + 1] - yEdges[row];
+        if (tileW <= 0 || tileH <= 0) continue;
         final tile = img.copyCrop(
           src,
-          x: col * tileW,
-          y: row * tileH,
+          x: xEdges[col],
+          y: yEdges[row],
           width: tileW,
           height: tileH,
         );
@@ -87,8 +98,12 @@ class ImageSplitter {
     final src = img.decodeImage(await inputFile.readAsBytes());
     if (src == null) throw Exception('Could not decode image');
 
-    final xs = [0, ...xCuts, src.width];
-    final ys = [0, ...yCuts, src.height];
+    final validX = xCuts.where((x) => x > 0 && x < src.width).toSet().toList()
+      ..sort();
+    final validY = yCuts.where((y) => y > 0 && y < src.height).toSet().toList()
+      ..sort();
+    final xs = [0, ...validX, src.width];
+    final ys = [0, ...validY, src.height];
     final dir = await getApplicationDocumentsDirectory();
     final ts = DateTime.now().millisecondsSinceEpoch;
     final results = <File>[];

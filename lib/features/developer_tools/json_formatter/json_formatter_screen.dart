@@ -14,38 +14,56 @@ class JsonFormatterScreen extends StatefulWidget {
 class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
   String _input = '';
   String _output = '';
+  String _error = '';
   bool _isValid = false;
+  bool _sortKeys = false;
   int _indent = 2;
 
-  void _format() {
-    try {
-      final json = jsonDecode(_input);
-      final formatted = JsonEncoder.withIndent(' ' * _indent).convert(json);
-      setState(() {
-        _output = formatted;
-        _isValid = true;
-      });
-    } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
-      setState(() => _isValid = false);
+  dynamic _sorted(dynamic value) {
+    if (value is Map) {
+      final entries = value.entries.toList()
+        ..sort((a, b) => a.key.toString().compareTo(b.key.toString()));
+      return <String, dynamic>{
+        for (final entry in entries) entry.key.toString(): _sorted(entry.value),
+      };
     }
+    if (value is List) {
+      return value.map(_sorted).toList();
+    }
+    return value;
   }
 
-  void _minify() {
-    try {
-      final json = jsonDecode(_input);
-      final minified = jsonEncode(json);
+  void _apply({bool minify = false, bool showSnackBar = false}) {
+    final trimmed = _input.trim();
+    if (trimmed.isEmpty) {
       setState(() {
-        _output = minified;
+        _output = '';
+        _error = '';
+        _isValid = false;
+      });
+      return;
+    }
+    try {
+      final decoded = jsonDecode(trimmed);
+      final value = _sortKeys ? _sorted(decoded) : decoded;
+      final formatted = minify
+          ? jsonEncode(value)
+          : JsonEncoder.withIndent(' ' * _indent).convert(value);
+      setState(() {
+        _output = formatted;
+        _error = '';
         _isValid = true;
       });
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
-      setState(() => _isValid = false);
+      setState(() {
+        _output = '';
+        _isValid = false;
+        _error = e.toString();
+      });
+      if (showSnackBar) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
+      }
     }
   }
 
@@ -53,6 +71,7 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
     setState(() {
       _input = '';
       _output = '';
+      _error = '';
       _isValid = false;
     });
   }
@@ -60,13 +79,16 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final utf8Bytes = utf8.encode(_input).length;
     final statusInfo = _isValid
         ? [
             '✓ Valid JSON',
-            '${_input.length} bytes',
+            '$utf8Bytes bytes',
             '${_output.split('\n').length} lines',
           ]
-        : ['✗ Invalid JSON'];
+        : _error.isNotEmpty
+        ? ['✗ Invalid JSON', _error]
+        : ['Enter JSON to format'];
 
     return Scaffold(
       appBar: AppBar(
@@ -74,12 +96,12 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
         actions: [
           IconButton(
             tooltip: 'Format',
-            onPressed: _format,
+            onPressed: () => _apply(showSnackBar: true),
             icon: const Icon(Icons.format_shapes),
           ),
           IconButton(
             tooltip: 'Minify',
-            onPressed: _minify,
+            onPressed: () => _apply(minify: true, showSnackBar: true),
             icon: const Icon(Icons.compress),
           ),
           CopyButton(text: _output, label: 'Copy'),
@@ -110,7 +132,10 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
                       padding: const EdgeInsets.all(12),
                       child: ThemedCodeEditor(
                         initialValue: _input,
-                        onChanged: (value) => setState(() => _input = value),
+                        onChanged: (value) {
+                          setState(() => _input = value);
+                          _apply();
+                        },
                         hint: 'Paste JSON here...',
                         minLines: 5,
                       ),
@@ -131,18 +156,57 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        DropdownButton<int>(
-                          value: _indent,
-                          onChanged: (value) =>
-                              setState(() => _indent = value!),
-                          items: const [
-                            DropdownMenuItem(value: 2, child: Text('2 spaces')),
-                            DropdownMenuItem(value: 4, child: Text('4 spaces')),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Sort keys'),
+                            Switch.adaptive(
+                              value: _sortKeys,
+                              onChanged: (value) {
+                                setState(() => _sortKeys = value);
+                                _apply();
+                              },
+                            ),
+                            DropdownButton<int>(
+                              value: _indent,
+                              onChanged: (value) {
+                                if (value == null) return;
+                                setState(() => _indent = value);
+                                _apply();
+                              },
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 2,
+                                  child: Text('2 spaces'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 4,
+                                  child: Text('4 spaces'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 8,
+                                  child: Text('8 spaces'),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
+                  if (_error.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _error,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.red,
+                          ),
+                        ),
+                      ),
+                    ),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(12),

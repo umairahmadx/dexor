@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:path_provider/path_provider.dart';
 
 class OcrResult {
   final String fullText;
@@ -43,7 +45,7 @@ class OcrTool {
 
   static Future<File> toTextFile(File imageFile) async {
     final result = await recognise(imageFile);
-    final dir = await Directory.systemTemp.createTemp();
+    final dir = await getTemporaryDirectory();
     final out = File(
       '${dir.path}/ocr_${DateTime.now().millisecondsSinceEpoch}.txt',
     );

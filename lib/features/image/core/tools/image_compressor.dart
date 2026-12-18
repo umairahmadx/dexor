@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -55,7 +56,7 @@ class ImageCompressor {
 
     int lo = config.minQuality;
     int hi = 100;
-    XFile? best;
+    String? bestPath;
     final List<String> tempPaths = [];
 
     try {
@@ -72,17 +73,17 @@ class ImageCompressor {
         );
 
         if (result == null) break;
-        final sizeKB = await result.length() ~/ 1024;
+        final sizeKB = (await result.length()) ~/ 1024;
 
         if (sizeKB <= config.targetSizeKB!) {
-          best = result;
+          bestPath = result.path;
           lo = mid + 1;
         } else {
           hi = mid - 1;
         }
       }
 
-      if (best == null) {
+      if (bestPath == null) {
         final fallback = await FlutterImageCompress.compressAndGetFile(
           inputFile.path,
           outPath,
@@ -94,7 +95,7 @@ class ImageCompressor {
       }
 
       final finalFile = File(outPath);
-      await finalFile.writeAsBytes(await best.readAsBytes());
+      await finalFile.writeAsBytes(await File(bestPath).readAsBytes());
       return finalFile;
     } finally {
       for (final path in tempPaths) {
@@ -114,13 +115,18 @@ class ImageCompressor {
     final result = <String, int>{};
 
     for (final q in [30, 60, 90]) {
+      final path = '${dir.path}/preview_q${q}_$ts.jpg';
       final tmp = await FlutterImageCompress.compressAndGetFile(
         inputFile.path,
-        '${dir.path}/preview_q${q}_$ts.jpg',
+        path,
         quality: q,
       );
       if (tmp != null) {
-        result['q$q'] = await tmp.length() ~/ 1024;
+        result['q$q'] = (await tmp.length()) ~/ 1024;
+        try {
+          final file = File(tmp.path);
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
       }
     }
     return result;

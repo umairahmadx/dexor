@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
@@ -32,13 +33,13 @@ class BackgroundRemover {
         for (int x = 0; x < src.width; x++) {
           final pixel = src.getPixel(x, y);
 
-          final mX = (x * mW / src.width).floor().clamp(0, mW - 1);
-          final mY = (y * mH / src.height).floor().clamp(0, mH - 1);
+          final mX = (x * mW / src.width).floor().clamp(0, mW - 1).toInt();
+          final mY = (y * mH / src.height).floor().clamp(0, mH - 1).toInt();
           final confidence = maskValues[mY * mW + mX];
 
           final alpha = confidence > threshold
               ? 255
-              : (confidence / threshold * 255).round().clamp(0, 255);
+              : (confidence / threshold * 255).round().clamp(0, 255).toInt();
 
           output.setPixel(
             x,

@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -17,6 +17,7 @@ enum _Op { equal, insert, delete }
 
 class _DiffOp {
   const _DiffOp(this.op, this.text);
+
   final _Op op;
   final String text;
 }
@@ -25,8 +26,32 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
   String _old = '';
   String _new = '';
   bool _wordLevel = true;
+  bool _ignoreWhitespace = false;
+  bool _ignoreCase = false;
+  String _notice = '';
+  List<_DiffOp> _ops = const [];
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleCompute() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 160), _compute);
+  }
+
+  String _normalize(String token) {
+    var value = token;
+    if (_ignoreWhitespace) value = value.trim();
+    if (_ignoreCase) value = value.toLowerCase();
+    return value;
+  }
 
   List<String> _tokenize(String s) {
+    if (s.isEmpty) return const [];
     if (_wordLevel) {
       return RegExp(r'\s+|\S+').allMatches(s).map((m) => m.group(0)!).toList();
     }
@@ -36,13 +61,19 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
   List<_DiffOp> _diff(List<String> a, List<String> b) {
     final n = a.length;
     final m = b.length;
-    final dp = List.generate(n + 1, (_) => List.filled(m + 1, 0));
+    final normA = a.map(_normalize).toList(growable: false);
+    final normB = b.map(_normalize).toList(growable: false);
+    final width = m + 1;
+    final dp = List<int>.filled((n + 1) * width, 0);
     for (var i = n - 1; i >= 0; i--) {
       for (var j = m - 1; j >= 0; j--) {
-        if (a[i] == b[j]) {
-          dp[i][j] = dp[i + 1][j + 1] + 1;
+        final index = i * width + j;
+        if (normA[i] == normB[j]) {
+          dp[index] = dp[(i + 1) * width + j + 1] + 1;
         } else {
-          dp[i][j] = math.max(dp[i + 1][j], dp[i][j + 1]);
+          final down = dp[(i + 1) * width + j];
+          final right = dp[i * width + j + 1];
+          dp[index] = down >= right ? down : right;
         }
       }
     }
@@ -50,11 +81,11 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
     var i = 0;
     var j = 0;
     while (i < n && j < m) {
-      if (a[i] == b[j]) {
+      if (normA[i] == normB[j]) {
         ops.add(_DiffOp(_Op.equal, a[i]));
         i++;
         j++;
-      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      } else if (dp[(i + 1) * width + j] >= dp[i * width + j + 1]) {
         ops.add(_DiffOp(_Op.delete, a[i]));
         i++;
       } else {
@@ -73,19 +104,65 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
     return ops;
   }
 
+  void _compute() {
+    if (!mounted) return;
+    final a = _tokenize(_old);
+    final b = _tokenize(_new);
+    final cells = (a.length + 1) * (b.length + 1);
+    if (cells > 1200000) {
+      setState(() {
+        _ops = const [];
+        _notice = 'Input is too large for this diff mode. Switch to word-level or shorten the text.';
+      });
+      return;
+    }
+    final ops = _diff(a, b);
+    setState(() {
+      _ops = ops;
+      _notice = '';
+    });
+  }
+
+  String _diffText() {
+    final buffer = StringBuffer();
+    for (final op in _ops) {
+      switch (op.op) {
+        case _Op.equal:
+          buffer.write(op.text);
+          break;
+        case _Op.insert:
+          buffer.write('{+${op.text}+}');
+          break;
+        case _Op.delete:
+          buffer.write('[-${op.text}-]');
+          break;
+      }
+    }
+    return buffer.toString();
+  }
+
+  void _swap() {
+    setState(() {
+      final temp = _old;
+      _old = _new;
+      _new = temp;
+    });
+    _scheduleCompute();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final base = theme.textTheme.bodyMedium ?? const TextStyle();
 
-    final ops = _diff(_tokenize(_old), _tokenize(_new));
     var inserts = 0;
     var deletes = 0;
     final spans = <TextSpan>[];
-    for (final op in ops) {
+    for (final op in _ops) {
       switch (op.op) {
         case _Op.equal:
           spans.add(TextSpan(text: op.text, style: base));
+          break;
         case _Op.insert:
           inserts++;
           spans.add(
@@ -97,6 +174,7 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
               ),
             ),
           );
+          break;
         case _Op.delete:
           deletes++;
           spans.add(
@@ -108,6 +186,7 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
               ),
             ),
           );
+          break;
       }
     }
 
@@ -115,21 +194,49 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
       appBar: AppBar(
         title: const Text('Text Diff'),
         actions: [
-          Row(
-            children: [
-              const Text('Char'),
-              Switch(
-                value: _wordLevel,
-                onChanged: (v) => setState(() => _wordLevel = v),
-              ),
-              const Text('Word'),
-            ],
+          IconButton(
+            tooltip: 'Swap sides',
+            onPressed: _swap,
+            icon: const Icon(Icons.swap_horiz),
           ),
-          CopyButton(text: _new, label: 'Copy'),
+          CopyButton(text: _diffText(), label: 'Copy diff'),
         ],
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilterChip(
+                  label: const Text('Word level'),
+                  selected: _wordLevel,
+                  onSelected: (value) {
+                    setState(() => _wordLevel = value);
+                    _scheduleCompute();
+                  },
+                ),
+                FilterChip(
+                  label: const Text('Ignore whitespace'),
+                  selected: _ignoreWhitespace,
+                  onSelected: (value) {
+                    setState(() => _ignoreWhitespace = value);
+                    _scheduleCompute();
+                  },
+                ),
+                FilterChip(
+                  label: const Text('Ignore case'),
+                  selected: _ignoreCase,
+                  onSelected: (value) {
+                    setState(() => _ignoreCase = value);
+                    _scheduleCompute();
+                  },
+                ),
+              ],
+            ),
+          ),
           Expanded(
             flex: 2,
             child: SplitPane(
@@ -137,7 +244,10 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
                 padding: const EdgeInsets.all(AppTokens.spacingMd),
                 child: ThemedCodeEditor(
                   initialValue: _old,
-                  onChanged: (v) => setState(() => _old = v),
+                  onChanged: (v) {
+                    _old = v;
+                    _scheduleCompute();
+                  },
                   hint: 'Original text…',
                   minLines: 6,
                   maxLines: 30,
@@ -147,7 +257,10 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
                 padding: const EdgeInsets.all(AppTokens.spacingMd),
                 child: ThemedCodeEditor(
                   initialValue: _new,
-                  onChanged: (v) => setState(() => _new = v),
+                  onChanged: (v) {
+                    _new = v;
+                    _scheduleCompute();
+                  },
                   hint: 'Changed text…',
                   minLines: 6,
                   maxLines: 30,
@@ -161,7 +274,9 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(AppTokens.spacingMd),
               child: SingleChildScrollView(
-                child: SelectableText.rich(TextSpan(children: spans)),
+                child: _notice.isNotEmpty
+                    ? Text(_notice)
+                    : SelectableText.rich(TextSpan(children: spans)),
               ),
             ),
           ),
@@ -169,6 +284,7 @@ class _TextDiffScreenState extends State<TextDiffScreen> {
             info: [
               '+$inserts -$deletes',
               _wordLevel ? 'word-level' : 'char-level',
+              if (_notice.isNotEmpty) _notice,
             ],
           ),
         ],

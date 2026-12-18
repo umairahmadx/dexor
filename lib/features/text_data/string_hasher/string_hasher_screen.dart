@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
@@ -11,28 +13,65 @@ class StringHasherScreen extends StatefulWidget {
 }
 
 class _StringHasherScreenState extends State<StringHasherScreen> {
+  static const List<String> _algorithms = [
+    'MD5',
+    'SHA-1',
+    'SHA-224',
+    'SHA-256',
+    'SHA-384',
+    'SHA-512',
+  ];
+
   String _input = '';
   String _selected = 'SHA-256';
+  final _secretController = TextEditingController();
+  final _compareController = TextEditingController();
+
+  @override
+  void dispose() {
+    _secretController.dispose();
+    _compareController.dispose();
+    super.dispose();
+  }
+
+  Hash _hashFor(String algorithm) {
+    switch (algorithm) {
+      case 'MD5':
+        return md5;
+      case 'SHA-1':
+        return sha1;
+      case 'SHA-224':
+        return sha224;
+      case 'SHA-256':
+        return sha256;
+      case 'SHA-384':
+        return sha384;
+      case 'SHA-512':
+        return sha512;
+      default:
+        return sha256;
+    }
+  }
 
   String _hash() {
-    switch (_selected) {
-      case 'MD5':
-        return md5.convert(_input.codeUnits).toString();
-      case 'SHA-1':
-        return sha1.convert(_input.codeUnits).toString();
-      case 'SHA-256':
-        return sha256.convert(_input.codeUnits).toString();
-      case 'SHA-512':
-        return sha512.convert(_input.codeUnits).toString();
-      default:
-        return '';
-    }
+    if (_input.isEmpty) return '';
+    final hash = _hashFor(_selected);
+    final bytes = utf8.encode(_input);
+    final secret = _secretController.text;
+    final digest = secret.isEmpty
+        ? hash.convert(bytes)
+        : Hmac(hash, utf8.encode(secret)).convert(bytes);
+    return digest.toString();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hash = _hash();
+    final compare = _compareController.text.trim().toLowerCase();
+    final matches = compare.isEmpty || hash.isEmpty
+        ? null
+        : compare == hash.toLowerCase();
 
     return Scaffold(
       appBar: AppBar(
@@ -49,10 +88,13 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      'Text',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Text',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -73,20 +115,59 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: DropdownButton<String>(
-                      value: _selected,
-                      isExpanded: true,
-                      onChanged: (value) => setState(() => _selected = value!),
-                      items: const [
-                        DropdownMenuItem(value: 'MD5', child: Text('MD5')),
-                        DropdownMenuItem(value: 'SHA-1', child: Text('SHA-1')),
-                        DropdownMenuItem(
-                          value: 'SHA-256',
-                          child: Text('SHA-256'),
+                    child: Column(
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _selected,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Algorithm',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.all(12),
+                          ),
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _selected = value);
+                          },
+                          items: [
+                            for (final algorithm in _algorithms)
+                              DropdownMenuItem(
+                                value: algorithm,
+                                child: Text(algorithm),
+                              ),
+                          ],
                         ),
-                        DropdownMenuItem(
-                          value: 'SHA-512',
-                          child: Text('SHA-512'),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _secretController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'HMAC secret (optional)',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.all(12),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _compareController,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontFamily: 'monospace'),
+                          decoration: InputDecoration(
+                            labelText: 'Compare digest (optional)',
+                            border: const OutlineInputBorder(),
+                            contentPadding: const EdgeInsets.all(12),
+                            suffixIcon: matches == null
+                                ? null
+                                : Icon(
+                                    matches ? Icons.check_circle : Icons.cancel,
+                                    color: matches ? Colors.green : Colors.red,
+                                  ),
+                            helperText: matches == null
+                                ? null
+                                : matches
+                                ? 'Digests match'
+                                : 'Digests do not match',
+                          ),
                         ),
                       ],
                     ),
@@ -98,7 +179,7 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
                         initialValue: hash,
                         onChanged: (_) {},
                         readOnly: true,
-                        hint: 'Hash output',
+                        hint: 'Digest output',
                         minLines: 5,
                       ),
                     ),
@@ -109,8 +190,11 @@ class _StringHasherScreenState extends State<StringHasherScreen> {
           ),
           ToolStatusBar(
             info: [
-              '${_input.length} bytes',
-              hash.isNotEmpty ? '${hash.substring(0, 16)}...' : '',
+              '${utf8.encode(_input).length} bytes',
+              _selected,
+              if (_secretController.text.isNotEmpty) 'HMAC enabled',
+              if (matches != null)
+                matches ? 'Digest matches' : 'Digest mismatch',
             ],
           ),
         ],

@@ -18,9 +18,8 @@ class _PasswordStrengthScreenState extends State<PasswordStrengthScreen> {
       'Has lowercase (a-z)': RegExp(r'[a-z]').hasMatch(_password),
       'Has uppercase (A-Z)': RegExp(r'[A-Z]').hasMatch(_password),
       'Has digits (0-9)': RegExp(r'[0-9]').hasMatch(_password),
-      'Has special chars': RegExp(
-        r'[!@#$%^&*()_+=\[\]{};:,.<>?/~|\\]',
-      ).hasMatch(_password),
+      'Has special chars': RegExp(r'[!@#$%^&*()_+=\[\]{};:,.<>?/~|\\]')
+          .hasMatch(_password),
       'Length >= 8': _password.length >= 8,
       'Length >= 12': _password.length >= 12,
       'Length >= 16': _password.length >= 16,

@@ -10,10 +10,7 @@ class QrScannerScreen extends StatefulWidget {
 }
 
 class _QrScannerScreenState extends State<QrScannerScreen> {
-  final MobileScannerController _ctrl = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
-    returnImage: false,
-  );
+  final MobileScannerController _ctrl = MobileScannerController();
   bool _scanned = false;
 
   @override
@@ -42,7 +39,9 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
         controller: _ctrl,
         onDetect: (capture) {
           if (_scanned) return;
-          final barcode = capture.barcodes.firstOrNull;
+          final barcode = capture.barcodes.isEmpty
+              ? null
+              : capture.barcodes.first;
           if (barcode?.rawValue == null) return;
           _scanned = true;
           widget.onDetected(barcode!.rawValue!, barcode.format);

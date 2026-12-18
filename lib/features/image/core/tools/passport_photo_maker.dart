@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -89,13 +90,12 @@ class PassportPhotoMaker {
       final padB = (fh * 0.2).toInt();
       final padX = ((fw * (tW / tH) - fw) / 2).toInt();
 
-      cropped = img.copyCrop(
-        src,
-        x: (fx - padX).clamp(0, src.width),
-        y: (fy - padT).clamp(0, src.height),
-        width: (fw + padX * 2).clamp(1, src.width),
-        height: (fh + padT + padB).clamp(1, src.height),
-      );
+      final x = (fx - padX).clamp(0, src.width - 1).toInt();
+      final y = (fy - padT).clamp(0, src.height - 1).toInt();
+      final width = (fw + padX * 2).clamp(1, src.width - x).toInt();
+      final height = (fh + padT + padB).clamp(1, src.height - y).toInt();
+
+      cropped = img.copyCrop(src, x: x, y: y, width: width, height: height);
     } else {
       final srcRatio = src.width / src.height;
       final tgtRatio = tW / tH;
@@ -122,7 +122,7 @@ class PassportPhotoMaker {
     img.fill(sheet, color: bgColor);
 
     const cols = 2;
-    final rows = (sheetH / tH).floor().clamp(1, 4);
+    final rows = (sheetH / tH).floor().clamp(1, 4).toInt();
     final paddingX = ((sheetW - cols * tW) / (cols + 1)).round();
     final paddingY = ((sheetH - rows * tH) / (rows + 1)).round();
 

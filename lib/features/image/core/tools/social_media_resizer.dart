@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -41,6 +42,7 @@ class SocialMediaResizer {
     required File inputFile,
     required SocialPreset preset,
     int quality = 90,
+    String outputFormat = 'jpg',
   }) async {
     final bytes = await inputFile.readAsBytes();
     final src = img.decodeImage(bytes);
@@ -69,10 +71,14 @@ class SocialMediaResizer {
 
     final dir = await getApplicationDocumentsDirectory();
     final label = preset.label.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
+    final ext = outputFormat == 'png' ? 'png' : 'jpg';
     final out = File(
-      '${dir.path}/${preset.platform}_${label}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      '${dir.path}/${preset.platform}_${label}_${DateTime.now().millisecondsSinceEpoch}.$ext',
     );
-    await out.writeAsBytes(img.encodeJpg(cropped, quality: quality));
+    final encoded = ext == 'png'
+        ? img.encodePng(cropped)
+        : img.encodeJpg(cropped, quality: quality);
+    await out.writeAsBytes(encoded);
     return out;
   }
 }

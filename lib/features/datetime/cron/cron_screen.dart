@@ -13,22 +13,113 @@ class _CronScreenState extends State<CronScreen> {
   final _controller = TextEditingController(text: '*/5 * * * *');
   List<DateTime> _runs = [];
   String _runsText = '';
+  String _error = '';
+
+  static const Map<String, String> _monthNames = {
+    'JAN': '1',
+    'FEB': '2',
+    'MAR': '3',
+    'APR': '4',
+    'MAY': '5',
+    'JUN': '6',
+    'JUL': '7',
+    'AUG': '8',
+    'SEP': '9',
+    'OCT': '10',
+    'NOV': '11',
+    'DEC': '12',
+  };
+
+  static const Map<String, String> _dayNames = {
+    'SUN': '0',
+    'MON': '1',
+    'TUE': '2',
+    'WED': '3',
+    'THU': '4',
+    'FRI': '5',
+    'SAT': '6',
+  };
+
+  static const Map<String, String> _macros = {
+    '@yearly': '0 0 1 1 *',
+    '@annually': '0 0 1 1 *',
+    '@monthly': '0 0 1 * *',
+    '@weekly': '0 0 * * 0',
+    '@daily': '0 0 * * *',
+    '@midnight': '0 0 * * *',
+    '@hourly': '0 * * * *',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _compute();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _normalize(String expression) {
+    final trimmed = expression.trim().toLowerCase();
+    if (trimmed.startsWith('@')) {
+      return _macros[trimmed] ?? trimmed;
+    }
+    return trimmed.toUpperCase();
+  }
+
+  String _replaceNames(String field, Map<String, String> names) {
+    var result = field.toUpperCase();
+    names.forEach((name, value) {
+      result = result.replaceAll(name, value);
+    });
+    return result;
+  }
+
+  (Set<int>, Set<int>, Set<int>, Set<int>, Set<int>, bool, bool)? _parseCron(
+    String expr,
+  ) {
+    final fields = _normalize(expr)
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (fields.length != 5) return null;
+    final allowed = RegExp(r'^[\d*,\-/A-Za-z]+$');
+    for (final f in fields) {
+      if (!allowed.hasMatch(f)) return null;
+    }
+    try {
+      final monthField = _replaceNames(fields[3], _monthNames);
+      final dowField = _replaceNames(fields[4], _dayNames);
+      final minutes = _expand(fields[0], 0, 59);
+      final hours = _expand(fields[1], 0, 23);
+      final doms = _expand(fields[2], 1, 31);
+      final months = _expand(monthField, 1, 12);
+      final dows = _expand(dowField, 0, 7, dow: true);
+      final domRestricted = fields[2] != '*' && !fields[2].startsWith('*/');
+      final dowRestricted = dowField != '*' && !dowField.startsWith('*/');
+      return (minutes, hours, doms, months, dows, domRestricted, dowRestricted);
+    } catch (_) {
+      return null;
+    }
+  }
 
   void _compute() {
     final expr = _controller.text.trim();
     final sets = _parseCron(expr);
     if (sets == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Invalid cron expression')));
       setState(() {
         _runs = [];
         _runsText = '';
+        _error = 'Invalid cron expression. Expected 5 fields or an @macro.';
       });
       return;
     }
 
-    final (minutes, hours, doms, months, dows) = sets;
+    final (minutes, hours, doms, months, dows, domRestricted, dowRestricted) =
+        sets;
     final now = DateTime.now();
     var candidate = DateTime(
       now.year,
@@ -42,11 +133,23 @@ class _CronScreenState extends State<CronScreen> {
     final results = <DateTime>[];
     while (candidate.isBefore(limit) && results.length < 10) {
       final cronDow = candidate.weekday % 7; // 0 = Sunday
+      final monthMatches = months.contains(candidate.month);
+      final domMatches = doms.contains(candidate.day);
+      final dowMatches = dows.contains(cronDow);
+      final bool dayMatches;
+      if (domRestricted && dowRestricted) {
+        dayMatches = domMatches || dowMatches;
+      } else if (domRestricted) {
+        dayMatches = domMatches;
+      } else if (dowRestricted) {
+        dayMatches = dowMatches;
+      } else {
+        dayMatches = true;
+      }
       if (minutes.contains(candidate.minute) &&
           hours.contains(candidate.hour) &&
-          doms.contains(candidate.day) &&
-          months.contains(candidate.month) &&
-          dows.contains(cronDow)) {
+          monthMatches &&
+          dayMatches) {
         results.add(candidate);
       }
       candidate = candidate.add(const Duration(minutes: 1));
@@ -60,6 +163,9 @@ class _CronScreenState extends State<CronScreen> {
     setState(() {
       _runs = results;
       _runsText = buffer.toString().trim();
+      _error = results.isEmpty
+          ? 'No upcoming runs found in the next 5 years.'
+          : '';
     });
   }
 
@@ -75,28 +181,6 @@ class _CronScreenState extends State<CronScreen> {
   String _p(int v) => v.toString().padLeft(2, '0');
 
   /// Returns the five field value-sets, or null if the expression is invalid.
-  (Set<int>, Set<int>, Set<int>, Set<int>, Set<int>)? _parseCron(String expr) {
-    final fields = expr
-        .split(RegExp(r'\s+'))
-        .where((e) => e.isNotEmpty)
-        .toList();
-    if (fields.length != 5) return null;
-    final allowed = RegExp(r'^[\d*,\-/]+$');
-    for (final f in fields) {
-      if (!allowed.hasMatch(f)) return null;
-    }
-    try {
-      final minutes = _expand(fields[0], 0, 59);
-      final hours = _expand(fields[1], 0, 23);
-      final doms = _expand(fields[2], 1, 31);
-      final months = _expand(fields[3], 1, 12);
-      final dows = _expand(fields[4], 0, 7, dow: true);
-      return (minutes, hours, doms, months, dows);
-    } catch (_) {
-      return null;
-    }
-  }
-
   Set<int> _expand(String field, int min, int max, {bool dow = false}) {
     final result = <int>{};
     for (final part in field.split(',')) {
@@ -159,14 +243,39 @@ class _CronScreenState extends State<CronScreen> {
               children: [
                 TextFormField(
                   controller: _controller,
+                  onFieldSubmitted: (_) => _compute(),
                   decoration: InputDecoration(
                     labelText: 'Cron expression',
-                    hintText: '*/5 * * * *',
+                    hintText: '*/5 * * * * or @daily',
+                    helperText: 'Supports *, ranges, lists, steps, JAN-DEC, SUN-SAT and @macros.',
+                    errorText: _error.isEmpty ? null : _error,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                     contentPadding: const EdgeInsets.all(12),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final preset in const [
+                      '*/5 * * * *',
+                      '0 * * * *',
+                      '0 9 * * MON-FRI',
+                      '@daily',
+                      '@weekly',
+                      '@monthly',
+                    ])
+                      ActionChip(
+                        label: Text(preset),
+                        onPressed: () {
+                          _controller.text = preset;
+                          _compute();
+                        },
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -178,7 +287,7 @@ class _CronScreenState extends State<CronScreen> {
                 if (_runs.isEmpty)
                   Center(
                     child: Text(
-                      'No runs computed yet',
+                      _error.isEmpty ? 'No runs computed yet' : _error,
                       style: theme.textTheme.bodyMedium,
                     ),
                   )

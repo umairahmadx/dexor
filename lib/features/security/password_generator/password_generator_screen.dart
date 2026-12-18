@@ -13,62 +13,63 @@ class PasswordGeneratorScreen extends StatefulWidget {
 }
 
 class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
+  final _controller = TextEditingController();
+  final Random _random = Random.secure();
   int _length = 16;
   bool _uppercase = true;
   bool _lowercase = true;
   bool _numbers = true;
   bool _symbols = true;
+  bool _excludeAmbiguous = false;
   String _generated = '';
   String _strength = '—';
-
-  late final Random _random;
 
   static const String _upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   static const String _lower = 'abcdefghijklmnopqrstuvwxyz';
   static const String _digits = '0123456789';
   static const String _sym = '!@#\$%^&*()_+-=[]{}|;:,.<>?';
+  static const String _ambiguous = '0OoIl1|`';
 
   @override
-  void initState() {
-    super.initState();
-    _random = Random.secure();
-    _generate();
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
-  List<String> _charset() {
-    final chars = <String>[];
-    if (_uppercase) chars.addAll(_upper.split(''));
-    if (_lowercase) chars.addAll(_lower.split(''));
-    if (_numbers) chars.addAll(_digits.split(''));
-    if (_symbols) chars.addAll(_sym.split(''));
-    return chars;
+  String _filter(String source) {
+    if (!_excludeAmbiguous) return source;
+    return source.split('').where((c) => !_ambiguous.contains(c)).join();
+  }
+
+  List<String> _enabledSets() {
+    final sets = <String>[];
+    if (_uppercase) sets.add(_filter(_upper));
+    if (_lowercase) sets.add(_filter(_lower));
+    if (_numbers) sets.add(_filter(_digits));
+    if (_symbols) sets.add(_filter(_sym));
+    return sets.where((s) => s.isNotEmpty).toList(growable: false);
   }
 
   void _generate() {
-    final chars = _charset();
-    if (chars.isEmpty) {
+    final sets = _enabledSets();
+    if (sets.isEmpty) {
       setState(() {
         _generated = '';
         _strength = '—';
+        _controller.text = '';
       });
       return;
     }
-
+    final pool = sets.join();
     final picks = <String>[];
     // Guarantee at least one char from each enabled group when possible.
-    if (_uppercase) picks.add(_upper[_random.nextInt(_upper.length)]);
-    if (_lowercase) picks.add(_lower[_random.nextInt(_lower.length)]);
-    if (_numbers) picks.add(_digits[_random.nextInt(_digits.length)]);
-    if (_symbols) picks.add(_sym[_random.nextInt(_sym.length)]);
-
+    for (final set in sets) {
+      if (picks.length >= _length) break;
+      picks.add(set[_random.nextInt(set.length)]);
+    }
     while (picks.length < _length) {
-      picks.add(chars[_random.nextInt(chars.length)]);
+      picks.add(pool[_random.nextInt(pool.length)]);
     }
-    // Trim in case _length is smaller than the number of groups.
-    while (picks.length > _length) {
-      picks.removeLast();
-    }
-
     // Fisher-Yates shuffle using the secure source.
     for (var i = picks.length - 1; i > 0; i--) {
       final j = _random.nextInt(i + 1);
@@ -76,28 +77,49 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
       picks[i] = picks[j];
       picks[j] = tmp;
     }
-
+    final password = picks.join();
     setState(() {
-      _generated = picks.join();
-      _strength = _computeStrength();
+      _generated = password;
+      _controller.text = password;
+      _strength = _computeStrength(pool.length, password.length);
     });
   }
 
-  String _computeStrength() {
-    final pool = _charset().length;
-    if (pool == 0 || _generated.isEmpty) return '—';
-    final entropy = _length * (log(pool) / ln2);
+  String _computeStrength(int poolSize, int length) {
+    if (poolSize == 0 || length == 0) return '—';
+    final entropy = length * (log(poolSize) / ln2);
     if (entropy < 40) return 'Weak';
     if (entropy < 60) return 'Medium';
-    return 'Strong';
+    if (entropy < 90) return 'Strong';
+    return 'Very strong';
+  }
+
+  double _entropyBits() {
+    final poolSize = _enabledSets().join().length;
+    if (poolSize == 0 || _generated.isEmpty) return 0;
+    return _generated.length * (log(poolSize) / ln2);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _generate();
   }
 
   @override
   Widget build(BuildContext context) {
+    final setsEmpty = _enabledSets().isEmpty;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Password Generator'),
-        actions: [CopyButton(text: _generated, label: 'Copy')],
+        actions: [
+          IconButton(
+            tooltip: 'Regenerate',
+            onPressed: _generate,
+            icon: const Icon(Icons.refresh),
+          ),
+          CopyButton(text: _generated, label: 'Copy'),
+        ],
       ),
       body: Column(
         children: [
@@ -107,7 +129,8 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
               children: [
                 TextField(
                   readOnly: true,
-                  controller: TextEditingController(text: _generated),
+                  controller: _controller,
+                  style: const TextStyle(fontFamily: 'monospace'),
                   decoration: InputDecoration(
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -127,20 +150,24 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
                           Slider(
                             value: _length.toDouble(),
                             min: 4,
-                            max: 64,
-                            divisions: 60,
+                            max: 128,
+                            divisions: 124,
                             label: '$_length',
                             onChanged: (value) => setState(() {
-                              _length = value.toInt();
+                              _length = value.round();
                               _generate();
                             }),
                           ),
                         ],
                       ),
                     ),
-                    Text(
-                      '$_length',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    SizedBox(
+                      width: 40,
+                      child: Text(
+                        '$_length',
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
                   ],
                 ),
@@ -149,7 +176,7 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
                   title: const Text('Uppercase'),
                   value: _uppercase,
                   onChanged: (v) => setState(() {
-                    _uppercase = v!;
+                    _uppercase = v ?? false;
                     _generate();
                   }),
                 ),
@@ -157,7 +184,7 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
                   title: const Text('Lowercase'),
                   value: _lowercase,
                   onChanged: (v) => setState(() {
-                    _lowercase = v!;
+                    _lowercase = v ?? false;
                     _generate();
                   }),
                 ),
@@ -165,7 +192,7 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
                   title: const Text('Digits'),
                   value: _numbers,
                   onChanged: (v) => setState(() {
-                    _numbers = v!;
+                    _numbers = v ?? false;
                     _generate();
                   }),
                 ),
@@ -173,16 +200,32 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
                   title: const Text('Symbols'),
                   value: _symbols,
                   onChanged: (v) => setState(() {
-                    _symbols = v!;
+                    _symbols = v ?? false;
                     _generate();
                   }),
                 ),
+                CheckboxListTile.adaptive(
+                  title: const Text('Exclude ambiguous (0 O o I l 1 |)'),
+                  value: _excludeAmbiguous,
+                  onChanged: (v) => setState(() {
+                    _excludeAmbiguous = v ?? false;
+                    _generate();
+                  }),
+                ),
+                if (setsEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Enable at least one character set to generate a password.',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
                       child: FilledButton(
-                        onPressed: _generate,
+                        onPressed: setsEmpty ? null : _generate,
                         child: const Text('Regenerate'),
                       ),
                     ),
@@ -193,7 +236,13 @@ class _PasswordGeneratorScreenState extends State<PasswordGeneratorScreen> {
               ],
             ),
           ),
-          ToolStatusBar(info: ['Length: $_length', 'Strength: $_strength']),
+          ToolStatusBar(
+            info: [
+              'Length: $_length',
+              'Entropy: ${_entropyBits().toStringAsFixed(1)} bits',
+              'Strength: $_strength',
+            ],
+          ),
         ],
       ),
     );

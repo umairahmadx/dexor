@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -23,7 +24,7 @@ class TransparentPngMaker {
         if (diff <= tolerance) {
           alpha = 0;
         } else if (feather && diff <= tolerance + 20) {
-          alpha = ((diff - tolerance) / 20 * 255).round().clamp(0, 255);
+          alpha = ((diff - tolerance) / 20 * 255).round().clamp(0, 255).toInt();
         } else {
           alpha = 255;
         }

@@ -1,7 +1,11 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
+
+import 'webp_converter.dart';
 
 class ResizeConfig {
   final int? targetWidth;
@@ -37,8 +41,17 @@ class ImageResizer {
     int rawH;
 
     if (config.targetWidth != null && config.targetHeight != null) {
-      rawW = config.targetWidth!;
-      rawH = config.targetHeight!;
+      if (config.maintainAspect) {
+        final scale = math.min(
+          config.targetWidth! / src.width,
+          config.targetHeight! / src.height,
+        );
+        rawW = (src.width * scale).round();
+        rawH = (src.height * scale).round();
+      } else {
+        rawW = config.targetWidth!;
+        rawH = config.targetHeight!;
+      }
     } else if (config.targetWidth != null) {
       rawW = config.targetWidth!;
       rawH = (rawW * src.height / src.width).round();
@@ -54,8 +67,8 @@ class ImageResizer {
       rawH = (rawH * scale).round();
     }
 
-    rawW = rawW.clamp(1, src.width);
-    rawH = rawH.clamp(1, src.height);
+    rawW = rawW < 1 ? 1 : rawW;
+    rawH = rawH < 1 ? 1 : rawH;
 
     final resized = img.copyResize(src, width: rawW, height: rawH);
 
@@ -65,16 +78,20 @@ class ImageResizer {
       case 'png':
         output = Uint8List.fromList(img.encodePng(resized));
         ext = 'png';
+        break;
       case 'webp':
-        output = Uint8List.fromList(
-          img.encodeJpg(resized, quality: jpgQuality),
+        output = await WebpConverter.encodeImageAsWebp(
+          resized,
+          quality: jpgQuality,
         );
         ext = 'webp';
+        break;
       default:
         output = Uint8List.fromList(
           img.encodeJpg(resized, quality: jpgQuality),
         );
         ext = 'jpg';
+        break;
     }
 
     if (config.maxFileSizeKB > 0 && ext == 'jpg') {

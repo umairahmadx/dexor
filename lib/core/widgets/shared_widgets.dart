@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../settings/app_settings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 
@@ -28,26 +29,39 @@ class ThemedCodeEditor extends StatefulWidget {
 
 class _ThemedCodeEditorState extends State<ThemedCodeEditor> {
   late TextEditingController _controller;
+  int _lineCount = 1;
 
   @override
   void initState() {
     super.initState();
     _controller = TextEditingController(text: widget.initialValue);
+    _lineCount = _countLines(widget.initialValue);
     _controller.addListener(_onTextChanged);
   }
 
+  static int _countLines(String text) =>
+      text.isEmpty ? 1 : '\n'.allMatches(text).length + 1;
+
   void _onTextChanged() {
+    final count = _countLines(_controller.text);
+    if (count != _lineCount) {
+      setState(() => _lineCount = count);
+    }
     widget.onChanged(_controller.text);
   }
 
   @override
   void didUpdateWidget(covariant ThemedCodeEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Update controller text when initialValue changes from parent
-    // but only if the widget is readOnly or the value truly differs
-    if (widget.initialValue != _controller.text && widget.readOnly) {
+    // Sync programmatic changes from the parent (tool swaps, presets, etc.)
+    // without disturbing normal user typing, where the values already match.
+    if (widget.initialValue != _controller.text) {
       _controller.removeListener(_onTextChanged);
-      _controller.text = widget.initialValue;
+      _controller.value = TextEditingValue(
+        text: widget.initialValue,
+        selection: TextSelection.collapsed(offset: widget.initialValue.length),
+      );
+      _lineCount = _countLines(widget.initialValue);
       _controller.addListener(_onTextChanged);
     }
   }
@@ -62,6 +76,76 @@ class _ThemedCodeEditorState extends State<ThemedCodeEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final settings = AppSettings.instance;
+    final fontSize = settings.editorFontSize;
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      fontFamily: 'monospace',
+      fontSize: fontSize,
+    );
+
+    final field = TextField(
+      controller: _controller,
+      minLines: widget.minLines,
+      maxLines: settings.editorWordWrap ? widget.maxLines : null,
+      readOnly: widget.readOnly,
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        ),
+        contentPadding: const EdgeInsets.all(12),
+      ),
+      style: style,
+    );
+
+    final gutterLines = _lineCount < widget.minLines
+        ? widget.minLines
+        : _lineCount;
+    final gutter = settings.editorLineNumbers
+        ? SizedBox(
+            width: 38,
+            height: 24 + gutterLines * fontSize * 1.4,
+            child: Container(
+              padding: const EdgeInsets.only(top: 12, left: 4, right: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(AppTokens.radiusSm),
+                ),
+              ),
+              child: Text(
+                List.generate(_lineCount, (i) => '${i + 1}').join('\n'),
+                textAlign: TextAlign.right,
+                style: style?.copyWith(
+                  color: theme.colorScheme.outline,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          )
+        : null;
+
+    Widget content = field;
+    if (!settings.editorWordWrap) {
+      content = SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(width: 2000, child: field),
+      );
+    }
+
+    if (gutter != null) {
+      content = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          gutter,
+          const SizedBox(width: 4),
+          Expanded(child: content),
+        ],
+      );
+    }
+
     return AnimatedContainer(
       duration: AppTokens.fast,
       curve: AppTokens.standardCurve,
@@ -75,20 +159,7 @@ class _ThemedCodeEditorState extends State<ThemedCodeEditor> {
           ),
         ],
       ),
-      child: TextField(
-        controller: _controller,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        readOnly: widget.readOnly,
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-          ),
-          contentPadding: const EdgeInsets.all(12),
-        ),
-        style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
-      ),
+      child: content,
     );
   }
 }
@@ -120,30 +191,34 @@ class _SplitPaneState extends State<SplitPane> {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final leftWidth = screenWidth * _ratio;
-    const dividerWidth = 4.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final totalWidth = constraints.maxWidth;
+        const dividerWidth = 4.0;
+        final leftWidth = (totalWidth - dividerWidth) * _ratio;
 
-    return GestureDetector(
-      onHorizontalDragUpdate: (details) {
-        setState(() {
-          _ratio += details.delta.dx / screenWidth;
-          _ratio = _ratio.clamp(0.2, 0.8);
-        });
-      },
-      child: Row(
-        children: [
-          SizedBox(width: leftWidth, child: widget.left),
-          MouseRegion(
-            cursor: SystemMouseCursors.resizeColumn,
-            child: Container(
-              width: dividerWidth,
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
+        return GestureDetector(
+          onHorizontalDragUpdate: (details) {
+            setState(() {
+              _ratio += details.delta.dx / totalWidth;
+              _ratio = _ratio.clamp(0.2, 0.8).toDouble();
+            });
+          },
+          child: Row(
+            children: [
+              SizedBox(width: leftWidth, child: widget.left),
+              MouseRegion(
+                cursor: SystemMouseCursors.resizeColumn,
+                child: Container(
+                  width: dividerWidth,
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              Expanded(child: widget.right),
+            ],
           ),
-          Expanded(child: widget.right),
-        ],
-      ),
+        );
+      },
     );
   }
 }

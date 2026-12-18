@@ -266,8 +266,8 @@ class _TailwindColorsScreenState extends State<TailwindColorsScreen> {
   }
 
   static bool _isLight(Color color) {
-    final luminance =
-        (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) / 255;
+    // Color channels are 0..1 doubles in newer Flutter versions.
+    final luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
     return luminance > 0.6;
   }
 
@@ -281,9 +281,8 @@ class _TailwindColorsScreenState extends State<TailwindColorsScreen> {
 
   void _copyHex(String hex) {
     Clipboard.setData(ClipboardData(text: hex));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$hex copied!')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$hex copied!')));
   }
 
   @override

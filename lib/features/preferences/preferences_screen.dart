@@ -136,12 +136,63 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
             title: 'Editor',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                _BulletedList([
-                  'Indent size and tab settings',
-                  'Word wrap and line numbers',
-                  'Auto-format on paste',
-                ]),
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Line numbers'),
+                  subtitle: const Text(
+                    'Show a line-number gutter in code editors.',
+                  ),
+                  value: _settings.editorLineNumbers,
+                  onChanged: (value) =>
+                      setState(() => _settings.setEditorLineNumbers(value)),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Word wrap'),
+                  subtitle: const Text(
+                    'Wrap long lines instead of scrolling horizontally.',
+                  ),
+                  value: _settings.editorWordWrap,
+                  onChanged: (value) =>
+                      setState(() => _settings.setEditorWordWrap(value)),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Editor font size: ${_settings.editorFontSize.toStringAsFixed(0)}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Slider(
+                  value: _settings.editorFontSize,
+                  min: 11,
+                  max: 20,
+                  divisions: 9,
+                  label: _settings.editorFontSize.toStringAsFixed(0),
+                  onChanged: (value) =>
+                      setState(() => _settings.setEditorFontSize(value)),
+                ),
+              ],
+            ),
+          ),
+          _SectionCard(
+            title: 'History',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Recent tools: ${_settings.recentRoutes.length} · '
+                  'Favorites: ${_settings.favoriteRoutes.length}',
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _settings.recentRoutes.isEmpty
+                      ? null
+                      : () => setState(_settings.clearRecentRoutes),
+                  icon: const Icon(Icons.history_toggle_off),
+                  label: const Text('Clear recent tools'),
+                ),
               ],
             ),
           ),
@@ -206,26 +257,62 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           ),
           _SectionCard(
             title: 'About',
-            child: const _BulletedList([
-              'Version and build number',
-              'Changelog and licenses',
-              'Offline-first processing only',
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _BulletedList([
+                  'Dexor 1.0.0+1 — offline utility suite',
+                  '100% on-device processing; no network requests',
+                ]),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => showAboutDialog(
+                        context: context,
+                        applicationName: 'Dexor',
+                        applicationVersion: '1.0.0+1',
+                        applicationLegalese: 'Offline-first, local-processing developer utilities.',
+                        children: const [
+                          SizedBox(height: 12),
+                          Text(
+                            'Every tool runs on your device. Files and text you '
+                            'enter never leave the app.',
+                          ),
+                        ],
+                      ),
+                      icon: const Icon(Icons.info_outline),
+                      label: const Text('About Dexor'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => showLicensePage(
+                        context: context,
+                        applicationName: 'Dexor',
+                        applicationVersion: '1.0.0+1',
+                      ),
+                      icon: const Icon(Icons.description_outlined),
+                      label: const Text('Licenses'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           _SectionCard(
             title: 'Keyboard shortcuts',
             child: const _BulletedList([
-              'Ctrl/Cmd+K to open the command palette',
-              'Esc to close overlays',
-              'Enter to open selected tool',
+              'Ctrl + K or Cmd + K — open the command palette',
+              'Esc — close dialogs and overlays',
+              'Enter — open the selected tool in search results',
             ]),
           ),
           _SectionCard(
-            title: 'Platform-specific',
+            title: 'Platform support',
             child: const _BulletedList([
-              'Web drag-and-drop and PWA support',
-              'Desktop keyboard shortcuts and window integration',
-              'Mobile share intents and navigation bar',
+              'Android and iOS — file picking, sharing, camera and gallery',
+              'Desktop (Windows, macOS, Linux) — keyboard shortcuts and windowed layout',
+              'Web — responsive layout; file storage features vary by browser',
             ]),
           ),
           SizedBox(height: compactMode ? 8 : 12),
@@ -341,9 +428,8 @@ class _SectionCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               child,
@@ -371,9 +457,8 @@ class _ThemeChoice extends StatelessWidget {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
-      selectedColor: Theme.of(
-        context,
-      ).colorScheme.primary.withValues(alpha: 0.14),
+      selectedColor: Theme.of(context).colorScheme.primary
+          .withValues(alpha: 0.14),
       onSelected: (_) => onSelected(),
     );
   }

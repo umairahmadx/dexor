@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/shared_widgets.dart';
 
-/// Static, approximate UTC offsets in MINUTES. These do NOT account for DST.
+enum _DstKind { us, eu, sydney, auckland }
+
+/// Standard UTC offsets in MINUTES. DST is applied for zones listed in
+/// [_dstKinds] using the current rules for those regions.
 const Map<String, int> _zoneOffsets = {
   'UTC': 0,
   'America/New_York': -300,
@@ -37,6 +40,103 @@ const Map<String, int> _zoneOffsets = {
   'Pacific/Auckland': 720,
 };
 
+const Map<String, _DstKind> _dstKinds = {
+  'America/New_York': _DstKind.us,
+  'America/Chicago': _DstKind.us,
+  'America/Denver': _DstKind.us,
+  'America/Los_Angeles': _DstKind.us,
+  'Europe/London': _DstKind.eu,
+  'Europe/Paris': _DstKind.eu,
+  'Europe/Berlin': _DstKind.eu,
+  'Europe/Madrid': _DstKind.eu,
+  'Europe/Rome': _DstKind.eu,
+  'Australia/Sydney': _DstKind.sydney,
+  'Pacific/Auckland': _DstKind.auckland,
+};
+
+int _nthSunday(int year, int month, int n) {
+  final firstWeekday = DateTime.utc(year, month, 1).weekday % 7; // 0=Sun
+  final firstSunday = 1 + ((7 - firstWeekday) % 7);
+  return firstSunday + 7 * (n - 1);
+}
+
+int _lastSunday(int year, int month) {
+  final lastDay = DateTime.utc(year, month + 1, 0);
+  final weekday = lastDay.weekday % 7; // 0=Sun
+  return lastDay.day - weekday;
+}
+
+int _offsetFor(String zone, DateTime utc) {
+  final base = _zoneOffsets[zone]!;
+  final kind = _dstKinds[zone];
+  if (kind == null) return base;
+  final year = utc.year;
+  switch (kind) {
+    case _DstKind.us:
+      // 2:00 local standard time on the 2nd Sunday of March, and 2:00 local
+      // daylight time on the 1st Sunday of November.
+      final usStart = DateTime.utc(
+        year,
+        3,
+        _nthSunday(year, 3, 2),
+      ).add(Duration(minutes: 120 - base));
+      final usEnd = DateTime.utc(
+        year,
+        11,
+        _nthSunday(year, 11, 1),
+      ).add(Duration(minutes: 120 - (base + 60)));
+      final usActive = !utc.isBefore(usStart) && utc.isBefore(usEnd);
+      return usActive ? base + 60 : base;
+    case _DstKind.eu:
+      // 01:00 UTC on the last Sunday of March and October.
+      final euStart = DateTime.utc(year, 3, _lastSunday(year, 3), 1);
+      final euEnd = DateTime.utc(year, 10, _lastSunday(year, 10), 1);
+      final euActive = !utc.isBefore(euStart) && utc.isBefore(euEnd);
+      return euActive ? base + 60 : base;
+    case _DstKind.sydney:
+      // Southern hemisphere: first Sunday of October to first Sunday of April.
+      final sydneyStart = DateTime.utc(
+        year,
+        10,
+        _nthSunday(year, 10, 1),
+        2,
+      ).subtract(const Duration(hours: 10));
+      final sydneyEnd = DateTime.utc(
+        year,
+        4,
+        _nthSunday(year, 4, 1),
+        3,
+      ).subtract(const Duration(hours: 11));
+      final sydneyActive =
+          !utc.isBefore(sydneyStart) || utc.isBefore(sydneyEnd);
+      return sydneyActive ? base + 60 : base;
+    case _DstKind.auckland:
+      final aucklandStart = DateTime.utc(
+        year,
+        9,
+        _lastSunday(year, 9),
+        2,
+      ).subtract(const Duration(hours: 12));
+      final aucklandEnd = DateTime.utc(
+        year,
+        4,
+        _nthSunday(year, 4, 1),
+        3,
+      ).subtract(const Duration(hours: 13));
+      final aucklandActive =
+          !utc.isBefore(aucklandStart) || utc.isBefore(aucklandEnd);
+      return aucklandActive ? base + 60 : base;
+  }
+}
+
+String _offsetLabel(int minutes) {
+  final sign = minutes < 0 ? '-' : '+';
+  final absMinutes = minutes.abs();
+  final hours = (absMinutes ~/ 60).toString().padLeft(2, '0');
+  final mins = (absMinutes % 60).toString().padLeft(2, '0');
+  return 'UTC$sign$hours:$mins';
+}
+
 class TimezoneScreen extends StatefulWidget {
   const TimezoneScreen({super.key});
 
@@ -45,10 +145,15 @@ class TimezoneScreen extends StatefulWidget {
 }
 
 class _TimezoneScreenState extends State<TimezoneScreen> {
-  DateTime _base = DateTime(2026, 1, 1, 12, 0);
+  DateTime _base = _nowRounded();
   String _baseZone = 'UTC';
-  List<(String, DateTime)> _conversions = [];
+  List<(String, DateTime, int)> _conversions = [];
   String _conversionsText = '';
+
+  static DateTime _nowRounded() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day, now.hour, now.minute);
+  }
 
   Future<void> _pickBase() async {
     final date = await showDatePicker(
@@ -70,17 +175,35 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
     _convert();
   }
 
+  void _setNow() {
+    setState(() => _base = _nowRounded());
+    _convert();
+  }
+
   void _convert() {
-    final baseOffset = _zoneOffsets[_baseZone]!;
-    // Interpret _base as wall time in the base zone, derive the true UTC instant.
-    final utcInstant = _base.subtract(Duration(minutes: baseOffset));
-    final list = <(String, DateTime)>[];
+    // Resolve the base wall time to a UTC instant using the offset that
+    // applies around that date (two passes handle DST transitions).
+    final baseAsUtc = DateTime.utc(
+      _base.year,
+      _base.month,
+      _base.day,
+      _base.hour,
+      _base.minute,
+    );
+    var baseOffset = _offsetFor(_baseZone, baseAsUtc);
+    var utcInstant = baseAsUtc.subtract(Duration(minutes: baseOffset));
+    baseOffset = _offsetFor(_baseZone, utcInstant);
+    utcInstant = baseAsUtc.subtract(Duration(minutes: baseOffset));
+
+    final list = <(String, DateTime, int)>[];
     final buffer = StringBuffer();
-    _zoneOffsets.forEach((zone, offset) {
+    final zones = _zoneOffsets.keys.toList()..sort();
+    for (final zone in zones) {
+      final offset = _offsetFor(zone, utcInstant);
       final local = utcInstant.add(Duration(minutes: offset));
-      list.add((zone, local));
-      buffer.writeln('$zone: ${_format(local)}');
-    });
+      list.add((zone, local, offset));
+      buffer.writeln('$zone (${_offsetLabel(offset)}): ${_format(local)}');
+    }
     setState(() {
       _conversions = list;
       _conversionsText = buffer.toString().trim();
@@ -138,10 +261,21 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _setNow,
+                              icon: const Icon(Icons.schedule),
+                              label: const Text('Now'),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 12),
                         InputDecorator(
                           decoration: InputDecoration(
-                            labelText: 'Base zone',
+                            labelText: 'Base time zone',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -152,7 +286,7 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                             isExpanded: true,
                             isDense: true,
                             underline: const SizedBox.shrink(),
-                            items: _zoneOffsets.keys
+                            items: (_zoneOffsets.keys.toList()..sort())
                                 .map(
                                   (z) => DropdownMenuItem(
                                     value: z,
@@ -180,25 +314,41 @@ class _TimezoneScreenState extends State<TimezoneScreen> {
                     border: Border.all(color: AppColors.amber),
                   ),
                   child: const Text(
-                    'Offsets are approximate and static. They do NOT account '
-                    'for daylight saving time (DST).',
+                    'DST is applied for US, EU/UK and Australian/New Zealand '
+                    'zones using standard rules. Other zones use fixed '
+                    'offsets, so verify unusual historical dates.',
                     style: TextStyle(color: AppColors.amber),
                   ),
                 ),
                 const SizedBox(height: 16),
-                for (final (zone, local) in _conversions)
+                for (final (zone, local, offset) in _conversions)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(zone, style: theme.textTheme.bodyMedium),
-                          Text(
-                            _format(local),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
+                          Expanded(
+                            child: Text(
+                              zone,
+                              style: theme.textTheme.bodyMedium,
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                _format(local),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              Text(
+                                _offsetLabel(offset),
+                                style: theme.textTheme.labelSmall,
+                              ),
+                            ],
                           ),
                         ],
                       ),

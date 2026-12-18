@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
@@ -23,34 +24,11 @@ class ImageCropperTool {
   }) async {
     final croppedFile = await ImageCropper().cropImage(
       sourcePath: inputFile.path,
+      maxWidth: 4096,
+      maxHeight: 4096,
       aspectRatio: lockRatio == null
           ? null
           : CropAspectRatio(ratioX: lockRatio.ratio, ratioY: 1),
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Crop Image',
-          initAspectRatio: CropAspectRatioPreset.original,
-          lockAspectRatio: lockRatio != null,
-          aspectRatioPresets: const [
-            CropAspectRatioPreset.square,
-            CropAspectRatioPreset.ratio4x3,
-            CropAspectRatioPreset.ratio16x9,
-            CropAspectRatioPreset.ratio3x2,
-            CropAspectRatioPreset.original,
-          ],
-        ),
-        IOSUiSettings(
-          title: 'Crop Image',
-          aspectRatioLockEnabled: lockRatio != null,
-          aspectRatioPresets: const [
-            CropAspectRatioPreset.square,
-            CropAspectRatioPreset.ratio4x3,
-            CropAspectRatioPreset.ratio16x9,
-            CropAspectRatioPreset.ratio3x2,
-            CropAspectRatioPreset.original,
-          ],
-        ),
-      ],
     );
     if (croppedFile == null) return null;
     return File(croppedFile.path);
@@ -63,12 +41,16 @@ class ImageCropperTool {
     final decoded = img.decodeImage(await inputFile.readAsBytes());
     if (decoded == null) throw Exception('Could not decode image');
 
+    final x = rect.left.toInt().clamp(0, decoded.width - 1).toInt();
+    final y = rect.top.toInt().clamp(0, decoded.height - 1).toInt();
+    final width = rect.width.toInt().clamp(1, decoded.width - x).toInt();
+    final height = rect.height.toInt().clamp(1, decoded.height - y).toInt();
     final cropped = img.copyCrop(
       decoded,
-      x: rect.left.toInt().clamp(0, decoded.width - 1),
-      y: rect.top.toInt().clamp(0, decoded.height - 1),
-      width: rect.width.toInt().clamp(1, decoded.width),
-      height: rect.height.toInt().clamp(1, decoded.height),
+      x: x,
+      y: y,
+      width: width,
+      height: height,
     );
 
     final dir = await getApplicationDocumentsDirectory();

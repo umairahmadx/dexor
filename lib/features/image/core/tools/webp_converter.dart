@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
@@ -10,7 +11,8 @@ class WebpConverter {
     img.Image image, {
     int quality = 85,
   }) async {
-    final intermediate = img.encodeJpg(image, quality: quality);
+    // Use PNG as the intermediate so transparent pixels are preserved.
+    final intermediate = img.encodePng(image);
     return FlutterImageCompress.compressWithList(
       intermediate,
       format: CompressFormat.webp,

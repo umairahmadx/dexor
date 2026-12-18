@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class PaletteGeneratorScreen extends StatefulWidget {
   const PaletteGeneratorScreen({super.key});
@@ -11,11 +12,20 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
   String _baseColorHex = 'FF5733';
   String _paletteType = 'complementary';
   List<Color> _generatedPalette = [];
+  late final TextEditingController _hexController = TextEditingController(
+    text: _baseColorHex,
+  );
 
   @override
   void initState() {
     super.initState();
     _generatePalette();
+  }
+
+  @override
+  void dispose() {
+    _hexController.dispose();
+    super.dispose();
   }
 
   Color _hexToColor(String hex) {
@@ -83,9 +93,9 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
 
     return Color.fromARGB(
       255,
-      ((r + m) * 255).toInt().clamp(0, 255),
-      ((g + m) * 255).toInt().clamp(0, 255),
-      ((b + m) * 255).toInt().clamp(0, 255),
+      ((r + m) * 255).toInt().clamp(0, 255).toInt(),
+      ((g + m) * 255).toInt().clamp(0, 255).toInt(),
+      ((b + m) * 255).toInt().clamp(0, 255).toInt(),
     );
   }
 
@@ -141,6 +151,43 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
         }
         break;
 
+      case 'split-complementary':
+        palette.add(baseColor);
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 150) % 360, baseHsl.s, baseHsl.l)),
+        );
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 210) % 360, baseHsl.s, baseHsl.l)),
+        );
+        break;
+
+      case 'tetradic':
+        palette.add(baseColor);
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 90) % 360, baseHsl.s, baseHsl.l)),
+        );
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 180) % 360, baseHsl.s, baseHsl.l)),
+        );
+        palette.add(
+          _hslToColor(HSL((baseHsl.h + 270) % 360, baseHsl.s, baseHsl.l)),
+        );
+        break;
+
+      case 'monochromatic':
+        for (final factor in const [0.35, 0.55, 1.0, 1.25, 1.6]) {
+          palette.add(
+            _hslToColor(
+              HSL(
+                baseHsl.h,
+                (baseHsl.s * factor).clamp(0.0, 1.0).toDouble(),
+                (baseHsl.l * factor).clamp(0.08, 0.92).toDouble(),
+              ),
+            ),
+          );
+        }
+        break;
+
       default:
         palette.add(baseColor);
     }
@@ -150,8 +197,8 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
 
   void _updateBaseColor(String hex) {
     try {
-      final clean = hex.replaceAll('#', '').toUpperCase();
-      if (clean.length == 6) {
+      final clean = hex.replaceAll('#', '').trim().toUpperCase();
+      if (clean.length == 6 && RegExp(r'^[0-9A-F]{6}$').hasMatch(clean)) {
         setState(() => _baseColorHex = clean);
         _generatePalette();
       }
@@ -181,7 +228,7 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
               ),
               contentPadding: const EdgeInsets.all(12),
             ),
-            controller: TextEditingController(text: _baseColorHex),
+            controller: _hexController,
           ),
           const SizedBox(height: 16),
 
@@ -241,6 +288,36 @@ class _PaletteGeneratorScreenState extends State<PaletteGeneratorScreen> {
                     _generatePalette();
                   },
                 ),
+                const SizedBox(width: 8),
+                _PaletteTypeButton(
+                  label: 'Split Comp.',
+                  value: 'split-complementary',
+                  selected: _paletteType == 'split-complementary',
+                  onPressed: () {
+                    setState(() => _paletteType = 'split-complementary');
+                    _generatePalette();
+                  },
+                ),
+                const SizedBox(width: 8),
+                _PaletteTypeButton(
+                  label: 'Tetradic',
+                  value: 'tetradic',
+                  selected: _paletteType == 'tetradic',
+                  onPressed: () {
+                    setState(() => _paletteType = 'tetradic');
+                    _generatePalette();
+                  },
+                ),
+                const SizedBox(width: 8),
+                _PaletteTypeButton(
+                  label: 'Monochromatic',
+                  value: 'monochromatic',
+                  selected: _paletteType == 'monochromatic',
+                  onPressed: () {
+                    setState(() => _paletteType = 'monochromatic');
+                    _generatePalette();
+                  },
+                ),
               ],
             ),
           ),
@@ -295,19 +372,26 @@ class _PaletteColorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final r = (color.r * 255.0).round().toRadixString(16).padLeft(2, '0');
-    final g = (color.g * 255.0).round().toRadixString(16).padLeft(2, '0');
-    final b = (color.b * 255.0).round().toRadixString(16).padLeft(2, '0');
-    final hex = '$r$g$b'.toUpperCase();
+    final r = (color.r * 255.0).round();
+    final g = (color.g * 255.0).round();
+    final b = (color.b * 255.0).round();
+    final rHex = r.toRadixString(16).padLeft(2, '0');
+    final gHex = g.toRadixString(16).padLeft(2, '0');
+    final bHex = b.toRadixString(16).padLeft(2, '0');
+    final hex = '$rHex$gHex$bHex'.toUpperCase();
+    final hsl = HSLColor.fromColor(color);
+    final hslText =
+        'hsl(${hsl.hue.round()}, ${(hsl.saturation * 100).round()}%, ${(hsl.lightness * 100).round()}%)';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
         child: InkWell(
+          borderRadius: BorderRadius.circular(12),
           onTap: () {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text('#$hex copied!')));
+            Clipboard.setData(ClipboardData(text: '#$hex'));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('#$hex copied!')));
           },
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -330,6 +414,20 @@ class _PaletteColorCard extends StatelessWidget {
                       Text('HEX', style: theme.textTheme.labelSmall),
                       Text(
                         '#$hex',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'rgb($r, $g, $b)',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                      Text(
+                        hslText,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontFamily: 'monospace',
                         ),

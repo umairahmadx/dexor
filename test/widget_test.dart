@@ -12,7 +12,7 @@ void main() {
     await tester.pumpWidget(const DevToolsHubApp());
 
     // Verify that the app title is shown.
-    expect(find.text('DevTools Hub'), findsOneWidget);
+    expect(find.text('Dexor'), findsOneWidget);
   });
 
   testWidgets('PDF toolkit opens requested section', (
@@ -32,7 +32,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const DevToolsHubApp());
-    final homeContext = tester.element(find.text('DevTools Hub'));
+    final homeContext = tester.element(find.text('Dexor'));
 
     final entriesToVerify = ToolRegistry.all
         .where((entry) => !entry.route.startsWith('/pdf/'))

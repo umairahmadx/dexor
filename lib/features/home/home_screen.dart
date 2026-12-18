@@ -16,12 +16,25 @@ class HomeScreen extends StatelessWidget {
     final compactMode = AppSettings.instance.compactMode;
     final pagePadding = compactMode ? 16.0 : 24.0;
     final sectionSpacing = compactMode ? 12.0 : 16.0;
+    final recentEntries = AppSettings.instance.recentRoutes
+        .map(ToolRegistry.byRoute)
+        .whereType<ToolEntry>()
+        .toList(growable: false);
+    final recentToShow = recentEntries.isEmpty
+        ? ToolRegistry.recentSeed
+        : recentEntries;
+    final favoriteEntries =
+        AppSettings.instance.favoriteRoutes
+            .map(ToolRegistry.byRoute)
+            .whereType<ToolEntry>()
+            .toList(growable: false)
+          ..sort((a, b) => a.name.compareTo(b.name));
 
     return ListenableBuilder(
       listenable: AppSettings.instance,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          title: const Text('DevTools Hub'),
+          title: const Text('Dexor'),
           actions: [
             Chip(
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -37,16 +50,16 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Command palette',
+              tooltip: 'Command palette (Ctrl/⌘+K)',
               onPressed: () =>
                   showSearch(context: context, delegate: ToolSearchDelegate()),
               icon: const Icon(Icons.search),
             ),
             IconButton(
               tooltip: 'Preferences',
-              onPressed: () => Navigator.of(
-                context,
-              ).pushNamed(ToolRegistry.preferencesRoute),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pushNamed(ToolRegistry.preferencesRoute),
               icon: const Icon(Icons.settings_outlined),
             ),
             const SizedBox(width: 8),
@@ -126,7 +139,7 @@ class HomeScreen extends StatelessWidget {
                         spacing: sectionSpacing,
                         runSpacing: sectionSpacing,
                         children: [
-                          for (final entry in ToolRegistry.recentSeed)
+                          for (final entry in recentToShow)
                             ActionChip(
                               avatar: Icon(entry.icon, size: 18),
                               label: Text(entry.name),
@@ -136,6 +149,28 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (favoriteEntries.isNotEmpty)
+                      _SectionCard(
+                        title: 'Favorites',
+                        child: Wrap(
+                          spacing: sectionSpacing,
+                          runSpacing: sectionSpacing,
+                          children: [
+                            for (final entry in favoriteEntries)
+                              ActionChip(
+                                avatar: Icon(
+                                  Icons.star,
+                                  size: 18,
+                                  color: AppColors.amber,
+                                ),
+                                label: Text(entry.name),
+                                onPressed: () =>
+                                    Navigator.of(context)
+                                        .pushNamed(entry.route),
+                              ),
+                          ],
+                        ),
+                      ),
                     _SectionCard(
                       title: 'Featured tools',
                       child: GridView.count(
@@ -151,6 +186,11 @@ class HomeScreen extends StatelessWidget {
                           for (final entry in ToolRegistry.all.take(6))
                             _ToolCard(
                               entry: entry,
+                              isFavorite: AppSettings.instance.isFavoriteRoute(
+                                entry.route,
+                              ),
+                              onToggleFavorite: () => AppSettings.instance
+                                  .toggleFavoriteRoute(entry.route),
                               onTap: () =>
                                   Navigator.of(context).pushNamed(entry.route),
                             ),
@@ -161,7 +201,7 @@ class HomeScreen extends StatelessWidget {
                     _StatusBar(
                       platformLabel: _platformLabelFor(context),
                       contextLabel:
-                          'Dashboard ready · tap any route to open a tool shell',
+                          'Dashboard ready · ${ToolRegistry.all.length} offline utilities',
                     ),
                   ],
                 ),
@@ -183,6 +223,19 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final compactMode = AppSettings.instance.compactMode;
+    final recentEntries = AppSettings.instance.recentRoutes
+        .map(ToolRegistry.byRoute)
+        .whereType<ToolEntry>()
+        .toList(growable: false);
+    final recentToShow = recentEntries.isEmpty
+        ? ToolRegistry.recentSeed
+        : recentEntries;
+    final favoriteEntries =
+        AppSettings.instance.favoriteRoutes
+            .map(ToolRegistry.byRoute)
+            .whereType<ToolEntry>()
+            .toList(growable: false)
+          ..sort((a, b) => a.name.compareTo(b.name));
 
     return Material(
       color: theme.colorScheme.surface,
@@ -212,7 +265,7 @@ class _Sidebar extends StatelessWidget {
             style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 1.2),
           ),
           const SizedBox(height: 12),
-          for (final entry in ToolRegistry.recentSeed)
+          for (final entry in recentToShow)
             ListTile(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -221,6 +274,23 @@ class _Sidebar extends StatelessWidget {
               title: Text(entry.name),
               onTap: () => onSelectTool(entry.route),
             ),
+          if (favoriteEntries.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              'FAVORITES',
+              style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 1.2),
+            ),
+            const SizedBox(height: 12),
+            for (final entry in favoriteEntries)
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: const Icon(Icons.star, color: AppColors.amber),
+                title: Text(entry.name),
+                onTap: () => onSelectTool(entry.route),
+              ),
+          ],
           const SizedBox(height: 16),
           FilledButton.tonalIcon(
             onPressed: () =>
@@ -252,9 +322,8 @@ class _SectionCard extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               child,
@@ -295,9 +364,8 @@ class _CategoryCard extends StatelessWidget {
           children: [
             Text(
               category,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text('${tools.length} tools'),
@@ -309,10 +377,17 @@ class _CategoryCard extends StatelessWidget {
 }
 
 class _ToolCard extends StatelessWidget {
-  const _ToolCard({required this.entry, required this.onTap});
+  const _ToolCard({
+    required this.entry,
+    required this.onTap,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+  });
 
   final ToolEntry entry;
   final VoidCallback onTap;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -325,9 +400,8 @@ class _ToolCard extends StatelessWidget {
           child: Row(
             children: [
               CircleAvatar(
-                backgroundColor: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.14),
+                backgroundColor: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.14),
                 foregroundColor: Theme.of(context).colorScheme.primary,
                 child: Icon(entry.icon),
               ),
@@ -339,9 +413,8 @@ class _ToolCard extends StatelessWidget {
                   children: [
                     Text(
                       entry.name,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -350,6 +423,16 @@ class _ToolCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                tooltip: isFavorite
+                    ? 'Remove from favorites'
+                    : 'Add to favorites',
+                onPressed: onToggleFavorite,
+                icon: Icon(
+                  isFavorite ? Icons.star : Icons.star_border,
+                  color: isFavorite ? AppColors.amber : null,
                 ),
               ),
             ],

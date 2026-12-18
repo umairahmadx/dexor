@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -50,7 +51,7 @@ class BatchProcessor {
       final file = files[i];
       try {
         if (config.maxFileSizeKB > 0) {
-          final kb = await file.length() ~/ 1024;
+          final kb = (await file.length()) ~/ 1024;
           if (kb > config.maxFileSizeKB) {
             final r = BatchResult.fail(file, 'Exceeds input size limit');
             results.add(r);
@@ -72,20 +73,32 @@ class BatchProcessor {
           if (config.resizeHeight != null && config.resizeWidth == null) {
             w = (h * image.width / image.height).round();
           }
-          w = w.clamp(1, config.maxDimension);
-          h = h.clamp(1, config.maxDimension);
+          w = w.clamp(1, config.maxDimension).toInt();
+          h = h.clamp(1, config.maxDimension).toInt();
           image = img.copyResize(image, width: w, height: h);
         }
 
         final ext = config.outputFormat;
-        final encoded = switch (ext) {
+        var quality = config.quality;
+        List<int> encoded = switch (ext) {
           'png' => img.encodePng(image),
           'webp' => await WebpConverter.encodeImageAsWebp(
             image,
-            quality: config.quality,
+            quality: quality,
           ),
-          _ => img.encodeJpg(image, quality: config.quality),
+          _ => img.encodeJpg(image, quality: quality),
         };
+        if (config.targetSizeKB != null &&
+            config.targetSizeKB! > 0 &&
+            ext != 'png') {
+          final targetBytes = config.targetSizeKB! * 1024;
+          while (encoded.length > targetBytes && quality > 10) {
+            quality -= 5;
+            encoded = ext == 'webp'
+                ? await WebpConverter.encodeImageAsWebp(image, quality: quality)
+                : img.encodeJpg(image, quality: quality);
+          }
+        }
 
         final name = '${_stem(file.path)}_processed.$ext';
         final outFile = File('${outDir.path}/$name');

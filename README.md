@@ -1,31 +1,29 @@
-# DevTools Hub
+# Dexor
 
-> Offline-first, 100% local-processing developer utility suite for iOS, Android, Web, macOS, Windows, and Linux.
+> Offline-first, 100% local-processing developer utility suite for Android, iOS, desktop, and web.
 
-## ✅ What's Working Now
+Dexor bundles 58 developer utilities across Dev Tools, Text/Data, Encoding, Image, PDF, Security, Colors, and Date/Time. Everything runs on-device with no network requests.
 
-### 15 Production-Ready Tools
-- **JSON Formatter** — Format, minify, validate JSON
-- **Base64 Encoder/Decoder** — Text ↔ Base64 conversion
-- **URL Parser** — Decompose and reconstruct URLs
-- **HTML Entities** — Escape/unescape markup
-- **Regex Tester** — Pattern matching with live feedback
-- **JWT Decoder** — Decode tokens into header/payload/signature
-- **YAML ↔ JSON** — Format conversion
-- **String Hasher** — MD5, SHA-1, SHA-256, SHA-512 hashing
-- **Password Generator** — Cryptographically secure password generation
-- **Case Converter** — 7 case styles (camelCase, snake_case, etc.)
-- **Word Counter** — Character, word, line, sentence, paragraph counting
-- **Lorem Ipsum** — Configurable placeholder text generator
-- **Hex Converter** — Text ↔ Hex encoding
-- **Binary Converter** — Text ↔ Binary encoding
+## Highlights
 
-### Features
-- 🎨 **Themeable** — Light/Dark mode, 5 accent colors, font scaling, compact mode
-- 🔍 **Command Palette** — Search any tool by name or category
-- ⚡ **Responsive** — Desktop sidebar, tablet drawer, mobile navigation
-- 🔐 **100% Offline** — Zero network calls, all processing on-device
-- 🧬 **Extensible** — 51 tool routes with placeholder scaffolds for remaining implementations
+- **58 implemented tools** — every route in `ToolRegistry` opens a working screen.
+- **Persistent preferences** — theme mode, accent color, font scale, compact mode, editor options, favorites, and recent tools are saved locally.
+- **Editor controls** — line numbers, word wrap, and editor font size apply to every code editor.
+- **Command palette** — search any tool by name, description, category, or tag. Open with the search icon or **Ctrl/Cmd + K**.
+- **Favorites and history** — star tools from the dashboard or palette; recently opened tools appear automatically.
+- **Responsive layout** — desktop sidebar, mobile drawer, resizable split panes.
+- **100% offline** — no external APIs, CDNs, or network calls at runtime.
+
+## Tool categories
+
+- **Dev Tools** — JSON Formatter, Base64 Encoder/Decoder (text + files), URL Parser, HTML Entities, Regex Tester (groups + replacement), JWT Decoder (HS verification), Diff Viewer, YAML ↔ JSON, UUID Generator (v1/v4/v7).
+- **Text / Data** — String Hasher (MD5/SHA-1/SHA-224/SHA-256/SHA-384/SHA-512 + HMAC + compare), Token Generator, Lorem Ipsum, Markdown Preview (tables, task lists, links, images, strikethrough), Text Diff, Word Counter, Case Converter, Unicode Inspector (grapheme clusters).
+- **Encoding** — Hex, Binary, Unicode Escape, Morse Code.
+- **Image** — Resizer, Compressor, Converter (JPG/PNG/WebP/BMP/GIF/TIFF/ICO + HEIC input), Cropper, Splitter, Color Picker (image palette sampler), SVG Optimizer, EXIF Viewer (+ metadata stripping), QR Generator, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Passport Photo Maker, Transparent PNG Maker.
+- **PDF** — Full offline PDF Toolkit: create, merge, split, delete/rotate/crop/rearrange, annotate, watermark, eSign, protect/unlock, redact, compress, extract text/images, PDF ↔ images, OCR, fill/flatten forms, metadata, compare, viewer, share.
+- **Security** — Crypto Hasher, Password Generator, Password Strength, Certificate Inspector.
+- **Colors** — Palette Generator, Contrast Checker, Gradient Builder, Tailwind Colors.
+- **Date / Time** — Unix Timestamp (both directions), Cron Parser (macros + named months/days), Timezone Converter (with DST rules for US/EU/AU/NZ), Duration Calculator.
 
 ## Quick Start
 
@@ -34,26 +32,17 @@ flutter pub get
 flutter run
 ```
 
-## Navigation
+## Tests
 
-- **Home** — Browse tools by category or search
-- **Command Palette** — Click search icon or use keyboard (future: ⌘K/Ctrl+K)
-- **Preferences** — Settings icon in top bar
-
-## Status
-
-- ✅ **29% complete** (15/51 tools)
-- ✅ **All 51 routes wired** and accessible via placeholder shells
-- ✅ **Architecture proven** for rapid tool addition
-- ✅ **Tests passing**
-
-See `PROGRESS.md` for detailed implementation status.
+```bash
+flutter test
+```
 
 ## CI/CD
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-1. **Analyze and test** — verifies formatting, runs `flutter analyze`, and runs `flutter test`.
+1. **Analyze and test** — formats `lib` and `test`, runs `flutter analyze`, and runs `flutter test`.
 2. **Build signed Android release** — runs for pushes to `main`, tags, and manual dispatches. Produces a signed APK and AAB.
 3. **Publish GitHub release** — pushing a `v*` tag (for example `v1.0.0`) publishes the APK and AAB as a GitHub release.
 
@@ -78,6 +67,3 @@ The script writes `android/app/upload-keystore.jks` and `android/key.properties`
 git-ignored. Back them up — losing the upload key requires a Google Play key reset.
 
 For local release builds without `key.properties`, Gradle falls back to the debug keystore.
-Publishing to Google Play additionally requires a Play service-account credential and a
-`flutter build appbundle` upload step, which is not configured here.
-

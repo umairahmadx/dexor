@@ -263,7 +263,7 @@ Uint8List _decodeInput(String text) {
 
   // Hex.
   final hexCandidate = trimmed.replaceAll(RegExp(r'\s+'), '');
-  if (RegExp(r'^[0-9a-fA-F]+\$').hasMatch(hexCandidate) &&
+  if (RegExp(r'^[0-9a-fA-F]+$').hasMatch(hexCandidate) &&
       hexCandidate.length.isEven) {
     final bytes = <int>[];
     for (var i = 0; i < hexCandidate.length; i += 2) {
@@ -301,8 +301,13 @@ class _CertificateInspectorScreenState
       }
       setState(() => _result = _parse(bytes));
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not parse certificate')),
+      setState(
+        () => _result = _CertResult(
+          length: 0,
+          fields: const [],
+          oids: const [],
+          error: 'Could not parse certificate: $e',
+        ),
       );
     }
   }

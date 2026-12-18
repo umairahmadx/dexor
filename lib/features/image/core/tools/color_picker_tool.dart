@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:palette_generator/palette_generator.dart';
@@ -12,14 +13,14 @@ class ColorPickerTool {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) throw Exception('Could not decode image');
 
-    final x = (normalizedPosition.dx * decoded.width).toInt().clamp(
-      0,
-      decoded.width - 1,
-    );
-    final y = (normalizedPosition.dy * decoded.height).toInt().clamp(
-      0,
-      decoded.height - 1,
-    );
+    final x = (normalizedPosition.dx * decoded.width)
+        .toInt()
+        .clamp(0, decoded.width - 1)
+        .toInt();
+    final y = (normalizedPosition.dy * decoded.height)
+        .toInt()
+        .clamp(0, decoded.height - 1)
+        .toInt();
     final pixel = decoded.getPixel(x, y);
 
     return Color.fromARGB(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../registry/tool_registry.dart';
+import '../settings/app_settings.dart';
 
 class ToolSearchDelegate extends SearchDelegate<void> {
   @override
@@ -41,23 +42,44 @@ class ToolSearchDelegate extends SearchDelegate<void> {
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final entry = results[index];
-        return ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          leading: CircleAvatar(
-            backgroundColor: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.14),
-            foregroundColor: Theme.of(context).colorScheme.primary,
-            child: Icon(entry.icon),
-          ),
-          title: Text(entry.name),
-          subtitle: Text('${entry.category} · ${entry.description}'),
-          trailing: entry.isNew ? const Chip(label: Text('NEW')) : null,
-          onTap: () {
-            close(context, null);
-            Navigator.of(context).pushNamed(entry.route);
+        return ListenableBuilder(
+          listenable: AppSettings.instance,
+          builder: (context, _) {
+            final favorite = AppSettings.instance.isFavoriteRoute(entry.route);
+            return ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              leading: CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.primary
+                    .withValues(alpha: 0.14),
+                foregroundColor: Theme.of(context).colorScheme.primary,
+                child: Icon(entry.icon),
+              ),
+              title: Text(entry.name),
+              subtitle: Text('${entry.category} · ${entry.description}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (entry.isNew) const Chip(label: Text('NEW')),
+                  IconButton(
+                    tooltip: favorite
+                        ? 'Remove from favorites'
+                        : 'Add to favorites',
+                    onPressed: () =>
+                        AppSettings.instance.toggleFavoriteRoute(entry.route),
+                    icon: Icon(
+                      favorite ? Icons.star : Icons.star_border,
+                      color: favorite ? Colors.amber : null,
+                    ),
+                  ),
+                ],
+              ),
+              onTap: () {
+                close(context, null);
+                Navigator.of(context).pushNamed(entry.route);
+              },
+            );
           },
         );
       },
