@@ -710,7 +710,7 @@ bool _needsYamlQuote(String value) {
   if (RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$').hasMatch(value)) {
     return true;
   }
-  if (RegExp(r"^[-?:,\[\]{}#&*!|>'" + r'`%@]').hasMatch(value)) return true;
+  if (RegExp("^[-?:,\\[\\]{}#&*!|>'\"`%@]").hasMatch(value)) return true;
   if (value.contains(': ') || value.endsWith(':') || value.contains(' #')) {
     return true;
   }
@@ -738,7 +738,7 @@ String _yamlKey(String key) {
   final requiresQuote =
       key.isEmpty ||
       key.trim() != key ||
-      RegExp("[:#\\[\\]{},&*!|>'\"@" + r'`%]').hasMatch(key) ||
+      RegExp("[:#\\[\\]{},&*!|>'\"@`%]").hasMatch(key) ||
       key.startsWith('-') ||
       key.startsWith('?');
   return requiresQuote ? _yamlQuote(key) : key;

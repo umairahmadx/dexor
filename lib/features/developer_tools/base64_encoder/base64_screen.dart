@@ -135,8 +135,9 @@ class _Base64ScreenState extends State<Base64Screen> {
       if (file == null) return;
       final bytes = file.bytes;
       if (bytes == null) {
-        if (mounted)
+        if (mounted) {
           setState(() => _error = 'Could not read the selected file.');
+        }
         return;
       }
       if (!mounted) return;

@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_tokens.dart';
-
 class AppExperienceFrame extends StatefulWidget {
   const AppExperienceFrame({super.key, required this.child});
 
@@ -92,27 +90,7 @@ class _AppExperienceFrameState extends State<AppExperienceFrame>
                 ],
               ),
             ),
-            AnimatedSwitcher(
-              duration: AppTokens.normal,
-              switchInCurve: AppTokens.emphasizedCurve,
-              switchOutCurve: AppTokens.standardCurve,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.015),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                );
-              },
-              child: KeyedSubtree(
-                key: ObjectKey(widget.child),
-                child: widget.child,
-              ),
-            ),
+            widget.child,
           ],
         );
       },

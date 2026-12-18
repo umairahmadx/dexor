@@ -236,20 +236,20 @@ class _SvgOptimizerScreenState extends State<SvgOptimizerScreen> {
 /// Returns a short description of the SVG (dimensions and element count).
 String extractSvgInfo(String source) {
   if (source.trim().isEmpty) return '';
-  final viewBox = RegExp('viewBox\\s*=\\s*["\']([^"\']+)["\']')
-      .firstMatch(source)
-      ?.group(1);
-  final width = RegExp('\\bwidth\\s*=\\s*["\']([^"\']+)["\']')
-      .firstMatch(source)
-      ?.group(1);
-  final height = RegExp('\\bheight\\s*=\\s*["\']([^"\']+)["\']')
-      .firstMatch(source)
-      ?.group(1);
-  final elements = RegExp(r'<[a-zA-Z][a-zA-Z0-9:-]*[\s/>]')
-      .allMatches(source)
-      .length;
+  final viewBox = RegExp(
+    'viewBox\\s*=\\s*["\']([^"\']+)["\']',
+  ).firstMatch(source)?.group(1);
+  final width = RegExp(
+    '\\bwidth\\s*=\\s*["\']([^"\']+)["\']',
+  ).firstMatch(source)?.group(1);
+  final height = RegExp(
+    '\\bheight\\s*=\\s*["\']([^"\']+)["\']',
+  ).firstMatch(source)?.group(1);
+  final elements = RegExp(
+    r'<[a-zA-Z][a-zA-Z0-9:-]*[\s/>]',
+  ).allMatches(source).length;
   final parts = <String>[];
-  if (width != null && height != null) parts.add('${width}×$height');
+  if (width != null && height != null) parts.add('$width×$height');
   if (viewBox != null) parts.add('viewBox $viewBox');
   parts.add('$elements elements');
   return parts.join(' · ');

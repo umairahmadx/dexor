@@ -61,8 +61,9 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
         _error = e.toString();
       });
       if (showSnackBar) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Invalid JSON: $e')));
       }
     }
   }
@@ -147,8 +148,11 @@ class _JsonFormatterScreenState extends State<JsonFormatterScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         Text(
                           'Output',
