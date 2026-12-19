@@ -43,6 +43,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _allPages = true;
   bool _flattenAfterFill = true;
   bool _searchableOcr = false;
+  PdfOcrScript _ocrScript = PdfOcrScript.latin;
+  PdfAConformance _pdfAConformance = PdfAConformance.a2b;
   bool _allowPrinting = true;
   bool _allowCopying = false;
   bool _allowEditing = false;
@@ -137,6 +139,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _batesStartController = TextEditingController(text: '1');
   final _batesDigitsController = TextEditingController(text: '6');
   final _batesFontSizeController = TextEditingController(text: '10');
+  final _insertPdfPagesController = TextEditingController();
+  final _linkUrlController = TextEditingController();
+  final _linkLabelController = TextEditingController();
   final _signatureController = SignatureController(
     penStrokeWidth: 3,
     penColor: Colors.black,
@@ -206,6 +211,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _batesStartController.dispose();
     _batesDigitsController.dispose();
     _batesFontSizeController.dispose();
+    _insertPdfPagesController.dispose();
+    _linkUrlController.dispose();
+    _linkLabelController.dispose();
     _signatureController.dispose();
     super.dispose();
   }
@@ -459,9 +467,17 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         if (_needsSecondPdf(tool))
           FilledButton.tonalIcon(
             onPressed: _busy ? null : _pickComparePdf,
-            icon: const Icon(Icons.compare_outlined),
+            icon: Icon(
+              tool == PdfToolId.insertPdf
+                  ? Icons.picture_as_pdf_outlined
+                  : Icons.compare_outlined,
+            ),
             label: Text(
-              _comparePdf == null ? 'Select compare PDF' : _comparePdf!.name,
+              _comparePdf == null
+                  ? (tool == PdfToolId.insertPdf
+                        ? 'Select source PDF'
+                        : 'Select compare PDF')
+                  : _comparePdf!.name,
             ),
           ),
       ],
@@ -834,6 +850,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                 'Keeps the page image and adds an invisible selectable text layer.',
               ),
               contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<PdfOcrScript>(
+              initialValue: _ocrScript,
+              decoration: const InputDecoration(
+                labelText: 'OCR script / language',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final script in PdfOcrScript.values)
+                  DropdownMenuItem(value: script, child: Text(script.label)),
+              ],
+              onChanged: (value) =>
+                  setState(() => _ocrScript = value ?? PdfOcrScript.latin),
             ),
           ],
         );
@@ -1808,6 +1838,80 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.insertPdf:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _insertPdfPagesController,
+              decoration: const InputDecoration(
+                labelText: 'Source pages to insert',
+                helperText: 'Use 1,3-5. Leave blank to insert all pages.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _numberField(_targetPageController, 'Insert before page'),
+            const SizedBox(height: 8),
+            Text(
+              'Select the source PDF using the second file picker above.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.addLink:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _linkUrlController,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Link URL',
+                helperText: 'Example: example.com or https://example.com',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _linkLabelController,
+              decoration: const InputDecoration(
+                labelText: 'Link label / note (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'The clickable area uses the placement box.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.pdfA:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfAConformance>(
+              initialValue: _pdfAConformance,
+              decoration: const InputDecoration(
+                labelText: 'PDF/A conformance level',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final level in PdfAConformance.values)
+                  DropdownMenuItem(value: level, child: Text(level.label)),
+              ],
+              onChanged: (value) => setState(
+                () => _pdfAConformance = value ?? PdfAConformance.a2b,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Creates an archival PDF with an embedded sRGB output intent.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.scan:
         return const Text(
           'Open the full-screen Office Lens-style scanner: capture or import pages, auto-crop, apply filters, crop, rotate, reorder, OCR, and export PDF or JPG ZIP.',
@@ -2224,16 +2328,19 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.ocr:
         if (_searchableOcr) {
           if (_primaryPdf != null) {
-            return _pdf.ocrPdfToSearchablePdf(_primaryPdf!);
+            return _pdf.ocrPdfToSearchablePdf(_primaryPdf!, script: _ocrScript);
           }
-          return _pdf.ocrImageToSearchablePdf(_requireImage());
+          return _pdf.ocrImageToSearchablePdf(
+            _requireImage(),
+            script: _ocrScript,
+          );
         }
         if (_primaryPdf != null) {
-          final text = await _pdf.ocrPdf(_primaryPdf!);
+          final text = await _pdf.ocrPdf(_primaryPdf!, script: _ocrScript);
           setState(() => _textOutput = text);
           return null;
         }
-        final text = await _pdf.ocrImage(_requireImage());
+        final text = await _pdf.ocrImage(_requireImage(), script: _ocrScript);
         setState(() => _textOutput = text);
         return null;
       case PdfToolId.metadata:
@@ -2464,6 +2571,26 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           digits: _parsePositiveInt(_batesDigitsController.text, fallback: 6),
           fontSize: _parseDouble(_batesFontSizeController.text, fallback: 10),
           skipFirstPage: _batesSkipFirstPage,
+        );
+      case PdfToolId.insertPdf:
+        return _pdf.insertPdfPages(
+          file: _requirePdf(),
+          source: _comparePdf ?? (throw ArgumentError('Select a source PDF.')),
+          beforePage:
+              _parsePositiveInt(_targetPageController.text, fallback: 1) - 1,
+          pageIndices: _parsePageList(_insertPdfPagesController.text),
+        );
+      case PdfToolId.addLink:
+        return _pdf.addLink(
+          file: _requirePdf(),
+          url: _linkUrlController.text,
+          placement: _currentPlacement(),
+          label: _linkLabelController.text,
+        );
+      case PdfToolId.pdfA:
+        return _pdf.exportPdfA(
+          file: _requirePdf(),
+          conformance: _pdfAConformance,
         );
       case PdfToolId.scan:
         return null;
@@ -2712,7 +2839,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     };
   }
 
-  bool _needsSecondPdf(PdfToolId tool) => tool == PdfToolId.compare;
+  bool _needsSecondPdf(PdfToolId tool) =>
+      tool == PdfToolId.compare || tool == PdfToolId.insertPdf;
 
   bool _usesPlacement(PdfToolId tool) {
     return switch (tool) {
@@ -2720,6 +2848,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.addText ||
       PdfToolId.addImage ||
       PdfToolId.annotate ||
+      PdfToolId.addLink ||
       PdfToolId.stamp ||
       PdfToolId.eSign ||
       PdfToolId.formEditor ||
@@ -2741,6 +2870,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.attachments => Icons.attach_file,
       PdfToolId.annotationManager => Icons.comment_outlined,
       PdfToolId.bates => Icons.numbers,
+      PdfToolId.insertPdf => Icons.playlist_add,
+      PdfToolId.addLink => Icons.link,
+      PdfToolId.pdfA => Icons.verified_outlined,
       _ => Icons.play_arrow,
     };
   }
@@ -2758,6 +2890,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.attachments => 'Run attachment task',
       PdfToolId.annotationManager => 'Run annotation task',
       PdfToolId.bates => 'Add Bates numbers',
+      PdfToolId.insertPdf => 'Insert pages',
+      PdfToolId.addLink => 'Add link',
+      PdfToolId.pdfA => 'Export PDF/A',
       PdfToolId.pickShare => 'Ready',
       _ => 'Run ${toolForId(tool).label}',
     };

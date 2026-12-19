@@ -51,6 +51,7 @@ void main() {
       find.textContaining('invisible selectable text layer'),
       findsOneWidget,
     );
+    expect(find.text('OCR script / language'), findsOneWidget);
   });
 
   testWidgets('Organize tools expose N-up, resize, and split options', (
@@ -101,6 +102,30 @@ void main() {
       const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.bates)),
     );
     expect(find.text('Prefix'), findsOneWidget);
+  });
+
+  testWidgets('Insert PDF, link, and PDF/A tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.insertPdf),
+      ),
+    );
+    expect(find.text('Source pages to insert'), findsOneWidget);
+    expect(find.text('Select source PDF'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.addLink)),
+    );
+    expect(find.text('Link URL'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.pdfA)),
+    );
+    expect(find.text('PDF/A conformance level'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (

@@ -109,18 +109,19 @@ Dexor currently ships **59 tools across 8 categories**.
 
 ### PDF (10 routes, full offline toolkit)
 
-The PDF Toolkit bundles **45 operations** plus a dedicated full-screen **Scan to
+The PDF Toolkit bundles **48 operations** plus a dedicated full-screen **Scan to
 PDF** scanner:
 
 | Area | Capabilities |
 | --- | --- |
-| **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, automatic **perspective flattening** with draggable 4-corner manual editor, **book double-page split** with gutter slider, **two-sided ID card merge** onto one sheet, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR, **searchable PDF with invisible OCR text layer**, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
+| **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, automatic **perspective flattening** with draggable 4-corner manual editor, **book double-page split** with gutter slider, **two-sided ID card merge** onto one sheet, **QR/barcode detection** on scanned pages, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR with script selection, **searchable PDF with invisible OCR text layer**, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
 | **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT. |
-| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**. |
-| **Edit & annotate** | Add text/image, text/image watermarks (with layer removal), page numbers, **Bates numbering** (prefix/suffix/start/digits/skip cover), headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, **annotation manager** (list/delete all or by page), eSign signatures. |
+| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**. |
+| **Edit & annotate** | Add text/image, **clickable URL links**, text/image watermarks (with layer removal), page numbers, **Bates numbering** (prefix/suffix/start/digits/skip cover), headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, **annotation manager** (list/delete all or by page), eSign signatures. |
 | **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, compress. |
 | **Forms & metadata** | Fill and flatten forms, form field editor (add text/checkbox/combo fields, rename, edit properties incl. move/resize, read-only, tooltip, max length, delete), read/edit metadata, bookmark/outline editor (load/add/rename/reorder/delete), compare PDFs. |
-| **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
+| **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images with **Latin, Devanagari, Chinese, Japanese, and Korean** script selection; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
+| **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
 | **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, save/share/open. |
 
 ### Security (4)
@@ -249,7 +250,8 @@ The test suite covers:
 - PDF layout tests (N-up imposition sizes/page counts, booklet fold order/blanks,
   page resize/scaling, multi-file split ZIP ranges and chunks)
 - PDF document tool tests (attachments add/list/extract, annotation listing/deletion,
-  form field property updates, Bates numbering with skip cover)
+  form field property updates, Bates numbering with skip cover, link annotations,
+  insert pages from another PDF, PDF/A export metadata and page sizes)
 - Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF

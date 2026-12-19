@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'pdf_file_service.dart';
 import 'pdf_operations_service.dart';
@@ -52,6 +56,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   bool _autoCrop = true;
   bool _autoPerspective = true;
   PdfScanPageSize _pageSize = PdfScanPageSize.a4;
+  PdfOcrScript _ocrScript = PdfOcrScript.latin;
   int _jpegQuality = 88;
 
   @override
@@ -615,6 +620,64 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     }
   }
 
+  Future<void> _detectBarcodes(int index) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final tempDir = await getTemporaryDirectory();
+    final file = File(
+      '${tempDir.path}/dexor_barcode_${DateTime.now().microsecondsSinceEpoch}.jpg',
+    );
+    final controller = MobileScannerController(autoStart: false);
+    try {
+      await file.writeAsBytes(_pages[index].displayBytes, flush: true);
+      final capture = await controller.analyzeImage(file.path);
+      final barcodes = capture?.barcodes ?? const <Barcode>[];
+      if (!mounted) return;
+      final lines = <String>[];
+      for (final barcode in barcodes) {
+        final value = (barcode.rawValue ?? barcode.displayValue ?? '').trim();
+        if (value.isEmpty) continue;
+        lines.add('${barcode.format.name}: $value');
+      }
+      if (lines.isEmpty) {
+        _snack('No QR code or barcode found on page ${index + 1}.');
+        return;
+      }
+      final output = lines.join('\n');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('QR / barcode result'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(child: SelectableText(output)),
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: output));
+                Navigator.of(dialogContext).pop();
+                _snack('Barcode text copied.');
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      _snack('Barcode scan failed: $error');
+    } finally {
+      if (await file.exists()) await file.delete();
+      await controller.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _ocrPage(int index) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -625,6 +688,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
           name: 'scan_page_${index + 1}.jpg',
           bytes: page.displayBytes,
         ),
+        script: _ocrScript,
       );
       if (!mounted) return;
       setState(() {
@@ -652,6 +716,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
             name: 'scan_page_${index + 1}.jpg',
             bytes: page.displayBytes,
           ),
+          script: _ocrScript,
         );
         if (!mounted) return;
         setState(() => page.ocrText = text);
@@ -764,6 +829,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
         files,
         pageSize: _pageSize,
         jpegQuality: _jpegQuality,
+        script: _ocrScript,
       );
       if (!mounted) return;
       setState(() => _status = result.message ?? 'Searchable PDF ready.');
@@ -1169,6 +1235,24 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      DropdownButtonFormField<PdfOcrScript>(
+                        initialValue: _ocrScript,
+                        decoration: const InputDecoration(
+                          labelText: 'OCR script / language',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final script in PdfOcrScript.values)
+                            DropdownMenuItem(
+                              value: script,
+                              child: Text(script.label),
+                            ),
+                        ],
+                        onChanged: (value) => setState(
+                          () => _ocrScript = value ?? PdfOcrScript.latin,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text('JPEG quality: $_jpegQuality%'),
                       Slider(
                         value: _jpegQuality.toDouble(),
@@ -1407,6 +1491,13 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                               Icons.text_fields_outlined,
                               size: 18,
                             ),
+                          ),
+                          IconButton.outlined(
+                            tooltip: 'Detect QR / barcode',
+                            onPressed: _busy
+                                ? null
+                                : () => _detectBarcodes(index),
+                            icon: const Icon(Icons.qr_code_scanner, size: 18),
                           ),
                         ],
                       ),

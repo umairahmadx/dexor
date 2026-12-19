@@ -845,8 +845,12 @@ class PdfOperationsService {
     );
   }
 
-  Future<String> ocrPdf(PdfPickedFile file, {double dpi = 200}) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  Future<String> ocrPdf(
+    PdfPickedFile file, {
+    double dpi = 200,
+    PdfOcrScript script = PdfOcrScript.latin,
+  }) async {
+    final recognizer = TextRecognizer(script: _mlkitScript(script));
     final tempDir = await getTemporaryDirectory();
     final buffer = StringBuffer();
     var page = 0;
@@ -873,8 +877,11 @@ class PdfOperationsService {
     return buffer.toString();
   }
 
-  Future<String> ocrImage(PdfPickedFile image) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  Future<String> ocrImage(
+    PdfPickedFile image, {
+    PdfOcrScript script = PdfOcrScript.latin,
+  }) async {
+    final recognizer = TextRecognizer(script: _mlkitScript(script));
     final tempDir = await getTemporaryDirectory();
     final tempFile = File(
       '${tempDir.path}/dexor_ocr_image_${DateTime.now().microsecondsSinceEpoch}_${image.name}',
@@ -1033,8 +1040,9 @@ class PdfOperationsService {
     PdfPickedFile image, {
     PdfScanPageSize pageSize = PdfScanPageSize.a4,
     int jpegQuality = 88,
+    PdfOcrScript script = PdfOcrScript.latin,
   }) async {
-    final lines = await _ocrLinesForImage(image);
+    final lines = await _ocrLinesForImage(image, script);
     return buildSearchablePdf(
       [PdfSearchablePage(image: image, lines: lines)],
       pageSize: pageSize,
@@ -1047,9 +1055,10 @@ class PdfOperationsService {
     List<PdfPickedFile> images, {
     PdfScanPageSize pageSize = PdfScanPageSize.a4,
     int jpegQuality = 88,
+    PdfOcrScript script = PdfOcrScript.latin,
   }) async {
     if (images.isEmpty) throw ArgumentError('Select at least one image.');
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final recognizer = TextRecognizer(script: _mlkitScript(script));
     final tempDir = await getTemporaryDirectory();
     final pages = <PdfSearchablePage>[];
     final stamp = DateTime.now().microsecondsSinceEpoch;
@@ -1089,8 +1098,9 @@ class PdfOperationsService {
     PdfPickedFile file, {
     double dpi = 200,
     int jpegQuality = 88,
+    PdfOcrScript script = PdfOcrScript.latin,
   }) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final recognizer = TextRecognizer(script: _mlkitScript(script));
     final tempDir = await getTemporaryDirectory();
     final pages = <PdfSearchablePage>[];
     final stamp = DateTime.now().microsecondsSinceEpoch;
@@ -1134,8 +1144,11 @@ class PdfOperationsService {
     );
   }
 
-  Future<List<PdfOcrTextLine>> _ocrLinesForImage(PdfPickedFile image) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+  Future<List<PdfOcrTextLine>> _ocrLinesForImage(
+    PdfPickedFile image,
+    PdfOcrScript script,
+  ) async {
+    final recognizer = TextRecognizer(script: _mlkitScript(script));
     final tempDir = await getTemporaryDirectory();
     final tempFile = File(
       '${tempDir.path}/dexor_ocr_lines_${DateTime.now().microsecondsSinceEpoch}${_imageExtension(image)}',
@@ -1150,6 +1163,16 @@ class PdfOperationsService {
       await recognizer.close();
       if (await tempFile.exists()) await tempFile.delete();
     }
+  }
+
+  TextRecognitionScript _mlkitScript(PdfOcrScript script) {
+    return switch (script) {
+      PdfOcrScript.latin => TextRecognitionScript.latin,
+      PdfOcrScript.devanagari => TextRecognitionScript.devanagiri,
+      PdfOcrScript.chinese => TextRecognitionScript.chinese,
+      PdfOcrScript.japanese => TextRecognitionScript.japanese,
+      PdfOcrScript.korean => TextRecognitionScript.korean,
+    };
   }
 
   String _imageExtension(PdfPickedFile image) {
@@ -2226,6 +2249,182 @@ class PdfOperationsService {
       zipBytes,
       PdfOutputFormat.zip,
       message: 'Split $total page(s) into ${resolved.length} PDF file(s).',
+    );
+  }
+
+  /// Inserts pages from another PDF before the chosen page.
+  Future<PdfOperationResult> insertPdfPages({
+    required PdfPickedFile file,
+    required PdfPickedFile source,
+    int beforePage = 0,
+    List<int> pageIndices = const <int>[],
+  }) async {
+    final primary = _openDocument(file);
+    final insertion = _openDocument(source);
+    final primaryCount = primary.pages.count;
+    final sourceCount = insertion.pages.count;
+    if (primaryCount == 0) {
+      primary.dispose();
+      insertion.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    if (sourceCount == 0) {
+      primary.dispose();
+      insertion.dispose();
+      throw ArgumentError('The source PDF has no pages.');
+    }
+    final selected = pageIndices.isEmpty
+        ? List<int>.generate(sourceCount, (index) => index)
+        : pageIndices
+              .where((index) => index >= 0 && index < sourceCount)
+              .toList(growable: false);
+    if (selected.isEmpty) {
+      primary.dispose();
+      insertion.dispose();
+      throw ArgumentError('Select at least one valid source page.');
+    }
+    final insertAt = beforePage.clamp(0, primaryCount).toInt();
+    final output = sf.PdfDocument();
+    for (var index = 0; index < primaryCount; index++) {
+      if (index == insertAt) {
+        for (final sourceIndex in selected) {
+          _copyPage(insertion, output, sourceIndex);
+        }
+      }
+      _copyPage(primary, output, index);
+    }
+    if (insertAt >= primaryCount) {
+      for (final sourceIndex in selected) {
+        _copyPage(insertion, output, sourceIndex);
+      }
+    }
+    primary.dispose();
+    insertion.dispose();
+    return _saveSyncfusion(
+      output,
+      'insert_pdf_pages',
+      message:
+          'Inserted ${selected.length} page(s) from ${source.name} before page ${insertAt + 1}.',
+    );
+  }
+
+  /// Adds a clickable web link annotation over the placement bounds.
+  Future<PdfOperationResult> addLink({
+    required PdfPickedFile file,
+    required String url,
+    required PdfPlacement placement,
+    String? label,
+  }) async {
+    var target = url.trim();
+    if (target.isEmpty) throw ArgumentError('Enter a link URL.');
+    final parsed = Uri.tryParse(target);
+    if (parsed == null ||
+        (!target.contains('://') &&
+            !target.startsWith('mailto:') &&
+            !target.startsWith('tel:'))) {
+      target = 'https://$target';
+    }
+    final document = _openDocument(file);
+    final page = document.pages[_validPage(document, placement.pageIndex)];
+    final annotation = sf.PdfUriAnnotation(
+      bounds: placement.bounds,
+      uri: target,
+    );
+    final text = label?.trim();
+    annotation.text = text == null || text.isEmpty ? target : text;
+    annotation.author = 'Dexor';
+    page.annotations.add(annotation);
+    return _saveSyncfusion(
+      document,
+      'add_link',
+      message: 'Added link on page ${placement.pageIndex + 1}.',
+    );
+  }
+
+  /// Builds an archival PDF/A from flattened page images.
+  Future<PdfOperationResult> buildPdfAFromImages(
+    List<PdfPickedFile> images, {
+    PdfAConformance conformance = PdfAConformance.a2b,
+    double dpi = 200,
+    List<Size>? pageSizes,
+  }) async {
+    if (images.isEmpty) {
+      throw ArgumentError('No pages were provided for PDF/A export.');
+    }
+    final level = switch (conformance) {
+      PdfAConformance.a1b => sf.PdfConformanceLevel.a1b,
+      PdfAConformance.a2b => sf.PdfConformanceLevel.a2b,
+      PdfAConformance.a3b => sf.PdfConformanceLevel.a3b,
+    };
+    final output = sf.PdfDocument(conformanceLevel: level);
+    var added = 0;
+    for (var index = 0; index < images.length; index++) {
+      final decoded = img.decodeImage(images[index].bytes);
+      if (decoded == null) continue;
+      final jpg = Uint8List.fromList(img.encodeJpg(decoded, quality: 90));
+      final size = pageSizes != null && index < pageSizes.length
+          ? pageSizes[index]
+          : Size(decoded.width * 72.0 / dpi, decoded.height * 72.0 / dpi);
+      final section = output.sections!.add();
+      section.pageSettings.orientation = size.width > size.height
+          ? sf.PdfPageOrientation.landscape
+          : sf.PdfPageOrientation.portrait;
+      section.pageSettings.size = size;
+      final page = section.pages.add();
+      page.graphics.drawImage(
+        sf.PdfBitmap(jpg),
+        Rect.fromLTWH(0, 0, size.width, size.height),
+      );
+      added++;
+    }
+    if (added == 0) {
+      output.dispose();
+      throw ArgumentError('Could not decode any pages for PDF/A export.');
+    }
+    return _saveSyncfusion(
+      output,
+      'pdfa',
+      message: 'Exported ${conformance.label} with $added flattened page(s).',
+    );
+  }
+
+  /// Converts a PDF into an archival PDF/A conformance level.
+  ///
+  /// Pages are rasterized at [dpi] so the output is fully self-contained and
+  /// independent of non-embedded fonts in the source document.
+  Future<PdfOperationResult> exportPdfA({
+    required PdfPickedFile file,
+    PdfAConformance conformance = PdfAConformance.a2b,
+    double dpi = 200,
+  }) async {
+    final source = _openDocument(file);
+    final count = source.pages.count;
+    final sizes = <Size>[
+      for (var index = 0; index < count; index++) source.pages[index].size,
+    ];
+    source.dispose();
+    if (count == 0) {
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final images = <PdfPickedFile>[];
+    var page = 0;
+    await for (final raster in Printing.raster(file.bytes, dpi: dpi)) {
+      images.add(
+        PdfPickedFile(
+          name: 'pdfa_page_${page + 1}.png',
+          bytes: await raster.toPng(),
+        ),
+      );
+      page++;
+    }
+    if (images.isEmpty) {
+      throw ArgumentError('Could not rasterize any pages for PDF/A export.');
+    }
+    return buildPdfAFromImages(
+      images,
+      conformance: conformance,
+      dpi: dpi,
+      pageSizes: sizes.length == images.length ? sizes : null,
     );
   }
 

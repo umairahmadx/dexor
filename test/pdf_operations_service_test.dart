@@ -687,6 +687,113 @@ void main() {
     expect(skippedText, isNot(contains('BATE001')));
   });
 
+  test('inserts pages from another PDF at a chosen position', () async {
+    final primary = _picked(
+      'primary.pdf',
+      _samplePdf(['Primary 1', 'Primary 2', 'Primary 3']),
+    );
+    final source = _picked('source.pdf', _samplePdf(['Source A', 'Source B']));
+
+    final inserted = await service.insertPdfPages(
+      file: primary,
+      source: source,
+      beforePage: 1,
+      pageIndices: const [1],
+    );
+    final insertedFile = _picked('inserted.pdf', inserted.bytes);
+    expect(service.pageCount(insertedFile), 4);
+    final pageTwo = await service.extractPages(
+      file: insertedFile,
+      pageIndices: const [1],
+    );
+    expect(
+      await service.extractText(_picked('p2.pdf', pageTwo.bytes)),
+      contains('Source B'),
+    );
+    final pageThree = await service.extractPages(
+      file: insertedFile,
+      pageIndices: const [2],
+    );
+    expect(
+      await service.extractText(_picked('p3.pdf', pageThree.bytes)),
+      contains('Primary 2'),
+    );
+
+    final appended = await service.insertPdfPages(
+      file: primary,
+      source: source,
+      beforePage: 10,
+    );
+    final appendedFile = _picked('appended.pdf', appended.bytes);
+    expect(service.pageCount(appendedFile), 5);
+    final lastPage = await service.extractPages(
+      file: appendedFile,
+      pageIndices: const [4],
+    );
+    expect(
+      await service.extractText(_picked('last.pdf', lastPage.bytes)),
+      contains('Source B'),
+    );
+  });
+
+  test('adds clickable web link annotations', () async {
+    final input = _picked('links.pdf', _samplePdf(['Visit site']));
+    final linked = await service.addLink(
+      file: input,
+      url: 'example.com/docs',
+      label: 'Docs link',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(50, 100, 180, 24),
+      ),
+    );
+    final linkedFile = _picked('links.pdf', linked.bytes);
+    final annotations = service.listAnnotations(linkedFile);
+    expect(annotations.length, 1);
+    expect(annotations.single.type, 'Link');
+    expect(annotations.single.text, 'Docs link');
+    expect(annotations.single.pageIndex, 0);
+
+    final document = sf.PdfDocument(inputBytes: linked.bytes);
+    final annotation = document.pages[0].annotations[0] as sf.PdfUriAnnotation;
+    expect(annotation.uri, 'https://example.com/docs');
+    expect(annotation.bounds.left, closeTo(50, 1));
+    document.dispose();
+  });
+
+  test('exports archival PDF/A conformance files from images', () async {
+    final pages = [
+      _picked('page1.png', _tinyPng(width: 120, height: 160)),
+      _picked('page2.png', _tinyPng(width: 120, height: 160)),
+    ];
+    final exported = await service.buildPdfAFromImages(
+      pages,
+      conformance: PdfAConformance.a2b,
+      pageSizes: const [Size(595, 842), Size(595, 842)],
+    );
+    final exportedFile = _picked('archival_a.pdf', exported.bytes);
+    expect(exported.message, contains('PDF/A-2b'));
+    expect(service.pageCount(exportedFile), 2);
+    final raw = latin1.decode(exported.bytes, allowInvalid: true);
+    expect(
+      raw.contains('GTS_PDFA1') ||
+          raw.contains('OutputIntents') ||
+          raw.contains('pdfaid'),
+      isTrue,
+    );
+    final doc = sf.PdfDocument(inputBytes: exported.bytes);
+    expect(doc.pages[0].size.width, closeTo(595, 1));
+    expect(doc.pages[0].size.height, closeTo(842, 1));
+    doc.dispose();
+
+    final a1 = await service.buildPdfAFromImages(
+      pages,
+      conformance: PdfAConformance.a1b,
+      pageSizes: const [Size(595, 842), Size(595, 842)],
+    );
+    expect(a1.message, contains('PDF/A-1b'));
+  });
+
   test('builds searchable PDF with invisible OCR text layer', () async {
     final bytes = _tinyPng(width: 240, height: 360);
     final result = await service.buildSearchablePdf([

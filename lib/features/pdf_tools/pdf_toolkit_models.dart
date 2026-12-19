@@ -6,6 +6,7 @@ enum PdfToolId {
   merge,
   split,
   splitFiles,
+  insertPdf,
   deletePages,
   rotate,
   rearrange,
@@ -17,6 +18,7 @@ enum PdfToolId {
   pageNumbers,
   headerFooter,
   annotate,
+  addLink,
   bates,
   stamp,
   eSign,
@@ -34,6 +36,7 @@ enum PdfToolId {
   annotationManager,
   pdfToImages,
   imagesToPdf,
+  pdfA,
   pdfToTextFile,
   ocr,
   scan,
@@ -56,6 +59,28 @@ enum PdfOutputFormat { pdf, png, jpg, txt, zip }
 enum PdfFidelityMode { preserveStructure, rasterized }
 
 enum PdfScanPageSize { fitImage, a4, letter }
+
+enum PdfOcrScript { latin, devanagari, chinese, japanese, korean }
+
+extension PdfOcrScriptX on PdfOcrScript {
+  String get label => switch (this) {
+    PdfOcrScript.latin => 'Latin',
+    PdfOcrScript.devanagari => 'Devanagari',
+    PdfOcrScript.chinese => 'Chinese',
+    PdfOcrScript.japanese => 'Japanese',
+    PdfOcrScript.korean => 'Korean',
+  };
+}
+
+enum PdfAConformance { a1b, a2b, a3b }
+
+extension PdfAConformanceX on PdfAConformance {
+  String get label => switch (this) {
+    PdfAConformance.a1b => 'PDF/A-1b',
+    PdfAConformance.a2b => 'PDF/A-2b',
+    PdfAConformance.a3b => 'PDF/A-3b',
+  };
+}
 
 enum PdfBatchOperation {
   compress,
@@ -398,6 +423,13 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['split', 'extract pages'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.insertPdf,
+    label: 'Insert PDF Pages',
+    description: 'Insert selected pages from another PDF at any position.',
+    section: PdfToolkitSection.organize,
+    tags: ['insert', 'import', 'pages', 'another pdf', 'merge'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.deletePages,
     label: 'Delete Pages',
     description: 'Remove selected pages.',
@@ -467,6 +499,13 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Highlight, underline, strike through, add notes, shapes, arrows, stamps, and freehand marks.',
     section: PdfToolkitSection.edit,
     tags: ['annotate', 'highlight', 'note', 'draw', 'shape'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.addLink,
+    label: 'Add Link',
+    description: 'Add a clickable web link over the selected placement area.',
+    section: PdfToolkitSection.edit,
+    tags: ['link', 'url', 'hyperlink', 'annotation', 'clickable'],
   ),
   PdfToolkitTool(
     id: PdfToolId.bates,
@@ -547,6 +586,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['image', 'pdf'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.pdfA,
+    label: 'PDF/A Export',
+    description:
+        'Convert a PDF to an archival PDF/A-1b, PDF/A-2b, or PDF/A-3b file.',
+    section: PdfToolkitSection.convert,
+    tags: ['pdfa', 'archive', 'iso', 'compliance', 'long term'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.pdfToTextFile,
     label: 'PDF to Text File',
     description: 'Export extracted text as TXT.',
@@ -557,9 +604,9 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.ocr,
     label: 'OCR',
     description:
-        'Recognize text from scans or images, with optional searchable PDF output.',
+        'Recognize text from scans or images in multiple scripts, with optional searchable PDF output.',
     section: PdfToolkitSection.convert,
-    tags: ['ocr', 'scan', 'searchable pdf', 'text layer'],
+    tags: ['ocr', 'scan', 'searchable pdf', 'text layer', 'language', 'script'],
   ),
   PdfToolkitTool(
     id: PdfToolId.compare,
@@ -700,7 +747,7 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.scan,
     label: 'Scan to PDF',
     description:
-        'Capture multi-page documents with perspective flattening, auto-crop, book spread split, ID card merge, enhance, OCR, searchable PDF, and JPG export.',
+        'Capture multi-page documents with perspective flattening, auto-crop, book spread split, ID card merge, QR/barcode detection, OCR scripts, searchable PDF, and JPG export.',
     section: PdfToolkitSection.convert,
     tags: [
       'scan',
@@ -710,6 +757,8 @@ const pdfToolkitTools = <PdfToolkitTool>[
       'book split',
       'id card',
       'two-sided',
+      'qr',
+      'barcode',
       'ocr',
       'searchable pdf',
       'pdf',
