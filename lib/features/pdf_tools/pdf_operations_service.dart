@@ -94,6 +94,92 @@ class PdfOperationsService {
     );
   }
 
+  /// Merges PDFs and preserves each source outline under a file bookmark.
+  Future<PdfOperationResult> mergePdfsWithBookmarks(
+    List<PdfPickedFile> files,
+  ) async {
+    if (files.length < 2) {
+      throw ArgumentError('Select at least two PDFs to merge.');
+    }
+    final output = sf.PdfDocument();
+    var offset = 0;
+    var sourceBookmarks = 0;
+    final usedTitles = <String>{};
+    for (var fileIndex = 0; fileIndex < files.length; fileIndex++) {
+      final file = files[fileIndex];
+      final source = _openDocument(file);
+      final count = source.pages.count;
+      if (count == 0) {
+        source.dispose();
+        output.dispose();
+        throw ArgumentError('${file.name} has no pages to merge.');
+      }
+      final entries = <({String title, int pageIndex, int level})>[];
+      void visit(sf.PdfBookmarkBase parent, int level) {
+        for (var index = 0; index < parent.count; index++) {
+          final bookmark = parent[index];
+          var pageIndex = 0;
+          try {
+            final destination = bookmark.destination;
+            if (destination != null) {
+              final found = source.pages.indexOf(destination.page);
+              if (found >= 0) pageIndex = found;
+            }
+          } catch (_) {
+            pageIndex = 0;
+          }
+          entries.add((
+            title: bookmark.title.trim(),
+            pageIndex: pageIndex.clamp(0, count - 1).toInt(),
+            level: level,
+          ));
+          if (bookmark.count > 0) visit(bookmark, level + 1);
+        }
+      }
+
+      visit(source.bookmarks, 0);
+      for (var index = 0; index < count; index++) {
+        _copyPage(source, output, index);
+      }
+      var fileTitle = _fileStem(file.name).trim();
+      if (fileTitle.isEmpty) fileTitle = 'Document ${fileIndex + 1}';
+      var uniqueTitle = fileTitle;
+      var suffix = 2;
+      while (!usedTitles.add(uniqueTitle)) {
+        uniqueTitle = '$fileTitle (${suffix++})';
+      }
+      final root = output.bookmarks.add(uniqueTitle);
+      root.destination = sf.PdfDestination(output.pages[offset]);
+      root.isExpanded = true;
+      final parents = <sf.PdfBookmarkBase>[root];
+      for (final entry in entries) {
+        final title = entry.title;
+        if (title.isEmpty) continue;
+        final level = entry.level.clamp(0, parents.length - 1).toInt();
+        while (parents.length > level + 1) {
+          parents.removeLast();
+        }
+        final bookmark = parents[level].add(title);
+        final targetPage = (offset + entry.pageIndex).clamp(
+          0,
+          offset + count - 1,
+        );
+        bookmark.destination = sf.PdfDestination(output.pages[targetPage]);
+        bookmark.isExpanded = true;
+        parents.add(bookmark);
+        sourceBookmarks++;
+      }
+      offset += count;
+      source.dispose();
+    }
+    return _saveSyncfusion(
+      output,
+      'merge_bookmarks',
+      message:
+          'Merged ${files.length} PDF(s) and preserved $sourceBookmarks bookmark(s).',
+    );
+  }
+
   Future<PdfOperationResult> splitPdf(
     PdfPickedFile file, {
     required int startPage,
@@ -733,6 +819,82 @@ class PdfOperationsService {
       document,
       'remove_watermark',
       message: 'Removed $removed matching watermark layer(s).',
+    );
+  }
+
+  /// Removes selected private content from a PDF before sharing.
+  Future<PdfOperationResult> sanitizePdf(
+    PdfPickedFile file, {
+    bool removeMetadata = true,
+    bool removeAnnotations = true,
+    bool removeAttachments = true,
+    bool removeForms = false,
+    bool removeBookmarks = false,
+  }) async {
+    if (!removeMetadata &&
+        !removeAnnotations &&
+        !removeAttachments &&
+        !removeForms &&
+        !removeBookmarks) {
+      throw ArgumentError('Select at least one item to remove.');
+    }
+    final document = _openDocument(file);
+    var removedAnnotations = 0;
+    var removedAttachments = 0;
+    var removedForms = 0;
+    var removedBookmarks = 0;
+    if (removeAnnotations) {
+      for (var pageIndex = 0; pageIndex < document.pages.count; pageIndex++) {
+        final annotations = document.pages[pageIndex].annotations;
+        for (var index = annotations.count - 1; index >= 0; index--) {
+          try {
+            final annotation = annotations[index];
+            annotations.remove(annotation);
+            removedAnnotations++;
+          } catch (_) {
+            // Skip annotations that the PDF engine cannot remove safely.
+          }
+        }
+      }
+    }
+    if (removeAttachments) {
+      removedAttachments = document.attachments.count;
+      if (removedAttachments > 0) {
+        document.attachments.clear();
+      }
+    }
+    if (removeForms) {
+      removedForms = document.form.fields.count;
+      if (removedForms > 0) {
+        document.form.fields.clear();
+      }
+    }
+    if (removeBookmarks) {
+      removedBookmarks = _countBookmarks(document.bookmarks);
+      if (removedBookmarks > 0) {
+        document.bookmarks.clear();
+      }
+    }
+    if (removeMetadata) {
+      final info = document.documentInformation;
+      info.title = '';
+      info.author = '';
+      info.subject = '';
+      info.keywords = '';
+      info.creator = '';
+      info.producer = '';
+    }
+    final actions = <String>[
+      if (removeMetadata) 'metadata',
+      if (removeAnnotations) '$removedAnnotations annotation(s)',
+      if (removeAttachments) '$removedAttachments attachment(s)',
+      if (removeForms) '$removedForms form field(s)',
+      if (removeBookmarks) '$removedBookmarks bookmark(s)',
+    ];
+    return _saveSyncfusion(
+      document,
+      'sanitize',
+      message: 'Sanitized PDF: removed ${actions.join(', ')}.',
     );
   }
 
@@ -1583,6 +1745,145 @@ class PdfOperationsService {
     );
   }
 
+  /// Builds a local text report describing PDF structure and security.
+  Future<PdfOperationResult> inspectPdf(
+    PdfPickedFile file, {
+    String password = '',
+  }) async {
+    final trimmedPassword = password.trim();
+    final document = _openDocument(
+      file,
+      password: trimmedPassword.isEmpty ? null : trimmedPassword,
+    );
+    try {
+      final report = StringBuffer();
+      final pages = document.pages.count;
+      report.writeln('PDF Inspection Report');
+      report.writeln('======================');
+      report.writeln('File: ${file.name}');
+      report.writeln('Size: ${file.size} bytes');
+      report.writeln('Pages: $pages');
+
+      final sizeCounts = <String, int>{};
+      for (var index = 0; index < pages; index++) {
+        final size = document.pages[index].size;
+        final key =
+            '${size.width.toStringAsFixed(1)} x ${size.height.toStringAsFixed(1)} pt';
+        sizeCounts[key] = (sizeCounts[key] ?? 0) + 1;
+      }
+      if (sizeCounts.isNotEmpty) {
+        report.writeln(
+          'Page sizes: ${sizeCounts.entries.map((entry) => '${entry.value} x ${entry.key}').join(', ')}',
+        );
+      }
+
+      final raw = latin1.decode(file.bytes, allowInvalid: true);
+      final encrypted = RegExp(r'/Encrypt\b').hasMatch(raw);
+      report.writeln('Encryption: ${encrypted ? 'Encrypted' : 'Not detected'}');
+      if (encrypted) {
+        try {
+          report.writeln(
+            'Encryption algorithm: ${document.security.algorithm.name}',
+          );
+          final flags = <String>[];
+          document.security.permissions.forEach((flag) {
+            if (flag != sf.PdfPermissionsFlags.none) {
+              flags.add(flag.name);
+            }
+          });
+          report.writeln(
+            'Permissions: ${flags.isEmpty ? 'none' : flags.join(', ')}',
+          );
+        } catch (_) {
+          report.writeln('Encryption details: unavailable');
+        }
+      }
+
+      final info = document.documentInformation;
+      report.writeln();
+      report.writeln('Metadata');
+      report.writeln('--------');
+      report.writeln('Title: ${info.title.isEmpty ? '(none)' : info.title}');
+      report.writeln('Author: ${info.author.isEmpty ? '(none)' : info.author}');
+      report.writeln(
+        'Subject: ${info.subject.isEmpty ? '(none)' : info.subject}',
+      );
+      report.writeln(
+        'Keywords: ${info.keywords.isEmpty ? '(none)' : info.keywords}',
+      );
+      report.writeln(
+        'Creator: ${info.creator.isEmpty ? '(none)' : info.creator}',
+      );
+      report.writeln(
+        'Producer: ${info.producer.isEmpty ? '(none)' : info.producer}',
+      );
+
+      var annotationCount = 0;
+      final annotationTypes = <String, int>{};
+      for (var pageIndex = 0; pageIndex < pages; pageIndex++) {
+        final annotations = document.pages[pageIndex].annotations;
+        for (var index = 0; index < annotations.count; index++) {
+          final type = _annotationType(annotations[index]);
+          annotationTypes[type] = (annotationTypes[type] ?? 0) + 1;
+          annotationCount++;
+        }
+      }
+      final bookmarkCount = _countBookmarks(document.bookmarks);
+      final attachmentCount = document.attachments.count;
+      final fieldCount = document.form.fields.count;
+
+      report.writeln();
+      report.writeln('Structure');
+      report.writeln('---------');
+      report.writeln(
+        'Annotations: $annotationCount${annotationTypes.isEmpty ? '' : ' (${annotationTypes.entries.map((entry) => '${entry.key}: ${entry.value}').join(', ')})'}',
+      );
+      report.writeln('Bookmarks: $bookmarkCount');
+      report.writeln('Attachments: $attachmentCount');
+      report.writeln('Form fields: $fieldCount');
+      if (fieldCount > 0) {
+        report.writeln();
+        report.writeln('Form fields');
+        report.writeln('-----------');
+        for (var index = 0; index < fieldCount; index++) {
+          final field = document.form.fields[index];
+          final value = _fieldValue(field);
+          report.writeln(
+            '- ${field.name ?? 'field_$index'} (${_fieldType(field)}): ${value.isEmpty ? '(empty)' : value}',
+          );
+        }
+      }
+      try {
+        final text = sf.PdfTextExtractor(document).extractText();
+        final words = RegExp(r'\S+').allMatches(text).length;
+        report.writeln();
+        report.writeln('Text');
+        report.writeln('----');
+        report.writeln('Characters: ${text.length}');
+        report.writeln('Words: $words');
+      } catch (_) {
+        report.writeln('Text: unavailable');
+      }
+      return _result(
+        'inspection_report',
+        Uint8List.fromList(utf8.encode(report.toString())),
+        PdfOutputFormat.txt,
+        message: 'Generated PDF inspection report.',
+      );
+    } finally {
+      document.dispose();
+    }
+  }
+
+  int _countBookmarks(sf.PdfBookmarkBase parent) {
+    var total = 0;
+    for (var index = 0; index < parent.count; index++) {
+      final bookmark = parent[index];
+      total += 1 + _countBookmarks(bookmark);
+    }
+    return total;
+  }
+
   Future<PdfOperationResult> comparePdfs(
     PdfPickedFile first,
     PdfPickedFile second, {
@@ -2024,6 +2325,227 @@ class PdfOperationsService {
       'bookmarks',
       message: 'Saved $saved bookmark(s).',
     );
+  }
+
+  /// Generates bookmarks from lines whose font size meets the threshold.
+  Future<PdfOperationResult> generateBookmarksFromHeadings(
+    PdfPickedFile file, {
+    double minFontSize = 14,
+    int maxTitleLength = 90,
+    int maxLevels = 3,
+  }) async {
+    final document = _openDocument(file);
+    final pageCount = document.pages.count;
+    final lines = sf.PdfTextExtractor(document).extractTextLines();
+    document.dispose();
+    if (pageCount == 0) {
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final threshold = minFontSize.clamp(1.0, 200.0);
+    final candidates = <({String title, int pageIndex, double size})>[];
+    for (final line in lines) {
+      final title = line.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (title.isEmpty || title.length > maxTitleLength) continue;
+      if (line.fontSize + 0.05 < threshold) continue;
+      if (RegExp(r'^[0-9 .\-/]+$').hasMatch(title)) continue;
+      final pageIndex = line.pageIndex.clamp(0, pageCount - 1).toInt();
+      if (candidates.isNotEmpty &&
+          candidates.last.title == title &&
+          candidates.last.pageIndex == pageIndex) {
+        continue;
+      }
+      candidates.add((title: title, pageIndex: pageIndex, size: line.fontSize));
+    }
+    if (candidates.isEmpty) {
+      throw ArgumentError(
+        'No heading-sized text was found. Try lowering the minimum font size.',
+      );
+    }
+    final distinctSizes =
+        candidates.map((item) => (item.size * 2).round() / 2).toSet().toList()
+          ..sort((a, b) => b.compareTo(a));
+    final levelCount = math.max(1, maxLevels);
+    int levelFor(double size) {
+      final rounded = (size * 2).round() / 2;
+      final index = distinctSizes.indexOf(rounded);
+      return index < 0 ? 0 : index.clamp(0, levelCount - 1).toInt();
+    }
+
+    final books = [
+      for (final item in candidates)
+        PdfBookmarkEntry(
+          title: item.title,
+          pageIndex: item.pageIndex,
+          level: levelFor(item.size),
+        ),
+    ];
+    final result = await writeBookmarks(file: file, bookmarks: books);
+    return PdfOperationResult(
+      name: result.name,
+      bytes: result.bytes,
+      format: result.format,
+      message: 'Generated ${books.length} bookmark(s) from headings.',
+    );
+  }
+
+  /// Prepends a clickable table of contents page built from PDF bookmarks.
+  Future<PdfOperationResult> createTableOfContents(
+    PdfPickedFile file, {
+    String title = 'Table of Contents',
+    bool includeNested = true,
+  }) async {
+    final document = _openDocument(file);
+    if (document.pages.count == 0) {
+      document.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final entries =
+        <({String title, int pageIndex, int level, sf.PdfPage page})>[];
+    void visit(sf.PdfBookmarkBase parent, int level) {
+      for (var index = 0; index < parent.count; index++) {
+        final bookmark = parent[index];
+        var pageIndex = 0;
+        try {
+          final destination = bookmark.destination;
+          if (destination != null) {
+            final found = document.pages.indexOf(destination.page);
+            if (found >= 0) pageIndex = found;
+          }
+        } catch (_) {
+          pageIndex = 0;
+        }
+        if (includeNested || level == 0) {
+          final name = bookmark.title.trim();
+          if (name.isNotEmpty) {
+            final safeIndex = pageIndex.clamp(0, document.pages.count - 1);
+            entries.add((
+              title: name,
+              pageIndex: safeIndex,
+              level: level,
+              page: document.pages[safeIndex],
+            ));
+          }
+        }
+        if (bookmark.count > 0) visit(bookmark, level + 1);
+      }
+    }
+
+    visit(document.bookmarks, 0);
+    if (entries.isEmpty) {
+      document.dispose();
+      throw ArgumentError(
+        'This PDF has no bookmarks. Add bookmarks first to create a table of contents.',
+      );
+    }
+    final firstSize = document.pages[0].size;
+    final pageSize = firstSize.width > firstSize.height
+        ? const Size(842, 595)
+        : const Size(595, 842);
+    const leftMargin = 54.0;
+    const rightMargin = 54.0;
+    const topMargin = 54.0;
+    const bottomMargin = 54.0;
+    final contentWidth = pageSize.width - leftMargin - rightMargin;
+    final bottomLimit = pageSize.height - bottomMargin;
+    final tocPages = <List<({int entryIndex, double y, double rowHeight})>>[];
+    var rows = <({int entryIndex, double y, double rowHeight})>[];
+    var y = topMargin + 48;
+    for (var index = 0; index < entries.length; index++) {
+      final rowHeight = entries[index].level == 0 ? 24.0 : 20.0;
+      if (y + rowHeight > bottomLimit && rows.isNotEmpty) {
+        tocPages.add(rows);
+        rows = <({int entryIndex, double y, double rowHeight})>[];
+        y = topMargin + 18;
+      }
+      rows.add((entryIndex: index, y: y, rowHeight: rowHeight));
+      y += rowHeight;
+    }
+    if (rows.isNotEmpty) tocPages.add(rows);
+    final tocPageCount = tocPages.length;
+    for (var index = 0; index < tocPageCount; index++) {
+      document.pages.insert(index, pageSize);
+    }
+
+    final titleText = title.trim().isEmpty ? 'Table of Contents' : title.trim();
+    final titleFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 20);
+    final continuationFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 13);
+    final entryFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 11);
+    final subEntryFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 10);
+    final numberFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 10);
+
+    for (var pageIndex = 0; pageIndex < tocPageCount; pageIndex++) {
+      final tocPage = document.pages[pageIndex];
+      final graphics = tocPage.graphics;
+      graphics.drawString(
+        pageIndex == 0 ? titleText : '$titleText (continued)',
+        pageIndex == 0 ? titleFont : continuationFont,
+        bounds: Rect.fromLTWH(leftMargin, topMargin, contentWidth, 28),
+      );
+      graphics.drawLine(
+        sf.PdfPen(sf.PdfColor(180, 180, 180), width: 0.8),
+        Offset(leftMargin, topMargin + 34),
+        Offset(leftMargin + contentWidth, topMargin + 34),
+      );
+      for (final row in tocPages[pageIndex]) {
+        final entry = entries[row.entryIndex];
+        final indent = math.min(entry.level, 5) * 16.0;
+        final labelWidth = contentWidth - indent - 46;
+        final label = _truncateTocTitle(entry.title, labelWidth);
+        final font = entry.level == 0 ? entryFont : subEntryFont;
+        graphics.drawString(
+          label,
+          font,
+          bounds: Rect.fromLTWH(
+            leftMargin + indent,
+            row.y,
+            math.max(20, labelWidth),
+            row.rowHeight,
+          ),
+          format: sf.PdfStringFormat(
+            lineAlignment: sf.PdfVerticalAlignment.middle,
+          ),
+        );
+        graphics.drawString(
+          '${entry.pageIndex + tocPageCount + 1}',
+          numberFont,
+          bounds: Rect.fromLTWH(
+            leftMargin + contentWidth - 40,
+            row.y,
+            40,
+            row.rowHeight,
+          ),
+          format: sf.PdfStringFormat(
+            alignment: sf.PdfTextAlignment.right,
+            lineAlignment: sf.PdfVerticalAlignment.middle,
+          ),
+        );
+        final linkBounds = Rect.fromLTWH(
+          leftMargin,
+          row.y,
+          contentWidth,
+          row.rowHeight,
+        );
+        final link = sf.PdfDocumentLinkAnnotation(
+          linkBounds,
+          sf.PdfDestination(entry.page),
+        );
+        link.text = entry.title;
+        link.author = 'Dexor';
+        tocPage.annotations.add(link);
+      }
+    }
+    return _saveSyncfusion(
+      document,
+      'table_of_contents',
+      message:
+          'Added a $tocPageCount-page table of contents with ${entries.length} clickable link(s).',
+    );
+  }
+
+  String _truncateTocTitle(String title, double width) {
+    final maxChars = (width / 5.6).floor().clamp(8, 200);
+    if (title.length <= maxChars) return title;
+    return '${title.substring(0, maxChars - 3).trimRight()}...';
   }
 
   Future<PdfOperationResult> insertBlankPages({

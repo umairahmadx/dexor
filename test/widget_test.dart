@@ -195,6 +195,52 @@ void main() {
     expect(find.text('Bookmark level'), findsOneWidget);
   });
 
+  testWidgets('Bookmark, sanitize, TOC, and inspection tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.mergeBookmarks),
+      ),
+    );
+    expect(find.text('Select PDFs'), findsOneWidget);
+    expect(find.textContaining('top-level bookmark'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.autoBookmarks),
+      ),
+    );
+    expect(find.text('Minimum heading font size (pt)'), findsOneWidget);
+    expect(find.text('Max bookmark levels'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.toc)),
+    );
+    expect(find.text('Contents title'), findsOneWidget);
+    expect(find.text('Include nested bookmarks'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.sanitize),
+      ),
+    );
+    expect(find.text('Remove attachments'), findsOneWidget);
+    expect(find.text('Remove form fields'), findsOneWidget);
+    expect(find.text('Remove bookmarks'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.inspector),
+      ),
+    );
+    expect(find.text('Password (if encrypted)'), findsOneWidget);
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

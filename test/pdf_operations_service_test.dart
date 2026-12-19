@@ -977,11 +977,7 @@ void main() {
     emailDoc.dispose();
 
     await expectLater(
-      service.autoDetectLinks(
-        input,
-        includeUrls: false,
-        includeEmails: false,
-      ),
+      service.autoDetectLinks(input, includeUrls: false, includeEmails: false),
       throwsArgumentError,
     );
   });
@@ -1096,6 +1092,279 @@ void main() {
   });
 
   test(
+    'merges PDFs while preserving source bookmarks as nested outline',
+    () async {
+      final first = _picked('handbook.pdf', _samplePdf(['Cover', 'Details']));
+      final firstMarked = await service.writeBookmarks(
+        file: first,
+        bookmarks: const [
+          PdfBookmarkEntry(title: 'Overview', pageIndex: 0),
+          PdfBookmarkEntry(title: 'Specs', pageIndex: 1, level: 1),
+        ],
+      );
+      final second = _picked('appendix.pdf', _samplePdf(['Appendix one']));
+      final secondMarked = await service.writeBookmarks(
+        file: second,
+        bookmarks: const [PdfBookmarkEntry(title: 'Sources', pageIndex: 0)],
+      );
+      final merged = await service.mergePdfsWithBookmarks([
+        _picked('handbook.pdf', firstMarked.bytes),
+        _picked('appendix.pdf', secondMarked.bytes),
+      ]);
+      expect(merged.message, contains('preserved 3 bookmark(s)'));
+      final mergedFile = _picked('merged.pdf', merged.bytes);
+      expect(service.pageCount(mergedFile), 3);
+      final bookmarks = service.listBookmarks(mergedFile);
+      expect(bookmarks.map((entry) => entry.title), [
+        'handbook',
+        'Overview',
+        'Specs',
+        'appendix',
+        'Sources',
+      ]);
+      expect(bookmarks.map((entry) => entry.level), [0, 1, 2, 0, 1]);
+      expect(bookmarks.map((entry) => entry.pageIndex), [0, 0, 1, 2, 2]);
+    },
+  );
+
+  test('generates nested bookmarks automatically from heading text', () async {
+    final input = _picked('headings.pdf', _headingPdf());
+    final result = await service.generateBookmarksFromHeadings(
+      input,
+      minFontSize: 14,
+      maxTitleLength: 80,
+      maxLevels: 3,
+    );
+    expect(result.message, contains('4 bookmark(s)'));
+    final bookmarks = service.listBookmarks(
+      _picked('headings.pdf', result.bytes),
+    );
+    expect(bookmarks.map((entry) => entry.title), [
+      'Annual Report',
+      'Introduction',
+      'Methods',
+      'Results',
+    ]);
+    expect(bookmarks.map((entry) => entry.level), [0, 1, 1, 1]);
+    expect(bookmarks.map((entry) => entry.pageIndex), [0, 0, 1, 1]);
+
+    await expectLater(
+      service.generateBookmarksFromHeadings(input, minFontSize: 80),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'creates clickable table of contents and paginates long outlines',
+    () async {
+      final input = _picked(
+        'toc.pdf',
+        _samplePdf(['Cover', 'Chapter one', 'Chapter two', 'Appendix']),
+      );
+      final marked = await service.writeBookmarks(
+        file: input,
+        bookmarks: const [
+          PdfBookmarkEntry(title: 'Introduction', pageIndex: 0),
+          PdfBookmarkEntry(title: 'Chapter One', pageIndex: 1),
+          PdfBookmarkEntry(title: 'Details', pageIndex: 1, level: 1),
+          PdfBookmarkEntry(title: 'Chapter Two', pageIndex: 2),
+          PdfBookmarkEntry(title: 'Appendix', pageIndex: 3),
+        ],
+      );
+      final markedFile = _picked('toc.pdf', marked.bytes);
+      final result = await service.createTableOfContents(
+        markedFile,
+        title: 'Contents',
+      );
+      expect(result.message, contains('1-page table of contents'));
+      expect(result.message, contains('5 clickable link'));
+      final tocFile = _picked('with_toc.pdf', result.bytes);
+      expect(service.pageCount(tocFile), 5);
+      final extracted = await service.extractText(tocFile);
+      expect(extracted, contains('Contents'));
+      expect(extracted, contains('Introduction'));
+      expect(extracted, contains('Details'));
+      expect(extracted, contains('Appendix'));
+
+      final doc = sf.PdfDocument(inputBytes: result.bytes);
+      final tocPage = doc.pages[0];
+      expect(tocPage.annotations.count, 5);
+      for (var index = 0; index < tocPage.annotations.count; index++) {
+        expect(tocPage.annotations[index], isA<sf.PdfDocumentLinkAnnotation>());
+      }
+      final firstLink = tocPage.annotations[0] as sf.PdfDocumentLinkAnnotation;
+      expect(firstLink.destination, isNotNull);
+      final destinationPage = doc.pages.indexOf(firstLink.destination!.page);
+      expect(destinationPage, 1);
+      doc.dispose();
+
+      final shiftedBookmarks = service.listBookmarks(tocFile);
+      expect(shiftedBookmarks.length, 5);
+      expect(shiftedBookmarks.first.pageIndex, 1);
+      expect(shiftedBookmarks[1].pageIndex, 2);
+      expect(shiftedBookmarks.last.pageIndex, 4);
+
+      final flatToc = await service.createTableOfContents(
+        markedFile,
+        includeNested: false,
+      );
+      expect(flatToc.message, contains('4 clickable link'));
+
+      final crowdedInput = _picked(
+        'crowded.pdf',
+        _samplePdf(['One', 'Two', 'Three']),
+      );
+      final crowdedBookmarks = await service.writeBookmarks(
+        file: crowdedInput,
+        bookmarks: [
+          for (var index = 0; index < 45; index++)
+            PdfBookmarkEntry(
+              title: 'Section ${index + 1}',
+              pageIndex: index % 3,
+            ),
+        ],
+      );
+      final crowdedToc = await service.createTableOfContents(
+        _picked('crowded.pdf', crowdedBookmarks.bytes),
+      );
+      expect(crowdedToc.message, contains('2-page table of contents'));
+      expect(service.pageCount(_picked('crowded.pdf', crowdedToc.bytes)), 5);
+
+      await expectLater(
+        service.createTableOfContents(input),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test(
+    'sanitizes private PDF content with selectable cleanup options',
+    () async {
+      final base = _picked('clean.pdf', _formPdf());
+      final meta = await service.editMetadata(
+        file: base,
+        metadata: const PdfMetadata(
+          title: 'Secret Title',
+          author: 'Alice',
+          subject: 'Private',
+          keywords: 'confidential',
+          creator: 'Dexor',
+        ),
+      );
+      final withAttachment = await service.addAttachments(
+        file: _picked('meta.pdf', meta.bytes),
+        attachments: [
+          _picked('secret.txt', Uint8List.fromList(utf8.encode('hidden'))),
+        ],
+      );
+      final withAnnotation = await service.annotatePdf(
+        file: _picked('attach.pdf', withAttachment.bytes),
+        note: 'Private note',
+        placement: const PdfPlacement(
+          pageIndex: 0,
+          bounds: Rect.fromLTWH(50, 80, 120, 20),
+        ),
+        type: PdfAnnotationType.highlight,
+      );
+      final withBookmark = await service.writeBookmarks(
+        file: _picked('annot.pdf', withAnnotation.bytes),
+        bookmarks: const [PdfBookmarkEntry(title: 'Secret', pageIndex: 0)],
+      );
+      final before = _picked('full.pdf', withBookmark.bytes);
+      expect(service.readMetadata(before).title, 'Secret Title');
+      expect(service.listAttachments(before).length, 1);
+      expect(service.listAnnotations(before).length, 1);
+      expect(service.listBookmarks(before).length, 1);
+      expect(service.listFormFields(before).single.name, 'full_name');
+
+      final result = await service.sanitizePdf(
+        before,
+        removeForms: true,
+        removeBookmarks: true,
+      );
+      expect(result.message, contains('Sanitized PDF'));
+      final clean = _picked('clean.pdf', result.bytes);
+      expect(service.pageCount(clean), 1);
+      final cleanedMeta = service.readMetadata(clean);
+      expect(cleanedMeta.title, isEmpty);
+      expect(cleanedMeta.author, isEmpty);
+      expect(cleanedMeta.subject, isEmpty);
+      expect(cleanedMeta.keywords, isEmpty);
+      expect(cleanedMeta.creator, isEmpty);
+      expect(service.listAttachments(clean), isEmpty);
+      expect(service.listAnnotations(clean), isEmpty);
+      expect(service.listBookmarks(clean), isEmpty);
+      expect(service.listFormFields(clean), isEmpty);
+
+      final partialResult = await service.sanitizePdf(
+        before,
+        removeAnnotations: false,
+        removeAttachments: false,
+      );
+      final partial = _picked('partial.pdf', partialResult.bytes);
+      expect(service.listAnnotations(partial).length, 1);
+      expect(service.listAttachments(partial).length, 1);
+      expect(service.listBookmarks(partial).length, 1);
+      expect(service.listFormFields(partial).single.name, 'full_name');
+
+      await expectLater(
+        service.sanitizePdf(
+          before,
+          removeMetadata: false,
+          removeAnnotations: false,
+          removeAttachments: false,
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test('inspects metadata, structure, forms, and encryption details', () async {
+    final input = _picked('inspect.pdf', _formPdf());
+    final meta = await service.editMetadata(
+      file: input,
+      metadata: const PdfMetadata(
+        title: 'Inspect Me',
+        author: 'Dexor',
+        subject: 'Report',
+      ),
+    );
+    final marked = await service.writeBookmarks(
+      file: _picked('meta.pdf', meta.bytes),
+      bookmarks: const [PdfBookmarkEntry(title: 'Form', pageIndex: 0)],
+    );
+    final report = await service.inspectPdf(
+      _picked('inspect.pdf', marked.bytes),
+    );
+    expect(report.format, PdfOutputFormat.txt);
+    final text = utf8.decode(report.bytes);
+    expect(text, contains('PDF Inspection Report'));
+    expect(text, contains('Pages: 1'));
+    expect(text, contains('Encryption: Not detected'));
+    expect(text, contains('Title: Inspect Me'));
+    expect(text, contains('Author: Dexor'));
+    expect(text, contains('Bookmarks: 1'));
+    expect(text, contains('Form fields: 1'));
+    expect(text, contains('full_name (text)'));
+    expect(text, contains('Words:'));
+
+    final protected = await service.protectPdf(
+      file: input,
+      userPassword: 'secret123',
+      ownerPassword: 'owner123',
+      allowCopying: false,
+      allowEditing: false,
+    );
+    final encryptedReport = await service.inspectPdf(
+      _picked('protected.pdf', protected.bytes),
+      password: 'secret123',
+    );
+    final encryptedText = utf8.decode(encryptedReport.bytes);
+    expect(encryptedText, contains('Encryption: Encrypted'));
+    expect(encryptedText, contains('Encryption algorithm:'));
+  });
+
+  test(
     'creates image PDFs with selectable page sizes and image zips',
     () async {
       final images = [
@@ -1172,6 +1441,48 @@ Uint8List _tinyPng({int width = 24, int height = 24}) {
     color: img.ColorRgb8(30, 30, 30),
   );
   return Uint8List.fromList(img.encodePng(image));
+}
+
+Uint8List _headingPdf() {
+  final document = sf.PdfDocument();
+  final titleFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 22);
+  final sectionFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 16);
+  final bodyFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 10);
+  final first = document.pages.add();
+  first.graphics.drawString(
+    'Annual Report',
+    titleFont,
+    bounds: const Rect.fromLTWH(40, 40, 400, 32),
+  );
+  first.graphics.drawString(
+    'Some body text here.',
+    bodyFont,
+    bounds: const Rect.fromLTWH(40, 84, 400, 16),
+  );
+  first.graphics.drawString(
+    'Introduction',
+    sectionFont,
+    bounds: const Rect.fromLTWH(40, 120, 400, 24),
+  );
+  final second = document.pages.add();
+  second.graphics.drawString(
+    'Methods',
+    sectionFont,
+    bounds: const Rect.fromLTWH(40, 40, 400, 24),
+  );
+  second.graphics.drawString(
+    'More body text.',
+    bodyFont,
+    bounds: const Rect.fromLTWH(40, 84, 400, 16),
+  );
+  second.graphics.drawString(
+    'Results',
+    sectionFont,
+    bounds: const Rect.fromLTWH(40, 120, 400, 24),
+  );
+  final bytes = Uint8List.fromList(document.saveSync());
+  document.dispose();
+  return bytes;
 }
 
 Uint8List _formPdf() {

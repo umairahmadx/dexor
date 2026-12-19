@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -87,6 +88,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _autoLinkUrls = true;
   bool _autoLinkEmails = true;
   PdfGrayscaleMode _grayscaleMode = PdfGrayscaleMode.grayscale;
+  bool _tocIncludeNested = true;
+  bool _sanitizeMetadata = true;
+  bool _sanitizeAnnotations = true;
+  bool _sanitizeAttachments = true;
+  bool _sanitizeForms = false;
+  bool _sanitizeBookmarks = false;
   int _newBookmarkLevel = 0;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
@@ -142,6 +149,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _trimThresholdController = TextEditingController(text: '96');
   final _trimPaddingController = TextEditingController(text: '12');
   final _bwThresholdController = TextEditingController(text: '170');
+  final _tocTitleController = TextEditingController(text: 'Table of Contents');
+  final _headingMinFontController = TextEditingController(text: '14');
+  final _headingMaxLengthController = TextEditingController(text: '90');
+  final _headingMaxLevelsController = TextEditingController(text: '3');
+  final _inspectionPasswordController = TextEditingController();
   final _annotationPageController = TextEditingController(text: '1');
   final _formFieldTooltipController = TextEditingController();
   final _formFieldMaxLengthController = TextEditingController(text: '0');
@@ -226,6 +238,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _trimThresholdController.dispose();
     _trimPaddingController.dispose();
     _bwThresholdController.dispose();
+    _tocTitleController.dispose();
+    _headingMinFontController.dispose();
+    _headingMaxLengthController.dispose();
+    _headingMaxLevelsController.dispose();
+    _inspectionPasswordController.dispose();
     _annotationPageController.dispose();
     _formFieldTooltipController.dispose();
     _formFieldMaxLengthController.dispose();
@@ -2166,6 +2183,125 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return const Text(
           'Burns comments, markup, and notes into page content while keeping form fields editable.',
         );
+      case PdfToolId.mergeBookmarks:
+        return const Text(
+          'Combines selected PDFs in order. Each source file becomes a top-level bookmark and its existing outline is nested beneath it.',
+        );
+      case PdfToolId.autoBookmarks:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _headingMinFontController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Minimum heading font size (pt)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _numberField(_headingMaxLengthController, 'Max heading length'),
+            const SizedBox(height: 12),
+            _numberField(_headingMaxLevelsController, 'Max bookmark levels'),
+            const SizedBox(height: 8),
+            Text(
+              'Larger font sizes become higher bookmark levels. Existing bookmarks are replaced when saved.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.toc:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _tocTitleController,
+              decoration: const InputDecoration(
+                labelText: 'Contents title',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            CheckboxListTile(
+              value: _tocIncludeNested,
+              onChanged: (value) =>
+                  setState(() => _tocIncludeNested = value ?? true),
+              title: const Text('Include nested bookmarks'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'A clickable contents page is prepended from the PDF outline. Long contents paginate automatically.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.sanitize:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              value: _sanitizeMetadata,
+              onChanged: (value) =>
+                  setState(() => _sanitizeMetadata = value ?? true),
+              title: const Text('Remove metadata'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _sanitizeAnnotations,
+              onChanged: (value) =>
+                  setState(() => _sanitizeAnnotations = value ?? true),
+              title: const Text('Remove annotations'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _sanitizeAttachments,
+              onChanged: (value) =>
+                  setState(() => _sanitizeAttachments = value ?? true),
+              title: const Text('Remove attachments'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _sanitizeForms,
+              onChanged: (value) =>
+                  setState(() => _sanitizeForms = value ?? false),
+              title: const Text('Remove form fields'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _sanitizeBookmarks,
+              onChanged: (value) =>
+                  setState(() => _sanitizeBookmarks = value ?? false),
+              title: const Text('Remove bookmarks'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Runs locally and saves a cleaned copy with the selected items removed.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.inspector:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _inspectionPasswordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password (if encrypted)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Generates a local report of page sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, and text statistics.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.viewer:
         return const Text(
           'Select a PDF with a file path to preview it inside Dexor.',
@@ -2439,6 +2575,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.merge:
         return _pdf.mergePdfs(_pdfs);
+      case PdfToolId.mergeBookmarks:
+        return _pdf.mergePdfsWithBookmarks(_pdfs);
       case PdfToolId.split:
         return _pdf.splitPdf(
           _requirePdf(),
@@ -2717,6 +2855,44 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.bookmarks:
         return _pdf.writeBookmarks(file: _requirePdf(), bookmarks: _bookmarks);
+      case PdfToolId.autoBookmarks:
+        return _pdf.generateBookmarksFromHeadings(
+          _requirePdf(),
+          minFontSize: _parseDouble(
+            _headingMinFontController.text,
+            fallback: 14,
+          ),
+          maxTitleLength: _parsePositiveInt(
+            _headingMaxLengthController.text,
+            fallback: 90,
+          ),
+          maxLevels: _parsePositiveInt(
+            _headingMaxLevelsController.text,
+            fallback: 3,
+          ),
+        );
+      case PdfToolId.toc:
+        return _pdf.createTableOfContents(
+          _requirePdf(),
+          title: _tocTitleController.text,
+          includeNested: _tocIncludeNested,
+        );
+      case PdfToolId.sanitize:
+        return _pdf.sanitizePdf(
+          _requirePdf(),
+          removeMetadata: _sanitizeMetadata,
+          removeAnnotations: _sanitizeAnnotations,
+          removeAttachments: _sanitizeAttachments,
+          removeForms: _sanitizeForms,
+          removeBookmarks: _sanitizeBookmarks,
+        );
+      case PdfToolId.inspector:
+        final report = await _pdf.inspectPdf(
+          _requirePdf(),
+          password: _inspectionPasswordController.text,
+        );
+        setState(() => _textOutput = utf8.decode(report.bytes));
+        return report;
       case PdfToolId.pageTools:
         switch (_pageOperation) {
           case PdfPageOperation.insertBlank:
@@ -3204,7 +3380,17 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       return _attachmentAction != PdfAttachmentAction.add ||
           _attachments.isNotEmpty;
     }
-    if (tool == PdfToolId.merge) return _pdfs.length >= 2;
+    if (tool == PdfToolId.merge || tool == PdfToolId.mergeBookmarks) {
+      return _pdfs.length >= 2;
+    }
+    if (tool == PdfToolId.sanitize) {
+      if (_primaryPdf == null) return false;
+      return _sanitizeMetadata ||
+          _sanitizeAnnotations ||
+          _sanitizeAttachments ||
+          _sanitizeForms ||
+          _sanitizeBookmarks;
+    }
     if (tool == PdfToolId.batch) return _pdfs.isNotEmpty;
     if (tool == PdfToolId.imagesToPdf) return _images.isNotEmpty;
     if (tool == PdfToolId.searchRedact) {
@@ -3227,6 +3413,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     return switch (tool) {
       PdfToolId.create ||
       PdfToolId.merge ||
+      PdfToolId.mergeBookmarks ||
       PdfToolId.imagesToPdf ||
       PdfToolId.batch ||
       PdfToolId.scan ||
@@ -3237,7 +3424,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   }
 
   bool _needsMultiplePdfs(PdfToolId tool) =>
-      tool == PdfToolId.merge || tool == PdfToolId.batch;
+      tool == PdfToolId.merge ||
+      tool == PdfToolId.mergeBookmarks ||
+      tool == PdfToolId.batch;
 
   bool _needsImages(PdfToolId tool) {
     return switch (tool) {
@@ -3282,6 +3471,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.autoLink => Icons.link,
       PdfToolId.pdfToDocx => Icons.description_outlined,
       PdfToolId.grayscale => Icons.contrast,
+      PdfToolId.mergeBookmarks => Icons.bookmarks_outlined,
+      PdfToolId.autoBookmarks => Icons.auto_awesome,
+      PdfToolId.toc => Icons.toc,
+      PdfToolId.sanitize => Icons.cleaning_services_outlined,
+      PdfToolId.inspector => Icons.fact_check_outlined,
       PdfToolId.attachments => Icons.attach_file,
       PdfToolId.annotationManager => Icons.comment_outlined,
       PdfToolId.bates => Icons.numbers,
@@ -3308,6 +3502,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.autoLink => 'Detect links',
       PdfToolId.pdfToDocx => 'Convert to Word',
       PdfToolId.grayscale => 'Convert colors',
+      PdfToolId.mergeBookmarks => 'Merge with bookmarks',
+      PdfToolId.autoBookmarks => 'Generate bookmarks',
+      PdfToolId.toc => 'Create table of contents',
+      PdfToolId.sanitize => 'Sanitize PDF',
+      PdfToolId.inspector => 'Inspect PDF',
       PdfToolId.attachments => 'Run attachment task',
       PdfToolId.annotationManager => 'Run annotation task',
       PdfToolId.bates => 'Add Bates numbers',

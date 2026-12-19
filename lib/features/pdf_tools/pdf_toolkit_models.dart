@@ -4,6 +4,7 @@ import 'dart:ui';
 enum PdfToolId {
   create,
   merge,
+  mergeBookmarks,
   split,
   splitFiles,
   splitByBookmarks,
@@ -30,6 +31,7 @@ enum PdfToolId {
   redact,
   searchRedact,
   removeWatermark,
+  sanitize,
   compress,
   extractText,
   extractImages,
@@ -51,10 +53,13 @@ enum PdfToolId {
   flatten,
   flattenAnnotations,
   bookmarks,
+  autoBookmarks,
+  toc,
   pageTools,
   nUp,
   resizePages,
   viewer,
+  inspector,
   pickShare,
 }
 
@@ -466,6 +471,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['merge', 'combine'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.mergeBookmarks,
+    label: 'Merge with Bookmarks',
+    description:
+        'Merge PDFs while preserving each source outline under a file bookmark.',
+    section: PdfToolkitSection.organize,
+    tags: ['merge', 'bookmarks', 'outline', 'combine', 'chapters'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.split,
     label: 'Split PDF',
     description: 'Extract a page range or chunks.',
@@ -625,6 +638,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['watermark', 'remove'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.sanitize,
+    label: 'Sanitize PDF',
+    description:
+        'Remove metadata, annotations, attachments, form fields, or bookmarks before sharing.',
+    section: PdfToolkitSection.security,
+    tags: ['sanitize', 'privacy', 'metadata', 'strip', 'clean', 'redact'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.compress,
     label: 'Compress PDF',
     description: 'Compress streams or rasterize pages.',
@@ -743,6 +764,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['viewer', 'preview'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.inspector,
+    label: 'PDF Inspector',
+    description:
+        'Generate a local report of pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, and text stats.',
+    section: PdfToolkitSection.viewer,
+    tags: ['inspect', 'report', 'security', 'info', 'properties', 'audit'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.pickShare,
     label: 'Pick & Share',
     description: 'Open, save, and share outputs.',
@@ -788,6 +817,22 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'View, add, rename, reorder, nest, and remove PDF outline bookmarks.',
     section: PdfToolkitSection.organize,
     tags: ['bookmark', 'outline', 'toc', 'nested', 'hierarchy'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.autoBookmarks,
+    label: 'Auto Bookmarks',
+    description:
+        'Generate nested outline bookmarks automatically from heading-sized text.',
+    section: PdfToolkitSection.organize,
+    tags: ['bookmarks', 'auto', 'headings', 'outline', 'toc'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.toc,
+    label: 'Table of Contents',
+    description:
+        'Prepend a clickable table of contents page built from PDF bookmarks.',
+    section: PdfToolkitSection.organize,
+    tags: ['toc', 'table of contents', 'bookmarks', 'links', 'navigation'],
   ),
   PdfToolkitTool(
     id: PdfToolId.pageTools,
