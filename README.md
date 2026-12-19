@@ -1,69 +1,310 @@
 # Dexor
 
-> Offline-first, 100% local-processing developer utility suite for Android, iOS, desktop, and web.
+[![CI](https://github.com/umairahmadx/dexor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/umairahmadx/dexor/actions/workflows/ci.yml)
+[![Flutter](https://img.shields.io/badge/Flutter-3.38%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web-1f6feb)](#platform-support)
+[![Offline](https://img.shields.io/badge/processing-100%25%20offline-success)](#privacy--offline-first)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
-Dexor bundles 58 developer utilities across Dev Tools, Text/Data, Encoding, Image, PDF, Security, Colors, and Date/Time. Everything runs on-device with no network requests.
+> **Dexor** is an offline-first, 100% local-processing developer utility suite for
+> Android, iOS, desktop, and web. It bundles **58 practical tools** for developers,
+> designers, and everyday file tasks in one fast, privacy-friendly Flutter app.
 
-## Highlights
+No accounts. No telemetry. No network calls. Everything you type, open, or process
+stays on your device.
 
-- **58 implemented tools** — every route in `ToolRegistry` opens a working screen.
-- **Persistent preferences** — theme mode, accent color, font scale, compact mode, editor options, favorites, and recent tools are saved locally.
-- **Editor controls** — line numbers, word wrap, and editor font size apply to every code editor.
-- **Command palette** — search any tool by name, description, category, or tag. Open with the search icon or **Ctrl/Cmd + K**.
-- **Favorites and history** — star tools from the dashboard or palette; recently opened tools appear automatically.
-- **Responsive layout** — desktop sidebar, mobile drawer, resizable split panes.
-- **100% offline** — no external APIs, CDNs, or network calls at runtime.
+## Table of Contents
 
-## Tool categories
+- [Why Dexor](#why-dexor)
+- [Features](#features)
+- [Tool Catalog](#tool-catalog)
+- [Platform Support](#platform-support)
+- [Getting Started](#getting-started)
+- [Building Releases](#building-releases)
+- [Testing & Quality](#testing--quality)
+- [Project Structure](#project-structure)
+- [Privacy & Offline First](#privacy--offline-first)
+- [Contributing](#contributing)
+- [License](#license)
 
-- **Dev Tools** — JSON Formatter, Base64 Encoder/Decoder (text + files), URL Parser, HTML Entities, Regex Tester (groups + replacement), JWT Decoder (HS verification), Diff Viewer, YAML ↔ JSON, UUID Generator (v1/v4/v7).
-- **Text / Data** — String Hasher (MD5/SHA-1/SHA-224/SHA-256/SHA-384/SHA-512 + HMAC + compare), Token Generator, Lorem Ipsum, Markdown Preview (tables, task lists, links, images, strikethrough), Text Diff, Word Counter, Case Converter, Unicode Inspector (grapheme clusters).
-- **Encoding** — Hex, Binary, Unicode Escape, Morse Code.
-- **Image** — Resizer, Compressor, Converter (JPG/PNG/WebP/BMP/GIF/TIFF/ICO + HEIC input), Cropper, Splitter, Color Picker (image palette sampler), SVG Optimizer, EXIF Viewer (+ metadata stripping), QR Generator, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Passport Photo Maker, Transparent PNG Maker.
-- **PDF** — Full offline PDF Toolkit: create, merge, split, delete/rotate/crop/rearrange, annotate, watermark, eSign, protect/unlock, redact, compress, extract text/images, PDF ↔ images, OCR, fill/flatten forms, metadata, compare, viewer, share.
-- **Security** — Crypto Hasher, Password Generator, Password Strength, Certificate Inspector.
-- **Colors** — Palette Generator, Contrast Checker, Gradient Builder, Tailwind Colors.
-- **Date / Time** — Unix Timestamp (both directions), Cron Parser (macros + named months/days), Timezone Converter (with DST rules for US/EU/AU/NZ), Duration Calculator.
+## Why Dexor
 
-## Quick Start
+- **One toolbox, 58 utilities** — developer tools, text utilities, encoding
+  converters, image editors, a full PDF toolkit, security helpers, color tools,
+  and date/time calculators.
+- **Local by design** — files and text are processed on-device. There are no
+  external APIs, analytics, or runtime network dependencies.
+- **Fast, keyboard-friendly UI** — command palette (**Ctrl/Cmd + K**), favorites,
+  recent tools, responsive desktop sidebar/mobile drawer, and resizable split panes.
+- **Personalizable** — persistent theme mode, accent color, compact density, font
+  scale, editor line numbers, word wrap, and editor font size.
+- **Cross-platform Flutter app** — Android, iOS, web, Windows, macOS, and Linux
+  project targets with Material 3 theming.
+
+## Features
+
+- **Command palette** — search tools by name, description, category, or tag.
+- **Favorites & history** — star tools from the dashboard or palette; recent tools
+  are recorded automatically.
+- **Persistent settings** — settings are saved locally to
+  `dexor_settings.json` in the app support directory, with JSON export/import.
+- **Editor experience** — line-number gutter, word wrap, configurable font size,
+  copy buttons, and status bars across tool screens.
+- **File workflows** — pick, preview, save, share, and open results using native
+  platform integrations.
+- **Offline privacy** — no network permissions or remote requests are required by
+  any utility.
+
+## Tool Catalog
+
+Dexor currently ships **58 tools across 8 categories**.
+
+### Dev Tools (9)
+
+| Tool | What it does |
+| --- | --- |
+| JSON Formatter | Format, minify, validate, sort keys, and count UTF-8 bytes/lines. |
+| Base64 Encoder/Decoder | Encode/decode text and files, URL-safe mode, binary preview, save output. |
+| URL Parser | Inspect scheme, host, port, path segments, query parameters, and fragments. |
+| HTML Entities | Escape/unescape named and numeric entities with optional non-ASCII encoding. |
+| Regex Tester | Live matches, flags, capture groups/offsets, and `$1`/`$&`/`$$` replacement preview. |
+| JWT Decoder | Decode header/payload, inspect claims, and verify HS256/384/512 signatures. |
+| Diff Viewer | Line-based diff with ignore-whitespace/case and swap sides. |
+| YAML ↔ JSON | Convert between YAML and JSON with mappings, sequences, flow values, and block scalars. |
+| UUID Generator | Generate v1, v4, and v7 UUIDs in bulk with formatting options. |
+
+### Text / Data (8)
+
+| Tool | What it does |
+| --- | --- |
+| String Hasher | MD5, SHA-1/224/256/384/512, HMAC, and digest comparison. |
+| Token Generator | Secure random tokens with character-set controls and entropy estimate. |
+| Lorem Ipsum | Configurable placeholder paragraphs/sentences with optional Lorem opening. |
+| Markdown Preview | Local preview with headings, lists, tables, task lists, links, code, and inline formatting. |
+| Text Diff | Word- or character-level diff with whitespace/case options. |
+| Word Counter | Words, characters, lines, sentences, paragraphs, UTF-8 bytes, and reading time. |
+| Case Converter | 12 casing styles including camel, Pascal, snake, kebab, constant, and toggle. |
+| Unicode Inspector | Grapheme-cluster breakdown with code points, UTF-8/UTF-16 details. |
+
+### Image (16)
+
+| Tool | What it does |
+| --- | --- |
+| Image Resizer | Resize with aspect-ratio control, max dimensions, quality, and target size. |
+| SVG Optimizer | Strip comments/metadata, shorten colors, round numbers, and minify whitespace. |
+| Color Picker | Hex/RGB/HSL conversion, RGB sliders, and image palette sampling. |
+| Image Converter | Convert between JPG, PNG, WebP, BMP, GIF, TIFF, and ICO; HEIC input support. |
+| EXIF Viewer | Inspect JPEG/PNG metadata, GPS/orientation details, and strip metadata. |
+| QR Generator | Custom QR codes with size/colors, save/share, and built-in scanner. |
+| Image Compressor | Quality, output format, target size, and preview-size estimates. |
+| Background Remover | ML Kit selfie segmentation with transparent PNG or solid-color backgrounds. |
+| Image Rotator | Rotate arbitrary angles, 90°/180° presets, and horizontal/vertical flips. |
+| OCR | On-device ML Kit text recognition with copy and text-file sharing. |
+| Social Media Resizer | Presets for Instagram, Facebook, X, YouTube, LinkedIn, WhatsApp, Pinterest, TikTok. |
+| Batch Processor | Resize/compress/convert multiple images with progress and result reporting. |
+| Image Cropper | Interactive cropping with preset aspect ratios. |
+| Image Splitter | Grid tiles, Instagram 3×3, and custom pixel cuts. |
+| Passport Photo Maker | Print-ready photo sheets for standard passport/visa sizes. |
+| Transparent PNG Maker | Remove a selected background color with tolerance and feathering. |
+
+### PDF (9 routes, full offline toolkit)
+
+Create PDFs from images, merge, split, delete/rotate/rearrange/crop pages,
+annotate, add/remove watermarks, eSign/signatures, password protect/unlock, redact,
+compress, extract text/images, convert PDF → images, OCR scanned pages, fill/flatten
+forms, edit metadata, compare documents, view, and share.
+
+### Security (4)
+
+| Tool | What it does |
+| --- | --- |
+| Crypto Hasher | Hash content with standard crypto algorithms. |
+| Password Generator | Secure passwords with configurable character sets and strength feedback. |
+| Password Strength | Estimate password strength and entropy. |
+| Certificate Inspector | Inspect PEM/DER X.509 certificates, fields, and OIDs. |
+
+### Encoding (4)
+
+| Tool | What it does |
+| --- | --- |
+| Hex Converter | UTF-8 text ↔ hex bytes with formatting and validation. |
+| Unicode Escape | Escape/unescape `\uXXXX`, `\u{...}`, `\xXX`, and control characters. |
+| Morse Code | Encode/decode text and Morse with punctuation support. |
+| Binary Converter | UTF-8 text ↔ binary byte groups. |
+
+### Colors (4)
+
+| Tool | What it does |
+| --- | --- |
+| Palette Generator | Complementary, analogous, triadic, split-complementary, tetradic, monochromatic, shades, and tints. |
+| Contrast Checker | WCAG AA/AAA contrast ratio checks with color swapping and presets. |
+| Gradient Builder | Build and copy CSS gradients visually. |
+| Tailwind Colors | Browse Tailwind-style color families and copy hex values. |
+
+### Date / Time (4)
+
+| Tool | What it does |
+| --- | --- |
+| Unix Timestamp | Convert timestamps ↔ dates, with seconds/milliseconds detection. |
+| Cron Parser | Parse 5-field cron expressions, macros, named months/days, and show next runs. |
+| Timezone Converter | Convert across zones with standard DST rules for US/EU/AU/NZ. |
+| Duration Calculator | Calculate differences and add durations. |
+
+## Platform Support
+
+| Platform | Status |
+| --- | --- |
+| Android | Primary CI/release target; signed APK and AAB builds. |
+| iOS | Flutter project target; build on macOS with Xcode. |
+| Web | Flutter web target; browser storage/file capabilities vary. |
+| Windows / Linux / macOS | Desktop Flutter targets with responsive layouts. |
+
+Some native plugins (for example ML Kit OCR/segmentation, camera QR scanning, and
+image cropper) are primarily mobile features; availability on desktop/web depends
+on the underlying plugin implementation.
+
+## Getting Started
+
+### Prerequisites
+
+- [Flutter](https://docs.flutter.dev/get-started/install) **3.38+** (project CI uses
+  Flutter 3.38.7 and Dart 3.10.7).
+- Platform toolchains for your target:
+  - Android: Android SDK + JDK 17
+  - iOS/macOS: macOS + Xcode
+  - Windows: Visual Studio with desktop C++ workload
+  - Linux: Clang, CMake, Ninja, GTK dev packages
+
+### Run Locally
 
 ```bash
+git clone https://github.com/umairahmadx/dexor.git
+cd dexor
 flutter pub get
 flutter run
 ```
 
-## Tests
+Pick a target device with `flutter devices` and run on a specific platform, e.g.:
 
 ```bash
-flutter test
+flutter run -d android
+flutter run -d chrome
+flutter run -d linux
 ```
 
-## CI/CD
+## Building Releases
 
-`.github/workflows/ci.yml` runs on every push and pull request:
+```bash
+# Android APK / app bundle (release)
+flutter build apk --release
+flutter build appbundle --release
 
-1. **Analyze and test** — formats `lib` and `test`, runs `flutter analyze`, and runs `flutter test`.
-2. **Build signed Android release** — runs for pushes to `main`, tags, and manual dispatches. Produces a signed APK and AAB.
-3. **Publish GitHub release** — pushing a `v*` tag (for example `v1.0.0`) publishes the APK and AAB as a GitHub release.
+# Other platforms
+flutter build web --release
+flutter build linux --release
+flutter build windows --release
+flutter build macos --release
+```
 
-### Release signing
-
-CI expects these repository secrets:
-
-| Secret | Purpose |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `upload-keystore.jks` |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_PASSWORD` | Key password |
-| `ANDROID_KEY_ALIAS` | Key alias (`upload`) |
-
-Generate the keystore and publish the secrets with:
+Android release signing in CI uses repository secrets. Configure a local upload
+keystore and optionally push the secrets with:
 
 ```powershell
 pwsh ./tool/setup_android_signing.ps1 -PushSecrets
 ```
 
-The script writes `android/app/upload-keystore.jks` and `android/key.properties`; both are
-git-ignored. Back them up — losing the upload key requires a Google Play key reset.
+Required secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_PASSWORD`, and `ANDROID_KEY_ALIAS`.
 
-For local release builds without `key.properties`, Gradle falls back to the debug keystore.
+For local builds without `android/key.properties`, Gradle falls back to the debug
+keystore.
+
+## Testing & Quality
+
+```bash
+dart format lib test
+flutter analyze
+flutter test
+```
+
+The test suite covers:
+
+- PDF operations service behavior (create, merge, split, rotate, metadata, forms,
+  password protection)
+- Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
+- App smoke test and route/title consistency across all registered tools
+
+CI (`.github/workflows/ci.yml`) runs on every push and pull request:
+
+1. **Analyze and test** — formats `lib`/`test`, analyzes, and runs tests.
+2. **Build signed Android release** — builds APK and AAB for `main`, tags, and manual
+   dispatches.
+3. **Publish GitHub release** — pushing a `v*` tag publishes the APK and AAB as a
+   GitHub release.
+
+## Project Structure
+
+```text
+dexor/
+├── lib/
+│   ├── app.dart                    # App shell, routing, theme, shortcuts
+│   ├── main.dart                   # Entry point; loads persisted settings
+│   ├── core/
+│   │   ├── models/                 # Tool metadata model
+│   │   ├── registry/               # ToolRegistry (58 tools, search, lookup)
+│   │   ├── routing/                # Named route generation
+│   │   ├── services/               # File pick/share/open helpers
+│   │   ├── settings/               # Persistent AppSettings
+│   │   ├── theme/                  # Material 3 light/dark themes
+│   │   └── widgets/                # Shared editor, split pane, palette, frame
+│   └── features/
+│       ├── colors/                 # Palette, contrast, gradient, Tailwind
+│       ├── datetime/               # Unix, cron, timezone, duration
+│       ├── developer_tools/        # JSON, Base64, URL, Regex, JWT, YAML, Diff, UUID
+│       ├── encoding_tools/         # Hex, binary, Unicode escape, Morse
+│       ├── home/                   # Dashboard and navigation
+│       ├── image/                  # Image tools and core processing utilities
+│       ├── pdf_tools/              # Offline PDF toolkit and services
+│       ├── preferences/            # Settings, export/import, about
+│       ├── security/               # Hashers, passwords, certificate inspector
+│       ├── text_data/              # Hasher, markdown, diff, case, tokens, etc.
+│       └── tools/                  # Fallback/placeholder screen
+├── test/                           # Unit and widget tests
+├── tool/                           # Android signing setup script
+├── .github/workflows/ci.yml        # CI/CD pipeline
+└── android/ ios/ web/ linux/ macos/ windows/   # Platform projects
+```
+
+## Privacy & Offline First
+
+- Every utility processes data locally on-device.
+- No external APIs, CDNs, or network calls are required at runtime.
+- Settings, favorites, and recent history are stored locally.
+- Files you pick are read from local storage and results are written where you
+  choose or share through the operating system.
+
+## Contributing
+
+Contributions are welcome!
+
+1. Fork the repository and create a feature branch:
+   ```bash
+   git checkout -b feat/my-tool
+   ```
+2. Make your change, format, analyze, and test:
+   ```bash
+   dart format lib test
+   flutter analyze
+   flutter test
+   ```
+3. Add a new tool to `ToolRegistry` and `AppRouter` if applicable, and keep the
+   route/title consistency test passing.
+4. Commit with a clear message and open a pull request describing the change.
+
+Please report bugs and feature requests through
+[GitHub Issues](https://github.com/umairahmadx/dexor/issues). Do not include
+sensitive personal files in bug reports.
+
+## License
+
+Dexor is released under the [MIT License](LICENSE).
