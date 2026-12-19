@@ -53,6 +53,31 @@ void main() {
     );
   });
 
+  testWidgets('Organize tools expose N-up, resize, and split options', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.nUp)),
+    );
+    expect(find.text('Pages per sheet'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.resizePages),
+      ),
+    );
+    expect(find.text('Resize mode'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.splitFiles),
+      ),
+    );
+    expect(find.text('Split method'), findsOneWidget);
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

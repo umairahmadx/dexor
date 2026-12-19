@@ -322,6 +322,88 @@ class ScanProcessor {
     return Uint8List.fromList(img.encodeJpg(dst, quality: jpegQuality));
   }
 
+  /// Splits a photographed two-page book spread into left and right pages.
+  static (Uint8List, Uint8List) splitBookSpread(
+    Uint8List bytes, {
+    double gutter = 0.5,
+    int jpegQuality = 90,
+  }) {
+    final source = _flattenOnWhite(_decodeOrThrow(bytes));
+    final seam = (source.width * gutter.clamp(0.2, 0.8))
+        .round()
+        .clamp(1, source.width - 1)
+        .toInt();
+    final left = img.copyCrop(
+      source,
+      x: 0,
+      y: 0,
+      width: seam,
+      height: source.height,
+    );
+    final right = img.copyCrop(
+      source,
+      x: seam,
+      y: 0,
+      width: source.width - seam,
+      height: source.height,
+    );
+    return (
+      Uint8List.fromList(img.encodeJpg(left, quality: jpegQuality)),
+      Uint8List.fromList(img.encodeJpg(right, quality: jpegQuality)),
+    );
+  }
+
+  /// Combines front and back ID card captures into one side-by-side sheet.
+  static Uint8List mergeIdCardSides(
+    Uint8List frontBytes,
+    Uint8List backBytes, {
+    int jpegQuality = 90,
+    int maxHeight = 1600,
+    int padding = 32,
+    int gap = 24,
+  }) {
+    final front = _flattenOnWhite(_decodeOrThrow(frontBytes));
+    final back = _flattenOnWhite(_decodeOrThrow(backBytes));
+    final targetHeight = math.max(
+      1,
+      math.min(maxHeight, math.max(front.height, back.height)),
+    );
+    final frontWidth = math.max(
+      1,
+      (front.width * targetHeight / front.height).round(),
+    );
+    final backWidth = math.max(
+      1,
+      (back.width * targetHeight / back.height).round(),
+    );
+    final resizedFront = img.copyResize(
+      front,
+      width: frontWidth,
+      height: targetHeight,
+      interpolation: img.Interpolation.linear,
+    );
+    final resizedBack = img.copyResize(
+      back,
+      width: backWidth,
+      height: targetHeight,
+      interpolation: img.Interpolation.linear,
+    );
+    final canvas = img.Image(
+      width: padding * 2 + frontWidth + gap + backWidth,
+      height: padding * 2 + targetHeight,
+      numChannels: 3,
+    );
+    img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
+    img.compositeImage(canvas, resizedFront, dstX: padding, dstY: padding);
+    img.compositeImage(
+      canvas,
+      resizedBack,
+      dstX: padding + frontWidth + gap,
+      dstY: padding,
+    );
+    return Uint8List.fromList(img.encodeJpg(canvas, quality: jpegQuality));
+  }
+
   /// Detects a bright document quadrilateral against a dark background.
   /// Returns normalized corners, or null when no confident quad is found.
   static ScanQuad? detectNormalizedQuad(Uint8List bytes) {

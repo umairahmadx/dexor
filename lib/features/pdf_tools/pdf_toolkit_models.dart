@@ -5,6 +5,7 @@ enum PdfToolId {
   create,
   merge,
   split,
+  splitFiles,
   deletePages,
   rotate,
   rearrange,
@@ -39,6 +40,8 @@ enum PdfToolId {
   flatten,
   bookmarks,
   pageTools,
+  nUp,
+  resizePages,
   viewer,
   pickShare,
 }
@@ -73,6 +76,62 @@ enum PdfAnnotationType {
 }
 
 enum PdfPageOperation { insertBlank, duplicate, extract }
+
+enum PdfNUpLayout { twoUpHorizontal, twoUpVertical, fourUp, nineUp }
+
+extension PdfNUpLayoutX on PdfNUpLayout {
+  String get label => switch (this) {
+    PdfNUpLayout.twoUpHorizontal => '2-up (landscape)',
+    PdfNUpLayout.twoUpVertical => '2-up (portrait)',
+    PdfNUpLayout.fourUp => '4-up (2 × 2)',
+    PdfNUpLayout.nineUp => '9-up (3 × 3)',
+  };
+
+  int get columns => switch (this) {
+    PdfNUpLayout.twoUpHorizontal => 2,
+    PdfNUpLayout.twoUpVertical => 1,
+    PdfNUpLayout.fourUp => 2,
+    PdfNUpLayout.nineUp => 3,
+  };
+
+  int get rows => switch (this) {
+    PdfNUpLayout.twoUpHorizontal => 1,
+    PdfNUpLayout.twoUpVertical => 2,
+    PdfNUpLayout.fourUp => 2,
+    PdfNUpLayout.nineUp => 3,
+  };
+
+  bool get landscape => this == PdfNUpLayout.twoUpHorizontal;
+}
+
+enum PdfPageResizeMode { fitA4, fitLetter, scalePercent }
+
+extension PdfPageResizeModeX on PdfPageResizeMode {
+  String get label => switch (this) {
+    PdfPageResizeMode.fitA4 => 'Fit pages to A4',
+    PdfPageResizeMode.fitLetter => 'Fit pages to US Letter',
+    PdfPageResizeMode.scalePercent => 'Scale by percentage',
+  };
+}
+
+enum PdfSplitMode { ranges, everyNPages }
+
+extension PdfSplitModeX on PdfSplitMode {
+  String get label => switch (this) {
+    PdfSplitMode.ranges => 'Custom page ranges',
+    PdfSplitMode.everyNPages => 'Every N pages',
+  };
+}
+
+class PdfPageRange {
+  const PdfPageRange({required this.start, required this.end});
+
+  /// Zero-based inclusive start page.
+  final int start;
+
+  /// Zero-based inclusive end page.
+  final int end;
+}
 
 enum PdfStampPreset { approved, confidential, draft, reviewed, custom }
 
@@ -532,6 +591,29 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['insert', 'blank page', 'duplicate', 'extract pages'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.nUp,
+    label: 'N-Up Impose',
+    description:
+        'Arrange multiple PDF pages on one sheet with 2-up, 4-up, or 9-up layouts.',
+    section: PdfToolkitSection.organize,
+    tags: ['n-up', 'impose', 'multiple pages', 'sheet', '4-up'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.resizePages,
+    label: 'Resize Pages',
+    description: 'Scale PDF pages to A4, US Letter, or a custom percentage.',
+    section: PdfToolkitSection.organize,
+    tags: ['resize', 'scale', 'a4', 'letter', 'page size'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.splitFiles,
+    label: 'Split to Files',
+    description:
+        'Split a PDF by page ranges or every N pages into a ZIP of PDF files.',
+    section: PdfToolkitSection.organize,
+    tags: ['split', 'ranges', 'chunks', 'zip', 'batch'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.formEditor,
     label: 'Form Field Editor',
     description:
@@ -543,13 +625,16 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.scan,
     label: 'Scan to PDF',
     description:
-        'Capture multi-page documents with perspective flattening, auto-crop, enhance, OCR, searchable PDF, and JPG export.',
+        'Capture multi-page documents with perspective flattening, auto-crop, book spread split, ID card merge, enhance, OCR, searchable PDF, and JPG export.',
     section: PdfToolkitSection.convert,
     tags: [
       'scan',
       'camera',
       'document scanner',
       'perspective',
+      'book split',
+      'id card',
+      'two-sided',
       'ocr',
       'searchable pdf',
       'pdf',

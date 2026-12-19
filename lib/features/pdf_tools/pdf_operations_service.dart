@@ -1759,6 +1759,204 @@ class PdfOperationsService {
     );
   }
 
+  /// Arranges multiple source pages onto each output sheet.
+  Future<PdfOperationResult> imposeNUp({
+    required PdfPickedFile file,
+    required PdfNUpLayout layout,
+    PdfScanPageSize pageSize = PdfScanPageSize.a4,
+  }) async {
+    final base = pageSize == PdfScanPageSize.letter
+        ? pdf.PdfPageFormat.letter
+        : pdf.PdfPageFormat.a4;
+    final outW = layout.landscape
+        ? math.max(base.width, base.height)
+        : math.min(base.width, base.height);
+    final outH = layout.landscape
+        ? math.min(base.width, base.height)
+        : math.max(base.width, base.height);
+    final cols = layout.columns;
+    final rows = layout.rows;
+    final perSheet = cols * rows;
+    const margin = 12.0;
+    const gap = 10.0;
+    final cellW = (outW - margin * 2 - gap * (cols - 1)) / cols;
+    final cellH = (outH - margin * 2 - gap * (rows - 1)) / rows;
+    final source = _openDocument(file);
+    final sourceCount = source.pages.count;
+    if (sourceCount == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final output = sf.PdfDocument();
+    output.pageSettings.orientation = layout.landscape
+        ? sf.PdfPageOrientation.landscape
+        : sf.PdfPageOrientation.portrait;
+    for (var start = 0; start < sourceCount; start += perSheet) {
+      output.pageSettings.size = Size(outW, outH);
+      final page = output.pages.add();
+      for (var cell = 0; cell < perSheet; cell++) {
+        final index = start + cell;
+        if (index >= sourceCount) break;
+        final sourcePage = source.pages[index];
+        final sourceSize = sourcePage.size;
+        final scale = math.min(
+          cellW / sourceSize.width,
+          cellH / sourceSize.height,
+        );
+        final drawW = sourceSize.width * scale;
+        final drawH = sourceSize.height * scale;
+        final col = cell % cols;
+        final row = cell ~/ cols;
+        final cellLeft = margin + col * (cellW + gap);
+        final cellTop = margin + row * (cellH + gap);
+        page.graphics.drawPdfTemplate(
+          sourcePage.createTemplate(),
+          Offset(cellLeft + (cellW - drawW) / 2, cellTop + (cellH - drawH) / 2),
+          Size(drawW, drawH),
+        );
+      }
+    }
+    source.dispose();
+    final sheets = (sourceCount + perSheet - 1) ~/ perSheet;
+    return _saveSyncfusion(
+      output,
+      'n_up',
+      message:
+          'Imposed $sourceCount page(s) as ${layout.label} across $sheets sheet(s).',
+    );
+  }
+
+  /// Scales every page to a standard paper size or percentage.
+  Future<PdfOperationResult> resizePages({
+    required PdfPickedFile file,
+    required PdfPageResizeMode mode,
+    double percent = 100,
+  }) async {
+    final a4 = Size(pdf.PdfPageFormat.a4.width, pdf.PdfPageFormat.a4.height);
+    final letter = Size(
+      pdf.PdfPageFormat.letter.width,
+      pdf.PdfPageFormat.letter.height,
+    );
+    final factor = percent.clamp(10.0, 400.0) / 100.0;
+    final source = _openDocument(file);
+    final sourceCount = source.pages.count;
+    if (sourceCount == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final output = sf.PdfDocument();
+    for (var index = 0; index < sourceCount; index++) {
+      final sourcePage = source.pages[index];
+      final sourceSize = sourcePage.size;
+      late final Size target;
+      late final double drawW;
+      late final double drawH;
+      late final double left;
+      late final double top;
+      if (mode == PdfPageResizeMode.scalePercent) {
+        target = Size(sourceSize.width * factor, sourceSize.height * factor);
+        drawW = target.width;
+        drawH = target.height;
+        left = 0;
+        top = 0;
+      } else {
+        target = mode == PdfPageResizeMode.fitLetter ? letter : a4;
+        final scale = math.min(
+          target.width / sourceSize.width,
+          target.height / sourceSize.height,
+        );
+        drawW = sourceSize.width * scale;
+        drawH = sourceSize.height * scale;
+        left = (target.width - drawW) / 2;
+        top = (target.height - drawH) / 2;
+      }
+      final section = output.sections!.add();
+      section.pageSettings.orientation = target.width > target.height
+          ? sf.PdfPageOrientation.landscape
+          : sf.PdfPageOrientation.portrait;
+      section.pageSettings.size = target;
+      final page = section.pages.add();
+      page.graphics.drawPdfTemplate(
+        sourcePage.createTemplate(),
+        Offset(left, top),
+        Size(drawW, drawH),
+      );
+    }
+    source.dispose();
+    final message = mode == PdfPageResizeMode.scalePercent
+        ? 'Scaled $sourceCount page(s) to ${(factor * 100).round()}%.'
+        : 'Resized $sourceCount page(s) to ${mode.label}.';
+    return _saveSyncfusion(output, 'resize_pages', message: message);
+  }
+
+  /// Splits a PDF into multiple PDF files and bundles them in a ZIP.
+  Future<PdfOperationResult> splitPdfIntoFiles({
+    required PdfPickedFile file,
+    PdfSplitMode mode = PdfSplitMode.ranges,
+    List<PdfPageRange> ranges = const <PdfPageRange>[],
+    int chunkSize = 1,
+  }) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final resolved = <PdfPageRange>[];
+    if (mode == PdfSplitMode.ranges) {
+      for (final range in ranges) {
+        final start = range.start.clamp(0, total - 1).toInt();
+        final end = range.end.clamp(0, total - 1).toInt();
+        if (start <= end) {
+          resolved.add(PdfPageRange(start: start, end: end));
+        }
+      }
+    } else {
+      final size = math.max(1, chunkSize);
+      for (var start = 0; start < total; start += size) {
+        resolved.add(
+          PdfPageRange(
+            start: start,
+            end: math.min(start + size - 1, total - 1),
+          ),
+        );
+      }
+    }
+    if (resolved.isEmpty) {
+      source.dispose();
+      throw ArgumentError('Enter at least one valid page range.');
+    }
+    final archive = Archive();
+    final stem = _fileStem(file.name);
+    final usedNames = <String>{};
+    for (var part = 0; part < resolved.length; part++) {
+      final range = resolved[part];
+      final output = sf.PdfDocument();
+      for (var page = range.start; page <= range.end; page++) {
+        _copyPage(source, output, page);
+      }
+      final bytes = Uint8List.fromList(output.saveSync());
+      output.dispose();
+      var name = range.start == range.end
+          ? '${stem}_page_${range.start + 1}.pdf'
+          : '${stem}_pages_${range.start + 1}-${range.end + 1}.pdf';
+      if (!usedNames.add(name)) {
+        name =
+            '${stem}_part${part + 1}_${range.start + 1}-${range.end + 1}.pdf';
+        usedNames.add(name);
+      }
+      archive.addFile(ArchiveFile.bytes(name, bytes));
+    }
+    source.dispose();
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'split_files',
+      zipBytes,
+      PdfOutputFormat.zip,
+      message: 'Split $total page(s) into ${resolved.length} PDF file(s).',
+    );
+  }
+
   Future<PdfOperationResult> _templateCrop(
     PdfPickedFile file, {
     required Rect cropRect,

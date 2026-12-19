@@ -422,6 +422,199 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     }
   }
 
+  Future<void> _showSplitSpreadDialog(int index) async {
+    var gutter = 0.5;
+    final page = _pages[index];
+    final ratio = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Split book spread'),
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Drag to align the gutter, then split into two pages.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    page.displayBytes,
+                    height: 200,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('Gutter position: ${(gutter * 100).round()}%'),
+                Slider(
+                  value: gutter,
+                  min: 0.25,
+                  max: 0.75,
+                  divisions: 50,
+                  onChanged: (value) => setDialogState(() => gutter = value),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(gutter),
+              child: const Text('Split into 2 pages'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ratio == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final parts = ScanProcessor.splitBookSpread(
+        page.baseBytes,
+        gutter: ratio,
+      );
+      final left = ScanPageItem(
+        baseBytes: parts.$1,
+        filter: page.filter,
+        autoCrop: false,
+      );
+      final right = ScanPageItem(
+        baseBytes: parts.$2,
+        filter: page.filter,
+        autoCrop: false,
+      );
+      left.displayBytes = ScanProcessor.process(
+        left.baseBytes,
+        filter: left.filter,
+        autoCrop: false,
+      );
+      right.displayBytes = ScanProcessor.process(
+        right.baseBytes,
+        filter: right.filter,
+        autoCrop: false,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pages[index] = left;
+        _pages.insert(index + 1, right);
+        _status = 'Split page ${index + 1} into two pages.';
+      });
+      _snack('Split page ${index + 1} into two pages.');
+    } catch (error) {
+      _snack('Could not split spread: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showMergeIdCardDialog() async {
+    if (_pages.length < 2) {
+      _snack('Capture or import at least two pages (front and back).');
+      return;
+    }
+    var front = 0;
+    var back = 1;
+    final selected = await showDialog<List<int>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Merge ID card sides'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Choose the front and back captures to combine on one sheet.',
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: front,
+                decoration: const InputDecoration(
+                  labelText: 'Front page',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (var i = 0; i < _pages.length; i++)
+                    DropdownMenuItem(value: i, child: Text('Page ${i + 1}')),
+                ],
+                onChanged: (value) =>
+                    setDialogState(() => front = value ?? front),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: back,
+                decoration: const InputDecoration(
+                  labelText: 'Back page',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (var i = 0; i < _pages.length; i++)
+                    DropdownMenuItem(value: i, child: Text('Page ${i + 1}')),
+                ],
+                onChanged: (value) =>
+                    setDialogState(() => back = value ?? back),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: front == back
+                  ? null
+                  : () => Navigator.of(dialogContext).pop([front, back]),
+              child: const Text('Merge sides'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final frontIndex = selected[0];
+    final backIndex = selected[1];
+    setState(() => _busy = true);
+    try {
+      final frontPage = _pages[frontIndex];
+      final backPage = _pages[backIndex];
+      final merged = ScanProcessor.mergeIdCardSides(
+        frontPage.baseBytes,
+        backPage.baseBytes,
+      );
+      final item = ScanPageItem(
+        baseBytes: merged,
+        filter: frontPage.filter,
+        autoCrop: false,
+      );
+      item.displayBytes = ScanProcessor.process(
+        item.baseBytes,
+        filter: item.filter,
+        autoCrop: false,
+      );
+      if (!mounted) return;
+      final low = frontIndex < backIndex ? frontIndex : backIndex;
+      final high = frontIndex < backIndex ? backIndex : frontIndex;
+      setState(() {
+        _pages.removeAt(high);
+        _pages.removeAt(low);
+        _pages.insert(low, item);
+        _status = 'Merged ID card front and back.';
+      });
+      _snack('Merged ID card front and back onto one page.');
+    } catch (error) {
+      _snack('Could not merge ID card pages: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _ocrPage(int index) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -1059,6 +1252,11 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                   icon: const Icon(Icons.image_outlined),
                   label: const Text('Save JPGs'),
                 ),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _showMergeIdCardDialog,
+                  icon: const Icon(Icons.badge_outlined),
+                  label: const Text('ID card merge'),
+                ),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _ocrAll,
                   icon: const Icon(Icons.text_snippet_outlined),
@@ -1170,6 +1368,16 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                                 ? null
                                 : () => _showPerspectiveDialog(index),
                             icon: const Icon(Icons.transform, size: 18),
+                          ),
+                          IconButton.outlined(
+                            tooltip: 'Split book spread',
+                            onPressed: _busy
+                                ? null
+                                : () => _showSplitSpreadDialog(index),
+                            icon: const Icon(
+                              Icons.menu_book_outlined,
+                              size: 18,
+                            ),
                           ),
                           IconButton.outlined(
                             tooltip: 'Rotate left',

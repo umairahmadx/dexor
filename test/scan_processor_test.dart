@@ -131,6 +131,74 @@ void main() {
         expect(img.decodeImage(bytes), isNotNull);
       }
     });
+
+    test('splits a book spread into two pages with gutter control', () {
+      final spread = img.Image(width: 200, height: 120);
+      img.fillRect(
+        spread,
+        x1: 0,
+        y1: 0,
+        x2: 99,
+        y2: 119,
+        color: img.ColorRgb8(30, 60, 200),
+      );
+      img.fillRect(
+        spread,
+        x1: 100,
+        y1: 0,
+        x2: 199,
+        y2: 119,
+        color: img.ColorRgb8(40, 180, 70),
+      );
+      final bytes = Uint8List.fromList(img.encodePng(spread));
+      final (leftBytes, rightBytes) = ScanProcessor.splitBookSpread(bytes);
+      final left = img.decodeImage(leftBytes)!;
+      final right = img.decodeImage(rightBytes)!;
+      expect(left.width, 100);
+      expect(right.width, 100);
+      expect(left.height, 120);
+      expect(right.height, 120);
+      final lp = left.getPixel(50, 60);
+      final rp = right.getPixel(50, 60);
+      expect(lp.b, greaterThan(lp.g));
+      expect(rp.g, greaterThan(rp.b));
+
+      final (narrowLeft, wideRight) = ScanProcessor.splitBookSpread(
+        bytes,
+        gutter: 0.4,
+      );
+      expect(img.decodeImage(narrowLeft)!.width, 80);
+      expect(img.decodeImage(wideRight)!.width, 120);
+    });
+
+    test('merges ID card front and back side by side on white canvas', () {
+      final front = img.Image(width: 120, height: 80);
+      img.fill(front, color: img.ColorRgb8(30, 70, 190));
+      final back = img.Image(width: 160, height: 80);
+      img.fill(back, color: img.ColorRgb8(40, 170, 80));
+      final merged = img.decodeImage(
+        ScanProcessor.mergeIdCardSides(
+          Uint8List.fromList(img.encodePng(front)),
+          Uint8List.fromList(img.encodePng(back)),
+          padding: 20,
+          gap: 10,
+        ),
+      )!;
+      expect(merged.width, 20 * 2 + 120 + 10 + 160);
+      expect(merged.height, 20 * 2 + 80);
+      final corner = merged.getPixel(4, 4);
+      expect(corner.r, greaterThan(240));
+      expect(corner.g, greaterThan(240));
+      expect(corner.b, greaterThan(240));
+      final frontPixel = merged.getPixel(70, 60);
+      expect(frontPixel.b, greaterThan(frontPixel.g));
+      final gapPixel = merged.getPixel(145, 60);
+      expect(gapPixel.r, greaterThan(235));
+      expect(gapPixel.g, greaterThan(235));
+      expect(gapPixel.b, greaterThan(235));
+      final backPixel = merged.getPixel(230, 60);
+      expect(backPixel.g, greaterThan(backPixel.b));
+    });
   });
 }
 

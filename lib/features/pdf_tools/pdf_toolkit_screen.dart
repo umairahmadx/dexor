@@ -67,6 +67,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   PdfFormEditorAction _formAction = PdfFormEditorAction.add;
   PdfFormFieldType _formFieldType = PdfFormFieldType.text;
   PdfScanPageSize _imageToPdfPageSize = PdfScanPageSize.fitImage;
+  PdfNUpLayout _nUpLayout = PdfNUpLayout.fourUp;
+  PdfScanPageSize _nUpPageSize = PdfScanPageSize.a4;
+  PdfPageResizeMode _resizeMode = PdfPageResizeMode.fitA4;
+  PdfSplitMode _splitFilesMode = PdfSplitMode.everyNPages;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
   PdfPlacement _placement = const PdfPlacement(
@@ -115,6 +119,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _formNewNameController = TextEditingController();
   final _headerFooterMarginController = TextEditingController(text: '24');
   final _headerFooterFontSizeController = TextEditingController(text: '10');
+  final _resizePercentController = TextEditingController(text: '100');
+  final _splitChunkController = TextEditingController(text: '1');
+  final _splitRangesController = TextEditingController(text: '1-2,3-4');
   final _signatureController = SignatureController(
     penStrokeWidth: 3,
     penColor: Colors.black,
@@ -173,6 +180,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _formNewNameController.dispose();
     _headerFooterMarginController.dispose();
     _headerFooterFontSizeController.dispose();
+    _resizePercentController.dispose();
+    _splitChunkController.dispose();
+    _splitRangesController.dispose();
     _signatureController.dispose();
     super.dispose();
   }
@@ -1357,6 +1367,128 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               commonPageInput,
           ],
         );
+      case PdfToolId.nUp:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfNUpLayout>(
+              initialValue: _nUpLayout,
+              decoration: const InputDecoration(
+                labelText: 'Pages per sheet',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final layout in PdfNUpLayout.values)
+                  DropdownMenuItem(value: layout, child: Text(layout.label)),
+              ],
+              onChanged: (value) =>
+                  setState(() => _nUpLayout = value ?? PdfNUpLayout.fourUp),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<PdfScanPageSize>(
+              initialValue: _nUpPageSize,
+              decoration: const InputDecoration(
+                labelText: 'Output sheet size',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: PdfScanPageSize.a4, child: Text('A4')),
+                DropdownMenuItem(
+                  value: PdfScanPageSize.letter,
+                  child: Text('US Letter'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _nUpPageSize = value == PdfScanPageSize.letter
+                    ? PdfScanPageSize.letter
+                    : PdfScanPageSize.a4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Pages are scaled to fit evenly with margins and gaps.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.resizePages:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfPageResizeMode>(
+              initialValue: _resizeMode,
+              decoration: const InputDecoration(
+                labelText: 'Resize mode',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final mode in PdfPageResizeMode.values)
+                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+              ],
+              onChanged: (value) => setState(
+                () => _resizeMode = value ?? PdfPageResizeMode.fitA4,
+              ),
+            ),
+            if (_resizeMode == PdfPageResizeMode.scalePercent) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _resizePercentController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Scale percentage',
+                  helperText: '10% to 400%',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ] else
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'Page content is scaled proportionally and centered on the new page size.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        );
+      case PdfToolId.splitFiles:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfSplitMode>(
+              initialValue: _splitFilesMode,
+              decoration: const InputDecoration(
+                labelText: 'Split method',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final mode in PdfSplitMode.values)
+                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+              ],
+              onChanged: (value) => setState(
+                () => _splitFilesMode = value ?? PdfSplitMode.everyNPages,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_splitFilesMode == PdfSplitMode.ranges)
+              TextField(
+                controller: _splitRangesController,
+                decoration: const InputDecoration(
+                  labelText: 'Page ranges',
+                  helperText: 'Example: 1-2,4,6-8',
+                  border: OutlineInputBorder(),
+                ),
+              )
+            else
+              _numberField(_splitChunkController, 'Pages per file'),
+            const SizedBox(height: 8),
+            Text(
+              'Each resulting PDF is bundled into a single ZIP.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.formEditor:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1979,6 +2111,25 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               pageIndices: _parsePageList(_pagesController.text),
             );
         }
+      case PdfToolId.nUp:
+        return _pdf.imposeNUp(
+          file: _requirePdf(),
+          layout: _nUpLayout,
+          pageSize: _nUpPageSize,
+        );
+      case PdfToolId.resizePages:
+        return _pdf.resizePages(
+          file: _requirePdf(),
+          mode: _resizeMode,
+          percent: _parseDouble(_resizePercentController.text, fallback: 100),
+        );
+      case PdfToolId.splitFiles:
+        return _pdf.splitPdfIntoFiles(
+          file: _requirePdf(),
+          mode: _splitFilesMode,
+          ranges: _parsePageRanges(_splitRangesController.text),
+          chunkSize: _parsePositiveInt(_splitChunkController.text, fallback: 1),
+        );
       case PdfToolId.formEditor:
         switch (_formAction) {
           case PdfFormEditorAction.add:
@@ -2274,6 +2425,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.extractText || PdfToolId.ocr => Icons.text_snippet_outlined,
       PdfToolId.metadata => Icons.edit_document,
       PdfToolId.bookmarks => Icons.bookmarks_outlined,
+      PdfToolId.nUp => Icons.grid_view,
+      PdfToolId.resizePages => Icons.aspect_ratio,
+      PdfToolId.splitFiles => Icons.call_split,
       _ => Icons.play_arrow,
     };
   }
@@ -2285,6 +2439,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.metadata => 'Save metadata',
       PdfToolId.extractText => 'Extract text',
       PdfToolId.ocr => 'Run OCR',
+      PdfToolId.nUp => 'Impose pages',
+      PdfToolId.resizePages => 'Resize pages',
+      PdfToolId.splitFiles => 'Split to ZIP',
       PdfToolId.pickShare => 'Ready',
       _ => 'Run ${toolForId(tool).label}',
     };
@@ -2328,6 +2485,32 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       }
     }
     return pages.where((page) => page >= 0).toList(growable: false)..sort();
+  }
+
+  List<PdfPageRange> _parsePageRanges(String raw) {
+    final ranges = <PdfPageRange>[];
+    for (final token in raw.split(',')) {
+      final part = token.trim();
+      if (part.isEmpty) continue;
+      if (part.contains('-')) {
+        final halves = part.split('-');
+        final start = _parsePositiveInt(halves.first, fallback: 1);
+        final end = _parsePositiveInt(
+          halves.length > 1 ? halves.last : halves.first,
+          fallback: start,
+        );
+        ranges.add(
+          PdfPageRange(
+            start: math.min(start, end) - 1,
+            end: math.max(start, end) - 1,
+          ),
+        );
+      } else {
+        final page = _parsePositiveInt(part, fallback: 1) - 1;
+        ranges.add(PdfPageRange(start: page, end: page));
+      }
+    }
+    return ranges;
   }
 
   Map<String, String> _parseKeyValues(String raw) {

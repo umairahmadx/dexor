@@ -391,6 +391,123 @@ void main() {
     expect(service.pageCount(_picked('owner.pdf', unlocked.bytes)), 1);
   });
 
+  test('imposes pages with N-up layouts', () async {
+    final input = _picked(
+      'nup.pdf',
+      _samplePdf(['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5']),
+    );
+    final fourUp = await service.imposeNUp(
+      file: input,
+      layout: PdfNUpLayout.fourUp,
+      pageSize: PdfScanPageSize.a4,
+    );
+    expect(service.pageCount(_picked('nup.pdf', fourUp.bytes)), 2);
+    final fourDoc = sf.PdfDocument(inputBytes: fourUp.bytes);
+    expect(fourDoc.pages[0].size.width, closeTo(595.28, 1));
+    expect(fourDoc.pages[0].size.height, closeTo(841.89, 1));
+    fourDoc.dispose();
+    final fourText = await service.extractText(
+      _picked('nup.pdf', fourUp.bytes),
+    );
+    expect(fourText, contains('Page 5'));
+
+    final twoUp = await service.imposeNUp(
+      file: input,
+      layout: PdfNUpLayout.twoUpHorizontal,
+      pageSize: PdfScanPageSize.a4,
+    );
+    final twoDoc = sf.PdfDocument(inputBytes: twoUp.bytes);
+    expect(twoDoc.pages.count, 3);
+    expect(twoDoc.pages[0].size.width, closeTo(841.89, 1));
+    expect(twoDoc.pages[0].size.height, closeTo(595.28, 1));
+    twoDoc.dispose();
+  });
+
+  test('resizes pages to standard sizes and percentage', () async {
+    final inputBytes = _samplePdf(['Resize me']);
+    final input = _picked('resize.pdf', inputBytes);
+    final original = sf.PdfDocument(inputBytes: inputBytes);
+    final originalSize = original.pages[0].size;
+    original.dispose();
+
+    final a4 = await service.resizePages(
+      file: input,
+      mode: PdfPageResizeMode.fitA4,
+    );
+    final a4File = _picked('resize.pdf', a4.bytes);
+    final a4Doc = sf.PdfDocument(inputBytes: a4.bytes);
+    expect(a4Doc.pages[0].size.width, closeTo(595.28, 1));
+    expect(a4Doc.pages[0].size.height, closeTo(841.89, 1));
+    a4Doc.dispose();
+    expect(await service.extractText(a4File), contains('Resize me'));
+
+    final half = await service.resizePages(
+      file: input,
+      mode: PdfPageResizeMode.scalePercent,
+      percent: 50,
+    );
+    final halfDoc = sf.PdfDocument(inputBytes: half.bytes);
+    expect(halfDoc.pages[0].size.width, closeTo(originalSize.width * 0.5, 1));
+    expect(halfDoc.pages[0].size.height, closeTo(originalSize.height * 0.5, 1));
+    halfDoc.dispose();
+  });
+
+  test('splits PDF into multiple files bundled in a ZIP', () async {
+    final input = _picked(
+      'document.pdf',
+      _samplePdf(['One', 'Two', 'Three', 'Four', 'Five']),
+    );
+    final chunked = await service.splitPdfIntoFiles(
+      file: input,
+      mode: PdfSplitMode.everyNPages,
+      chunkSize: 2,
+    );
+    expect(chunked.format, PdfOutputFormat.zip);
+    final archive = ZipDecoder().decodeBytes(chunked.bytes);
+    expect(archive.files.length, 3);
+    final names = archive.files.map((file) => file.name).toList();
+    expect(
+      names,
+      containsAll([
+        'document_pages_1-2.pdf',
+        'document_pages_3-4.pdf',
+        'document_page_5.pdf',
+      ]),
+    );
+    final firstBytes = Uint8List.fromList(
+      archive.files
+              .firstWhere((file) => file.name == 'document_pages_1-2.pdf')
+              .content
+          as List<int>,
+    );
+    expect(service.pageCount(_picked('x.pdf', firstBytes)), 2);
+    final lastBytes = Uint8List.fromList(
+      archive.files
+              .firstWhere((file) => file.name == 'document_page_5.pdf')
+              .content
+          as List<int>,
+    );
+    expect(
+      await service.extractText(_picked('x.pdf', lastBytes)),
+      contains('Five'),
+    );
+
+    final ranged = await service.splitPdfIntoFiles(
+      file: input,
+      mode: PdfSplitMode.ranges,
+      ranges: const [
+        PdfPageRange(start: 0, end: 1),
+        PdfPageRange(start: 3, end: 3),
+      ],
+    );
+    final rangedArchive = ZipDecoder().decodeBytes(ranged.bytes);
+    expect(rangedArchive.files.length, 2);
+    expect(
+      rangedArchive.files.map((file) => file.name),
+      containsAll(['document_pages_1-2.pdf', 'document_page_4.pdf']),
+    );
+  });
+
   test('builds searchable PDF with invisible OCR text layer', () async {
     final bytes = _tinyPng(width: 240, height: 360);
     final result = await service.buildSearchablePdf([

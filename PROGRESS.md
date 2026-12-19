@@ -27,7 +27,7 @@
 - **Dev Tools (9):** JSON Formatter, Base64 Encoder/Decoder, URL Parser, HTML Entities, Regex Tester, JWT Decoder, Diff Viewer, YAML ↔ JSON, UUID Generator
 - **Text / Data (8):** String Hasher, Token Generator, Lorem Ipsum, Markdown Preview, Text Diff, Word Counter, Case Converter, Unicode Inspector
 - **Image (16):** Image Resizer, SVG Optimizer, Color Picker, Image Converter, EXIF Viewer, QR Generator, Image Compressor, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Image Cropper, Image Splitter, Passport Photo Maker, Transparent PNG Maker
-- **PDF (10 routes):** PDF Toolkit with 39 operations (create, merge, split, delete, rotate, rearrange, crop, text/image, watermark, page numbers, headers & footers, stamps, annotations incl. highlight/underline/strike/note/shapes/freehand, eSign, protect with granular permissions, unlock, area redact, search & regex redact, remove watermark, compress, extract text/images, fill form, form field editor, PDF ↔ images, PDF → text, OCR, batch operations, bookmarks, insert/duplicate/extract pages, metadata, compare, flatten, viewer, share) + standalone **Scan to PDF** Office Lens-style scanner (camera capture, multi-page, auto/manual perspective flattening, auto/manual crop, rotate, filters, OCR, searchable PDF, PDF/JPG ZIP export); OCR tool supports searchable PDF with invisible text layer
+- **PDF (10 routes):** PDF Toolkit with 42 operations (create, merge, split, delete, rotate, rearrange, crop, text/image, watermark, page numbers, headers & footers, stamps, annotations incl. highlight/underline/strike/note/shapes/freehand, eSign, protect with granular permissions, unlock, area redact, search & regex redact, remove watermark, compress, extract text/images, fill form, form field editor, PDF ↔ images, PDF → text, OCR, batch operations, bookmarks, insert/duplicate/extract pages, N-up imposition (2-up/4-up/9-up), page resize/scale, split to multiple files ZIP, metadata, compare, flatten, viewer, share) + standalone **Scan to PDF** Office Lens-style scanner (camera capture, multi-page, auto/manual perspective flattening, book double-page split, two-sided ID card merge, auto/manual crop, rotate, filters, OCR, searchable PDF, PDF/JPG ZIP export); OCR tool supports searchable PDF with invisible text layer
 - **Security (4):** Crypto Hasher, Password Generator, Password Strength, Certificate Inspector
 - **Encoding (4):** Hex Converter, Unicode Escape, Morse Code, Binary Converter
 - **Colors (4):** Palette Generator, Contrast Checker, Gradient Builder, Tailwind Colors
@@ -56,7 +56,8 @@ flutter test
 - App smoke test
 - Route/title consistency test for all registered tools
 - PDF operations service tests (including annotations, stamps, headers/footers, search & redact, batch, bookmarks, page tools, form editor, permissions, scan exports)
-- Scan processor tests (auto-crop, perspective quad detection/homography warp, filters, rotation, normalized crop)
+- Scan processor tests (auto-crop, perspective quad detection/homography warp, book split, ID card merge, filters, rotation, normalized crop)
+- PDF layout tests (N-up, resize pages, split to files ZIP)
 - Searchable OCR PDF invisible text-layer tests
 - Utility unit tests (YAML, SVG optimizer, EXIF parser)
 
