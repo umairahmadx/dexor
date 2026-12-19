@@ -15,8 +15,14 @@ import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 import 'pdf_toolkit_models.dart';
 
+typedef PdfRasterLoader =
+    Future<List<img.Image>> Function(Uint8List bytes, double dpi);
+
 class PdfOperationsService {
-  const PdfOperationsService();
+  const PdfOperationsService({this.rasterLoader});
+
+  /// Optional page rasterizer used by tests to avoid platform channels.
+  final PdfRasterLoader? rasterLoader;
 
   int pageCount(PdfPickedFile file, {String? password}) {
     final document = _openDocument(file, password: password);
@@ -771,6 +777,262 @@ class PdfOperationsService {
       PdfOutputFormat.txt,
       message: 'Exported PDF text.',
     );
+  }
+
+  /// Converts extracted PDF text lines into an editable Word document.
+  Future<PdfOperationResult> pdfToDocx(PdfPickedFile file) async {
+    final document = _openDocument(file);
+    final lines = <({int page, String text, double fontSize})>[];
+    try {
+      final extractor = sf.PdfTextExtractor(document);
+      for (final line in extractor.extractTextLines()) {
+        final text = line.text.trim();
+        if (text.isEmpty) continue;
+        lines.add((page: line.pageIndex, text: text, fontSize: line.fontSize));
+      }
+      if (lines.isEmpty) {
+        for (var index = 0; index < document.pages.count; index++) {
+          final text = extractor
+              .extractText(startPageIndex: index, endPageIndex: index)
+              .trim();
+          if (text.isEmpty) continue;
+          for (final part in text.split(RegExp(r'\r?\n'))) {
+            final trimmed = part.trim();
+            if (trimmed.isNotEmpty) {
+              lines.add((page: index, text: trimmed, fontSize: 12));
+            }
+          }
+        }
+      }
+    } finally {
+      document.dispose();
+    }
+
+    final body = StringBuffer();
+    var currentPage = -1;
+    for (final line in lines) {
+      if (currentPage >= 0 && line.page != currentPage) {
+        body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      }
+      currentPage = line.page;
+      final fontSize = line.fontSize <= 0 ? 12.0 : line.fontSize;
+      final halfPoints = (fontSize * 2).round().clamp(12, 192);
+      final bold = fontSize >= 15 ? '<w:b/>' : '';
+      body.write(
+        '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr>'
+        '<w:r><w:rPr>$bold<w:sz w:val="$halfPoints"/></w:rPr>'
+        '<w:t xml:space="preserve">${_xmlEscape(line.text)}</w:t></w:r></w:p>',
+      );
+    }
+    final documentXml =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+        'wordprocessingml/2006/main"><w:body>$body<w:sectPr/></w:body>'
+        '</w:document>';
+    final contentTypes =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+        'content-types">'
+        '<Default Extension="rels" ContentType="application/'
+        'vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" ContentType="application/'
+        'vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        '</Types>';
+    final relationships =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+        'relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+        'officeDocument/2006/relationships/officeDocument" '
+        'Target="word/document.xml"/>'
+        '</Relationships>';
+    final archive = Archive();
+    archive.addFile(
+      ArchiveFile.bytes(
+        '[Content_Types].xml',
+        Uint8List.fromList(utf8.encode(contentTypes)),
+      ),
+    );
+    archive.addFile(
+      ArchiveFile.bytes(
+        '_rels/.rels',
+        Uint8List.fromList(utf8.encode(relationships)),
+      ),
+    );
+    archive.addFile(
+      ArchiveFile.bytes(
+        'word/document.xml',
+        Uint8List.fromList(utf8.encode(documentXml)),
+      ),
+    );
+    return _result(
+      'pdf_to_docx',
+      Uint8List.fromList(ZipEncoder().encodeBytes(archive)),
+      PdfOutputFormat.docx,
+      message:
+          'Converted ${lines.length} text line(s) to an editable Word document.',
+    );
+  }
+
+  String _xmlEscape(String value) {
+    return value
+        .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+  }
+
+  /// Converts rendered pages to grayscale or high-contrast black and white.
+  Future<PdfOperationResult> convertToGrayscale(
+    PdfPickedFile file, {
+    PdfGrayscaleMode mode = PdfGrayscaleMode.grayscale,
+    int threshold = 170,
+    double dpi = 150,
+  }) async {
+    final source = _openDocument(file);
+    final sizes = [
+      for (var index = 0; index < source.pages.count; index++)
+        source.pages[index].size,
+    ];
+    source.dispose();
+    final images = await _loadRasterImages(file.bytes, dpi);
+    if (images.isEmpty) {
+      throw StateError('The selected PDF has no pages to convert.');
+    }
+    final document = pw.Document();
+    for (var index = 0; index < images.length; index++) {
+      final processed = convertImageColor(
+        images[index],
+        mode,
+        threshold: threshold,
+      );
+      _addImagePage(
+        document,
+        processed,
+        jpegQuality: 88,
+        pageSize: index < sizes.length ? sizes[index] : null,
+      );
+    }
+    return _result(
+      'grayscale',
+      await document.save(),
+      PdfOutputFormat.pdf,
+      message:
+          'Converted ${images.length} page(s) to ${mode == PdfGrayscaleMode.grayscale ? 'grayscale' : 'black & white'}.',
+    );
+  }
+
+  /// Trims blank margins from rendered page images.
+  Future<PdfOperationResult> trimMargins(
+    PdfPickedFile file, {
+    int thresholdPercent = 96,
+    double padding = 12,
+    double dpi = 150,
+  }) async {
+    final source = _openDocument(file);
+    final sizes = [
+      for (var index = 0; index < source.pages.count; index++)
+        source.pages[index].size,
+    ];
+    source.dispose();
+    final images = await _loadRasterImages(file.bytes, dpi);
+    if (images.isEmpty) {
+      throw StateError('The selected PDF has no pages to trim.');
+    }
+    final document = pw.Document();
+    var trimmedPages = 0;
+    for (var index = 0; index < images.length; index++) {
+      final image = images[index];
+      final pageSize = index < sizes.length
+          ? sizes[index]
+          : Size(image.width.toDouble(), image.height.toDouble());
+      final paddingPixels =
+          (padding * image.width / math.max(1.0, pageSize.width)).round();
+      final cropped = trimImageMargins(
+        image,
+        thresholdPercent: thresholdPercent,
+        paddingPixels: math.max(0, paddingPixels),
+      );
+      if (cropped.width != image.width || cropped.height != image.height) {
+        trimmedPages++;
+      }
+      final physicalSize = Size(
+        pageSize.width * cropped.width / image.width,
+        pageSize.height * cropped.height / image.height,
+      );
+      _addImagePage(document, cropped, jpegQuality: 88, pageSize: physicalSize);
+    }
+    return _result(
+      'trim_margins',
+      await document.save(),
+      PdfOutputFormat.pdf,
+      message:
+          'Trimmed blank margins on $trimmedPages of ${images.length} page(s).',
+    );
+  }
+
+  /// Returns a cropped copy of [image] containing only non-blank content.
+  img.Image trimImageMargins(
+    img.Image image, {
+    int thresholdPercent = 96,
+    int paddingPixels = 0,
+  }) {
+    final threshold = thresholdPercent.clamp(0, 100) / 100.0 * 255.0;
+    var minX = image.width;
+    var minY = image.height;
+    var maxX = -1;
+    var maxY = -1;
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        final pixel = image.getPixel(x, y);
+        if (pixel.a < 16) continue;
+        final luminance = 0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b;
+        if (luminance >= threshold) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < minX || maxY < minY) return image;
+    final pad = math.max(0, paddingPixels);
+    final left = math.max(0, minX - pad);
+    final top = math.max(0, minY - pad);
+    final right = math.min(image.width - 1, maxX + pad);
+    final bottom = math.min(image.height - 1, maxY + pad);
+    return img.copyCrop(
+      image,
+      x: left,
+      y: top,
+      width: right - left + 1,
+      height: bottom - top + 1,
+    );
+  }
+
+  /// Converts [image] pixels to grayscale or pure black and white.
+  img.Image convertImageColor(
+    img.Image image,
+    PdfGrayscaleMode mode, {
+    int threshold = 170,
+  }) {
+    final cutoff = threshold.clamp(0, 255);
+    final output = img.Image(width: image.width, height: image.height);
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        final pixel = image.getPixel(x, y);
+        final luminance = (0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b)
+            .round()
+            .clamp(0, 255);
+        final value = mode == PdfGrayscaleMode.blackAndWhite
+            ? (luminance >= cutoff ? 255 : 0)
+            : luminance;
+        output.setPixelRgb(x, y, value, value, value);
+      }
+    }
+    return output;
   }
 
   Future<PdfOperationResult> pdfToImages(
@@ -2437,6 +2699,110 @@ class PdfOperationsService {
     );
   }
 
+  /// Splits a PDF at bookmark destinations into a ZIP of chapter PDFs.
+  Future<PdfOperationResult> splitByBookmarks(
+    PdfPickedFile file, {
+    int level = 0,
+  }) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final depth = level.clamp(0, 8);
+    final entries = <({String title, int page})>[];
+    void visit(sf.PdfBookmarkBase parent, int currentLevel) {
+      for (var index = 0; index < parent.count; index++) {
+        final bookmark = parent[index];
+        var pageIndex = 0;
+        try {
+          final destination = bookmark.destination;
+          if (destination != null) {
+            final found = source.pages.indexOf(destination.page);
+            if (found >= 0) pageIndex = found;
+          }
+        } catch (_) {
+          pageIndex = 0;
+        }
+        if (currentLevel == depth) {
+          entries.add((
+            title: bookmark.title.trim(),
+            page: pageIndex.clamp(0, total - 1).toInt(),
+          ));
+        }
+        if (bookmark.count > 0 && currentLevel < depth) {
+          visit(bookmark, currentLevel + 1);
+        }
+      }
+    }
+
+    visit(source.bookmarks, 0);
+    if (entries.isEmpty) {
+      source.dispose();
+      throw ArgumentError(
+        depth == 0
+            ? 'This PDF has no top-level bookmarks. Add bookmarks first.'
+            : 'No bookmarks found at level ${depth + 1}.',
+      );
+    }
+    final sorted = [...entries]..sort((a, b) => a.page.compareTo(b.page));
+    final unique = <({String title, int page})>[];
+    final seenPages = <int>{};
+    for (final entry in sorted) {
+      if (seenPages.add(entry.page)) unique.add(entry);
+    }
+    final ranges = <({String title, int start, int end})>[];
+    if (unique.first.page > 0) {
+      ranges.add((title: 'Front matter', start: 0, end: unique.first.page - 1));
+    }
+    for (var index = 0; index < unique.length; index++) {
+      final entry = unique[index];
+      final end = index + 1 < unique.length
+          ? unique[index + 1].page - 1
+          : total - 1;
+      ranges.add((title: entry.title, start: entry.page, end: end));
+    }
+    final archive = Archive();
+    final usedNames = <String>{};
+    for (var part = 0; part < ranges.length; part++) {
+      final range = ranges[part];
+      final output = sf.PdfDocument();
+      for (var page = range.start; page <= range.end; page++) {
+        _copyPage(source, output, page);
+      }
+      final bytes = Uint8List.fromList(output.saveSync());
+      output.dispose();
+      final safeTitle = _safeFilePart(range.title);
+      final prefix = (part + 1).toString().padLeft(2, '0');
+      var name = '${prefix}_$safeTitle.pdf';
+      var attempt = 2;
+      while (!usedNames.add(name)) {
+        name = '${prefix}_${safeTitle}_$attempt.pdf';
+        attempt++;
+      }
+      archive.addFile(ArchiveFile.bytes(name, bytes));
+    }
+    source.dispose();
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'split_bookmarks',
+      zipBytes,
+      PdfOutputFormat.zip,
+      message:
+          'Split $total page(s) at ${unique.length} bookmark(s) into ${ranges.length} PDF file(s).',
+    );
+  }
+
+  String _safeFilePart(String value) {
+    final cleaned = value
+        .replaceAll(RegExp(r'[\\/:*?"<>|\r\n]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return 'section';
+    return cleaned.length > 48 ? cleaned.substring(0, 48).trim() : cleaned;
+  }
+
   /// Inserts pages from another PDF before the chosen page.
   Future<PdfOperationResult> insertPdfPages({
     required PdfPickedFile file,
@@ -2524,6 +2890,116 @@ class PdfOperationsService {
       'add_link',
       message: 'Added link on page ${placement.pageIndex + 1}.',
     );
+  }
+
+  /// Finds URLs and email addresses in page text and adds clickable links.
+  Future<PdfOperationResult> autoDetectLinks(
+    PdfPickedFile file, {
+    bool includeUrls = true,
+    bool includeEmails = true,
+  }) async {
+    if (!includeUrls && !includeEmails) {
+      throw ArgumentError('Enable website URLs, email addresses, or both.');
+    }
+    final document = _openDocument(file);
+    final extractor = sf.PdfTextExtractor(document);
+    final urlPattern = RegExp(
+      r'https?://[^\s<>]+|www\.[^\s<>]+',
+      caseSensitive: false,
+    );
+    final emailPattern = RegExp(
+      r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}',
+    );
+    var added = 0;
+    for (final line in extractor.extractTextLines()) {
+      final pageIndex = line.pageIndex.clamp(0, document.pages.count - 1);
+      final page = document.pages[pageIndex];
+      final lineText = line.text;
+      final candidates = <({int start, int end, String label, String uri})>[];
+      final occupied = <({int start, int end})>[];
+      if (includeUrls) {
+        for (final match in urlPattern.allMatches(lineText)) {
+          final label = _trimLinkToken(match.group(0) ?? '');
+          if (label.isEmpty) continue;
+          final end = match.start + label.length;
+          occupied.add((start: match.start, end: end));
+          candidates.add((
+            start: match.start,
+            end: end,
+            label: label,
+            uri: label.toLowerCase().startsWith('www.')
+                ? 'https://$label'
+                : label,
+          ));
+        }
+      }
+      if (includeEmails) {
+        for (final match in emailPattern.allMatches(lineText)) {
+          final label = _trimLinkToken(match.group(0) ?? '');
+          if (label.isEmpty) continue;
+          final end = match.start + label.length;
+          final overlaps = occupied.any(
+            (span) => span.start < end && span.end > match.start,
+          );
+          if (overlaps) continue;
+          candidates.add((
+            start: match.start,
+            end: end,
+            label: label,
+            uri: 'mailto:$label',
+          ));
+        }
+      }
+      if (candidates.isEmpty) continue;
+      candidates.sort((a, b) => a.start.compareTo(b.start));
+      final spans = _wordSpans(line);
+      for (final candidate in candidates) {
+        var bounds = line.bounds;
+        var found = false;
+        for (final span in spans) {
+          final overlaps =
+              span.start < candidate.end && span.end > candidate.start;
+          if (!overlaps) continue;
+          bounds = found ? bounds.expandToInclude(span.bounds) : span.bounds;
+          found = true;
+        }
+        final linkBounds = bounds.inflate(1);
+        var duplicate = false;
+        for (var index = 0; index < page.annotations.count; index++) {
+          final existing = page.annotations[index];
+          if (existing is sf.PdfUriAnnotation &&
+              existing.uri == candidate.uri &&
+              existing.bounds.overlaps(linkBounds)) {
+            duplicate = true;
+            break;
+          }
+        }
+        if (duplicate) continue;
+        final annotation = sf.PdfUriAnnotation(
+          bounds: linkBounds,
+          uri: candidate.uri,
+        );
+        annotation.text = candidate.label;
+        annotation.author = 'Dexor';
+        page.annotations.add(annotation);
+        added++;
+      }
+    }
+    return _saveSyncfusion(
+      document,
+      'auto_links',
+      message: added == 0
+          ? 'No new URLs or email addresses were found.'
+          : 'Added $added clickable link(s).',
+    );
+  }
+
+  String _trimLinkToken(String token) {
+    var value = token.trim();
+    while (value.isNotEmpty && '.,;:!?)]}'.contains(value[value.length - 1])) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value;
   }
 
   /// Builds an archival PDF/A from flattened page images.
@@ -2882,6 +3358,16 @@ class PdfOperationsService {
     return decoded;
   }
 
+  Future<List<img.Image>> _loadRasterImages(Uint8List bytes, double dpi) async {
+    final loader = rasterLoader;
+    if (loader != null) return loader(bytes, dpi);
+    final images = <img.Image>[];
+    await for (final raster in Printing.raster(bytes, dpi: dpi)) {
+      images.add(await _decodeRaster(raster));
+    }
+    return images;
+  }
+
   img.Image _cropImage(img.Image image, Rect pdfRect, Size pdfPageSize) {
     final x = (pdfRect.left * image.width / pdfPageSize.width)
         .round()
@@ -2933,6 +3419,7 @@ class PdfOperationsService {
     pw.Document document,
     img.Image image, {
     int? jpegQuality,
+    Size? pageSize,
   }) {
     final bytes = jpegQuality == null
         ? Uint8List.fromList(img.encodePng(image))
@@ -2941,8 +3428,8 @@ class PdfOperationsService {
     document.addPage(
       pw.Page(
         pageFormat: pdf.PdfPageFormat(
-          image.width.toDouble(),
-          image.height.toDouble(),
+          pageSize?.width ?? image.width.toDouble(),
+          pageSize?.height ?? image.height.toDouble(),
         ),
         margin: pw.EdgeInsets.zero,
         build: (_) => pw.FullPage(

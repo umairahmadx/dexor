@@ -920,6 +920,181 @@ void main() {
     document.dispose();
   });
 
+  test('converts a PDF into an editable Word document', () async {
+    final input = _picked(
+      'report.pdf',
+      _samplePdf(['Quarterly report', 'Second page content']),
+    );
+    final result = await service.pdfToDocx(input);
+    expect(result.format, PdfOutputFormat.docx);
+    expect(result.extension, 'docx');
+    expect(result.saveName, endsWith('.docx'));
+    expect(result.message, contains('Word'));
+
+    final archive = ZipDecoder().decodeBytes(result.bytes);
+    final names = archive.files.map((file) => file.name).toList();
+    expect(
+      names,
+      containsAll(['[Content_Types].xml', '_rels/.rels', 'word/document.xml']),
+    );
+    final documentXml = utf8.decode(
+      archive.files
+              .firstWhere((file) => file.name == 'word/document.xml')
+              .content
+          as List<int>,
+    );
+    expect(documentXml, contains('Quarterly report'));
+    expect(documentXml, contains('Second page content'));
+    expect(documentXml, contains('w:br w:type="page"'));
+  });
+
+  test('auto-detects URLs and email addresses as clickable links', () async {
+    final input = _picked(
+      'autolinks.pdf',
+      _samplePdf(['Visit https://dexor.app or mail team@dexor.app now']),
+    );
+    final result = await service.autoDetectLinks(input);
+    expect(result.format, PdfOutputFormat.pdf);
+    expect(result.message, contains('2 clickable link'));
+
+    final linkedFile = _picked('autolinks.pdf', result.bytes);
+    final annotations = service.listAnnotations(linkedFile);
+    expect(annotations.where((item) => item.type == 'Link').length, 2);
+    final document = sf.PdfDocument(inputBytes: result.bytes);
+    final uris = <String>[];
+    final page = document.pages[0];
+    for (var index = 0; index < page.annotations.count; index++) {
+      final annotation = page.annotations[index];
+      if (annotation is sf.PdfUriAnnotation) uris.add(annotation.uri);
+    }
+    expect(uris, containsAll(['https://dexor.app', 'mailto:team@dexor.app']));
+    document.dispose();
+
+    final emailsOnly = await service.autoDetectLinks(input, includeUrls: false);
+    expect(emailsOnly.message, contains('1 clickable link'));
+    final emailDoc = sf.PdfDocument(inputBytes: emailsOnly.bytes);
+    expect(emailDoc.pages[0].annotations.count, 1);
+    emailDoc.dispose();
+
+    await expectLater(
+      service.autoDetectLinks(
+        input,
+        includeUrls: false,
+        includeEmails: false,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('trims white margins and converts PDFs to grayscale or mono', () async {
+    final sourceImage = img.Image(width: 200, height: 300);
+    img.fill(sourceImage, color: img.ColorRgb8(255, 255, 255));
+    img.fillRect(
+      sourceImage,
+      x1: 50,
+      y1: 60,
+      x2: 149,
+      y2: 239,
+      color: img.ColorRgb8(20, 120, 220),
+    );
+    final trimmedImage = service.trimImageMargins(
+      sourceImage,
+      thresholdPercent: 96,
+      paddingPixels: 5,
+    );
+    expect(trimmedImage.width, 110);
+    expect(trimmedImage.height, 190);
+
+    final gray = service.convertImageColor(
+      sourceImage,
+      PdfGrayscaleMode.grayscale,
+    );
+    final grayContent = gray.getPixel(60, 70);
+    expect(grayContent.r, grayContent.g);
+    expect(grayContent.g, grayContent.b);
+    expect(grayContent.r, lessThan(255));
+
+    final mono = service.convertImageColor(
+      sourceImage,
+      PdfGrayscaleMode.blackAndWhite,
+      threshold: 170,
+    );
+    expect(mono.getPixel(60, 70).r, 0);
+    expect(mono.getPixel(0, 0).r, 255);
+
+    final rasterService = PdfOperationsService(
+      rasterLoader: (_, _) async => [sourceImage],
+    );
+    final input = _picked('raster.pdf', _samplePdf(['Raster page']));
+    final trimmed = await rasterService.trimMargins(
+      input,
+      thresholdPercent: 96,
+      padding: 0,
+    );
+    expect(trimmed.message, contains('1 of 1 page'));
+    final trimmedDoc = sf.PdfDocument(inputBytes: trimmed.bytes);
+    expect(trimmedDoc.pages.count, 1);
+    expect(trimmedDoc.pages[0].size.width, closeTo(595 * 100 / 200, 2));
+    expect(trimmedDoc.pages[0].size.height, closeTo(842 * 180 / 300, 2));
+    trimmedDoc.dispose();
+
+    final converted = await rasterService.convertToGrayscale(
+      input,
+      mode: PdfGrayscaleMode.blackAndWhite,
+      threshold: 160,
+    );
+    expect(converted.message, contains('black & white'));
+    final convertedDoc = sf.PdfDocument(inputBytes: converted.bytes);
+    expect(convertedDoc.pages.count, 1);
+    expect(convertedDoc.pages[0].size.width, closeTo(595, 2));
+    expect(convertedDoc.pages[0].size.height, closeTo(842, 2));
+    convertedDoc.dispose();
+  });
+
+  test('splits a PDF into chapter files using bookmarks', () async {
+    final input = _picked(
+      'book.pdf',
+      _samplePdf(['Cover', 'Chapter A1', 'Chapter A2', 'Chapter B1', 'End']),
+    );
+    final marked = await service.writeBookmarks(
+      file: input,
+      bookmarks: const [
+        PdfBookmarkEntry(title: 'Chapter A', pageIndex: 1),
+        PdfBookmarkEntry(title: 'Sub A', pageIndex: 2, level: 1),
+        PdfBookmarkEntry(title: 'Chapter B / Final', pageIndex: 3),
+      ],
+    );
+    final markedFile = _picked('book.pdf', marked.bytes);
+    final split = await service.splitByBookmarks(markedFile);
+    expect(split.format, PdfOutputFormat.zip);
+    expect(split.message, contains('2 bookmark(s)'));
+    final archive = ZipDecoder().decodeBytes(split.bytes);
+    final names = archive.files.map((file) => file.name).toList();
+    expect(names, [
+      '01_Front matter.pdf',
+      '02_Chapter A.pdf',
+      '03_Chapter B Final.pdf',
+    ]);
+    final counts = <String, int>{};
+    for (final file in archive.files) {
+      final bytes = Uint8List.fromList(file.content as List<int>);
+      counts[file.name] = service.pageCount(_picked('part.pdf', bytes));
+    }
+    expect(counts['01_Front matter.pdf'], 1);
+    expect(counts['02_Chapter A.pdf'], 2);
+    expect(counts['03_Chapter B Final.pdf'], 2);
+
+    final nested = await service.splitByBookmarks(markedFile, level: 1);
+    final nestedArchive = ZipDecoder().decodeBytes(nested.bytes);
+    expect(nestedArchive.files.length, 2);
+    expect(nestedArchive.files.map((file) => file.name), [
+      '01_Front matter.pdf',
+      '02_Sub A.pdf',
+    ]);
+
+    await expectLater(service.splitByBookmarks(input), throwsArgumentError);
+  });
+
   test(
     'creates image PDFs with selectable page sizes and image zips',
     () async {

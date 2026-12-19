@@ -135,6 +135,7 @@ class PdfFileService {
       PdfOutputFormat.jpg => MimeType.jpeg,
       PdfOutputFormat.txt => MimeType.text,
       PdfOutputFormat.zip => MimeType.zip,
+      PdfOutputFormat.docx => MimeType.microsoftWord,
     };
   }
 }

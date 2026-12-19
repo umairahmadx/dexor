@@ -6,11 +6,13 @@ enum PdfToolId {
   merge,
   split,
   splitFiles,
+  splitByBookmarks,
   insertPdf,
   deletePages,
   rotate,
   rearrange,
   crop,
+  trimMargins,
   addText,
   addImage,
   imageWatermark,
@@ -19,6 +21,7 @@ enum PdfToolId {
   headerFooter,
   annotate,
   addLink,
+  autoLink,
   bates,
   stamp,
   eSign,
@@ -38,6 +41,8 @@ enum PdfToolId {
   imagesToPdf,
   pdfA,
   pdfToTextFile,
+  pdfToDocx,
+  grayscale,
   ocr,
   scan,
   batch,
@@ -55,7 +60,7 @@ enum PdfToolId {
 
 enum PdfToolkitSection { organize, edit, security, convert, forms, viewer }
 
-enum PdfOutputFormat { pdf, png, jpg, txt, zip }
+enum PdfOutputFormat { pdf, png, jpg, txt, zip, docx }
 
 enum PdfFidelityMode { preserveStructure, rasterized }
 
@@ -160,6 +165,15 @@ extension PdfNUpLayoutX on PdfNUpLayout {
 
   bool get landscape =>
       this == PdfNUpLayout.twoUpHorizontal || this == PdfNUpLayout.booklet;
+}
+
+enum PdfGrayscaleMode { grayscale, blackAndWhite }
+
+extension PdfGrayscaleModeX on PdfGrayscaleMode {
+  String get label => switch (this) {
+    PdfGrayscaleMode.grayscale => 'Grayscale',
+    PdfGrayscaleMode.blackAndWhite => 'Black & white (high contrast)',
+  };
 }
 
 enum PdfPageResizeMode { fitA4, fitLetter, scalePercent }
@@ -288,6 +302,7 @@ class PdfOperationResult {
     PdfOutputFormat.jpg => 'jpg',
     PdfOutputFormat.txt => 'txt',
     PdfOutputFormat.zip => 'zip',
+    PdfOutputFormat.docx => 'docx',
   };
 
   String get saveName {
@@ -458,6 +473,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['split', 'extract pages'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.splitByBookmarks,
+    label: 'Split by Bookmarks',
+    description:
+        'Split a PDF into separate files at outline bookmarks and bundle them in a ZIP.',
+    section: PdfToolkitSection.organize,
+    tags: ['split', 'bookmarks', 'chapters', 'sections', 'zip'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.insertPdf,
     label: 'Insert PDF Pages',
     description: 'Insert selected pages from another PDF at any position.',
@@ -491,6 +514,13 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Crop pages using preserve or raster mode.',
     section: PdfToolkitSection.edit,
     tags: ['crop'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.trimMargins,
+    label: 'Trim Margins',
+    description: 'Automatically detect and crop blank margins from every page.',
+    section: PdfToolkitSection.edit,
+    tags: ['trim', 'margin', 'whitespace', 'auto crop', 'scan'],
   ),
   PdfToolkitTool(
     id: PdfToolId.addText,
@@ -542,6 +572,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Add a clickable web link over the selected placement area.',
     section: PdfToolkitSection.edit,
     tags: ['link', 'url', 'hyperlink', 'annotation', 'clickable'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.autoLink,
+    label: 'Auto-Detect Links',
+    description:
+        'Find URLs and email addresses in page text and turn them into clickable links.',
+    section: PdfToolkitSection.edit,
+    tags: ['link', 'auto link', 'url', 'email', 'hyperlink', 'clickable'],
   ),
   PdfToolkitTool(
     id: PdfToolId.bates,
@@ -635,6 +673,22 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Export extracted text as TXT.',
     section: PdfToolkitSection.convert,
     tags: ['txt', 'text'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.pdfToDocx,
+    label: 'PDF to Word',
+    description:
+        'Convert extracted PDF text into an editable Microsoft Word (.docx) document.',
+    section: PdfToolkitSection.convert,
+    tags: ['docx', 'word', 'convert', 'editable'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.grayscale,
+    label: 'Grayscale PDF',
+    description:
+        'Convert PDF pages to grayscale or high-contrast black and white.',
+    section: PdfToolkitSection.convert,
+    tags: ['grayscale', 'black and white', 'mono', 'print', 'convert'],
   ),
   PdfToolkitTool(
     id: PdfToolId.ocr,

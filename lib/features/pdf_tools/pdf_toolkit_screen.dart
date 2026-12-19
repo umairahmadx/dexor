@@ -83,6 +83,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   PdfPageNumberPosition _pageNumberPosition =
       PdfPageNumberPosition.bottomCenter;
   bool _pageNumberSkipFirst = false;
+  int _splitBookmarkLevel = 0;
+  bool _autoLinkUrls = true;
+  bool _autoLinkEmails = true;
+  PdfGrayscaleMode _grayscaleMode = PdfGrayscaleMode.grayscale;
   int _newBookmarkLevel = 0;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
@@ -135,6 +139,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _resizePercentController = TextEditingController(text: '100');
   final _splitChunkController = TextEditingController(text: '1');
   final _splitRangesController = TextEditingController(text: '1-2,3-4');
+  final _trimThresholdController = TextEditingController(text: '96');
+  final _trimPaddingController = TextEditingController(text: '12');
+  final _bwThresholdController = TextEditingController(text: '170');
   final _annotationPageController = TextEditingController(text: '1');
   final _formFieldTooltipController = TextEditingController();
   final _formFieldMaxLengthController = TextEditingController(text: '0');
@@ -216,6 +223,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _resizePercentController.dispose();
     _splitChunkController.dispose();
     _splitRangesController.dispose();
+    _trimThresholdController.dispose();
+    _trimPaddingController.dispose();
+    _bwThresholdController.dispose();
     _annotationPageController.dispose();
     _formFieldTooltipController.dispose();
     _formFieldMaxLengthController.dispose();
@@ -919,6 +929,97 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.pdfToTextFile:
         return const Text('Extracted selectable text is saved as a TXT file.');
+      case PdfToolId.pdfToDocx:
+        return const Text(
+          'Extracts PDF text lines into an editable Word (.docx) document with page breaks and heading sizes.',
+        );
+      case PdfToolId.grayscale:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfGrayscaleMode>(
+              initialValue: _grayscaleMode,
+              decoration: const InputDecoration(
+                labelText: 'Conversion mode',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final mode in PdfGrayscaleMode.values)
+                  DropdownMenuItem(value: mode, child: Text(mode.label)),
+              ],
+              onChanged: (value) => setState(
+                () => _grayscaleMode = value ?? PdfGrayscaleMode.grayscale,
+              ),
+            ),
+            if (_grayscaleMode == PdfGrayscaleMode.blackAndWhite) ...[
+              const SizedBox(height: 12),
+              _numberField(
+                _bwThresholdController,
+                'Black/white threshold (0-255)',
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Pages are rasterized and converted pixel-by-pixel for consistent output.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.trimMargins:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _numberField(_trimThresholdController, 'Content threshold (%)'),
+            const SizedBox(height: 8),
+            Text(
+              'Pixels darker than this percentage count as content. Default 96 also removes off-white scans; lower it for tinted paper.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _trimPaddingController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Padding (pt)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pages are rasterized so each page is cropped tightly around its content.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.autoLink:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              value: _autoLinkUrls,
+              onChanged: (value) =>
+                  setState(() => _autoLinkUrls = value ?? true),
+              title: const Text('Include website URLs'),
+              subtitle: const Text('http://, https://, and www. links'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _autoLinkEmails,
+              onChanged: (value) =>
+                  setState(() => _autoLinkEmails = value ?? true),
+              title: const Text('Include email addresses'),
+              subtitle: const Text('Creates mailto: links'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Scans every page for link text and adds clickable annotations over matching words.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.ocr:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1650,6 +1751,35 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             const SizedBox(height: 8),
             Text(
               'Each resulting PDF is bundled into a single ZIP.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.splitByBookmarks:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<int>(
+              initialValue: _splitBookmarkLevel,
+              decoration: const InputDecoration(
+                labelText: 'Bookmark level',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (var level = 0; level < 4; level++)
+                  DropdownMenuItem(
+                    value: level,
+                    child: Text(
+                      level == 0 ? 'Level 1 (top level)' : 'Level ${level + 1}',
+                    ),
+                  ),
+              ],
+              onChanged: (value) =>
+                  setState(() => _splitBookmarkLevel = value ?? 0),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Each bookmark starts a new PDF ending before the next one. Pages before the first bookmark become front matter. Output is zipped.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -2461,6 +2591,32 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return _pdf.imagesToPdf(_images, pageSize: _imageToPdfPageSize);
       case PdfToolId.pdfToTextFile:
         return _pdf.pdfToTextFile(_requirePdf());
+      case PdfToolId.pdfToDocx:
+        return _pdf.pdfToDocx(_requirePdf());
+      case PdfToolId.grayscale:
+        return _pdf.convertToGrayscale(
+          _requirePdf(),
+          mode: _grayscaleMode,
+          threshold: _parsePositiveInt(
+            _bwThresholdController.text,
+            fallback: 170,
+          ),
+        );
+      case PdfToolId.trimMargins:
+        return _pdf.trimMargins(
+          _requirePdf(),
+          thresholdPercent: _parsePositiveInt(
+            _trimThresholdController.text,
+            fallback: 96,
+          ),
+          padding: _parseDouble(_trimPaddingController.text, fallback: 12),
+        );
+      case PdfToolId.autoLink:
+        return _pdf.autoDetectLinks(
+          _requirePdf(),
+          includeUrls: _autoLinkUrls,
+          includeEmails: _autoLinkEmails,
+        );
       case PdfToolId.ocr:
         if (_searchableOcr) {
           if (_primaryPdf != null) {
@@ -2601,6 +2757,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           ranges: _parsePageRanges(_splitRangesController.text),
           chunkSize: _parsePositiveInt(_splitChunkController.text, fallback: 1),
         );
+      case PdfToolId.splitByBookmarks:
+        return _pdf.splitByBookmarks(_requirePdf(), level: _splitBookmarkLevel);
       case PdfToolId.formEditor:
         switch (_formAction) {
           case PdfFormEditorAction.add:
@@ -3053,6 +3211,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       return _primaryPdf != null &&
           _searchQueryController.text.trim().isNotEmpty;
     }
+    if (tool == PdfToolId.autoLink) {
+      return _primaryPdf != null && (_autoLinkUrls || _autoLinkEmails);
+    }
     if (tool == PdfToolId.ocr) return _primaryPdf != null || _images.isNotEmpty;
     if (_needsSecondPdf(tool) && _comparePdf == null) return false;
     if (_needsPrimaryPdf(tool) && _primaryPdf == null) return false;
@@ -3116,6 +3277,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => Icons.grid_view,
       PdfToolId.resizePages => Icons.aspect_ratio,
       PdfToolId.splitFiles => Icons.call_split,
+      PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
+      PdfToolId.trimMargins => Icons.crop_free,
+      PdfToolId.autoLink => Icons.link,
+      PdfToolId.pdfToDocx => Icons.description_outlined,
+      PdfToolId.grayscale => Icons.contrast,
       PdfToolId.attachments => Icons.attach_file,
       PdfToolId.annotationManager => Icons.comment_outlined,
       PdfToolId.bates => Icons.numbers,
@@ -3137,6 +3303,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => 'Impose pages',
       PdfToolId.resizePages => 'Resize pages',
       PdfToolId.splitFiles => 'Split to ZIP',
+      PdfToolId.splitByBookmarks => 'Split by bookmarks',
+      PdfToolId.trimMargins => 'Trim margins',
+      PdfToolId.autoLink => 'Detect links',
+      PdfToolId.pdfToDocx => 'Convert to Word',
+      PdfToolId.grayscale => 'Convert colors',
       PdfToolId.attachments => 'Run attachment task',
       PdfToolId.annotationManager => 'Run annotation task',
       PdfToolId.bates => 'Add Bates numbers',

@@ -150,6 +150,51 @@ void main() {
     );
   });
 
+  testWidgets('Conversion, link detection, trim, and bookmark split render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.autoLink),
+      ),
+    );
+    expect(find.text('Include website URLs'), findsOneWidget);
+    expect(find.text('Include email addresses'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.trimMargins),
+      ),
+    );
+    expect(find.text('Content threshold (%)'), findsOneWidget);
+    expect(find.text('Padding (pt)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.grayscale),
+      ),
+    );
+    expect(find.text('Conversion mode'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.pdfToDocx),
+      ),
+    );
+    expect(find.textContaining('Word (.docx)'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.splitByBookmarks),
+      ),
+    );
+    expect(find.text('Bookmark level'), findsOneWidget);
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {
