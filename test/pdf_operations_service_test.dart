@@ -508,6 +508,185 @@ void main() {
     );
   });
 
+  test('lists, adds, and extracts PDF attachments', () async {
+    final input = _picked('attach.pdf', _samplePdf(['Attachment host']));
+    final extra = [
+      _picked('notes.txt', Uint8List.fromList(utf8.encode('hello notes'))),
+      _picked('data.csv', Uint8List.fromList(utf8.encode('a,b\n1,2'))),
+    ];
+    final updated = await service.addAttachments(
+      file: input,
+      attachments: extra,
+    );
+    final attachedFile = _picked('attach.pdf', updated.bytes);
+    final info = service.listAttachments(attachedFile);
+    expect(info.length, 2);
+    expect(
+      info.map((item) => item.name),
+      containsAll(['notes.txt', 'data.csv']),
+    );
+    expect(
+      info.firstWhere((item) => item.name == 'notes.txt').size,
+      utf8.encode('hello notes').length,
+    );
+
+    final extracted = await service.extractAttachments(attachedFile);
+    expect(extracted.format, PdfOutputFormat.zip);
+    final archive = ZipDecoder().decodeBytes(extracted.bytes);
+    expect(archive.files.length, 2);
+    final notes = archive.files.firstWhere((file) => file.name == 'notes.txt');
+    expect(utf8.decode(notes.content as List<int>), 'hello notes');
+  });
+
+  test('lists and deletes annotations by page and across document', () async {
+    final base = _picked('annotations.pdf', _samplePdf(['First', 'Second']));
+    final withNote = await service.annotatePdf(
+      file: base,
+      note: 'Note one',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(40, 80, 140, 30),
+      ),
+      type: PdfAnnotationType.note,
+    );
+    final withNoteFile = _picked('a.pdf', withNote.bytes);
+    final withHighlight = await service.annotatePdf(
+      file: withNoteFile,
+      note: 'Highlight two',
+      placement: const PdfPlacement(
+        pageIndex: 1,
+        bounds: Rect.fromLTWH(40, 80, 160, 24),
+      ),
+      type: PdfAnnotationType.highlight,
+    );
+    final bothFile = _picked('a.pdf', withHighlight.bytes);
+    final annotations = service.listAnnotations(bothFile);
+    expect(annotations.length, 2);
+    expect(annotations[0].pageIndex, 0);
+    expect(annotations[0].type, 'Note');
+    expect(annotations[0].text, 'Note one');
+    expect(annotations[1].pageIndex, 1);
+    expect(annotations[1].type, 'Highlight');
+    expect(annotations[1].text, 'Highlight two');
+
+    final pageCleared = await service.deleteAnnotations(
+      file: bothFile,
+      allPages: false,
+      pageIndex: 0,
+    );
+    final afterPage = service.listAnnotations(
+      _picked('a.pdf', pageCleared.bytes),
+    );
+    expect(afterPage.length, 1);
+    expect(afterPage.single.pageIndex, 1);
+
+    final allCleared = await service.deleteAnnotations(
+      file: _picked('a.pdf', pageCleared.bytes),
+    );
+    expect(
+      service.listAnnotations(_picked('a.pdf', allCleared.bytes)),
+      isEmpty,
+    );
+  });
+
+  test('updates existing form field properties', () async {
+    final input = _picked('form.pdf', _formPdf());
+    final updated = await service.updateFormField(
+      file: input,
+      update: const PdfFormFieldUpdate(
+        name: 'full_name',
+        bounds: Rect.fromLTWH(120, 90, 260, 28),
+        readOnly: true,
+        tooltip: 'Enter full legal name',
+        maxLength: 40,
+      ),
+    );
+    final document = sf.PdfDocument(inputBytes: updated.bytes);
+    final field = document.form.fields[0] as sf.PdfTextBoxField;
+    expect(field.bounds.left, closeTo(120, 1));
+    expect(field.bounds.top, closeTo(90, 1));
+    expect(field.bounds.width, closeTo(260, 1));
+    expect(field.bounds.height, closeTo(28, 1));
+    expect(field.readOnly, isTrue);
+    expect(field.tooltip, 'Enter full legal name');
+    expect(field.maxLength, 40);
+    document.dispose();
+    expect(
+      () => service.updateFormField(
+        file: input,
+        update: const PdfFormFieldUpdate(name: 'missing'),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('imposes booklet pages with correct fold order and blanks', () async {
+    final input = _picked(
+      'booklet.pdf',
+      _samplePdf(['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5']),
+    );
+    final result = await service.imposeNUp(
+      file: input,
+      layout: PdfNUpLayout.booklet,
+      pageSize: PdfScanPageSize.a4,
+    );
+    expect(service.pageCount(_picked('booklet.pdf', result.bytes)), 4);
+    final document = sf.PdfDocument(inputBytes: result.bytes);
+    expect(document.pages[0].size.width, closeTo(841.89, 1));
+    expect(document.pages[0].size.height, closeTo(595.28, 1));
+    document.dispose();
+
+    final pages = await service.extractText(
+      _picked('booklet.pdf', result.bytes),
+    );
+    expect(pages, contains('Page 1'));
+    expect(pages, contains('Page 5'));
+    // Page 4 and 5 must share the final output side.
+    final lastPagePdf = await service.extractPages(
+      file: _picked('booklet.pdf', result.bytes),
+      pageIndices: const [3],
+    );
+    final lastText = await service.extractText(
+      _picked('last.pdf', lastPagePdf.bytes),
+    );
+    expect(lastText, contains('Page 4'));
+    expect(lastText, contains('Page 5'));
+  });
+
+  test('adds configurable Bates numbering with skip cover', () async {
+    final input = _picked(
+      'bates.pdf',
+      _samplePdf(['Cover', 'Motion', 'Exhibit']),
+    );
+    final numbered = await service.addBatesNumbering(
+      file: input,
+      prefix: 'INV-',
+      suffix: '-X',
+      startNumber: 5,
+      digits: 4,
+    );
+    final text = await service.extractText(
+      _picked('bates.pdf', numbered.bytes),
+    );
+    expect(text, contains('INV-0005-X'));
+    expect(text, contains('INV-0006-X'));
+    expect(text, contains('INV-0007-X'));
+
+    final skipped = await service.addBatesNumbering(
+      file: input,
+      prefix: 'BATE',
+      startNumber: 1,
+      digits: 3,
+      skipFirstPage: true,
+    );
+    final skippedText = await service.extractText(
+      _picked('bates.pdf', skipped.bytes),
+    );
+    expect(skippedText, contains('BATE002'));
+    expect(skippedText, contains('BATE003'));
+    expect(skippedText, isNot(contains('BATE001')));
+  });
+
   test('builds searchable PDF with invisible OCR text layer', () async {
     final bytes = _tinyPng(width: 240, height: 360);
     final result = await service.buildSearchablePdf([

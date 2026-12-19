@@ -1759,6 +1759,235 @@ class PdfOperationsService {
     );
   }
 
+  Future<PdfOperationResult> updateFormField({
+    required PdfPickedFile file,
+    required PdfFormFieldUpdate update,
+  }) async {
+    final target = update.name.trim();
+    if (target.isEmpty) throw ArgumentError('Enter a field name.');
+    final document = _openDocument(file);
+    sf.PdfField? field;
+    for (var i = 0; i < document.form.fields.count; i++) {
+      final candidate = document.form.fields[i];
+      if (candidate.name == target) {
+        field = candidate;
+        break;
+      }
+    }
+    if (field == null) {
+      document.dispose();
+      throw ArgumentError('Form field "$target" was not found.');
+    }
+    final changed = <String>[];
+    if (update.bounds != null &&
+        update.bounds!.width > 0 &&
+        update.bounds!.height > 0) {
+      field.bounds = update.bounds!;
+      changed.add('bounds');
+    }
+    if (update.readOnly != null) {
+      field.readOnly = update.readOnly!;
+      changed.add('read-only');
+    }
+    if (update.tooltip != null) {
+      field.tooltip = update.tooltip!;
+      changed.add('tooltip');
+    }
+    if (update.maxLength != null && field is sf.PdfTextBoxField) {
+      field.maxLength = update.maxLength!.clamp(0, 10000).toInt();
+      changed.add('max length');
+    }
+    return _saveSyncfusion(
+      document,
+      'update_form_field',
+      message: changed.isEmpty
+          ? 'No property changes for "$target".'
+          : 'Updated ${changed.join(', ')} for "$target".',
+    );
+  }
+
+  List<PdfAttachmentInfo> listAttachments(PdfPickedFile file) {
+    final document = _openDocument(file);
+    final attachments = <PdfAttachmentInfo>[];
+    for (var i = 0; i < document.attachments.count; i++) {
+      final item = document.attachments[i];
+      attachments.add(
+        PdfAttachmentInfo(
+          name: item.fileName,
+          size: item.data.length,
+          description: item.description,
+        ),
+      );
+    }
+    document.dispose();
+    return attachments;
+  }
+
+  Future<PdfOperationResult> addAttachments({
+    required PdfPickedFile file,
+    required List<PdfPickedFile> attachments,
+  }) async {
+    if (attachments.isEmpty) {
+      throw ArgumentError('Select at least one file to attach.');
+    }
+    final document = _openDocument(file);
+    for (final attachment in attachments) {
+      final name = attachment.name.trim();
+      if (name.isEmpty) continue;
+      document.attachments.add(
+        sf.PdfAttachment(
+          name,
+          attachment.bytes,
+          description: 'Attached with Dexor',
+          mimeType: 'application/octet-stream',
+        ),
+      );
+    }
+    if (document.attachments.count == 0) {
+      document.dispose();
+      throw ArgumentError('No valid attachments were selected.');
+    }
+    return _saveSyncfusion(
+      document,
+      'add_attachments',
+      message:
+          'Added ${attachments.length} attachment(s) (${document.attachments.count} total).',
+    );
+  }
+
+  Future<PdfOperationResult> extractAttachments(PdfPickedFile file) async {
+    final document = _openDocument(file);
+    final count = document.attachments.count;
+    if (count == 0) {
+      document.dispose();
+      throw ArgumentError('No attachments found in this PDF.');
+    }
+    final archive = Archive();
+    final usedNames = <String>{};
+    for (var i = 0; i < count; i++) {
+      final item = document.attachments[i];
+      var name = item.fileName.trim().isEmpty
+          ? 'attachment_${i + 1}.bin'
+          : item.fileName.trim();
+      if (!usedNames.add(name)) {
+        name = '${i + 1}_$name';
+        usedNames.add(name);
+      }
+      archive.addFile(ArchiveFile.bytes(name, item.data));
+    }
+    document.dispose();
+    return _result(
+      'attachments',
+      ZipEncoder().encodeBytes(archive),
+      PdfOutputFormat.zip,
+      message: 'Extracted $count attachment(s).',
+    );
+  }
+
+  List<PdfAnnotationInfo> listAnnotations(PdfPickedFile file) {
+    final document = _openDocument(file);
+    final annotations = <PdfAnnotationInfo>[];
+    for (var pageIndex = 0; pageIndex < document.pages.count; pageIndex++) {
+      final pageAnnotations = document.pages[pageIndex].annotations;
+      for (var index = 0; index < pageAnnotations.count; index++) {
+        final annotation = pageAnnotations[index];
+        annotations.add(
+          PdfAnnotationInfo(
+            pageIndex: pageIndex,
+            type: _annotationType(annotation),
+            text: annotation.text,
+            author: annotation.author,
+          ),
+        );
+      }
+    }
+    document.dispose();
+    return annotations;
+  }
+
+  Future<PdfOperationResult> deleteAnnotations({
+    required PdfPickedFile file,
+    bool allPages = true,
+    int? pageIndex,
+  }) async {
+    final document = _openDocument(file);
+    if (!allPages &&
+        (pageIndex == null ||
+            pageIndex < 0 ||
+            pageIndex >= document.pages.count)) {
+      document.dispose();
+      throw ArgumentError('Enter a valid annotation page number.');
+    }
+    var removed = 0;
+    final start = allPages ? 0 : pageIndex!;
+    final end = allPages ? document.pages.count - 1 : pageIndex!;
+    for (var index = start; index <= end; index++) {
+      final annotations = document.pages[index].annotations;
+      for (var i = annotations.count - 1; i >= 0; i--) {
+        annotations.remove(annotations[i]);
+        removed++;
+      }
+    }
+    return _saveSyncfusion(
+      document,
+      'delete_annotations',
+      message:
+          'Removed $removed annotation(s)${allPages ? '' : ' from page ${pageIndex! + 1}'}.',
+    );
+  }
+
+  Future<PdfOperationResult> addBatesNumbering({
+    required PdfPickedFile file,
+    String prefix = '',
+    String suffix = '',
+    int startNumber = 1,
+    int digits = 6,
+    double margin = 24,
+    double fontSize = 10,
+    bool skipFirstPage = false,
+  }) async {
+    final document = _openDocument(file);
+    final total = document.pages.count;
+    final pad = digits.clamp(1, 12);
+    final size = fontSize.clamp(6.0, 24.0).toDouble();
+    final marginValue = margin.clamp(4.0, 96.0).toDouble();
+    final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, size);
+    final brush = sf.PdfSolidBrush(sf.PdfColor(90, 90, 90));
+    var numbered = 0;
+    for (var index = 0; index < total; index++) {
+      if (skipFirstPage && index == 0) continue;
+      final page = document.pages[index];
+      final label =
+          '$prefix${(startNumber + index).toString().padLeft(pad, '0')}$suffix';
+      final width = math.min(
+        260.0,
+        math.max(60.0, page.size.width - marginValue * 2),
+      );
+      final y = math.max(2.0, page.size.height - marginValue - size * 1.6);
+      page.graphics.drawString(
+        label,
+        font,
+        brush: brush,
+        bounds: Rect.fromLTWH(
+          page.size.width - marginValue - width,
+          y,
+          width,
+          size * 1.6,
+        ),
+        format: sf.PdfStringFormat(
+          alignment: sf.PdfTextAlignment.right,
+          lineAlignment: sf.PdfVerticalAlignment.middle,
+        ),
+      );
+      numbered++;
+    }
+    return _saveSyncfusion(
+      document,
+      'bates',
+      message: 'Added Bates numbers to $numbered page(s).',
+    );
+  }
+
   /// Arranges multiple source pages onto each output sheet.
   Future<PdfOperationResult> imposeNUp({
     required PdfPickedFile file,
@@ -1791,33 +2020,76 @@ class PdfOperationsService {
     output.pageSettings.orientation = layout.landscape
         ? sf.PdfPageOrientation.landscape
         : sf.PdfPageOrientation.portrait;
-    for (var start = 0; start < sourceCount; start += perSheet) {
-      output.pageSettings.size = Size(outW, outH);
-      final page = output.pages.add();
-      for (var cell = 0; cell < perSheet; cell++) {
-        final index = start + cell;
-        if (index >= sourceCount) break;
-        final sourcePage = source.pages[index];
-        final sourceSize = sourcePage.size;
-        final scale = math.min(
-          cellW / sourceSize.width,
-          cellH / sourceSize.height,
-        );
-        final drawW = sourceSize.width * scale;
-        final drawH = sourceSize.height * scale;
-        final col = cell % cols;
-        final row = cell ~/ cols;
-        final cellLeft = margin + col * (cellW + gap);
-        final cellTop = margin + row * (cellH + gap);
-        page.graphics.drawPdfTemplate(
-          sourcePage.createTemplate(),
-          Offset(cellLeft + (cellW - drawW) / 2, cellTop + (cellH - drawH) / 2),
-          Size(drawW, drawH),
-        );
+    output.pageSettings.size = Size(outW, outH);
+    if (layout == PdfNUpLayout.booklet) {
+      final padded = ((sourceCount + 3) ~/ 4) * 4;
+      final sheetCount = padded ~/ 2;
+      final order = <int>[];
+      for (var sheet = 0; sheet < padded ~/ 4; sheet++) {
+        order
+          ..add(padded - 2 * sheet - 1)
+          ..add(2 * sheet)
+          ..add(2 * sheet + 1)
+          ..add(padded - 2 - 2 * sheet);
+      }
+      for (var side = 0; side < sheetCount * 2; side += 2) {
+        final page = output.pages.add();
+        for (var slot = 0; slot < 2; slot++) {
+          final index = order[side + slot];
+          if (index < 0 || index >= sourceCount) continue;
+          final sourcePage = source.pages[index];
+          final sourceSize = sourcePage.size;
+          final scale = math.min(
+            cellW / sourceSize.width,
+            cellH / sourceSize.height,
+          );
+          final drawW = sourceSize.width * scale;
+          final drawH = sourceSize.height * scale;
+          final cellLeft = margin + slot * (cellW + gap);
+          final cellTop = margin;
+          page.graphics.drawPdfTemplate(
+            sourcePage.createTemplate(),
+            Offset(
+              cellLeft + (cellW - drawW) / 2,
+              cellTop + (cellH - drawH) / 2,
+            ),
+            Size(drawW, drawH),
+          );
+        }
+      }
+    } else {
+      for (var start = 0; start < sourceCount; start += perSheet) {
+        final page = output.pages.add();
+        for (var cell = 0; cell < perSheet; cell++) {
+          final index = start + cell;
+          if (index >= sourceCount) break;
+          final sourcePage = source.pages[index];
+          final sourceSize = sourcePage.size;
+          final scale = math.min(
+            cellW / sourceSize.width,
+            cellH / sourceSize.height,
+          );
+          final drawW = sourceSize.width * scale;
+          final drawH = sourceSize.height * scale;
+          final col = cell % cols;
+          final row = cell ~/ cols;
+          final cellLeft = margin + col * (cellW + gap);
+          final cellTop = margin + row * (cellH + gap);
+          page.graphics.drawPdfTemplate(
+            sourcePage.createTemplate(),
+            Offset(
+              cellLeft + (cellW - drawW) / 2,
+              cellTop + (cellH - drawH) / 2,
+            ),
+            Size(drawW, drawH),
+          );
+        }
       }
     }
     source.dispose();
-    final sheets = (sourceCount + perSheet - 1) ~/ perSheet;
+    final sheets = layout == PdfNUpLayout.booklet
+        ? ((sourceCount + 3) ~/ 4) * 2
+        : (sourceCount + perSheet - 1) ~/ perSheet;
     return _saveSyncfusion(
       output,
       'n_up',
@@ -2317,6 +2589,24 @@ class PdfOperationsService {
       }
     }
     return diff;
+  }
+
+  String _annotationType(sf.PdfAnnotation annotation) {
+    if (annotation is sf.PdfTextMarkupAnnotation) {
+      return switch (annotation.textMarkupAnnotationType) {
+        sf.PdfTextMarkupAnnotationType.highlight => 'Highlight',
+        sf.PdfTextMarkupAnnotationType.underline => 'Underline',
+        sf.PdfTextMarkupAnnotationType.strikethrough => 'Strikethrough',
+        sf.PdfTextMarkupAnnotationType.squiggly => 'Squiggly',
+      };
+    }
+    if (annotation is sf.PdfPopupAnnotation) return 'Note';
+    if (annotation is sf.PdfRectangleAnnotation) return 'Rectangle';
+    if (annotation is sf.PdfEllipseAnnotation) return 'Ellipse';
+    if (annotation is sf.PdfLineAnnotation) return 'Line';
+    if (annotation is sf.PdfPolygonAnnotation) return 'Polygon';
+    if (annotation is sf.PdfUriAnnotation) return 'Link';
+    return annotation.runtimeType.toString();
   }
 
   String _fieldType(sf.PdfField field) {

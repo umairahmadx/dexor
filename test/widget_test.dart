@@ -78,6 +78,31 @@ void main() {
     expect(find.text('Split method'), findsOneWidget);
   });
 
+  testWidgets('Attachments, annotation manager, and Bates tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.attachments),
+      ),
+    );
+    expect(find.text('Attachment action'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.annotationManager),
+      ),
+    );
+    expect(find.text('Action'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.bates)),
+    );
+    expect(find.text('Prefix'), findsOneWidget);
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

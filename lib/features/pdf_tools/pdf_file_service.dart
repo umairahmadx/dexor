@@ -74,6 +74,25 @@ class PdfFileService {
         const <PdfPickedFile>[];
   }
 
+  Future<List<PdfPickedFile>> pickAnyFiles() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.any,
+      allowMultiple: true,
+      withData: true,
+    );
+    return result?.files
+            .where((file) => file.bytes != null)
+            .map(
+              (file) => PdfPickedFile(
+                name: file.name,
+                bytes: file.bytes!,
+                path: file.path,
+              ),
+            )
+            .toList(growable: false) ??
+        const <PdfPickedFile>[];
+  }
+
   Future<String?> saveResult(PdfOperationResult result) {
     return FileSaver.instance.saveFile(
       name: result.saveName,

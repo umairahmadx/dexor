@@ -17,6 +17,7 @@ enum PdfToolId {
   pageNumbers,
   headerFooter,
   annotate,
+  bates,
   stamp,
   eSign,
   protect,
@@ -29,6 +30,8 @@ enum PdfToolId {
   extractImages,
   fillForm,
   formEditor,
+  attachments,
+  annotationManager,
   pdfToImages,
   imagesToPdf,
   pdfToTextFile,
@@ -77,7 +80,7 @@ enum PdfAnnotationType {
 
 enum PdfPageOperation { insertBlank, duplicate, extract }
 
-enum PdfNUpLayout { twoUpHorizontal, twoUpVertical, fourUp, nineUp }
+enum PdfNUpLayout { twoUpHorizontal, twoUpVertical, fourUp, nineUp, booklet }
 
 extension PdfNUpLayoutX on PdfNUpLayout {
   String get label => switch (this) {
@@ -85,6 +88,7 @@ extension PdfNUpLayoutX on PdfNUpLayout {
     PdfNUpLayout.twoUpVertical => '2-up (portrait)',
     PdfNUpLayout.fourUp => '4-up (2 × 2)',
     PdfNUpLayout.nineUp => '9-up (3 × 3)',
+    PdfNUpLayout.booklet => 'Booklet (2-up, folded)',
   };
 
   int get columns => switch (this) {
@@ -92,6 +96,7 @@ extension PdfNUpLayoutX on PdfNUpLayout {
     PdfNUpLayout.twoUpVertical => 1,
     PdfNUpLayout.fourUp => 2,
     PdfNUpLayout.nineUp => 3,
+    PdfNUpLayout.booklet => 2,
   };
 
   int get rows => switch (this) {
@@ -99,9 +104,11 @@ extension PdfNUpLayoutX on PdfNUpLayout {
     PdfNUpLayout.twoUpVertical => 2,
     PdfNUpLayout.fourUp => 2,
     PdfNUpLayout.nineUp => 3,
+    PdfNUpLayout.booklet => 1,
   };
 
-  bool get landscape => this == PdfNUpLayout.twoUpHorizontal;
+  bool get landscape =>
+      this == PdfNUpLayout.twoUpHorizontal || this == PdfNUpLayout.booklet;
 }
 
 enum PdfPageResizeMode { fitA4, fitLetter, scalePercent }
@@ -123,6 +130,48 @@ extension PdfSplitModeX on PdfSplitMode {
   };
 }
 
+class PdfFormFieldUpdate {
+  const PdfFormFieldUpdate({
+    required this.name,
+    this.bounds,
+    this.readOnly,
+    this.tooltip,
+    this.maxLength,
+  });
+
+  final String name;
+  final Rect? bounds;
+  final bool? readOnly;
+  final String? tooltip;
+  final int? maxLength;
+}
+
+class PdfAttachmentInfo {
+  const PdfAttachmentInfo({
+    required this.name,
+    required this.size,
+    this.description = '',
+  });
+
+  final String name;
+  final int size;
+  final String description;
+}
+
+class PdfAnnotationInfo {
+  const PdfAnnotationInfo({
+    required this.pageIndex,
+    required this.type,
+    required this.text,
+    required this.author,
+  });
+
+  final int pageIndex;
+  final String type;
+  final String text;
+  final String author;
+}
+
 class PdfPageRange {
   const PdfPageRange({required this.start, required this.end});
 
@@ -137,7 +186,11 @@ enum PdfStampPreset { approved, confidential, draft, reviewed, custom }
 
 enum PdfFormFieldType { text, checkbox, combo }
 
-enum PdfFormEditorAction { add, rename, delete }
+enum PdfFormEditorAction { add, rename, editProperties, delete }
+
+enum PdfAttachmentAction { list, add, extract }
+
+enum PdfAnnotationManagerAction { list, deleteAll, deletePage }
 
 class PdfToolkitTool {
   const PdfToolkitTool({
@@ -416,6 +469,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['annotate', 'highlight', 'note', 'draw', 'shape'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.bates,
+    label: 'Bates Numbering',
+    description:
+        'Stamp sequential Bates numbers with prefix, suffix, start value, and digit padding.',
+    section: PdfToolkitSection.edit,
+    tags: ['bates', 'numbering', 'legal', 'index', 'stamp'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.eSign,
     label: 'eSign PDF',
     description: 'Draw and place a visual signature.',
@@ -594,7 +655,7 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.nUp,
     label: 'N-Up Impose',
     description:
-        'Arrange multiple PDF pages on one sheet with 2-up, 4-up, or 9-up layouts.',
+        'Arrange PDF pages on sheets with 2-up, 4-up, 9-up, or print-ready booklet imposition.',
     section: PdfToolkitSection.organize,
     tags: ['n-up', 'impose', 'multiple pages', 'sheet', '4-up'],
   ),
@@ -617,9 +678,23 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.formEditor,
     label: 'Form Field Editor',
     description:
-        'Create, rename, and delete interactive text, checkbox, and combo form fields.',
+        'Create, rename, edit properties (position/size, read-only, tooltip, max length), and delete interactive form fields.',
     section: PdfToolkitSection.forms,
     tags: ['form', 'field', 'create', 'rename', 'delete'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.attachments,
+    label: 'Attachments',
+    description: 'List, add, and extract embedded PDF file attachments.',
+    section: PdfToolkitSection.organize,
+    tags: ['attach', 'attachment', 'embedded', 'files', 'extract'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.annotationManager,
+    label: 'Annotation Manager',
+    description: 'List existing PDF annotations and delete all or by page.',
+    section: PdfToolkitSection.edit,
+    tags: ['annotation', 'comments', 'remove', 'delete', 'markup'],
   ),
   PdfToolkitTool(
     id: PdfToolId.scan,

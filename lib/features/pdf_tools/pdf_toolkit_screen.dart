@@ -32,6 +32,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   PdfPickedFile? _comparePdf;
   List<PdfPickedFile> _pdfs = const <PdfPickedFile>[];
   List<PdfPickedFile> _images = const <PdfPickedFile>[];
+  List<PdfPickedFile> _attachments = const <PdfPickedFile>[];
   PdfOperationResult? _result;
   String _textOutput = '';
   String _status = '';
@@ -71,6 +72,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   PdfScanPageSize _nUpPageSize = PdfScanPageSize.a4;
   PdfPageResizeMode _resizeMode = PdfPageResizeMode.fitA4;
   PdfSplitMode _splitFilesMode = PdfSplitMode.everyNPages;
+  PdfAttachmentAction _attachmentAction = PdfAttachmentAction.add;
+  PdfAnnotationManagerAction _annotationAction =
+      PdfAnnotationManagerAction.list;
+  bool _formFieldReadOnly = false;
+  bool _formFieldUpdateBounds = true;
+  bool _batesSkipFirstPage = false;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
   PdfPlacement _placement = const PdfPlacement(
@@ -122,6 +129,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _resizePercentController = TextEditingController(text: '100');
   final _splitChunkController = TextEditingController(text: '1');
   final _splitRangesController = TextEditingController(text: '1-2,3-4');
+  final _annotationPageController = TextEditingController(text: '1');
+  final _formFieldTooltipController = TextEditingController();
+  final _formFieldMaxLengthController = TextEditingController(text: '0');
+  final _batesPrefixController = TextEditingController();
+  final _batesSuffixController = TextEditingController();
+  final _batesStartController = TextEditingController(text: '1');
+  final _batesDigitsController = TextEditingController(text: '6');
+  final _batesFontSizeController = TextEditingController(text: '10');
   final _signatureController = SignatureController(
     penStrokeWidth: 3,
     penColor: Colors.black,
@@ -183,6 +198,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _resizePercentController.dispose();
     _splitChunkController.dispose();
     _splitRangesController.dispose();
+    _annotationPageController.dispose();
+    _formFieldTooltipController.dispose();
+    _formFieldMaxLengthController.dispose();
+    _batesPrefixController.dispose();
+    _batesSuffixController.dispose();
+    _batesStartController.dispose();
+    _batesDigitsController.dispose();
+    _batesFontSizeController.dispose();
     _signatureController.dispose();
     super.dispose();
   }
@@ -1575,6 +1598,45 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                   border: OutlineInputBorder(),
                 ),
               ),
+            ] else if (_formAction == PdfFormEditorAction.editProperties) ...[
+              TextField(
+                controller: _formFieldNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Field name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _formFieldTooltipController,
+                decoration: const InputDecoration(
+                  labelText: 'Tooltip',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _formFieldMaxLengthController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Max length (text fields, 0 = unlimited)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              CheckboxListTile(
+                value: _formFieldReadOnly,
+                onChanged: (value) =>
+                    setState(() => _formFieldReadOnly = value ?? false),
+                title: const Text('Read-only field'),
+                contentPadding: EdgeInsets.zero,
+              ),
+              CheckboxListTile(
+                value: _formFieldUpdateBounds,
+                onChanged: (value) =>
+                    setState(() => _formFieldUpdateBounds = value ?? true),
+                title: const Text('Move/resize using placement box'),
+                contentPadding: EdgeInsets.zero,
+              ),
             ] else
               TextField(
                 controller: _formFieldNameController,
@@ -1594,6 +1656,156 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               for (final field in _formFields)
                 Text('${field.name} (${field.type}) = ${field.value}'),
             ],
+          ],
+        );
+      case PdfToolId.attachments:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfAttachmentAction>(
+              initialValue: _attachmentAction,
+              decoration: const InputDecoration(
+                labelText: 'Attachment action',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: PdfAttachmentAction.add,
+                  child: Text('Add files to PDF'),
+                ),
+                DropdownMenuItem(
+                  value: PdfAttachmentAction.list,
+                  child: Text('List attachments'),
+                ),
+                DropdownMenuItem(
+                  value: PdfAttachmentAction.extract,
+                  child: Text('Extract all to ZIP'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _attachmentAction = value ?? PdfAttachmentAction.add,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_attachmentAction == PdfAttachmentAction.add) ...[
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickAttachments,
+                icon: const Icon(Icons.attach_file),
+                label: Text(
+                  _attachments.isEmpty
+                      ? 'Select files to attach'
+                      : '${_attachments.length} file(s) selected',
+                ),
+              ),
+              const SizedBox(height: 8),
+              _FileList(
+                files: _attachments,
+                onReorder: _reorderPickedAttachment,
+                onRemove: _removePickedAttachment,
+              ),
+            ] else
+              Text(
+                _attachmentAction == PdfAttachmentAction.list
+                    ? 'Lists embedded file attachments in the output panel.'
+                    : 'Bundles all embedded attachments into a ZIP file.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        );
+      case PdfToolId.annotationManager:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfAnnotationManagerAction>(
+              initialValue: _annotationAction,
+              decoration: const InputDecoration(
+                labelText: 'Action',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: PdfAnnotationManagerAction.list,
+                  child: Text('List annotations'),
+                ),
+                DropdownMenuItem(
+                  value: PdfAnnotationManagerAction.deleteAll,
+                  child: Text('Delete all annotations'),
+                ),
+                DropdownMenuItem(
+                  value: PdfAnnotationManagerAction.deletePage,
+                  child: Text('Delete annotations on page'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _annotationAction =
+                    value ?? PdfAnnotationManagerAction.list,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_annotationAction == PdfAnnotationManagerAction.deletePage)
+              _numberField(_annotationPageController, 'Page number')
+            else
+              Text(
+                _annotationAction == PdfAnnotationManagerAction.list
+                    ? 'Lists annotation type, page, author, and note text.'
+                    : 'Removes comments and markup from every page.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        );
+      case PdfToolId.bates:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _batesPrefixController,
+                    decoration: const InputDecoration(
+                      labelText: 'Prefix',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _batesSuffixController,
+                    decoration: const InputDecoration(
+                      labelText: 'Suffix',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _numberField(_batesStartController, 'Start number'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _numberField(_batesDigitsController, 'Digits')),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _batesFontSizeController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Font size',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            CheckboxListTile(
+              value: _batesSkipFirstPage,
+              onChanged: (value) =>
+                  setState(() => _batesSkipFirstPage = value ?? false),
+              title: const Text('Skip first page (cover)'),
+              contentPadding: EdgeInsets.zero,
+            ),
           ],
         );
       case PdfToolId.scan:
@@ -1796,6 +2008,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
 
   void _removePickedImage(int index) {
     setState(() => _images = [..._images]..removeAt(index));
+  }
+
+  Future<void> _pickAttachments() async {
+    final picked = await _files.pickAnyFiles();
+    if (picked.isEmpty) return;
+    setState(() => _attachments = picked);
+  }
+
+  void _reorderPickedAttachment(int oldIndex, int newIndex) {
+    setState(() => _attachments = _moved(_attachments, oldIndex, newIndex));
+  }
+
+  void _removePickedAttachment(int index) {
+    setState(() => _attachments = [..._attachments]..removeAt(index));
   }
 
   List<PdfPickedFile> _moved(
@@ -2155,12 +2381,90 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               oldName: _formOldNameController.text,
               newName: _formNewNameController.text,
             );
+          case PdfFormEditorAction.editProperties:
+            return _pdf.updateFormField(
+              file: _requirePdf(),
+              update: PdfFormFieldUpdate(
+                name: _formFieldNameController.text,
+                bounds: _formFieldUpdateBounds ? _placement.bounds : null,
+                readOnly: _formFieldReadOnly,
+                tooltip: _formFieldTooltipController.text,
+                maxLength:
+                    int.tryParse(_formFieldMaxLengthController.text.trim()) ??
+                    0,
+              ),
+            );
           case PdfFormEditorAction.delete:
             return _pdf.deleteFormField(
               file: _requirePdf(),
               name: _formFieldNameController.text,
             );
         }
+      case PdfToolId.attachments:
+        switch (_attachmentAction) {
+          case PdfAttachmentAction.list:
+            final items = _pdf.listAttachments(_requirePdf());
+            setState(() {
+              _textOutput = items.isEmpty
+                  ? 'No attachments found in this PDF.'
+                  : items
+                        .map(
+                          (item) =>
+                              '${item.name} (${_formatBytes(item.size)})${item.description.isEmpty ? '' : ' - ${item.description}'}',
+                        )
+                        .join('\n');
+            });
+            return null;
+          case PdfAttachmentAction.add:
+            return _pdf.addAttachments(
+              file: _requirePdf(),
+              attachments: _attachments,
+            );
+          case PdfAttachmentAction.extract:
+            return _pdf.extractAttachments(_requirePdf());
+        }
+      case PdfToolId.annotationManager:
+        switch (_annotationAction) {
+          case PdfAnnotationManagerAction.list:
+            final items = _pdf.listAnnotations(_requirePdf());
+            setState(() {
+              _textOutput = items.isEmpty
+                  ? 'No annotations found in this PDF.'
+                  : items
+                        .map(
+                          (item) =>
+                              'Page ${item.pageIndex + 1} · ${item.type}${item.author.isEmpty ? '' : ' by ${item.author}'}${item.text.trim().isEmpty ? '' : ': ${item.text.trim()}'}',
+                        )
+                        .join('\n');
+            });
+            return null;
+          case PdfAnnotationManagerAction.deleteAll:
+            return _pdf.deleteAnnotations(file: _requirePdf());
+          case PdfAnnotationManagerAction.deletePage:
+            return _pdf.deleteAnnotations(
+              file: _requirePdf(),
+              allPages: false,
+              pageIndex:
+                  _parsePositiveInt(
+                    _annotationPageController.text,
+                    fallback: 1,
+                  ) -
+                  1,
+            );
+        }
+      case PdfToolId.bates:
+        return _pdf.addBatesNumbering(
+          file: _requirePdf(),
+          prefix: _batesPrefixController.text,
+          suffix: _batesSuffixController.text,
+          startNumber: _parsePositiveInt(
+            _batesStartController.text,
+            fallback: 1,
+          ),
+          digits: _parsePositiveInt(_batesDigitsController.text, fallback: 6),
+          fontSize: _parseDouble(_batesFontSizeController.text, fallback: 10),
+          skipFirstPage: _batesSkipFirstPage,
+        );
       case PdfToolId.scan:
         return null;
     }
@@ -2309,6 +2613,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     return switch (action) {
       PdfFormEditorAction.add => 'Add field',
       PdfFormEditorAction.rename => 'Rename field',
+      PdfFormEditorAction.editProperties => 'Edit properties',
       PdfFormEditorAction.delete => 'Delete field',
     };
   }
@@ -2360,6 +2665,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
 
   bool _canRun(PdfToolId tool) {
     if (tool == PdfToolId.scan) return true;
+    if (tool == PdfToolId.attachments) {
+      if (_primaryPdf == null) return false;
+      return _attachmentAction != PdfAttachmentAction.add ||
+          _attachments.isNotEmpty;
+    }
     if (tool == PdfToolId.merge) return _pdfs.length >= 2;
     if (tool == PdfToolId.batch) return _pdfs.isNotEmpty;
     if (tool == PdfToolId.imagesToPdf) return _images.isNotEmpty;
@@ -2428,6 +2738,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => Icons.grid_view,
       PdfToolId.resizePages => Icons.aspect_ratio,
       PdfToolId.splitFiles => Icons.call_split,
+      PdfToolId.attachments => Icons.attach_file,
+      PdfToolId.annotationManager => Icons.comment_outlined,
+      PdfToolId.bates => Icons.numbers,
       _ => Icons.play_arrow,
     };
   }
@@ -2442,6 +2755,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => 'Impose pages',
       PdfToolId.resizePages => 'Resize pages',
       PdfToolId.splitFiles => 'Split to ZIP',
+      PdfToolId.attachments => 'Run attachment task',
+      PdfToolId.annotationManager => 'Run annotation task',
+      PdfToolId.bates => 'Add Bates numbers',
       PdfToolId.pickShare => 'Ready',
       _ => 'Run ${toolForId(tool).label}',
     };
