@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:archive/archive.dart';
 import 'package:dexor/features/pdf_tools/pdf_operations_service.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_models.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:syncfusion_flutter_pdf/pdf.dart' as sf;
 
 void main() {
@@ -24,39 +27,46 @@ void main() {
     );
   });
 
-  test('organizes pages with merge, split, delete, rotate, rearrange, and numbering', () async {
-    final first = _picked(
-      'first.pdf',
-      _samplePdf(['First page', 'Second page']),
-    );
-    final second = _picked('second.pdf', _samplePdf(['Third page']));
+  test(
+    'organizes pages with merge, split, delete, rotate, rearrange, and numbering',
+    () async {
+      final first = _picked(
+        'first.pdf',
+        _samplePdf(['First page', 'Second page']),
+      );
+      final second = _picked('second.pdf', _samplePdf(['Third page']));
 
-    final merged = await service.mergePdfs([first, second]);
-    final mergedFile = _picked('merged.pdf', merged.bytes);
-    expect(service.pageCount(mergedFile), 3);
+      final merged = await service.mergePdfs([first, second]);
+      final mergedFile = _picked('merged.pdf', merged.bytes);
+      expect(service.pageCount(mergedFile), 3);
 
-    final split = await service.splitPdf(mergedFile, startPage: 1, endPage: 1);
-    expect(service.pageCount(_picked('split.pdf', split.bytes)), 1);
+      final split = await service.splitPdf(
+        mergedFile,
+        startPage: 1,
+        endPage: 1,
+      );
+      expect(service.pageCount(_picked('split.pdf', split.bytes)), 1);
 
-    final deleted = await service.deletePages(mergedFile, [0]);
-    expect(service.pageCount(_picked('deleted.pdf', deleted.bytes)), 2);
+      final deleted = await service.deletePages(mergedFile, [0]);
+      expect(service.pageCount(_picked('deleted.pdf', deleted.bytes)), 2);
 
-    final rotated = await service.rotatePages(
-      mergedFile,
-      selection: const PdfPageSelection(allPages: true),
-      degrees: 90,
-    );
-    expect(service.pageCount(_picked('rotated.pdf', rotated.bytes)), 3);
+      final rotated = await service.rotatePages(
+        mergedFile,
+        selection: const PdfPageSelection(allPages: true),
+        degrees: 90,
+      );
+      expect(service.pageCount(_picked('rotated.pdf', rotated.bytes)), 3);
 
-    final rearranged = await service.rearrangePages(mergedFile, [2, 0]);
-    expect(service.pageCount(_picked('rearranged.pdf', rearranged.bytes)), 2);
+      final rearranged = await service.rearrangePages(mergedFile, [2, 0]);
+      expect(service.pageCount(_picked('rearranged.pdf', rearranged.bytes)), 2);
 
-    final numbered = await service.addPageNumbers(mergedFile);
-    expect(
-      await service.extractText(_picked('numbered.pdf', numbered.bytes)),
-      contains('Page 1 of 3'),
-    );
-  });
+      final numbered = await service.addPageNumbers(mergedFile);
+      expect(
+        await service.extractText(_picked('numbered.pdf', numbered.bytes)),
+        contains('Page 1 of 3'),
+      );
+    },
+  );
 
   test('edits metadata', () async {
     final input = _picked('metadata.pdf', _samplePdf(['Metadata']));
@@ -104,6 +114,327 @@ void main() {
 
     expect(service.pageCount(_picked('unlocked.pdf', unlocked.bytes)), 1);
   });
+
+  test('adds all annotation types including freehand and stamps', () async {
+    final input = _picked('notes.pdf', _samplePdf(['Annotate me']));
+    final placement = const PdfPlacement(
+      pageIndex: 0,
+      bounds: Rect.fromLTWH(50, 100, 180, 40),
+    );
+    for (final type in PdfAnnotationType.values) {
+      final result = await service.annotatePdf(
+        file: input,
+        note: 'Review ${type.name}',
+        placement: placement,
+        type: type,
+        drawingPng: type == PdfAnnotationType.freehand ? _tinyPng() : null,
+        colorHex: type == PdfAnnotationType.underline ? '2196F3' : 'FFEB3B',
+      );
+      expect(result.format, PdfOutputFormat.pdf);
+      expect(result.message, contains(type.name));
+      expect(service.pageCount(_picked('annotated.pdf', result.bytes)), 1);
+    }
+
+    final stamped = await service.addStamp(
+      file: input,
+      text: 'Approved',
+      placement: placement,
+      opacity: 0.7,
+      rotation: -12,
+    );
+    expect(stamped.message, contains('APPROVED'));
+    expect(service.pageCount(_picked('stamp.pdf', stamped.bytes)), 1);
+  });
+
+  test(
+    'adds headers and footers with placeholders and first-page skip',
+    () async {
+      final input = _picked(
+        'headers.pdf',
+        _samplePdf(['First page', 'Second page']),
+      );
+      final result = await service.addHeadersFooters(
+        file: input,
+        config: const PdfHeaderFooterConfig(
+          headerLeft: 'CONFIDENTIAL',
+          headerRight: '{title}',
+          footerCenter: 'Page {page} of {pages}',
+          footerRight: '{date}',
+        ),
+      );
+      final text = (await service.extractText(
+        _picked('headers.pdf', result.bytes),
+      )).replaceAll(RegExp(r'\s+'), ' ');
+      expect(text, contains('CONFIDENTIAL'));
+      expect(text, contains('Page 1 of 2'));
+      expect(text, contains('Page 2 of 2'));
+
+      final skipped = await service.addHeadersFooters(
+        file: input,
+        config: const PdfHeaderFooterConfig(
+          headerCenter: 'MARKER',
+          footerCenter: 'Page {page} of {pages}',
+          skipFirstPage: true,
+          margin: 30,
+          fontSize: 9,
+        ),
+      );
+      final skippedText = (await service.extractText(
+        _picked('headers.pdf', skipped.bytes),
+      )).replaceAll(RegExp(r'\s+'), ' ');
+      expect(skippedText, contains('Page 2 of 2'));
+      expect(skippedText, isNot(contains('Page 1 of 2')));
+    },
+  );
+
+  test('searches and redacts literal and regex matches', () async {
+    final input = _picked(
+      'search.pdf',
+      _samplePdf(['Sensitive data and public info']),
+    );
+    final literal = await service.searchAndRedact(
+      file: input,
+      query: 'Sensitive',
+      mode: PdfFidelityMode.preserveStructure,
+    );
+    expect(literal.message, contains('1 match'));
+
+    final regex = await service.searchAndRedact(
+      file: input,
+      query: 'Sensitive|public',
+      useRegex: true,
+      caseSensitive: false,
+      mode: PdfFidelityMode.preserveStructure,
+    );
+    expect(regex.message, contains('2 match'));
+
+    final whole = await service.searchAndRedact(
+      file: input,
+      query: 'Sensi',
+      wholeWord: true,
+      mode: PdfFidelityMode.preserveStructure,
+    );
+    expect(whole.message, contains('No matches found'));
+
+    final noMatch = await service.searchAndRedact(
+      file: input,
+      query: 'not-there',
+      mode: PdfFidelityMode.preserveStructure,
+    );
+    expect(noMatch.message, contains('No matches found'));
+    expect(service.pageCount(_picked('search.pdf', noMatch.bytes)), 1);
+  });
+
+  test('batch processes PDFs into a zip', () async {
+    final files = [
+      _picked('one.pdf', _samplePdf(['Alpha'])),
+      _picked('two.pdf', _samplePdf(['Beta'])),
+    ];
+    final progress = <int>[];
+    final extracted = await service.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.extractText,
+      onProgress: (done, total, name) => progress.add(done),
+    );
+    expect(extracted.format, PdfOutputFormat.zip);
+    expect(progress, [1, 2]);
+    final archive = ZipDecoder().decodeBytes(extracted.bytes);
+    expect(archive.files.length, 2);
+    final names = archive.files.map((file) => file.name).toList();
+    expect(names, containsAll(['one_text.txt', 'two_text.txt']));
+    final content = utf8.decode(
+      archive.files.firstWhere((file) => file.name == 'one_text.txt').content,
+    );
+    expect(content, contains('Alpha'));
+
+    final rotated = await service.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.rotate,
+      degrees: 90,
+    );
+    final rotatedArchive = ZipDecoder().decodeBytes(rotated.bytes);
+    expect(rotatedArchive.files.length, 2);
+    expect(
+      rotatedArchive.files.map((file) => file.name),
+      containsAll(['one_rotated.pdf', 'two_rotated.pdf']),
+    );
+  });
+
+  test('reads and writes bookmarks', () async {
+    final input = _picked(
+      'bookmarks.pdf',
+      _samplePdf(['Page one', 'Page two', 'Page three']),
+    );
+    final result = await service.writeBookmarks(
+      file: input,
+      bookmarks: const [
+        PdfBookmarkEntry(title: 'Intro', pageIndex: 0),
+        PdfBookmarkEntry(title: 'Details', pageIndex: 2),
+      ],
+    );
+    final bookmarks = service.listBookmarks(
+      _picked('bookmarks.pdf', result.bytes),
+    );
+    expect(bookmarks.length, 2);
+    expect(bookmarks[0].title, 'Intro');
+    expect(bookmarks[0].pageIndex, 0);
+    expect(bookmarks[1].title, 'Details');
+    expect(bookmarks[1].pageIndex, 2);
+  });
+
+  test('inserts, duplicates, and extracts pages', () async {
+    final input = _picked('pages.pdf', _samplePdf(['One', 'Two']));
+
+    final inserted = await service.insertBlankPages(
+      file: input,
+      beforePage: 1,
+      count: 2,
+    );
+    expect(service.pageCount(_picked('p.pdf', inserted.bytes)), 4);
+
+    final duplicated = await service.duplicatePages(
+      file: input,
+      pageIndices: const [0, 1],
+    );
+    expect(service.pageCount(_picked('p.pdf', duplicated.bytes)), 4);
+
+    final extracted = await service.extractPages(
+      file: input,
+      pageIndices: const [1],
+    );
+    final extractedFile = _picked('p.pdf', extracted.bytes);
+    expect(service.pageCount(extractedFile), 1);
+    expect(await service.extractText(extractedFile), contains('Two'));
+  });
+
+  test('adds, renames, and deletes interactive form fields', () async {
+    final input = _picked('form_edit.pdf', _samplePdf(['Form page']));
+    final bounds = const Rect.fromLTWH(60, 120, 180, 24);
+
+    final withText = await service.addFormField(
+      file: input,
+      field: const PdfFormFieldDraft(
+        name: 'customer_name',
+        type: PdfFormFieldType.text,
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(60, 80, 180, 24),
+        value: 'Ada',
+      ),
+    );
+    final textFile = _picked('f.pdf', withText.bytes);
+    final withCheckbox = await service.addFormField(
+      file: textFile,
+      field: const PdfFormFieldDraft(
+        name: 'agree',
+        type: PdfFormFieldType.checkbox,
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(60, 120, 18, 18),
+        value: 'true',
+      ),
+    );
+    final checkFile = _picked('f.pdf', withCheckbox.bytes);
+    final withCombo = await service.addFormField(
+      file: checkFile,
+      field: PdfFormFieldDraft(
+        name: 'plan',
+        type: PdfFormFieldType.combo,
+        pageIndex: 0,
+        bounds: bounds,
+        value: 'Pro',
+        options: const ['Free', 'Pro'],
+      ),
+    );
+    final comboFile = _picked('f.pdf', withCombo.bytes);
+    expect(
+      service.listFormFields(comboFile).map((field) => field.name),
+      containsAll(['customer_name', 'agree', 'plan']),
+    );
+
+    final renamed = await service.renameFormField(
+      file: comboFile,
+      oldName: 'customer_name',
+      newName: 'client_name',
+    );
+    final renamedFile = _picked('f.pdf', renamed.bytes);
+    expect(
+      service.listFormFields(renamedFile).map((field) => field.name),
+      contains('client_name'),
+    );
+
+    final deleted = await service.deleteFormField(
+      file: renamedFile,
+      name: 'agree',
+    );
+    final finalNames = service
+        .listFormFields(_picked('f.pdf', deleted.bytes))
+        .map((field) => field.name)
+        .toList();
+    expect(finalNames, isNot(contains('agree')));
+    expect(finalNames, containsAll(['client_name', 'plan']));
+  });
+
+  test('protects with only an owner password', () async {
+    final input = _picked('owner.pdf', _samplePdf(['Owner locked']));
+    final protected = await service.protectPdf(
+      file: input,
+      userPassword: '',
+      ownerPassword: 'owner-secret',
+      allowEditing: true,
+      allowAnnotations: true,
+      allowAssembling: true,
+      allowAccessibility: true,
+    );
+    final unlocked = await service.unlockPdf(
+      file: _picked('owner.pdf', protected.bytes),
+      password: 'owner-secret',
+    );
+    expect(service.pageCount(_picked('owner.pdf', unlocked.bytes)), 1);
+  });
+
+  test(
+    'creates image PDFs with selectable page sizes and image zips',
+    () async {
+      final images = [
+        _picked('scan1.jpg', _tinyPng(width: 80, height: 120)),
+        _picked('scan2.jpg', _tinyPng(width: 80, height: 120)),
+      ];
+      final fit = await service.imagesToPdf(images);
+      final fitDoc = sf.PdfDocument(inputBytes: fit.bytes);
+      expect(fitDoc.pages.count, 2);
+      expect(fitDoc.pages[0].size.width, closeTo(80, 1));
+      expect(fitDoc.pages[0].size.height, closeTo(120, 1));
+      fitDoc.dispose();
+
+      final a4 = await service.imagesToPdf(
+        images,
+        pageSize: PdfScanPageSize.a4,
+        jpegQuality: 80,
+      );
+      final a4Doc = sf.PdfDocument(inputBytes: a4.bytes);
+      expect(a4Doc.pages.count, 2);
+      expect(a4Doc.pages[0].size.width, closeTo(595.28, 1));
+      expect(a4Doc.pages[0].size.height, closeTo(841.89, 1));
+      a4Doc.dispose();
+
+      final letter = await service.imagesToPdf(
+        images,
+        pageSize: PdfScanPageSize.letter,
+      );
+      final letterDoc = sf.PdfDocument(inputBytes: letter.bytes);
+      expect(letterDoc.pages[0].size.width, closeTo(612, 1));
+      expect(letterDoc.pages[0].size.height, closeTo(792, 1));
+      letterDoc.dispose();
+
+      final zip = await service.imagesToZip(images, operation: 'scan');
+      expect(zip.format, PdfOutputFormat.zip);
+      final archive = ZipDecoder().decodeBytes(zip.bytes);
+      expect(archive.files.length, 2);
+      expect(archive.files.map((file) => file.name), [
+        'scan1.jpg',
+        'scan2.jpg',
+      ]);
+    },
+  );
 }
 
 PdfPickedFile _picked(String name, Uint8List bytes) {
@@ -123,6 +454,20 @@ Uint8List _samplePdf(List<String> pageTexts) {
   final bytes = Uint8List.fromList(document.saveSync());
   document.dispose();
   return bytes;
+}
+
+Uint8List _tinyPng({int width = 24, int height = 24}) {
+  final image = img.Image(width: width, height: height);
+  img.fill(image, color: img.ColorRgb8(255, 255, 255));
+  img.fillRect(
+    image,
+    x1: width ~/ 4,
+    y1: height ~/ 4,
+    x2: width * 3 ~/ 4,
+    y2: height * 3 ~/ 4,
+    color: img.ColorRgb8(30, 30, 30),
+  );
+  return Uint8List.fromList(img.encodePng(image));
 }
 
 Uint8List _formPdf() {

@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
 > **Dexor** is an offline-first, 100% local-processing developer utility suite for
-> Android, iOS, desktop, and web. It bundles **58 practical tools** for developers,
+> Android, iOS, desktop, and web. It bundles **59 practical tools** for developers,
 > designers, and everyday file tasks in one fast, privacy-friendly Flutter app.
 
 No accounts. No telemetry. No network calls. Everything you type, open, or process
@@ -29,7 +29,7 @@ stays on your device.
 
 ## Why Dexor
 
-- **One toolbox, 58 utilities** — developer tools, text utilities, encoding
+- **One toolbox, 59 utilities** — developer tools, text utilities, encoding
   converters, image editors, a full PDF toolkit, security helpers, color tools,
   and date/time calculators.
 - **Local by design** — files and text are processed on-device. There are no
@@ -57,7 +57,7 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **58 tools across 8 categories**.
+Dexor currently ships **59 tools across 8 categories**.
 
 ### Dev Tools (9)
 
@@ -107,12 +107,20 @@ Dexor currently ships **58 tools across 8 categories**.
 | Passport Photo Maker | Print-ready photo sheets for standard passport/visa sizes. |
 | Transparent PNG Maker | Remove a selected background color with tolerance and feathering. |
 
-### PDF (9 routes, full offline toolkit)
+### PDF (10 routes, full offline toolkit)
 
-Create PDFs from images, merge, split, delete/rotate/rearrange/crop pages,
-annotate, add/remove watermarks, eSign/signatures, password protect/unlock, redact,
-compress, extract text/images, convert PDF → images, OCR scanned pages, fill/flatten
-forms, edit metadata, compare documents, view, and share.
+The PDF Toolkit bundles **39 operations** plus a dedicated full-screen **Scan to
+PDF** scanner:
+
+| Area | Capabilities |
+| --- | --- |
+| **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
+| **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT. |
+| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, duplicate pages, extract selected pages. |
+| **Edit & annotate** | Add text/image, text/image watermarks (with layer removal), page numbers, headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, eSign signatures. |
+| **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, compress. |
+| **Forms & metadata** | Fill and flatten forms, form field editor (add text/checkbox/combo fields, rename, delete), read/edit metadata, bookmark/outline editor (load/add/rename/reorder/delete), compare PDFs. |
+| **Batch & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text into a ZIP, built-in PDF viewer, OCR, save/share/open. |
 
 ### Security (4)
 
@@ -230,9 +238,14 @@ flutter test
 The test suite covers:
 
 - PDF operations service behavior (create, merge, split, rotate, metadata, forms,
-  password protection)
+  password protection and granular permissions, all annotation types, stamps,
+  headers/footers, search & regex redaction, batch ZIP operations, bookmarks,
+  insert/duplicate/extract pages, form field add/rename/delete, scan PDF sizes/image ZIPs)
+- Scan processor tests (EXIF-safe preparation, auto-crop detection, filters, rotation,
+  normalized cropping)
 - Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
-- App smoke test and route/title consistency across all registered tools
+- App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
+  registered tools including Scan to PDF
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request:
 
@@ -251,7 +264,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (58 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (59 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings

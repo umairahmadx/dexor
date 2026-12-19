@@ -7,6 +7,7 @@ import 'package:signature/signature.dart';
 
 import 'pdf_file_service.dart';
 import 'pdf_operations_service.dart';
+import 'document_scanner_screen.dart';
 import 'pdf_toolkit_models.dart';
 
 class PdfToolkitScreen extends StatefulWidget {
@@ -42,7 +43,31 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _flattenAfterFill = true;
   bool _allowPrinting = true;
   bool _allowCopying = false;
+  bool _allowEditing = false;
+  bool _allowAnnotations = false;
+  bool _allowForms = true;
+  bool _allowAssembling = false;
+  bool _allowAccessibility = false;
+  bool _allowFullQualityPrinting = true;
   int _degrees = 90;
+  PdfAnnotationType _annotationType = PdfAnnotationType.highlight;
+  String _annotationColorHex = 'FFEB3B';
+  PdfStampPreset _stampPreset = PdfStampPreset.approved;
+  String _stampColorHex = 'D32F2F';
+  double _stampOpacity = 0.82;
+  double _stampRotation = -8;
+  bool _searchUseRegex = false;
+  bool _searchCaseSensitive = false;
+  bool _searchWholeWord = false;
+  PdfFidelityMode _searchMode = PdfFidelityMode.rasterized;
+  PdfBatchOperation _batchOperation = PdfBatchOperation.compress;
+  int _batchDegrees = 90;
+  PdfPageOperation _pageOperation = PdfPageOperation.insertBlank;
+  PdfFormEditorAction _formAction = PdfFormEditorAction.add;
+  PdfFormFieldType _formFieldType = PdfFormFieldType.text;
+  PdfScanPageSize _imageToPdfPageSize = PdfScanPageSize.fitImage;
+  List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
+  bool _skipFirstPage = false;
   PdfPlacement _placement = const PdfPlacement(
     pageIndex: 0,
     bounds: Rect.fromLTWH(72, 96, 220, 90),
@@ -69,6 +94,26 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _metadataSubjectController = TextEditingController();
   final _metadataKeywordsController = TextEditingController();
   final _metadataCreatorController = TextEditingController(text: 'Dexor');
+  final _headerLeftController = TextEditingController();
+  final _headerCenterController = TextEditingController();
+  final _headerRightController = TextEditingController();
+  final _footerLeftController = TextEditingController();
+  final _footerCenterController = TextEditingController(
+    text: 'Page {page} of {pages}',
+  );
+  final _footerRightController = TextEditingController();
+  final _searchQueryController = TextEditingController();
+  final _batchWatermarkController = TextEditingController(text: 'DEXOR');
+  final _bookmarkTitleController = TextEditingController();
+  final _bookmarkPageController = TextEditingController(text: '1');
+  final _blankCountController = TextEditingController(text: '1');
+  final _formFieldNameController = TextEditingController();
+  final _formFieldValueController = TextEditingController();
+  final _formFieldOptionsController = TextEditingController();
+  final _formOldNameController = TextEditingController();
+  final _formNewNameController = TextEditingController();
+  final _headerFooterMarginController = TextEditingController(text: '24');
+  final _headerFooterFontSizeController = TextEditingController(text: '10');
   final _signatureController = SignatureController(
     penStrokeWidth: 3,
     penColor: Colors.black,
@@ -109,6 +154,24 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _metadataSubjectController.dispose();
     _metadataKeywordsController.dispose();
     _metadataCreatorController.dispose();
+    _headerLeftController.dispose();
+    _headerCenterController.dispose();
+    _headerRightController.dispose();
+    _footerLeftController.dispose();
+    _footerCenterController.dispose();
+    _footerRightController.dispose();
+    _searchQueryController.dispose();
+    _batchWatermarkController.dispose();
+    _bookmarkTitleController.dispose();
+    _bookmarkPageController.dispose();
+    _blankCountController.dispose();
+    _formFieldNameController.dispose();
+    _formFieldValueController.dispose();
+    _formFieldOptionsController.dispose();
+    _formOldNameController.dispose();
+    _formNewNameController.dispose();
+    _headerFooterMarginController.dispose();
+    _headerFooterFontSizeController.dispose();
     _signatureController.dispose();
     super.dispose();
   }
@@ -282,9 +345,13 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               ],
             ),
           ),
-        if (tool.id == PdfToolId.eSign)
+        if (tool.id == PdfToolId.eSign ||
+            (tool.id == PdfToolId.annotate &&
+                _annotationType == PdfAnnotationType.freehand))
           _Panel(
-            title: 'Signature',
+            title: tool.id == PdfToolId.eSign
+                ? 'Signature'
+                : 'Freehand drawing',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -510,12 +577,57 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           'Page numbers are added at the bottom center of every page.',
         );
       case PdfToolId.annotate:
-        return TextField(
-          controller: _toolTextController,
-          decoration: const InputDecoration(
-            labelText: 'Annotation note',
-            border: OutlineInputBorder(),
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfAnnotationType>(
+              initialValue: _annotationType,
+              decoration: const InputDecoration(
+                labelText: 'Annotation type',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final type in PdfAnnotationType.values)
+                  DropdownMenuItem(
+                    value: type,
+                    child: Text(_annotationLabel(type)),
+                  ),
+              ],
+              onChanged: (value) => setState(
+                () => _annotationType = value ?? PdfAnnotationType.highlight,
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _annotationColorHex,
+              decoration: const InputDecoration(
+                labelText: 'Color',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'FFEB3B',
+                  child: Text('Yellow (highlight)'),
+                ),
+                DropdownMenuItem(value: '4CAF50', child: Text('Green')),
+                DropdownMenuItem(value: '2196F3', child: Text('Blue')),
+                DropdownMenuItem(value: 'F44336', child: Text('Red')),
+                DropdownMenuItem(value: '9C27B0', child: Text('Purple')),
+                DropdownMenuItem(value: '000000', child: Text('Black')),
+              ],
+              onChanged: (value) =>
+                  setState(() => _annotationColorHex = value ?? 'FFEB3B'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _toolTextController,
+              decoration: const InputDecoration(
+                labelText: 'Annotation text / note',
+                helperText: 'For freehand, draw in the panel on the right.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         );
       case PdfToolId.eSign:
         return const Text(
@@ -553,6 +665,47 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               onChanged: (value) =>
                   setState(() => _allowCopying = value ?? false),
               title: const Text('Allow copying text'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowEditing,
+              onChanged: (value) =>
+                  setState(() => _allowEditing = value ?? false),
+              title: const Text('Allow editing content'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowAnnotations,
+              onChanged: (value) =>
+                  setState(() => _allowAnnotations = value ?? false),
+              title: const Text('Allow annotations'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowForms,
+              onChanged: (value) => setState(() => _allowForms = value ?? true),
+              title: const Text('Allow filling forms'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowAssembling,
+              onChanged: (value) =>
+                  setState(() => _allowAssembling = value ?? false),
+              title: const Text('Allow page assembling'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowAccessibility,
+              onChanged: (value) =>
+                  setState(() => _allowAccessibility = value ?? false),
+              title: const Text('Allow accessibility extraction'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _allowFullQualityPrinting,
+              onChanged: (value) =>
+                  setState(() => _allowFullQualityPrinting = value ?? true),
+              title: const Text('Allow high-quality printing'),
               contentPadding: EdgeInsets.zero,
             ),
           ],
@@ -594,10 +747,40 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               setState(() => _imageFormat = value ?? PdfOutputFormat.png),
         );
       case PdfToolId.imagesToPdf:
-        return _FileList(
-          files: _images,
-          onReorder: _reorderPickedImage,
-          onRemove: _removePickedImage,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfScanPageSize>(
+              initialValue: _imageToPdfPageSize,
+              decoration: const InputDecoration(
+                labelText: 'Page size',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: PdfScanPageSize.fitImage,
+                  child: Text('Fit to image'),
+                ),
+                DropdownMenuItem(
+                  value: PdfScanPageSize.a4,
+                  child: Text('A4 page'),
+                ),
+                DropdownMenuItem(
+                  value: PdfScanPageSize.letter,
+                  child: Text('US Letter page'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _imageToPdfPageSize = value ?? PdfScanPageSize.fitImage,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _FileList(
+              files: _images,
+              onReorder: _reorderPickedImage,
+              onRemove: _removePickedImage,
+            ),
+          ],
         );
       case PdfToolId.pdfToTextFile:
         return const Text('Extracted selectable text is saved as a TXT file.');
@@ -693,6 +876,581 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               ),
             ),
           ],
+        );
+      case PdfToolId.headerFooter:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Placeholders: {page}, {pages}, {date}, {title}.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _headerLeftController,
+              decoration: const InputDecoration(
+                labelText: 'Header left',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _headerCenterController,
+              decoration: const InputDecoration(
+                labelText: 'Header center',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _headerRightController,
+              decoration: const InputDecoration(
+                labelText: 'Header right',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _footerLeftController,
+              decoration: const InputDecoration(
+                labelText: 'Footer left',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _footerCenterController,
+              decoration: const InputDecoration(
+                labelText: 'Footer center',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _footerRightController,
+              decoration: const InputDecoration(
+                labelText: 'Footer right',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _headerFooterMarginController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Margin (pt)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _headerFooterFontSizeController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Font size',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            CheckboxListTile(
+              value: _skipFirstPage,
+              onChanged: (value) =>
+                  setState(() => _skipFirstPage = value ?? false),
+              title: const Text('Skip first page'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
+        );
+      case PdfToolId.stamp:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfStampPreset>(
+              initialValue: _stampPreset,
+              decoration: const InputDecoration(
+                labelText: 'Stamp preset',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final preset in PdfStampPreset.values)
+                  DropdownMenuItem(
+                    value: preset,
+                    child: Text(_stampPresetLabel(preset)),
+                  ),
+              ],
+              onChanged: (value) => setState(
+                () => _stampPreset = value ?? PdfStampPreset.approved,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_stampPreset == PdfStampPreset.custom)
+              TextField(
+                controller: _toolTextController,
+                decoration: const InputDecoration(
+                  labelText: 'Custom stamp text',
+                  border: OutlineInputBorder(),
+                ),
+              )
+            else
+              Text(
+                'Stamp text: ${_stampPresetLabel(_stampPreset).toUpperCase()}',
+              ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _stampColorHex,
+              decoration: const InputDecoration(
+                labelText: 'Stamp color',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'D32F2F', child: Text('Red')),
+                DropdownMenuItem(value: '1976D2', child: Text('Blue')),
+                DropdownMenuItem(value: '388E3C', child: Text('Green')),
+                DropdownMenuItem(value: 'EF6C00', child: Text('Orange')),
+                DropdownMenuItem(value: '455A64', child: Text('Slate')),
+              ],
+              onChanged: (value) =>
+                  setState(() => _stampColorHex = value ?? 'D32F2F'),
+            ),
+            const SizedBox(height: 8),
+            Text('Opacity: ${(_stampOpacity * 100).round()}%'),
+            Slider(
+              value: _stampOpacity.clamp(0.1, 1.0),
+              min: 0.1,
+              max: 1.0,
+              divisions: 18,
+              onChanged: (value) => setState(() => _stampOpacity = value),
+            ),
+            Text('Rotation: ${_stampRotation.round()}°'),
+            Slider(
+              value: _stampRotation.clamp(-45.0, 45.0),
+              min: -45,
+              max: 45,
+              divisions: 18,
+              onChanged: (value) => setState(() => _stampRotation = value),
+            ),
+          ],
+        );
+      case PdfToolId.searchRedact:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _searchQueryController,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Search text or pattern',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            CheckboxListTile(
+              value: _searchUseRegex,
+              onChanged: (value) =>
+                  setState(() => _searchUseRegex = value ?? false),
+              title: const Text('Use regular expression'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _searchCaseSensitive,
+              onChanged: (value) =>
+                  setState(() => _searchCaseSensitive = value ?? false),
+              title: const Text('Case sensitive'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _searchWholeWord,
+              onChanged: (value) =>
+                  setState(() => _searchWholeWord = value ?? false),
+              title: const Text('Whole words only'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<PdfFidelityMode>(
+              initialValue: _searchMode,
+              decoration: const InputDecoration(
+                labelText: 'Redaction mode',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: PdfFidelityMode.rasterized,
+                  child: Text('Rasterized / permanent'),
+                ),
+                DropdownMenuItem(
+                  value: PdfFidelityMode.preserveStructure,
+                  child: Text('Overlay only (keep text)'),
+                ),
+              ],
+              onChanged: (value) => setState(
+                () => _searchMode = value ?? PdfFidelityMode.rasterized,
+              ),
+            ),
+          ],
+        );
+      case PdfToolId.batch:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfBatchOperation>(
+              initialValue: _batchOperation,
+              decoration: const InputDecoration(
+                labelText: 'Batch operation',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final operation in PdfBatchOperation.values)
+                  DropdownMenuItem(
+                    value: operation,
+                    child: Text(_batchOperationLabel(operation)),
+                  ),
+              ],
+              onChanged: (value) => setState(
+                () => _batchOperation = value ?? PdfBatchOperation.compress,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_batchOperation == PdfBatchOperation.compress)
+              DropdownButtonFormField<PdfFidelityMode>(
+                initialValue: _mode,
+                decoration: const InputDecoration(
+                  labelText: 'Compression mode',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: PdfFidelityMode.preserveStructure,
+                    child: Text('Preserve structure'),
+                  ),
+                  DropdownMenuItem(
+                    value: PdfFidelityMode.rasterized,
+                    child: Text('Rasterized'),
+                  ),
+                ],
+                onChanged: (value) => setState(
+                  () => _mode = value ?? PdfFidelityMode.preserveStructure,
+                ),
+              ),
+            if (_batchOperation == PdfBatchOperation.rotate)
+              DropdownButtonFormField<int>(
+                initialValue: _batchDegrees,
+                decoration: const InputDecoration(
+                  labelText: 'Rotation',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 90, child: Text('90 degrees')),
+                  DropdownMenuItem(value: 180, child: Text('180 degrees')),
+                  DropdownMenuItem(value: 270, child: Text('270 degrees')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _batchDegrees = value ?? 90),
+              ),
+            if (_batchOperation == PdfBatchOperation.watermark)
+              TextField(
+                controller: _batchWatermarkController,
+                decoration: const InputDecoration(
+                  labelText: 'Watermark text',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            if (_batchOperation == PdfBatchOperation.protect) ...[
+              TextField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Open password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _ownerPasswordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Owner password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_batchOperation == PdfBatchOperation.unlock)
+              TextField(
+                controller: _passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Current password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              'Output is a ZIP containing each processed file or text file.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            _FileList(
+              files: _pdfs,
+              onReorder: _reorderPickedPdf,
+              onRemove: _removePickedPdf,
+            ),
+          ],
+        );
+      case PdfToolId.bookmarks:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _primaryPdf == null || _busy
+                      ? null
+                      : _loadBookmarks,
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  label: const Text('Load bookmarks'),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _addBookmarkFromFields,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add bookmark'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _bookmarkTitleController,
+                    decoration: const InputDecoration(
+                      labelText: 'Bookmark title',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 110,
+                  child: _numberField(_bookmarkPageController, 'Page'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_bookmarks.isEmpty)
+              const Text('No bookmarks loaded or added yet.')
+            else
+              for (var index = 0; index < _bookmarks.length; index++)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(_bookmarks[index].title),
+                  subtitle: Text('Page ${_bookmarks[index].pageIndex + 1}'),
+                  trailing: Wrap(
+                    spacing: 0,
+                    children: [
+                      IconButton(
+                        tooltip: 'Move up',
+                        onPressed: index == 0 || _busy
+                            ? null
+                            : () => setState(() {
+                                final item = _bookmarks.removeAt(index);
+                                _bookmarks.insert(index - 1, item);
+                              }),
+                        icon: const Icon(Icons.keyboard_arrow_up),
+                      ),
+                      IconButton(
+                        tooltip: 'Move down',
+                        onPressed: index == _bookmarks.length - 1 || _busy
+                            ? null
+                            : () => setState(() {
+                                final item = _bookmarks.removeAt(index);
+                                _bookmarks.insert(index + 1, item);
+                              }),
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                      ),
+                      IconButton(
+                        tooltip: 'Rename',
+                        onPressed: _busy
+                            ? null
+                            : () => _editBookmarkDialog(index),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete',
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _bookmarks.removeAt(index)),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 8),
+            const Text(
+              'Bookmarks are saved as a flat outline in the listed order.',
+            ),
+          ],
+        );
+      case PdfToolId.pageTools:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfPageOperation>(
+              initialValue: _pageOperation,
+              decoration: const InputDecoration(
+                labelText: 'Page operation',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final operation in PdfPageOperation.values)
+                  DropdownMenuItem(
+                    value: operation,
+                    child: Text(_pageOperationLabel(operation)),
+                  ),
+              ],
+              onChanged: (value) => setState(
+                () => _pageOperation = value ?? PdfPageOperation.insertBlank,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_pageOperation == PdfPageOperation.insertBlank) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _numberField(
+                      _targetPageController,
+                      'Insert before page',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _numberField(_blankCountController, 'Blank pages'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text('Enter a page past the end to append blank pages.'),
+            ] else
+              commonPageInput,
+          ],
+        );
+      case PdfToolId.formEditor:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfFormEditorAction>(
+              initialValue: _formAction,
+              decoration: const InputDecoration(
+                labelText: 'Action',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final action in PdfFormEditorAction.values)
+                  DropdownMenuItem(
+                    value: action,
+                    child: Text(_formActionLabel(action)),
+                  ),
+              ],
+              onChanged: (value) => setState(
+                () => _formAction = value ?? PdfFormEditorAction.add,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_formAction == PdfFormEditorAction.add) ...[
+              TextField(
+                controller: _formFieldNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Field name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<PdfFormFieldType>(
+                initialValue: _formFieldType,
+                decoration: const InputDecoration(
+                  labelText: 'Field type',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final type in PdfFormFieldType.values)
+                    DropdownMenuItem(value: type, child: Text(type.name)),
+                ],
+                onChanged: (value) => setState(
+                  () => _formFieldType = value ?? PdfFormFieldType.text,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _formFieldValueController,
+                decoration: InputDecoration(
+                  labelText: _formFieldType == PdfFormFieldType.checkbox
+                      ? 'Checked (true/false)'
+                      : 'Default value',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (_formFieldType == PdfFormFieldType.combo) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _formFieldOptionsController,
+                  decoration: const InputDecoration(
+                    labelText: 'Options',
+                    helperText: 'Comma separated, e.g. Yes, No, Maybe',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'Position the field using the placement box on the right.',
+              ),
+            ] else if (_formAction == PdfFormEditorAction.rename) ...[
+              TextField(
+                controller: _formOldNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Existing field name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _formNewNameController,
+                decoration: const InputDecoration(
+                  labelText: 'New field name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ] else
+              TextField(
+                controller: _formFieldNameController,
+                decoration: const InputDecoration(
+                  labelText: 'Field name to delete',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _primaryPdf == null || _busy ? null : _loadFormFields,
+              icon: const Icon(Icons.list_alt),
+              label: const Text('List current form fields'),
+            ),
+            if (_formFields.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final field in _formFields)
+                Text('${field.name} (${field.type}) = ${field.value}'),
+            ],
+          ],
+        );
+      case PdfToolId.scan:
+        return const Text(
+          'Open the full-screen Office Lens-style scanner: capture or import pages, auto-crop, apply filters, crop, rotate, reorder, OCR, and export PDF or JPG ZIP.',
         );
       case PdfToolId.flatten:
         return const Text(
@@ -853,6 +1611,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       } catch (_) {
         _endPageController.text = '1';
       }
+      _bookmarks = <PdfBookmarkEntry>[];
+      _formFields = const <PdfFormFieldInfo>[];
     });
   }
 
@@ -902,6 +1662,21 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   }
 
   Future<void> _runSelectedTool() async {
+    final tool = _selectedTool;
+    if (tool == PdfToolId.scan) {
+      final result = await Navigator.of(context).push<PdfOperationResult>(
+        MaterialPageRoute<PdfOperationResult>(
+          builder: (_) =>
+              const DocumentScannerScreen(returnResultOnExport: true),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        _result = result;
+        _status = result.message ?? 'Scan exported.';
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _result = null;
@@ -909,7 +1684,6 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       _status = '';
     });
     try {
-      final tool = _selectedTool;
       final output = await _runTool(tool);
       if (!mounted) return;
       setState(() {
@@ -996,10 +1770,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.pageNumbers:
         return _pdf.addPageNumbers(_requirePdf());
       case PdfToolId.annotate:
+        Uint8List? drawingPng;
+        if (_annotationType == PdfAnnotationType.freehand) {
+          drawingPng = await _signatureController.toPngBytes();
+          if (drawingPng == null || drawingPng.isEmpty) {
+            throw ArgumentError('Draw a freehand mark first.');
+          }
+        }
         return _pdf.annotatePdf(
           file: _requirePdf(),
           note: _toolTextController.text,
           placement: _currentPlacement(),
+          type: _annotationType,
+          drawingPng: drawingPng,
+          colorHex: _annotationColorHex,
         );
       case PdfToolId.eSign:
         final signature = await _signatureController.toPngBytes();
@@ -1018,6 +1802,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           ownerPassword: _ownerPasswordController.text,
           allowPrinting: _allowPrinting,
           allowCopying: _allowCopying,
+          allowEditing: _allowEditing,
+          allowAnnotations: _allowAnnotations,
+          allowForms: _allowForms,
+          allowAssembling: _allowAssembling,
+          allowAccessibility: _allowAccessibility,
+          allowFullQualityPrinting: _allowFullQualityPrinting,
         );
       case PdfToolId.unlock:
         return _pdf.unlockPdf(
@@ -1054,7 +1844,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.pdfToImages:
         return _pdf.pdfToImages(_requirePdf(), format: _imageFormat);
       case PdfToolId.imagesToPdf:
-        return _pdf.imagesToPdf(_images);
+        return _pdf.imagesToPdf(_images, pageSize: _imageToPdfPageSize);
       case PdfToolId.pdfToTextFile:
         return _pdf.pdfToTextFile(_requirePdf());
       case PdfToolId.ocr:
@@ -1091,7 +1881,263 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               _status = 'Use Save, Share, or Open after generating an output.',
         );
         return null;
+      case PdfToolId.headerFooter:
+        return _pdf.addHeadersFooters(
+          file: _requirePdf(),
+          config: PdfHeaderFooterConfig(
+            headerLeft: _headerLeftController.text,
+            headerCenter: _headerCenterController.text,
+            headerRight: _headerRightController.text,
+            footerLeft: _footerLeftController.text,
+            footerCenter: _footerCenterController.text,
+            footerRight: _footerRightController.text,
+            skipFirstPage: _skipFirstPage,
+            margin: _parseDouble(
+              _headerFooterMarginController.text,
+              fallback: 24,
+            ),
+            fontSize: _parseDouble(
+              _headerFooterFontSizeController.text,
+              fallback: 10,
+            ),
+          ),
+        );
+      case PdfToolId.stamp:
+        return _pdf.addStamp(
+          file: _requirePdf(),
+          text: _stampText(),
+          placement: _currentPlacement(),
+          colorHex: _stampColorHex,
+          opacity: _stampOpacity,
+          rotation: _stampRotation,
+        );
+      case PdfToolId.searchRedact:
+        return _pdf.searchAndRedact(
+          file: _requirePdf(),
+          query: _searchQueryController.text,
+          useRegex: _searchUseRegex,
+          caseSensitive: _searchCaseSensitive,
+          wholeWord: _searchWholeWord,
+          mode: _searchMode,
+        );
+      case PdfToolId.batch:
+        return _pdf.batchPdfs(
+          files: _pdfs,
+          operation: _batchOperation,
+          password: _passwordController.text,
+          ownerPassword: _ownerPasswordController.text,
+          watermarkText: _batchWatermarkController.text,
+          degrees: _batchDegrees,
+          mode: _mode,
+          onProgress: (done, total, name) {
+            if (!mounted) return;
+            setState(() => _status = 'Batching $done/$total: $name');
+          },
+        );
+      case PdfToolId.bookmarks:
+        return _pdf.writeBookmarks(file: _requirePdf(), bookmarks: _bookmarks);
+      case PdfToolId.pageTools:
+        switch (_pageOperation) {
+          case PdfPageOperation.insertBlank:
+            return _pdf.insertBlankPages(
+              file: _requirePdf(),
+              beforePage:
+                  _parsePositiveInt(_targetPageController.text, fallback: 1) -
+                  1,
+              count: _parsePositiveInt(_blankCountController.text, fallback: 1),
+            );
+          case PdfPageOperation.duplicate:
+            return _pdf.duplicatePages(
+              file: _requirePdf(),
+              pageIndices: _parsePageList(_pagesController.text),
+            );
+          case PdfPageOperation.extract:
+            return _pdf.extractPages(
+              file: _requirePdf(),
+              pageIndices: _parsePageList(_pagesController.text),
+            );
+        }
+      case PdfToolId.formEditor:
+        switch (_formAction) {
+          case PdfFormEditorAction.add:
+            final placement = _currentPlacement();
+            return _pdf.addFormField(
+              file: _requirePdf(),
+              field: PdfFormFieldDraft(
+                name: _formFieldNameController.text,
+                type: _formFieldType,
+                pageIndex: placement.pageIndex,
+                bounds: placement.bounds,
+                value: _formFieldValueController.text.trim(),
+                options: _formFieldOptionsController.text
+                    .split(',')
+                    .map((option) => option.trim())
+                    .where((option) => option.isNotEmpty)
+                    .toList(growable: false),
+              ),
+            );
+          case PdfFormEditorAction.rename:
+            return _pdf.renameFormField(
+              file: _requirePdf(),
+              oldName: _formOldNameController.text,
+              newName: _formNewNameController.text,
+            );
+          case PdfFormEditorAction.delete:
+            return _pdf.deleteFormField(
+              file: _requirePdf(),
+              name: _formFieldNameController.text,
+            );
+        }
+      case PdfToolId.scan:
+        return null;
     }
+  }
+
+  String _stampText() {
+    final preset = switch (_stampPreset) {
+      PdfStampPreset.approved => 'APPROVED',
+      PdfStampPreset.confidential => 'CONFIDENTIAL',
+      PdfStampPreset.draft => 'DRAFT',
+      PdfStampPreset.reviewed => 'REVIEWED',
+      PdfStampPreset.custom => _toolTextController.text,
+    };
+    return preset.trim();
+  }
+
+  Future<void> _loadBookmarks() async {
+    if (_primaryPdf == null) return;
+    setState(() => _busy = true);
+    try {
+      final bookmarks = _pdf.listBookmarks(_requirePdf());
+      setState(() {
+        _bookmarks = [...bookmarks];
+        _status = bookmarks.isEmpty
+            ? 'No bookmarks found.'
+            : 'Loaded ${bookmarks.length} bookmark(s).';
+      });
+    } catch (error) {
+      setState(() => _status = 'Error: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _addBookmarkFromFields() {
+    final title = _bookmarkTitleController.text.trim();
+    if (title.isEmpty) {
+      setState(() => _status = 'Enter a bookmark title first.');
+      return;
+    }
+    final page =
+        _parsePositiveInt(_bookmarkPageController.text, fallback: 1) - 1;
+    setState(() {
+      _bookmarks.add(PdfBookmarkEntry(title: title, pageIndex: page));
+      _bookmarkTitleController.clear();
+      _status = 'Bookmark added. Save bookmarks to write it to the PDF.';
+    });
+  }
+
+  Future<void> _editBookmarkDialog(int index) async {
+    var title = _bookmarks[index].title;
+    var page = _bookmarks[index].pageIndex + 1;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename bookmark'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: title,
+              decoration: const InputDecoration(
+                labelText: 'Title',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) => title = value,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: page.toString(),
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Page',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) => page = int.tryParse(value) ?? page,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() {
+        _bookmarks[index] = PdfBookmarkEntry(
+          title: title.trim(),
+          pageIndex: (page - 1).clamp(0, 100000),
+        );
+      });
+    }
+  }
+
+  String _stampPresetLabel(PdfStampPreset preset) {
+    return switch (preset) {
+      PdfStampPreset.approved => 'Approved',
+      PdfStampPreset.confidential => 'Confidential',
+      PdfStampPreset.draft => 'Draft',
+      PdfStampPreset.reviewed => 'Reviewed',
+      PdfStampPreset.custom => 'Custom text',
+    };
+  }
+
+  String _annotationLabel(PdfAnnotationType type) {
+    return switch (type) {
+      PdfAnnotationType.highlight => 'Highlight',
+      PdfAnnotationType.underline => 'Underline',
+      PdfAnnotationType.strikethrough => 'Strikethrough',
+      PdfAnnotationType.note => 'Sticky note',
+      PdfAnnotationType.rectangle => 'Rectangle',
+      PdfAnnotationType.ellipse => 'Ellipse',
+      PdfAnnotationType.line => 'Line',
+      PdfAnnotationType.arrow => 'Arrow',
+      PdfAnnotationType.freehand => 'Freehand drawing',
+    };
+  }
+
+  String _batchOperationLabel(PdfBatchOperation operation) {
+    return switch (operation) {
+      PdfBatchOperation.compress => 'Compress',
+      PdfBatchOperation.rotate => 'Rotate',
+      PdfBatchOperation.watermark => 'Watermark',
+      PdfBatchOperation.protect => 'Protect',
+      PdfBatchOperation.unlock => 'Unlock',
+      PdfBatchOperation.extractText => 'Extract text',
+    };
+  }
+
+  String _pageOperationLabel(PdfPageOperation operation) {
+    return switch (operation) {
+      PdfPageOperation.insertBlank => 'Insert blank pages',
+      PdfPageOperation.duplicate => 'Duplicate pages',
+      PdfPageOperation.extract => 'Extract selected pages',
+    };
+  }
+
+  String _formActionLabel(PdfFormEditorAction action) {
+    return switch (action) {
+      PdfFormEditorAction.add => 'Add field',
+      PdfFormEditorAction.rename => 'Rename field',
+      PdfFormEditorAction.delete => 'Delete field',
+    };
   }
 
   Future<void> _loadFormFields() async {
@@ -1140,8 +2186,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   }
 
   bool _canRun(PdfToolId tool) {
+    if (tool == PdfToolId.scan) return true;
     if (tool == PdfToolId.merge) return _pdfs.length >= 2;
+    if (tool == PdfToolId.batch) return _pdfs.isNotEmpty;
     if (tool == PdfToolId.imagesToPdf) return _images.isNotEmpty;
+    if (tool == PdfToolId.searchRedact) {
+      return _primaryPdf != null &&
+          _searchQueryController.text.trim().isNotEmpty;
+    }
     if (tool == PdfToolId.ocr) return _primaryPdf != null || _images.isNotEmpty;
     if (_needsSecondPdf(tool) && _comparePdf == null) return false;
     if (_needsPrimaryPdf(tool) && _primaryPdf == null) return false;
@@ -1153,14 +2205,19 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
 
   bool _needsPrimaryPdf(PdfToolId tool) {
     return switch (tool) {
-      PdfToolId.create || PdfToolId.merge || PdfToolId.imagesToPdf => false,
-      PdfToolId.ocr => _images.isEmpty,
+      PdfToolId.create ||
+      PdfToolId.merge ||
+      PdfToolId.imagesToPdf ||
+      PdfToolId.batch ||
+      PdfToolId.scan ||
       PdfToolId.pickShare => false,
+      PdfToolId.ocr => _images.isEmpty,
       _ => true,
     };
   }
 
-  bool _needsMultiplePdfs(PdfToolId tool) => tool == PdfToolId.merge;
+  bool _needsMultiplePdfs(PdfToolId tool) =>
+      tool == PdfToolId.merge || tool == PdfToolId.batch;
 
   bool _needsImages(PdfToolId tool) {
     return switch (tool) {
@@ -1180,7 +2237,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.addText ||
       PdfToolId.addImage ||
       PdfToolId.annotate ||
+      PdfToolId.stamp ||
       PdfToolId.eSign ||
+      PdfToolId.formEditor ||
       PdfToolId.redact => true,
       _ => false,
     };
@@ -1189,8 +2248,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   IconData _runIcon(PdfToolId tool) {
     return switch (tool) {
       PdfToolId.viewer => Icons.visibility,
+      PdfToolId.scan => Icons.document_scanner_outlined,
       PdfToolId.extractText || PdfToolId.ocr => Icons.text_snippet_outlined,
       PdfToolId.metadata => Icons.edit_document,
+      PdfToolId.bookmarks => Icons.bookmarks_outlined,
       _ => Icons.play_arrow,
     };
   }
@@ -1198,6 +2259,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   String _runLabel(PdfToolId tool) {
     return switch (tool) {
       PdfToolId.viewer => 'Load viewer',
+      PdfToolId.scan => 'Open scanner',
       PdfToolId.metadata => 'Save metadata',
       PdfToolId.extractText => 'Extract text',
       PdfToolId.ocr => 'Run OCR',

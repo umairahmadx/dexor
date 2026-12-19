@@ -321,29 +321,246 @@ class PdfOperationsService {
     );
   }
 
+  Future<PdfOperationResult> addHeadersFooters({
+    required PdfPickedFile file,
+    required PdfHeaderFooterConfig config,
+  }) async {
+    final hasText = [
+      config.headerLeft,
+      config.headerCenter,
+      config.headerRight,
+      config.footerLeft,
+      config.footerCenter,
+      config.footerRight,
+    ].any((text) => text.trim().isNotEmpty);
+    if (!hasText) {
+      throw ArgumentError('Enter at least one header or footer text.');
+    }
+    final document = _openDocument(file);
+    final total = document.pages.count;
+    final title = document.documentInformation.title.toString();
+    final fallbackTitle = _fileStem(file.name);
+    final margin = config.margin.clamp(4.0, 96.0).toDouble();
+    final fontSize = config.fontSize.clamp(6.0, 24.0).toDouble();
+    final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, fontSize);
+    final brush = sf.PdfSolidBrush(sf.PdfColor(90, 90, 90));
+    final now = DateTime.now();
+    final dateText =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    String expand(String template, int pageIndex) => template
+        .replaceAll('{page}', '${pageIndex + 1}')
+        .replaceAll('{pages}', '$total')
+        .replaceAll('{date}', dateText)
+        .replaceAll(
+          '{title}',
+          title.trim().isEmpty ? fallbackTitle : title.trim(),
+        );
+
+    for (var index = 0; index < total; index++) {
+      if (config.skipFirstPage && index == 0) continue;
+      final page = document.pages[index];
+      final usableWidth = math.max(40.0, page.size.width - margin * 2);
+      final colWidth = usableWidth / 3;
+      final headerY = math.max(2.0, margin / 2);
+      final footerY = math.max(2.0, page.size.height - margin - fontSize * 1.6);
+      final slots = <(String, double, double, sf.PdfTextAlignment)>[
+        (config.headerLeft, margin, headerY, sf.PdfTextAlignment.left),
+        (
+          config.headerCenter,
+          margin + colWidth,
+          headerY,
+          sf.PdfTextAlignment.center,
+        ),
+        (
+          config.headerRight,
+          margin + colWidth * 2,
+          headerY,
+          sf.PdfTextAlignment.right,
+        ),
+        (config.footerLeft, margin, footerY, sf.PdfTextAlignment.left),
+        (
+          config.footerCenter,
+          margin + colWidth,
+          footerY,
+          sf.PdfTextAlignment.center,
+        ),
+        (
+          config.footerRight,
+          margin + colWidth * 2,
+          footerY,
+          sf.PdfTextAlignment.right,
+        ),
+      ];
+      for (final (template, x, y, alignment) in slots) {
+        final text = expand(template, index).trim();
+        if (text.isEmpty) continue;
+        page.graphics.drawString(
+          text,
+          font,
+          brush: brush,
+          bounds: Rect.fromLTWH(x, y, colWidth, fontSize * 1.6),
+          format: sf.PdfStringFormat(
+            alignment: alignment,
+            lineAlignment: sf.PdfVerticalAlignment.middle,
+          ),
+        );
+      }
+    }
+    return _saveSyncfusion(
+      document,
+      'headers_footers',
+      message: 'Added headers/footers to $total page(s).',
+    );
+  }
+
+  Future<PdfOperationResult> addStamp({
+    required PdfPickedFile file,
+    required String text,
+    required PdfPlacement placement,
+    String colorHex = 'D32F2F',
+    double opacity = 0.82,
+    double rotation = -8,
+    double fontSize = 28,
+  }) async {
+    final stampText = text.trim().toUpperCase();
+    if (stampText.isEmpty) {
+      throw ArgumentError('Enter stamp text.');
+    }
+    final document = _openDocument(file);
+    final page = document.pages[_validPage(document, placement.pageIndex)];
+    final color = _pdfColorFromHex(colorHex, fallback: const [211, 47, 47]);
+    final layer = page.layers.add(name: 'dexor_stamp');
+    final graphics = layer.graphics;
+    final state = graphics.save();
+    graphics.setTransparency(opacity.clamp(0.05, 1.0).toDouble());
+    final center = placement.bounds.center;
+    graphics.translateTransform(center.dx, center.dy);
+    graphics.rotateTransform(rotation);
+    final local = Rect.fromCenter(
+      center: Offset.zero,
+      width: math.max(40.0, placement.bounds.width),
+      height: math.max(24.0, placement.bounds.height),
+    );
+    graphics.drawRectangle(pen: sf.PdfPen(color, width: 3), bounds: local);
+    graphics.drawString(
+      stampText,
+      sf.PdfStandardFont(
+        sf.PdfFontFamily.helvetica,
+        fontSize.clamp(8.0, 72.0).toDouble(),
+        style: sf.PdfFontStyle.bold,
+      ),
+      brush: sf.PdfSolidBrush(color),
+      bounds: local.deflate(6),
+      format: sf.PdfStringFormat(
+        alignment: sf.PdfTextAlignment.center,
+        lineAlignment: sf.PdfVerticalAlignment.middle,
+      ),
+    );
+    graphics.restore(state);
+    return _saveSyncfusion(
+      document,
+      'stamp',
+      message: 'Applied "$stampText" stamp to page ${placement.pageIndex + 1}.',
+    );
+  }
+
   Future<PdfOperationResult> annotatePdf({
     required PdfPickedFile file,
     required String note,
     required PdfPlacement placement,
+    PdfAnnotationType type = PdfAnnotationType.highlight,
+    Uint8List? drawingPng,
+    String colorHex = 'FFEB3B',
   }) async {
     final document = _openDocument(file);
     final page = document.pages[_validPage(document, placement.pageIndex)];
-    page.annotations.add(
-      sf.PdfTextMarkupAnnotation(
-        placement.bounds,
-        note,
-        sf.PdfColor(255, 255, 0),
-        author: 'Dexor',
-      ),
-    );
-    final rectangle = sf.PdfRectangleAnnotation(placement.bounds, note)
-      ..color = sf.PdfColor(255, 0, 0);
-    rectangle.border = sf.PdfAnnotationBorder()..width = 2;
-    page.annotations.add(rectangle);
+    final bounds = placement.bounds;
+    final color = _pdfColorFromHex(colorHex, fallback: const [255, 235, 59]);
+    switch (type) {
+      case PdfAnnotationType.highlight:
+      case PdfAnnotationType.underline:
+      case PdfAnnotationType.strikethrough:
+        final markupType = switch (type) {
+          PdfAnnotationType.highlight =>
+            sf.PdfTextMarkupAnnotationType.highlight,
+          PdfAnnotationType.underline =>
+            sf.PdfTextMarkupAnnotationType.underline,
+          _ => sf.PdfTextMarkupAnnotationType.strikethrough,
+        };
+        page.annotations.add(
+          sf.PdfTextMarkupAnnotation(
+            bounds,
+            note,
+            color,
+            author: 'Dexor',
+            opacity: 0.45,
+            textMarkupAnnotationType: markupType,
+          ),
+        );
+      case PdfAnnotationType.note:
+        page.annotations.add(
+          sf.PdfPopupAnnotation(
+            bounds,
+            note,
+            open: true,
+            author: 'Dexor',
+            color: color,
+            icon: sf.PdfPopupIcon.note,
+          ),
+        );
+      case PdfAnnotationType.rectangle:
+        page.annotations.add(
+          sf.PdfRectangleAnnotation(
+            bounds,
+            note,
+            color: color,
+            innerColor: sf.PdfColor(0, 0, 0, 0),
+            border: sf.PdfAnnotationBorder(2),
+            author: 'Dexor',
+          ),
+        );
+      case PdfAnnotationType.ellipse:
+        page.annotations.add(
+          sf.PdfEllipseAnnotation(
+            bounds,
+            note,
+            color: color,
+            innerColor: sf.PdfColor(0, 0, 0, 0),
+            border: sf.PdfAnnotationBorder(2),
+            author: 'Dexor',
+          ),
+        );
+      case PdfAnnotationType.line:
+      case PdfAnnotationType.arrow:
+        page.annotations.add(
+          sf.PdfLineAnnotation(
+            [
+              bounds.left.round(),
+              bounds.top.round(),
+              bounds.right.round(),
+              bounds.bottom.round(),
+            ],
+            note,
+            color: color,
+            border: sf.PdfAnnotationBorder(2),
+            author: 'Dexor',
+            beginLineStyle: sf.PdfLineEndingStyle.butt,
+            endLineStyle: type == PdfAnnotationType.arrow
+                ? sf.PdfLineEndingStyle.openArrow
+                : sf.PdfLineEndingStyle.none,
+          ),
+        );
+      case PdfAnnotationType.freehand:
+        if (drawingPng == null || drawingPng.isEmpty) {
+          throw ArgumentError('Draw a freehand mark first.');
+        }
+        page.graphics.drawImage(sf.PdfBitmap(drawingPng), bounds);
+    }
     return _saveSyncfusion(
       document,
       'annotate',
-      message: 'Added annotation to page ${placement.pageIndex + 1}.',
+      message:
+          'Added ${type.name} annotation to page ${placement.pageIndex + 1}.',
     );
   }
 
@@ -368,9 +585,18 @@ class PdfOperationsService {
     String? ownerPassword,
     bool allowPrinting = true,
     bool allowCopying = false,
+    bool allowEditing = false,
+    bool allowAnnotations = false,
+    bool allowForms = true,
+    bool allowAssembling = false,
+    bool allowAccessibility = false,
+    bool allowFullQualityPrinting = true,
   }) async {
-    if (userPassword.isEmpty) {
-      throw ArgumentError('Enter a password to protect the PDF.');
+    if (userPassword.isEmpty &&
+        (ownerPassword == null || ownerPassword.isEmpty)) {
+      throw ArgumentError(
+        'Enter an open password or an owner password to protect the PDF.',
+      );
     }
     final document = _openDocument(file);
     document.security.algorithm = sf.PdfEncryptionAlgorithm.aesx256Bit;
@@ -381,15 +607,38 @@ class PdfOperationsService {
     document.security.permissions.clear();
     if (allowPrinting) {
       document.security.permissions.add(sf.PdfPermissionsFlags.print);
+      if (allowFullQualityPrinting) {
+        document.security.permissions.add(
+          sf.PdfPermissionsFlags.fullQualityPrint,
+        );
+      }
     }
     if (allowCopying) {
       document.security.permissions.add(sf.PdfPermissionsFlags.copyContent);
     }
-    document.security.permissions.add(sf.PdfPermissionsFlags.fillFields);
+    if (allowEditing) {
+      document.security.permissions.add(sf.PdfPermissionsFlags.editContent);
+    }
+    if (allowAnnotations) {
+      document.security.permissions.add(sf.PdfPermissionsFlags.editAnnotations);
+    }
+    if (allowForms) {
+      document.security.permissions.add(sf.PdfPermissionsFlags.fillFields);
+    }
+    if (allowAssembling) {
+      document.security.permissions.add(
+        sf.PdfPermissionsFlags.assembleDocument,
+      );
+    }
+    if (allowAccessibility) {
+      document.security.permissions.add(
+        sf.PdfPermissionsFlags.accessibilityCopyContent,
+      );
+    }
     return _saveSyncfusion(
       document,
       'protect',
-      message: 'Password protected with AES-256.',
+      message: 'Password protected with AES-256 and custom permissions.',
     );
   }
 
@@ -517,7 +766,11 @@ class PdfOperationsService {
     return pdfToImages(file, format: PdfOutputFormat.png, dpi: dpi);
   }
 
-  Future<PdfOperationResult> imagesToPdf(List<PdfPickedFile> images) async {
+  Future<PdfOperationResult> imagesToPdf(
+    List<PdfPickedFile> images, {
+    PdfScanPageSize pageSize = PdfScanPageSize.fitImage,
+    int jpegQuality = 90,
+  }) async {
     if (images.isEmpty) {
       throw ArgumentError('Select at least one image.');
     }
@@ -526,21 +779,37 @@ class PdfOperationsService {
     for (final imageFile in images) {
       final decoded = img.decodeImage(imageFile.bytes);
       if (decoded == null) continue;
-      final png = img.encodePng(decoded);
-      final pdfImage = pw.MemoryImage(Uint8List.fromList(png));
-      document.addPage(
-        pw.Page(
-          pageFormat: pdf.PdfPageFormat(
-            decoded.width.toDouble(),
-            decoded.height.toDouble(),
+      final bytes = pageSize == PdfScanPageSize.fitImage
+          ? Uint8List.fromList(img.encodePng(decoded))
+          : Uint8List.fromList(img.encodeJpg(decoded, quality: jpegQuality));
+      final pdfImage = pw.MemoryImage(bytes);
+      if (pageSize == PdfScanPageSize.fitImage) {
+        document.addPage(
+          pw.Page(
+            pageFormat: pdf.PdfPageFormat(
+              decoded.width.toDouble(),
+              decoded.height.toDouble(),
+            ),
+            margin: pw.EdgeInsets.zero,
+            build: (_) => pw.FullPage(
+              ignoreMargins: true,
+              child: pw.Image(pdfImage, fit: pw.BoxFit.contain),
+            ),
           ),
-          margin: pw.EdgeInsets.zero,
-          build: (_) => pw.FullPage(
-            ignoreMargins: true,
-            child: pw.Image(pdfImage, fit: pw.BoxFit.contain),
+        );
+      } else {
+        final format = pageSize == PdfScanPageSize.letter
+            ? pdf.PdfPageFormat.letter
+            : pdf.PdfPageFormat.a4;
+        document.addPage(
+          pw.Page(
+            pageFormat: format,
+            margin: const pw.EdgeInsets.all(18),
+            build: (_) =>
+                pw.Center(child: pw.Image(pdfImage, fit: pw.BoxFit.contain)),
           ),
-        ),
-      );
+        );
+      }
       addedPages++;
     }
     if (addedPages == 0) {
@@ -551,6 +820,28 @@ class PdfOperationsService {
       await document.save(),
       PdfOutputFormat.pdf,
       message: 'Created a PDF from $addedPages image(s).',
+    );
+  }
+
+  Future<PdfOperationResult> imagesToZip(
+    List<PdfPickedFile> images, {
+    String operation = 'scan_pages',
+  }) async {
+    if (images.isEmpty) throw ArgumentError('No images to save.');
+    final archive = Archive();
+    for (var index = 0; index < images.length; index++) {
+      final image = images[index];
+      final name = image.name.trim().isEmpty
+          ? 'page_${index + 1}.jpg'
+          : image.name;
+      archive.addFile(ArchiveFile.bytes(name, image.bytes));
+    }
+    final bytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      operation,
+      bytes,
+      PdfOutputFormat.zip,
+      message: 'Bundled ${images.length} page image(s).',
     );
   }
 
@@ -724,6 +1015,459 @@ class PdfOperationsService {
     );
   }
 
+  Future<PdfOperationResult> searchAndRedact({
+    required PdfPickedFile file,
+    required String query,
+    bool useRegex = false,
+    bool caseSensitive = false,
+    bool wholeWord = false,
+    PdfFidelityMode mode = PdfFidelityMode.rasterized,
+    double dpi = 200,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Enter text to search and redact.');
+    }
+    final document = _openDocument(file);
+    final extractor = sf.PdfTextExtractor(document);
+    final areas = <PdfPlacement>[];
+    var matchCount = 0;
+    try {
+      if (!useRegex) {
+        final option = caseSensitive && wholeWord
+            ? sf.TextSearchOption.both
+            : caseSensitive
+            ? sf.TextSearchOption.caseSensitive
+            : wholeWord
+            ? sf.TextSearchOption.wholeWords
+            : null;
+        final matches = extractor.findText([trimmed], searchOption: option);
+        matchCount = matches.length;
+        for (final match in matches) {
+          areas.add(
+            PdfPlacement(
+              pageIndex: match.pageIndex,
+              bounds: match.bounds.inflate(2),
+            ),
+          );
+        }
+      } else {
+        final regex = RegExp(trimmed, caseSensitive: caseSensitive);
+        final lines = extractor.extractTextLines();
+        for (final line in lines) {
+          final matches = regex.allMatches(line.text).toList(growable: false);
+          if (matches.isEmpty) continue;
+          final wordSpans = _wordSpans(line);
+          for (final match in matches) {
+            matchCount++;
+            var bounds = line.bounds;
+            var found = false;
+            for (final span in wordSpans) {
+              final overlaps = span.start < match.end && span.end > match.start;
+              if (overlaps) {
+                bounds = found
+                    ? bounds.expandToInclude(span.bounds)
+                    : span.bounds;
+                found = true;
+              }
+            }
+            if (wholeWord) {
+              final before = match.start > 0 ? line.text[match.start - 1] : '';
+              final after = match.end < line.text.length
+                  ? line.text[match.end]
+                  : '';
+              final wordChar = RegExp(r'[A-Za-z0-9_]');
+              if ((before.isNotEmpty && wordChar.hasMatch(before)) ||
+                  (after.isNotEmpty && wordChar.hasMatch(after))) {
+                matchCount--;
+                continue;
+              }
+            }
+            areas.add(
+              PdfPlacement(
+                pageIndex: line.pageIndex,
+                bounds: bounds.inflate(2),
+              ),
+            );
+          }
+        }
+      }
+    } finally {
+      document.dispose();
+    }
+    if (areas.isEmpty) {
+      final copy = _openDocument(file);
+      final result = await _saveSyncfusion(
+        copy,
+        'search_redact',
+        message: 'No matches found for "$trimmed".',
+      );
+      return result;
+    }
+    if (mode == PdfFidelityMode.rasterized) {
+      final result = await _secureRasterRedact(file, areas: areas, dpi: dpi);
+      return PdfOperationResult(
+        name: result.name,
+        bytes: result.bytes,
+        format: result.format,
+        message:
+            'Permanently redacted $matchCount match(es) across ${areas.map((a) => a.pageIndex).toSet().length} page(s).',
+      );
+    }
+    final result = await _overlayRedact(file, areas: areas);
+    return PdfOperationResult(
+      name: result.name,
+      bytes: result.bytes,
+      format: result.format,
+      message:
+          'Added redaction overlays for $matchCount match(es). Use Rasterized mode for permanent removal.',
+    );
+  }
+
+  Future<PdfOperationResult> batchPdfs({
+    required List<PdfPickedFile> files,
+    required PdfBatchOperation operation,
+    String password = '',
+    String ownerPassword = '',
+    String watermarkText = 'DEXOR',
+    int degrees = 90,
+    PdfFidelityMode mode = PdfFidelityMode.preserveStructure,
+    PdfOutputFormat imageFormat = PdfOutputFormat.png,
+    void Function(int done, int total, String name)? onProgress,
+  }) async {
+    if (files.isEmpty) {
+      throw ArgumentError('Select at least one PDF.');
+    }
+    final archive = Archive();
+    var done = 0;
+    for (final file in files) {
+      final stem = _fileStem(file.name);
+      try {
+        switch (operation) {
+          case PdfBatchOperation.compress:
+            final result = await compressPdf(file, mode: mode);
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_compressed.pdf', result.bytes),
+            );
+          case PdfBatchOperation.rotate:
+            final result = await rotatePages(
+              file,
+              selection: const PdfPageSelection(allPages: true),
+              degrees: degrees,
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_rotated.pdf', result.bytes),
+            );
+          case PdfBatchOperation.watermark:
+            final result = await addTextWatermark(
+              file: file,
+              text: watermarkText.trim().isEmpty
+                  ? 'DEXOR'
+                  : watermarkText.trim(),
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_watermarked.pdf', result.bytes),
+            );
+          case PdfBatchOperation.protect:
+            final result = await protectPdf(
+              file: file,
+              userPassword: password,
+              ownerPassword: ownerPassword,
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_protected.pdf', result.bytes),
+            );
+          case PdfBatchOperation.unlock:
+            final result = await unlockPdf(file: file, password: password);
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_unlocked.pdf', result.bytes),
+            );
+          case PdfBatchOperation.extractText:
+            final text = await extractText(file);
+            archive.addFile(
+              ArchiveFile.bytes(
+                '${stem}_text.txt',
+                Uint8List.fromList(utf8.encode(text)),
+              ),
+            );
+        }
+        done++;
+      } catch (e) {
+        archive.addFile(
+          ArchiveFile.bytes(
+            '${stem}_error.txt',
+            Uint8List.fromList(utf8.encode('Failed: $e')),
+          ),
+        );
+        done++;
+      }
+      onProgress?.call(done, files.length, file.name);
+    }
+    final bytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'batch_${operation.name}',
+      bytes,
+      PdfOutputFormat.zip,
+      message: 'Processed ${files.length} PDF(s) in batch.',
+    );
+  }
+
+  List<PdfBookmarkEntry> listBookmarks(PdfPickedFile file) {
+    final document = _openDocument(file);
+    final entries = <PdfBookmarkEntry>[];
+    void visit(sf.PdfBookmarkBase parent) {
+      for (var index = 0; index < parent.count; index++) {
+        final bookmark = parent[index];
+        var pageIndex = 0;
+        try {
+          final destination = bookmark.destination;
+          if (destination != null) {
+            pageIndex = document.pages.indexOf(destination.page);
+            if (pageIndex < 0) pageIndex = 0;
+          }
+        } catch (_) {
+          pageIndex = 0;
+        }
+        entries.add(
+          PdfBookmarkEntry(title: bookmark.title, pageIndex: pageIndex),
+        );
+        if (bookmark.count > 0) {
+          visit(bookmark);
+        }
+      }
+    }
+
+    visit(document.bookmarks);
+    document.dispose();
+    return entries;
+  }
+
+  Future<PdfOperationResult> writeBookmarks({
+    required PdfPickedFile file,
+    required List<PdfBookmarkEntry> bookmarks,
+  }) async {
+    final document = _openDocument(file);
+    document.bookmarks.clear();
+    for (final entry in bookmarks) {
+      final title = entry.title.trim();
+      if (title.isEmpty) continue;
+      final pageIndex = entry.pageIndex
+          .clamp(0, document.pages.count - 1)
+          .toInt();
+      final bookmark = document.bookmarks.add(title);
+      bookmark.destination = sf.PdfDestination(document.pages[pageIndex]);
+      bookmark.isExpanded = true;
+    }
+    return _saveSyncfusion(
+      document,
+      'bookmarks',
+      message: 'Saved ${bookmarks.length} bookmark(s).',
+    );
+  }
+
+  Future<PdfOperationResult> insertBlankPages({
+    required PdfPickedFile file,
+    required int beforePage,
+    int count = 1,
+  }) async {
+    if (count < 1) throw ArgumentError('Enter at least one blank page.');
+    final source = _openDocument(file);
+    final output = sf.PdfDocument();
+    final insertAt = beforePage.clamp(0, source.pages.count).toInt();
+    final templateSize = source.pages.count > 0
+        ? source.pages[math.min(insertAt, source.pages.count - 1)].size
+        : const Size(595, 842);
+    for (var index = 0; index < source.pages.count; index++) {
+      if (index == insertAt) {
+        for (var blank = 0; blank < count; blank++) {
+          output.pageSettings.size = templateSize;
+          output.pages.add();
+        }
+      }
+      _copyPage(source, output, index);
+    }
+    if (insertAt >= source.pages.count) {
+      for (var blank = 0; blank < count; blank++) {
+        output.pageSettings.size = templateSize;
+        output.pages.add();
+      }
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'insert_blank',
+      message: 'Inserted $count blank page(s) before page ${insertAt + 1}.',
+    );
+  }
+
+  Future<PdfOperationResult> duplicatePages({
+    required PdfPickedFile file,
+    required List<int> pageIndices,
+  }) async {
+    final source = _openDocument(file);
+    final selected = pageIndices
+        .where((index) => index >= 0 && index < source.pages.count)
+        .toSet();
+    if (selected.isEmpty) {
+      source.dispose();
+      throw ArgumentError('Enter at least one valid page number.');
+    }
+    final output = sf.PdfDocument();
+    for (var index = 0; index < source.pages.count; index++) {
+      _copyPage(source, output, index);
+      if (selected.contains(index)) {
+        _copyPage(source, output, index);
+      }
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'duplicate_pages',
+      message: 'Duplicated ${selected.length} page(s).',
+    );
+  }
+
+  Future<PdfOperationResult> extractPages({
+    required PdfPickedFile file,
+    required List<int> pageIndices,
+  }) async {
+    final source = _openDocument(file);
+    final order = pageIndices
+        .where((index) => index >= 0 && index < source.pages.count)
+        .toList(growable: false);
+    if (order.isEmpty) {
+      source.dispose();
+      throw ArgumentError('Enter at least one valid page number.');
+    }
+    final output = sf.PdfDocument();
+    for (final index in order) {
+      _copyPage(source, output, index);
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'extract_pages',
+      message: 'Extracted ${order.length} page(s).',
+    );
+  }
+
+  Future<PdfOperationResult> addFormField({
+    required PdfPickedFile file,
+    required PdfFormFieldDraft field,
+  }) async {
+    final name = field.name.trim();
+    if (name.isEmpty) throw ArgumentError('Enter a field name.');
+    final document = _openDocument(file);
+    for (var i = 0; i < document.form.fields.count; i++) {
+      if (document.form.fields[i].name == name) {
+        document.dispose();
+        throw ArgumentError('A form field named "$name" already exists.');
+      }
+    }
+    final page = document.pages[_validPage(document, field.pageIndex)];
+    final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 11);
+    switch (field.type) {
+      case PdfFormFieldType.text:
+        document.form.fields.add(
+          sf.PdfTextBoxField(
+            page,
+            name,
+            field.bounds,
+            text: field.value.isEmpty ? null : field.value,
+            font: font,
+          ),
+        );
+      case PdfFormFieldType.checkbox:
+        final checked =
+            field.value.toLowerCase() == 'true' ||
+            field.value == '1' ||
+            field.value.toLowerCase() == 'yes';
+        document.form.fields.add(
+          sf.PdfCheckBoxField(page, name, field.bounds, isChecked: checked),
+        );
+      case PdfFormFieldType.combo:
+        final items = field.options
+            .map((option) => option.trim())
+            .where((option) => option.isNotEmpty)
+            .map((option) => sf.PdfListFieldItem(option, option))
+            .toList(growable: false);
+        document.form.fields.add(
+          sf.PdfComboBoxField(
+            page,
+            name,
+            field.bounds,
+            items: items,
+            editable: true,
+            selectedValue: field.value.isEmpty ? null : field.value,
+            font: font,
+          ),
+        );
+    }
+    return _saveSyncfusion(
+      document,
+      'add_form_field',
+      message: 'Added ${field.type.name} field "$name".',
+    );
+  }
+
+  Future<PdfOperationResult> renameFormField({
+    required PdfPickedFile file,
+    required String oldName,
+    required String newName,
+  }) async {
+    final source = oldName.trim();
+    final target = newName.trim();
+    if (source.isEmpty || target.isEmpty) {
+      throw ArgumentError('Enter both existing and new field names.');
+    }
+    final document = _openDocument(file);
+    sf.PdfField? field;
+    for (var i = 0; i < document.form.fields.count; i++) {
+      final candidate = document.form.fields[i];
+      if (candidate.name == source) {
+        field = candidate;
+        break;
+      }
+    }
+    if (field == null) {
+      document.dispose();
+      throw ArgumentError('Form field "$source" was not found.');
+    }
+    field.name = target;
+    return _saveSyncfusion(
+      document,
+      'rename_form_field',
+      message: 'Renamed "$source" to "$target".',
+    );
+  }
+
+  Future<PdfOperationResult> deleteFormField({
+    required PdfPickedFile file,
+    required String name,
+  }) async {
+    final target = name.trim();
+    if (target.isEmpty) throw ArgumentError('Enter a field name.');
+    final document = _openDocument(file);
+    sf.PdfField? field;
+    for (var i = 0; i < document.form.fields.count; i++) {
+      final candidate = document.form.fields[i];
+      if (candidate.name == target) {
+        field = candidate;
+        break;
+      }
+    }
+    if (field == null) {
+      document.dispose();
+      throw ArgumentError('Form field "$target" was not found.');
+    }
+    document.form.fields.remove(field);
+    return _saveSyncfusion(
+      document,
+      'delete_form_field',
+      message: 'Deleted form field "$target".',
+    );
+  }
+
   Future<PdfOperationResult> _templateCrop(
     PdfPickedFile file, {
     required Rect cropRect,
@@ -869,6 +1613,51 @@ class PdfOperationsService {
       Offset.zero,
       sourcePage.size,
     );
+  }
+
+  String _fileStem(String name) {
+    final base = name.split(RegExp(r'[\\/]')).last;
+    final dot = base.lastIndexOf('.');
+    return dot > 0 ? base.substring(0, dot) : base;
+  }
+
+  sf.PdfColor _pdfColorFromHex(
+    String hex, {
+    List<int> fallback = const [0, 0, 0],
+  }) {
+    final clean = hex.replaceAll('#', '').trim();
+    if (clean.length == 6 || clean.length == 8) {
+      final start = clean.length - 6;
+      final value = int.tryParse(clean.substring(start), radix: 16);
+      if (value != null) {
+        return sf.PdfColor(
+          (value >> 16) & 0xFF,
+          (value >> 8) & 0xFF,
+          value & 0xFF,
+        );
+      }
+    }
+    return sf.PdfColor(fallback[0], fallback[1], fallback[2]);
+  }
+
+  List<({int start, int end, Rect bounds})> _wordSpans(sf.TextLine line) {
+    final spans = <({int start, int end, Rect bounds})>[];
+    var cursor = 0;
+    for (final word in line.wordCollection) {
+      final text = word.text;
+      if (text.isEmpty) continue;
+      var index = line.text.indexOf(text, cursor);
+      if (index < 0) index = line.text.indexOf(text);
+      if (index < 0) index = cursor;
+      final end = math.min(line.text.length, index + text.length);
+      spans.add((
+        start: index,
+        end: math.max(index + 1, end),
+        bounds: word.bounds,
+      ));
+      cursor = end;
+    }
+    return spans;
   }
 
   int _validPage(sf.PdfDocument document, int pageIndex) {

@@ -40,6 +40,7 @@ import 'package:dexor/features/colors/palette_generator/palette_generator_screen
 import 'package:dexor/features/datetime/unix_timestamp/unix_timestamp_screen.dart';
 import 'package:dexor/features/security/password_strength/password_strength_screen.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_models.dart';
+import 'package:dexor/features/pdf_tools/document_scanner_screen.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_screen.dart';
 import 'package:dexor/features/colors/gradient/gradient_screen.dart';
 import 'package:dexor/features/colors/tailwind/tailwind_screen.dart';
@@ -377,6 +378,12 @@ class AppRouter {
         settings: settings,
         builder: (_) =>
             const PdfToolkitScreen(initialTool: PdfToolId.extractText),
+      );
+    }
+    if (name == '/pdf/scan') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DocumentScannerScreen(),
       );
     }
 

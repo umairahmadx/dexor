@@ -28,6 +28,18 @@ void main() {
     expect(find.text('Redaction mode'), findsOneWidget);
   });
 
+  testWidgets('PDF toolkit exposes all new PDF tool chips', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.headerFooter),
+      ),
+    );
+    expect(find.text('Headers & Footers'), findsAtLeastNWidgets(1));
+    expect(find.text('Header left'), findsOneWidget);
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {
@@ -35,7 +47,10 @@ void main() {
     final homeContext = tester.element(find.text('Dexor'));
 
     final entriesToVerify = ToolRegistry.all
-        .where((entry) => !entry.route.startsWith('/pdf/'))
+        .where(
+          (entry) =>
+              !entry.route.startsWith('/pdf/') || entry.route == '/pdf/scan',
+        )
         .toList(growable: false);
     for (final entry in entriesToVerify) {
       Navigator.of(homeContext).pushNamed(entry.route);

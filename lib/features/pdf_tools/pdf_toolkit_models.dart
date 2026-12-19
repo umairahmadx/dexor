@@ -14,23 +14,31 @@ enum PdfToolId {
   imageWatermark,
   textWatermark,
   pageNumbers,
+  headerFooter,
   annotate,
+  stamp,
   eSign,
   protect,
   unlock,
   redact,
+  searchRedact,
   removeWatermark,
   compress,
   extractText,
   extractImages,
   fillForm,
+  formEditor,
   pdfToImages,
   imagesToPdf,
   pdfToTextFile,
   ocr,
+  scan,
+  batch,
   metadata,
   compare,
   flatten,
+  bookmarks,
+  pageTools,
   viewer,
   pickShare,
 }
@@ -40,6 +48,37 @@ enum PdfToolkitSection { organize, edit, security, convert, forms, viewer }
 enum PdfOutputFormat { pdf, png, jpg, txt, zip }
 
 enum PdfFidelityMode { preserveStructure, rasterized }
+
+enum PdfScanPageSize { fitImage, a4, letter }
+
+enum PdfBatchOperation {
+  compress,
+  rotate,
+  watermark,
+  protect,
+  unlock,
+  extractText,
+}
+
+enum PdfAnnotationType {
+  highlight,
+  underline,
+  strikethrough,
+  note,
+  rectangle,
+  ellipse,
+  line,
+  arrow,
+  freehand,
+}
+
+enum PdfPageOperation { insertBlank, duplicate, extract }
+
+enum PdfStampPreset { approved, confidential, draft, reviewed, custom }
+
+enum PdfFormFieldType { text, checkbox, combo }
+
+enum PdfFormEditorAction { add, rename, delete }
 
 class PdfToolkitTool {
   const PdfToolkitTool({
@@ -147,6 +186,67 @@ class PdfMetadata {
   final String creator;
 }
 
+class PdfHeaderFooterConfig {
+  const PdfHeaderFooterConfig({
+    this.headerLeft = '',
+    this.headerCenter = '',
+    this.headerRight = '',
+    this.footerLeft = '',
+    this.footerCenter = 'Page {page} of {pages}',
+    this.footerRight = '',
+    this.skipFirstPage = false,
+    this.margin = 24,
+    this.fontSize = 10,
+  });
+
+  final String headerLeft;
+  final String headerCenter;
+  final String headerRight;
+  final String footerLeft;
+  final String footerCenter;
+  final String footerRight;
+  final bool skipFirstPage;
+  final double margin;
+  final double fontSize;
+}
+
+class PdfBookmarkEntry {
+  const PdfBookmarkEntry({required this.title, required this.pageIndex});
+
+  final String title;
+
+  /// Zero-based page index.
+  final int pageIndex;
+}
+
+class PdfFormFieldDraft {
+  const PdfFormFieldDraft({
+    required this.name,
+    required this.type,
+    required this.pageIndex,
+    required this.bounds,
+    this.value = '',
+    this.options = const <String>[],
+  });
+
+  final String name;
+  final PdfFormFieldType type;
+  final int pageIndex;
+  final Rect bounds;
+  final String value;
+  final List<String> options;
+}
+
+class PdfAnnotationOptions {
+  const PdfAnnotationOptions({
+    this.type = PdfAnnotationType.highlight,
+    this.colorHex = 'FFEB3B',
+  });
+
+  final PdfAnnotationType type;
+  final String colorHex;
+}
+
 const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.create,
@@ -235,9 +335,10 @@ const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.annotate,
     label: 'Annotate PDF',
-    description: 'Add highlight and rectangle notes.',
+    description:
+        'Highlight, underline, strike through, add notes, shapes, arrows, stamps, and freehand marks.',
     section: PdfToolkitSection.edit,
-    tags: ['annotate', 'highlight'],
+    tags: ['annotate', 'highlight', 'note', 'draw', 'shape'],
   ),
   PdfToolkitTool(
     id: PdfToolId.eSign,
@@ -364,6 +465,70 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Open, save, and share outputs.',
     section: PdfToolkitSection.viewer,
     tags: ['share', 'open'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.headerFooter,
+    label: 'Headers & Footers',
+    description:
+        'Add custom headers, footers, dates, document titles, and Page X of Y.',
+    section: PdfToolkitSection.edit,
+    tags: ['header', 'footer', 'page numbers', 'date'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.stamp,
+    label: 'Stamp',
+    description:
+        'Apply Approved, Confidential, Draft, Reviewed, or custom text stamps.',
+    section: PdfToolkitSection.edit,
+    tags: ['stamp', 'approved', 'confidential', 'draft', 'reviewed'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.searchRedact,
+    label: 'Search & Redact',
+    description:
+        'Find and redact every text or regex match across the document.',
+    section: PdfToolkitSection.security,
+    tags: ['redact', 'search', 'regex', 'privacy'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.batch,
+    label: 'Batch PDFs',
+    description:
+        'Compress, rotate, watermark, protect, unlock, or OCR multiple PDFs at once.',
+    section: PdfToolkitSection.organize,
+    tags: ['batch', 'multiple', 'bulk', 'compress', 'ocr'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.bookmarks,
+    label: 'Bookmarks',
+    description:
+        'View, add, rename, reorder, and remove PDF outline bookmarks.',
+    section: PdfToolkitSection.organize,
+    tags: ['bookmark', 'outline', 'toc'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.pageTools,
+    label: 'Page Tools',
+    description:
+        'Insert blank pages, duplicate pages, or extract selected pages into a new PDF.',
+    section: PdfToolkitSection.organize,
+    tags: ['insert', 'blank page', 'duplicate', 'extract pages'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.formEditor,
+    label: 'Form Field Editor',
+    description:
+        'Create, rename, and delete interactive text, checkbox, and combo form fields.',
+    section: PdfToolkitSection.forms,
+    tags: ['form', 'field', 'create', 'rename', 'delete'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.scan,
+    label: 'Scan to PDF',
+    description:
+        'Capture multi-page documents with the camera, auto-crop, enhance, OCR, and export PDF.',
+    section: PdfToolkitSection.convert,
+    tags: ['scan', 'camera', 'document scanner', 'ocr', 'pdf'],
   ),
 ];
 
