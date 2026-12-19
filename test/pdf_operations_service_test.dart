@@ -345,9 +345,14 @@ void main() {
       ),
     );
     final comboFile = _picked('f.pdf', withCombo.bytes);
+    final comboFields = service.listFormFields(comboFile);
     expect(
-      service.listFormFields(comboFile).map((field) => field.name),
+      comboFields.map((field) => field.name),
       containsAll(['customer_name', 'agree', 'plan']),
+    );
+    expect(
+      comboFields.firstWhere((field) => field.name == 'plan').options,
+      containsAll(['Free', 'Pro']),
     );
 
     final renamed = await service.renameFormField(
@@ -792,6 +797,86 @@ void main() {
       pageSizes: const [Size(595, 842), Size(595, 842)],
     );
     expect(a1.message, contains('PDF/A-1b'));
+  });
+
+  test('reads and writes nested bookmark hierarchies', () async {
+    final input = _picked(
+      'nested.pdf',
+      _samplePdf(['Page one', 'Page two', 'Page three']),
+    );
+    final result = await service.writeBookmarks(
+      file: input,
+      bookmarks: const [
+        PdfBookmarkEntry(title: 'Intro', pageIndex: 0),
+        PdfBookmarkEntry(title: 'Sub A', pageIndex: 1, level: 1),
+        PdfBookmarkEntry(title: 'Sub B', pageIndex: 1, level: 1),
+        PdfBookmarkEntry(title: 'Appendix', pageIndex: 2),
+      ],
+    );
+    final bookmarks = service.listBookmarks(
+      _picked('nested.pdf', result.bytes),
+    );
+    expect(bookmarks.length, 4);
+    expect(bookmarks.map((entry) => entry.title), [
+      'Intro',
+      'Sub A',
+      'Sub B',
+      'Appendix',
+    ]);
+    expect(bookmarks.map((entry) => entry.level), [0, 1, 1, 0]);
+    expect(bookmarks[0].pageIndex, 0);
+    expect(bookmarks[1].pageIndex, 1);
+    expect(bookmarks[3].pageIndex, 2);
+  });
+
+  test('adds custom page numbers with position and skip cover', () async {
+    final input = _picked('numbers.pdf', _samplePdf(['One', 'Two', 'Three']));
+    final numbered = await service.addPageNumbers(
+      input,
+      format: 'No. {page}/{pages}',
+      startNumber: 5,
+      skipFirstPage: true,
+      position: PdfPageNumberPosition.topRight,
+      fontSize: 9,
+      margin: 30,
+    );
+    final text = await service.extractText(
+      _picked('numbers.pdf', numbered.bytes),
+    );
+    expect(text, contains('No. 6/3'));
+    expect(text, contains('No. 7/3'));
+    expect(text, isNot(contains('No. 5/3')));
+  });
+
+  test('flattens annotations while keeping form fields editable', () async {
+    final input = _picked('form.pdf', _formPdf());
+    final annotated = await service.annotatePdf(
+      file: input,
+      note: 'Sticky note',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(60, 120, 120, 30),
+      ),
+      type: PdfAnnotationType.note,
+    );
+    final annotatedFile = _picked('form.pdf', annotated.bytes);
+    final highlighted = await service.annotatePdf(
+      file: annotatedFile,
+      note: 'Highlight text',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(40, 40, 120, 20),
+      ),
+      type: PdfAnnotationType.highlight,
+    );
+    final bothFile = _picked('form.pdf', highlighted.bytes);
+    expect(service.listAnnotations(bothFile).length, 2);
+    expect(service.listFormFields(bothFile).single.name, 'full_name');
+
+    final flattened = await service.flattenAnnotations(bothFile);
+    final flatFile = _picked('form.pdf', flattened.bytes);
+    expect(service.listAnnotations(flatFile), isEmpty);
+    expect(service.listFormFields(flatFile).single.name, 'full_name');
   });
 
   test('builds searchable PDF with invisible OCR text layer', () async {

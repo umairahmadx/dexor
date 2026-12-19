@@ -5,6 +5,7 @@ import 'package:file_saver/file_saver.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'pdf_toolkit_models.dart';
@@ -112,6 +113,13 @@ class PdfFileService {
     final file = await writeTempResult(result);
     await SharePlus.instance.share(
       ShareParams(files: [XFile(file.path)], subject: result.saveName),
+    );
+  }
+
+  Future<bool> printResult(PdfOperationResult result) {
+    return Printing.layoutPdf(
+      onLayout: (_) async => result.bytes,
+      name: result.saveName,
     );
   }
 

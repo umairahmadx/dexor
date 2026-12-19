@@ -870,6 +870,12 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (result.format == PdfOutputFormat.pdf)
+                    FilledButton.icon(
+                      onPressed: () => _files.printResult(result),
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Print'),
+                    ),
                   FilledButton.icon(
                     onPressed: () => _files.saveResult(result),
                     icon: const Icon(Icons.save_alt),

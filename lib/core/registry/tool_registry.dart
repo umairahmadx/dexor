@@ -316,7 +316,7 @@ class ToolRegistry {
     _tool(
       'pdf-toolkit',
       'PDF Toolkit',
-      'Scan (perspective, book split, ID card, QR/barcode), create, edit, organize (N-up, booklet, insert PDF, resize, split), links, attachments, annotations, Bates, PDF/A, security, batch, OCR scripts, forms, bookmarks, and share PDFs on device.',
+      'Scan (perspective, book split, ID card, QR/barcode), create, edit, organize (N-up, booklet, insert PDF, resize, split), links, attachments, annotations, Bates, custom page numbers, PDF/A, print, security, batch, OCR scripts, interactive forms, nested bookmarks, and share PDFs on device.',
       Icons.dashboard_customize_outlined,
       'PDF',
       '/pdf/toolkit',
@@ -360,6 +360,9 @@ class ToolRegistry {
         'add-link',
         'insert-pdf',
         'pdfa',
+        'print',
+        'flatten-annotations',
+        'nested-bookmarks',
         'form-editor',
         'batch',
         'permissions',

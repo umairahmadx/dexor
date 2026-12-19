@@ -80,6 +80,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _formFieldReadOnly = false;
   bool _formFieldUpdateBounds = true;
   bool _batesSkipFirstPage = false;
+  PdfPageNumberPosition _pageNumberPosition =
+      PdfPageNumberPosition.bottomCenter;
+  bool _pageNumberSkipFirst = false;
+  int _newBookmarkLevel = 0;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
   PdfPlacement _placement = const PdfPlacement(
@@ -142,6 +146,15 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _insertPdfPagesController = TextEditingController();
   final _linkUrlController = TextEditingController();
   final _linkLabelController = TextEditingController();
+  final _pageNumberFormatController = TextEditingController(
+    text: 'Page {page} of {pages}',
+  );
+  final _pageNumberStartController = TextEditingController(text: '1');
+  final _pageNumberFontSizeController = TextEditingController(text: '10');
+  final _pageNumberMarginController = TextEditingController(text: '25');
+  final Map<String, TextEditingController> _fillControllers = {};
+  final Map<String, bool> _fillCheckValues = {};
+  final Map<String, String> _fillComboValues = {};
   final _signatureController = SignatureController(
     penStrokeWidth: 3,
     penColor: Colors.black,
@@ -214,6 +227,13 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _insertPdfPagesController.dispose();
     _linkUrlController.dispose();
     _linkLabelController.dispose();
+    _pageNumberFormatController.dispose();
+    _pageNumberStartController.dispose();
+    _pageNumberFontSizeController.dispose();
+    _pageNumberMarginController.dispose();
+    for (final controller in _fillControllers.values) {
+      controller.dispose();
+    }
     _signatureController.dispose();
     super.dispose();
   }
@@ -623,8 +643,73 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           ],
         );
       case PdfToolId.pageNumbers:
-        return const Text(
-          'Page numbers are added at the bottom center of every page.',
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _pageNumberFormatController,
+              decoration: const InputDecoration(
+                labelText: 'Number format',
+                helperText: 'Placeholders: {page}, {pages}, {start}, {end}',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _numberField(
+                    _pageNumberStartController,
+                    'Start number',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _numberField(
+                    _pageNumberFontSizeController,
+                    'Font size',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<PdfPageNumberPosition>(
+                    initialValue: _pageNumberPosition,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Position',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final position in PdfPageNumberPosition.values)
+                        DropdownMenuItem(
+                          value: position,
+                          child: Text(position.label),
+                        ),
+                    ],
+                    onChanged: (value) => setState(
+                      () => _pageNumberPosition =
+                          value ?? PdfPageNumberPosition.bottomCenter,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _numberField(_pageNumberMarginController, 'Margin'),
+                ),
+              ],
+            ),
+            CheckboxListTile(
+              value: _pageNumberSkipFirst,
+              onChanged: (value) =>
+                  setState(() => _pageNumberSkipFirst = value ?? false),
+              title: const Text('Skip first page'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
         );
       case PdfToolId.annotate:
         return Column(
@@ -882,17 +967,16 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
             if (_formFields.isNotEmpty) ...[
               const SizedBox(height: 12),
-              for (final field in _formFields)
-                Text('${field.name} (${field.type}) = ${field.value}'),
+              for (final field in _formFields) _buildFormFieldEditor(field),
             ],
             const SizedBox(height: 12),
             TextField(
               controller: _formValuesController,
-              minLines: 4,
-              maxLines: 8,
+              minLines: 3,
+              maxLines: 6,
               decoration: const InputDecoration(
-                labelText: 'Field values',
-                helperText: 'One per line: fieldName=value',
+                labelText: 'Additional field values',
+                helperText: 'Optional fallback: one per line fieldName=value',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -1321,59 +1405,87 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<int>(
+              initialValue: _newBookmarkLevel,
+              decoration: const InputDecoration(
+                labelText: 'New bookmark level',
+                helperText: 'Level 1+ becomes a child of the previous level.',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (var level = 0; level < 5; level++)
+                  DropdownMenuItem(
+                    value: level,
+                    child: Text(
+                      level == 0 ? 'Level 0 (top level)' : 'Level $level',
+                    ),
+                  ),
+              ],
+              onChanged: (value) =>
+                  setState(() => _newBookmarkLevel = value ?? 0),
+            ),
             const SizedBox(height: 8),
             if (_bookmarks.isEmpty)
               const Text('No bookmarks loaded or added yet.')
             else
               for (var index = 0; index < _bookmarks.length; index++)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(_bookmarks[index].title),
-                  subtitle: Text('Page ${_bookmarks[index].pageIndex + 1}'),
-                  trailing: Wrap(
-                    spacing: 0,
-                    children: [
-                      IconButton(
-                        tooltip: 'Move up',
-                        onPressed: index == 0 || _busy
-                            ? null
-                            : () => setState(() {
-                                final item = _bookmarks.removeAt(index);
-                                _bookmarks.insert(index - 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_up),
-                      ),
-                      IconButton(
-                        tooltip: 'Move down',
-                        onPressed: index == _bookmarks.length - 1 || _busy
-                            ? null
-                            : () => setState(() {
-                                final item = _bookmarks.removeAt(index);
-                                _bookmarks.insert(index + 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                      IconButton(
-                        tooltip: 'Rename',
-                        onPressed: _busy
-                            ? null
-                            : () => _editBookmarkDialog(index),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() => _bookmarks.removeAt(index)),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: _bookmarks[index].level.clamp(0, 5) * 14.0,
+                  ),
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(_bookmarks[index].title),
+                    subtitle: Text(
+                      'Page ${_bookmarks[index].pageIndex + 1} · Level ${_bookmarks[index].level}',
+                    ),
+                    trailing: Wrap(
+                      spacing: 0,
+                      children: [
+                        IconButton(
+                          tooltip: 'Move up',
+                          onPressed: index == 0 || _busy
+                              ? null
+                              : () => setState(() {
+                                  final item = _bookmarks.removeAt(index);
+                                  _bookmarks.insert(index - 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                        IconButton(
+                          tooltip: 'Move down',
+                          onPressed: index == _bookmarks.length - 1 || _busy
+                              ? null
+                              : () => setState(() {
+                                  final item = _bookmarks.removeAt(index);
+                                  _bookmarks.insert(index + 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                        IconButton(
+                          tooltip: 'Edit',
+                          onPressed: _busy
+                              ? null
+                              : () => _editBookmarkDialog(index),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete',
+                          onPressed: _busy
+                              ? null
+                              : () =>
+                                    setState(() => _bookmarks.removeAt(index)),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             const SizedBox(height: 8),
             const Text(
-              'Bookmarks are saved as a flat outline in the listed order.',
+              'Levels create nested parent/child bookmarks in listed order.',
             ),
           ],
         );
@@ -1920,6 +2032,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return const Text(
           'Flattening burns form fields and annotations into the page content.',
         );
+      case PdfToolId.flattenAnnotations:
+        return const Text(
+          'Burns comments, markup, and notes into page content while keeping form fields editable.',
+        );
       case PdfToolId.viewer:
         return const Text(
           'Select a PDF with a file path to preview it inside Dexor.',
@@ -1998,6 +2114,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (_result!.format == PdfOutputFormat.pdf)
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _printResult(_result!),
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Print'),
+                ),
               FilledButton.tonalIcon(
                 onPressed: _busy ? null : () => _files.saveResult(_result!),
                 icon: const Icon(Icons.save_alt),
@@ -2246,7 +2368,21 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               : _layerController.text.trim(),
         );
       case PdfToolId.pageNumbers:
-        return _pdf.addPageNumbers(_requirePdf());
+        return _pdf.addPageNumbers(
+          _requirePdf(),
+          format: _pageNumberFormatController.text,
+          startNumber: _parsePositiveInt(
+            _pageNumberStartController.text,
+            fallback: 1,
+          ),
+          skipFirstPage: _pageNumberSkipFirst,
+          position: _pageNumberPosition,
+          fontSize: _parseDouble(
+            _pageNumberFontSizeController.text,
+            fallback: 10,
+          ),
+          margin: _parseDouble(_pageNumberMarginController.text, fallback: 25),
+        );
       case PdfToolId.annotate:
         Uint8List? drawingPng;
         if (_annotationType == PdfAnnotationType.freehand) {
@@ -2316,7 +2452,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.fillForm:
         return _pdf.fillForm(
           file: _requirePdf(),
-          values: _parseKeyValues(_formValuesController.text),
+          values: _collectFormValues(),
           flattenAfterFill: _flattenAfterFill,
         );
       case PdfToolId.pdfToImages:
@@ -2355,6 +2491,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.flatten:
         return _pdf.flattenPdf(_requirePdf());
+      case PdfToolId.flattenAnnotations:
+        return _pdf.flattenAnnotations(_requirePdf());
       case PdfToolId.viewer:
         setState(
           () => _status = _primaryPdf?.path == null
@@ -2635,7 +2773,13 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     final page =
         _parsePositiveInt(_bookmarkPageController.text, fallback: 1) - 1;
     setState(() {
-      _bookmarks.add(PdfBookmarkEntry(title: title, pageIndex: page));
+      _bookmarks.add(
+        PdfBookmarkEntry(
+          title: title,
+          pageIndex: page,
+          level: _newBookmarkLevel.clamp(0, 5),
+        ),
+      );
       _bookmarkTitleController.clear();
       _status = 'Bookmark added. Save bookmarks to write it to the PDF.';
     });
@@ -2644,10 +2788,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   Future<void> _editBookmarkDialog(int index) async {
     var title = _bookmarks[index].title;
     var page = _bookmarks[index].pageIndex + 1;
+    var level = _bookmarks[index].level;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Rename bookmark'),
+        title: const Text('Edit bookmark'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2669,6 +2814,16 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               ),
               onChanged: (value) => page = int.tryParse(value) ?? page,
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: level.toString(),
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Level (0 = top level)',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) => level = int.tryParse(value) ?? level,
+            ),
           ],
         ),
         actions: [
@@ -2688,6 +2843,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         _bookmarks[index] = PdfBookmarkEntry(
           title: title.trim(),
           pageIndex: (page - 1).clamp(0, 100000),
+          level: level.clamp(0, 5),
         );
       });
     }
@@ -2749,6 +2905,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     setState(() => _busy = true);
     try {
       final fields = _pdf.listFormFields(_requirePdf());
+      _prepareFormInputs(fields);
       setState(() {
         _formFields = fields;
         _status = fields.isEmpty
@@ -2760,6 +2917,98 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _prepareFormInputs(List<PdfFormFieldInfo> fields) {
+    for (final controller in _fillControllers.values) {
+      controller.dispose();
+    }
+    _fillControllers.clear();
+    _fillCheckValues.clear();
+    _fillComboValues.clear();
+    for (final field in fields) {
+      if (field.type == 'checkbox') {
+        final value = field.value.toLowerCase();
+        _fillCheckValues[field.name] =
+            value == 'true' || value == '1' || value == 'yes';
+      } else if (field.options.isNotEmpty &&
+          (field.type == 'combo' ||
+              field.type == 'list' ||
+              field.type == 'radio')) {
+        _fillComboValues[field.name] = field.value;
+      } else {
+        _fillControllers[field.name] = TextEditingController(text: field.value);
+      }
+    }
+  }
+
+  Widget _buildFormFieldEditor(PdfFormFieldInfo field) {
+    if (field.type == 'checkbox') {
+      final checked = _fillCheckValues[field.name] ?? false;
+      return CheckboxListTile(
+        value: checked,
+        onChanged: (value) =>
+            setState(() => _fillCheckValues[field.name] = value ?? false),
+        title: Text(field.name),
+        subtitle: const Text('Checkbox'),
+        contentPadding: EdgeInsets.zero,
+      );
+    }
+    if (field.options.isNotEmpty &&
+        (field.type == 'combo' ||
+            field.type == 'list' ||
+            field.type == 'radio')) {
+      final selected = _fillComboValues[field.name] ?? field.value;
+      final active = field.options.contains(selected) ? selected : null;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('${field.name}-$active-${field.options.length}'),
+          initialValue: active,
+          decoration: InputDecoration(
+            labelText: field.name,
+            helperText: field.type,
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (final option in field.options)
+              DropdownMenuItem(value: option, child: Text(option)),
+          ],
+          onChanged: (value) =>
+              setState(() => _fillComboValues[field.name] = value ?? ''),
+        ),
+      );
+    }
+    final controller = _fillControllers.putIfAbsent(
+      field.name,
+      () => TextEditingController(text: field.value),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        decoration: InputDecoration(
+          labelText: field.name,
+          helperText: field.type,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+  }
+
+  Map<String, String> _collectFormValues() {
+    final values = _parseKeyValues(_formValuesController.text);
+    for (final field in _formFields) {
+      if (field.type == 'checkbox' &&
+          _fillCheckValues.containsKey(field.name)) {
+        values[field.name] = (_fillCheckValues[field.name] ?? false).toString();
+      } else if (_fillComboValues.containsKey(field.name)) {
+        values[field.name] = _fillComboValues[field.name] ?? '';
+      } else if (_fillControllers.containsKey(field.name)) {
+        values[field.name] = _fillControllers[field.name]!.text;
+      }
+    }
+    return values;
   }
 
   Future<void> _readMetadata() async {
@@ -2873,6 +3122,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.insertPdf => Icons.playlist_add,
       PdfToolId.addLink => Icons.link,
       PdfToolId.pdfA => Icons.verified_outlined,
+      PdfToolId.flattenAnnotations => Icons.auto_fix_high,
       _ => Icons.play_arrow,
     };
   }
@@ -2893,6 +3143,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.insertPdf => 'Insert pages',
       PdfToolId.addLink => 'Add link',
       PdfToolId.pdfA => 'Export PDF/A',
+      PdfToolId.flattenAnnotations => 'Flatten annotations',
       PdfToolId.pickShare => 'Ready',
       _ => 'Run ${toolForId(tool).label}',
     };
@@ -2998,6 +3249,23 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
 
   double _parseDouble(String raw, {required double fallback}) {
     return double.tryParse(raw.trim()) ?? fallback;
+  }
+
+  Future<void> _printResult(PdfOperationResult result) async {
+    try {
+      final printed = await _files.printResult(result);
+      if (!mounted) return;
+      if (!printed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Printing was cancelled.')),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Print failed: $error')));
+    }
   }
 
   String _formatBytes(int bytes) {

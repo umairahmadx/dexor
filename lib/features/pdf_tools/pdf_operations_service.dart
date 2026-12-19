@@ -300,24 +300,63 @@ class PdfOperationsService {
     );
   }
 
-  Future<PdfOperationResult> addPageNumbers(PdfPickedFile file) async {
+  Future<PdfOperationResult> addPageNumbers(
+    PdfPickedFile file, {
+    String format = 'Page {page} of {pages}',
+    int startNumber = 1,
+    bool skipFirstPage = false,
+    PdfPageNumberPosition position = PdfPageNumberPosition.bottomCenter,
+    double fontSize = 10,
+    double margin = 25,
+  }) async {
+    final pattern = format.trim().isEmpty
+        ? 'Page {page} of {pages}'
+        : format.trim();
     final document = _openDocument(file);
-    final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 10);
     final total = document.pages.count;
+    final size = fontSize.clamp(6.0, 24.0).toDouble();
+    final marginValue = margin.clamp(4.0, 96.0).toDouble();
+    final font = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, size);
+    final brush = sf.PdfSolidBrush(sf.PdfColor(100, 100, 100));
+    final alignment = switch (position) {
+      PdfPageNumberPosition.topLeft ||
+      PdfPageNumberPosition.bottomLeft => sf.PdfTextAlignment.left,
+      PdfPageNumberPosition.topRight ||
+      PdfPageNumberPosition.bottomRight => sf.PdfTextAlignment.right,
+      _ => sf.PdfTextAlignment.center,
+    };
+    var numbered = 0;
     for (var index = 0; index < total; index++) {
+      if (skipFirstPage && index == 0) continue;
       final page = document.pages[index];
+      final pageNumber = startNumber + index;
+      final label = pattern
+          .replaceAll('{page}', '$pageNumber')
+          .replaceAll('{pages}', '$total')
+          .replaceAll('{start}', '$startNumber')
+          .replaceAll('{end}', '${startNumber + total - 1}');
+      final height = size * 1.8;
+      final top = position.isTop
+          ? math.max(2.0, marginValue / 2)
+          : math.max(2.0, page.size.height - marginValue - height);
       page.graphics.drawString(
-        'Page ${index + 1} of $total',
+        label,
         font,
-        brush: sf.PdfSolidBrush(sf.PdfColor(100, 100, 100)),
-        bounds: Rect.fromLTWH(0, page.size.height - 25, page.size.width, 20),
-        format: sf.PdfStringFormat(alignment: sf.PdfTextAlignment.center),
+        brush: brush,
+        bounds: Rect.fromLTWH(
+          marginValue,
+          top,
+          math.max(20.0, page.size.width - marginValue * 2),
+          height,
+        ),
+        format: sf.PdfStringFormat(alignment: alignment),
       );
+      numbered++;
     }
     return _saveSyncfusion(
       document,
       'page_numbers',
-      message: 'Added page numbers.',
+      message: 'Added page numbers to $numbered page(s).',
     );
   }
 
@@ -1220,6 +1259,7 @@ class PdfOperationsService {
           name: field.name ?? 'field_$index',
           type: _fieldType(field),
           value: _fieldValue(field),
+          options: _fieldOptions(field),
         ),
       );
     }
@@ -1327,6 +1367,138 @@ class PdfOperationsService {
       'flatten',
       message: 'Flattened forms and annotations.',
     );
+  }
+
+  Future<PdfOperationResult> flattenAnnotations(PdfPickedFile file) async {
+    final document = _openDocument(file);
+    final noteFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 8);
+    var count = 0;
+    for (var index = 0; index < document.pages.count; index++) {
+      final page = document.pages[index];
+      final annotations = page.annotations;
+      count += annotations.count;
+      for (var i = annotations.count - 1; i >= 0; i--) {
+        final annotation = annotations[i];
+        _flattenAnnotationVisual(page, annotation, noteFont);
+        annotations.remove(annotation);
+      }
+    }
+    return _saveSyncfusion(
+      document,
+      'flatten_annotations',
+      message:
+          'Flattened $count annotation(s); form fields were left editable.',
+    );
+  }
+
+  void _flattenAnnotationVisual(
+    sf.PdfPage page,
+    sf.PdfAnnotation annotation,
+    sf.PdfStandardFont noteFont,
+  ) {
+    final graphics = page.graphics;
+    if (annotation is sf.PdfPopupAnnotation) {
+      final bounds = annotation.bounds;
+      graphics.drawRectangle(
+        brush: sf.PdfSolidBrush(sf.PdfColor(255, 249, 196)),
+        pen: sf.PdfPen(sf.PdfColor(180, 160, 0), width: 1),
+        bounds: bounds,
+      );
+      final noteText = annotation.text.trim();
+      if (noteText.isNotEmpty) {
+        graphics.drawString(
+          noteText,
+          noteFont,
+          brush: sf.PdfSolidBrush(sf.PdfColor(50, 50, 50)),
+          bounds: Rect.fromLTWH(
+            bounds.left + 3,
+            bounds.top + 3,
+            math.max(4.0, bounds.width - 6),
+            math.max(4.0, bounds.height - 6),
+          ),
+          format: sf.PdfStringFormat(
+            lineAlignment: sf.PdfVerticalAlignment.middle,
+          ),
+        );
+      }
+      return;
+    }
+    if (annotation is sf.PdfTextMarkupAnnotation) {
+      final color = annotation.color;
+      final paintColor = sf.PdfColor(color.r, color.g, color.b);
+      final rects = annotation.boundsCollection.isEmpty
+          ? <Rect>[annotation.bounds]
+          : annotation.boundsCollection;
+      final type = annotation.textMarkupAnnotationType;
+      for (final bounds in rects) {
+        if (type == sf.PdfTextMarkupAnnotationType.highlight) {
+          final state = graphics.save();
+          graphics.setTransparency(0.45);
+          graphics.drawRectangle(
+            brush: sf.PdfSolidBrush(paintColor),
+            bounds: bounds,
+          );
+          graphics.restore(state);
+        } else if (type == sf.PdfTextMarkupAnnotationType.underline) {
+          graphics.drawLine(
+            sf.PdfPen(paintColor, width: 1.5),
+            Offset(bounds.left, bounds.bottom),
+            Offset(bounds.right, bounds.bottom),
+          );
+        } else if (type == sf.PdfTextMarkupAnnotationType.strikethrough) {
+          graphics.drawLine(
+            sf.PdfPen(paintColor, width: 1.5),
+            Offset(bounds.left, bounds.center.dy),
+            Offset(bounds.right, bounds.center.dy),
+          );
+        } else {
+          graphics.drawLine(
+            sf.PdfPen(paintColor, width: 1),
+            Offset(bounds.left, bounds.bottom + 2),
+            Offset(bounds.right, bounds.bottom + 2),
+          );
+        }
+      }
+      return;
+    }
+    if (annotation is sf.PdfRectangleAnnotation) {
+      final color = annotation.color;
+      graphics.drawRectangle(
+        pen: sf.PdfPen(
+          sf.PdfColor(color.r, color.g, color.b),
+          width: annotation.border.width <= 0 ? 2 : annotation.border.width,
+        ),
+        bounds: annotation.bounds,
+      );
+      return;
+    }
+    if (annotation is sf.PdfEllipseAnnotation) {
+      final color = annotation.color;
+      graphics.drawEllipse(
+        annotation.bounds,
+        pen: sf.PdfPen(
+          sf.PdfColor(color.r, color.g, color.b),
+          width: annotation.border.width <= 0 ? 2 : annotation.border.width,
+        ),
+      );
+      return;
+    }
+    if (annotation is sf.PdfLineAnnotation) {
+      final points = annotation.linePoints;
+      if (points.length >= 4) {
+        final color = annotation.color;
+        graphics.drawLine(
+          sf.PdfPen(
+            sf.PdfColor(color.r, color.g, color.b),
+            width: annotation.border.width <= 0 ? 2 : annotation.border.width,
+          ),
+          Offset(points[0].toDouble(), points[1].toDouble()),
+          Offset(points[2].toDouble(), points[3].toDouble()),
+        );
+      }
+      return;
+    }
+    // Link annotations and other non-visual annotations have no markup to burn.
   }
 
   Future<PdfOperationResult> searchAndRedact({
@@ -1529,7 +1701,7 @@ class PdfOperationsService {
   List<PdfBookmarkEntry> listBookmarks(PdfPickedFile file) {
     final document = _openDocument(file);
     final entries = <PdfBookmarkEntry>[];
-    void visit(sf.PdfBookmarkBase parent) {
+    void visit(sf.PdfBookmarkBase parent, int level) {
       for (var index = 0; index < parent.count; index++) {
         final bookmark = parent[index];
         var pageIndex = 0;
@@ -1543,15 +1715,19 @@ class PdfOperationsService {
           pageIndex = 0;
         }
         entries.add(
-          PdfBookmarkEntry(title: bookmark.title, pageIndex: pageIndex),
+          PdfBookmarkEntry(
+            title: bookmark.title,
+            pageIndex: pageIndex,
+            level: level,
+          ),
         );
         if (bookmark.count > 0) {
-          visit(bookmark);
+          visit(bookmark, level + 1);
         }
       }
     }
 
-    visit(document.bookmarks);
+    visit(document.bookmarks, 0);
     document.dispose();
     return entries;
   }
@@ -1562,20 +1738,29 @@ class PdfOperationsService {
   }) async {
     final document = _openDocument(file);
     document.bookmarks.clear();
+    final parents = <sf.PdfBookmarkBase>[document.bookmarks];
+    var saved = 0;
     for (final entry in bookmarks) {
       final title = entry.title.trim();
       if (title.isEmpty) continue;
       final pageIndex = entry.pageIndex
           .clamp(0, document.pages.count - 1)
           .toInt();
-      final bookmark = document.bookmarks.add(title);
+      final level = entry.level.clamp(0, parents.length - 1).toInt();
+      while (parents.length > level + 1) {
+        parents.removeLast();
+      }
+      final parent = parents[level];
+      final bookmark = parent.add(title);
       bookmark.destination = sf.PdfDestination(document.pages[pageIndex]);
       bookmark.isExpanded = true;
+      parents.add(bookmark);
+      saved++;
     }
     return _saveSyncfusion(
       document,
       'bookmarks',
-      message: 'Saved ${bookmarks.length} bookmark(s).',
+      message: 'Saved $saved bookmark(s).',
     );
   }
 
@@ -2806,6 +2991,33 @@ class PdfOperationsService {
     if (annotation is sf.PdfPolygonAnnotation) return 'Polygon';
     if (annotation is sf.PdfUriAnnotation) return 'Link';
     return annotation.runtimeType.toString();
+  }
+
+  List<String> _fieldOptions(sf.PdfField field) {
+    try {
+      final List<String> values = [];
+      if (field is sf.PdfComboBoxField || field is sf.PdfListBoxField) {
+        final items = field is sf.PdfComboBoxField
+            ? field.items
+            : (field as sf.PdfListBoxField).items;
+        for (var i = 0; i < items.count; i++) {
+          final item = items[i];
+          final value = item.value.trim().isEmpty
+              ? item.text.trim()
+              : item.value.trim();
+          if (value.isNotEmpty) values.add(value);
+        }
+      } else if (field is sf.PdfRadioButtonListField) {
+        final items = field.items;
+        for (var i = 0; i < items.count; i++) {
+          final value = items[i].value.trim();
+          if (value.isNotEmpty) values.add(value);
+        }
+      }
+      return values;
+    } catch (_) {
+      return const <String>[];
+    }
   }
 
   String _fieldType(sf.PdfField field) {

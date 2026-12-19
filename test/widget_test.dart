@@ -128,6 +128,28 @@ void main() {
     expect(find.text('PDF/A conformance level'), findsOneWidget);
   });
 
+  testWidgets('Custom page numbers and flatten annotations tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.pageNumbers),
+      ),
+    );
+    expect(find.text('Number format'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.flattenAnnotations),
+      ),
+    );
+    expect(
+      find.textContaining('keeping form fields editable'),
+      findsAtLeastNWidgets(1),
+    );
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

@@ -44,6 +44,7 @@ enum PdfToolId {
   metadata,
   compare,
   flatten,
+  flattenAnnotations,
   bookmarks,
   pageTools,
   nUp,
@@ -104,6 +105,31 @@ enum PdfAnnotationType {
 }
 
 enum PdfPageOperation { insertBlank, duplicate, extract }
+
+enum PdfPageNumberPosition {
+  topLeft,
+  topCenter,
+  topRight,
+  bottomLeft,
+  bottomCenter,
+  bottomRight,
+}
+
+extension PdfPageNumberPositionX on PdfPageNumberPosition {
+  String get label => switch (this) {
+    PdfPageNumberPosition.topLeft => 'Top left',
+    PdfPageNumberPosition.topCenter => 'Top center',
+    PdfPageNumberPosition.topRight => 'Top right',
+    PdfPageNumberPosition.bottomLeft => 'Bottom left',
+    PdfPageNumberPosition.bottomCenter => 'Bottom center',
+    PdfPageNumberPosition.bottomRight => 'Bottom right',
+  };
+
+  bool get isTop =>
+      this == PdfPageNumberPosition.topLeft ||
+      this == PdfPageNumberPosition.topCenter ||
+      this == PdfPageNumberPosition.topRight;
+}
 
 enum PdfNUpLayout { twoUpHorizontal, twoUpVertical, fourUp, nineUp, booklet }
 
@@ -300,11 +326,13 @@ class PdfFormFieldInfo {
     required this.name,
     required this.type,
     required this.value,
+    this.options = const <String>[],
   });
 
   final String name;
   final String type;
   final String value;
+  final List<String> options;
 }
 
 class PdfMetadata {
@@ -348,12 +376,19 @@ class PdfHeaderFooterConfig {
 }
 
 class PdfBookmarkEntry {
-  const PdfBookmarkEntry({required this.title, required this.pageIndex});
+  const PdfBookmarkEntry({
+    required this.title,
+    required this.pageIndex,
+    this.level = 0,
+  });
 
   final String title;
 
   /// Zero-based page index.
   final int pageIndex;
+
+  /// Nesting depth in the bookmark tree (0 = top level).
+  final int level;
 }
 
 class PdfFormFieldDraft {
@@ -488,9 +523,10 @@ const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.pageNumbers,
     label: 'Page Numbers',
-    description: 'Add page numbering.',
+    description:
+        'Add custom page numbering with templates, positions, start number, and cover skip.',
     section: PdfToolkitSection.edit,
-    tags: ['number'],
+    tags: ['number', 'page number', 'format', 'position'],
   ),
   PdfToolkitTool(
     id: PdfToolId.annotate,
@@ -618,9 +654,10 @@ const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.fillForm,
     label: 'Fill PDF Form',
-    description: 'Fill supported form fields.',
+    description:
+        'Fill forms interactively with per-field text, checkbox, and dropdown controls.',
     section: PdfToolkitSection.forms,
-    tags: ['form', 'fill'],
+    tags: ['form', 'fill', 'interactive', 'checkbox', 'dropdown'],
   ),
   PdfToolkitTool(
     id: PdfToolId.metadata,
@@ -635,6 +672,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Flatten forms and annotations.',
     section: PdfToolkitSection.forms,
     tags: ['flatten'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.flattenAnnotations,
+    label: 'Flatten Annotations',
+    description:
+        'Burn comments, markup, and notes into page content while keeping form fields editable.',
+    section: PdfToolkitSection.edit,
+    tags: ['flatten', 'annotations', 'comments', 'markup', 'burn'],
   ),
   PdfToolkitTool(
     id: PdfToolId.viewer,
@@ -686,9 +731,9 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.bookmarks,
     label: 'Bookmarks',
     description:
-        'View, add, rename, reorder, and remove PDF outline bookmarks.',
+        'View, add, rename, reorder, nest, and remove PDF outline bookmarks.',
     section: PdfToolkitSection.organize,
-    tags: ['bookmark', 'outline', 'toc'],
+    tags: ['bookmark', 'outline', 'toc', 'nested', 'hierarchy'],
   ),
   PdfToolkitTool(
     id: PdfToolId.pageTools,
