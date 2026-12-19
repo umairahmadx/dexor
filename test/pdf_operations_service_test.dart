@@ -391,6 +391,47 @@ void main() {
     expect(service.pageCount(_picked('owner.pdf', unlocked.bytes)), 1);
   });
 
+  test('builds searchable PDF with invisible OCR text layer', () async {
+    final bytes = _tinyPng(width: 240, height: 360);
+    final result = await service.buildSearchablePdf([
+      PdfSearchablePage(
+        image: _picked('scan_page.jpg', bytes),
+        lines: const [
+          PdfOcrTextLine(
+            text: 'Invoice total 42',
+            bounds: Rect.fromLTWH(30, 60, 180, 24),
+          ),
+          PdfOcrTextLine(
+            text: 'Searchable layer',
+            bounds: Rect.fromLTWH(30, 120, 180, 24),
+          ),
+        ],
+      ),
+    ], pageSize: PdfScanPageSize.a4);
+    expect(result.message, contains('2 OCR line'));
+    final extracted = await service.extractText(
+      _picked('searchable.pdf', result.bytes),
+    );
+    expect(extracted, contains('Invoice total 42'));
+    expect(extracted, contains('Searchable layer'));
+
+    final fit = await service.buildSearchablePdf([
+      PdfSearchablePage(
+        image: _picked('scan_page.jpg', bytes),
+        lines: const [
+          PdfOcrTextLine(
+            text: 'Page text',
+            bounds: Rect.fromLTWH(10, 10, 80, 14),
+          ),
+        ],
+      ),
+    ], pageSize: PdfScanPageSize.fitImage);
+    final document = sf.PdfDocument(inputBytes: fit.bytes);
+    expect(document.pages[0].size.width, closeTo(240, 1));
+    expect(document.pages[0].size.height, closeTo(360, 1));
+    document.dispose();
+  });
+
   test(
     'creates image PDFs with selectable page sizes and image zips',
     () async {

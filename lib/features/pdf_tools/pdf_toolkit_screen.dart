@@ -41,6 +41,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   PdfOutputFormat _imageFormat = PdfOutputFormat.png;
   bool _allPages = true;
   bool _flattenAfterFill = true;
+  bool _searchableOcr = false;
   bool _allowPrinting = true;
   bool _allowCopying = false;
   bool _allowEditing = false;
@@ -785,8 +786,23 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.pdfToTextFile:
         return const Text('Extracted selectable text is saved as a TXT file.');
       case PdfToolId.ocr:
-        return const Text(
-          'Select a PDF scan or one image. OCR uses on-device ML Kit.',
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Select a PDF scan or one image. OCR uses on-device ML Kit.',
+            ),
+            CheckboxListTile(
+              value: _searchableOcr,
+              onChanged: (value) =>
+                  setState(() => _searchableOcr = value ?? false),
+              title: const Text('Create searchable PDF'),
+              subtitle: const Text(
+                'Keeps the page image and adds an invisible selectable text layer.',
+              ),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
         );
       case PdfToolId.compare:
         return const Text(
@@ -1848,6 +1864,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.pdfToTextFile:
         return _pdf.pdfToTextFile(_requirePdf());
       case PdfToolId.ocr:
+        if (_searchableOcr) {
+          if (_primaryPdf != null) {
+            return _pdf.ocrPdfToSearchablePdf(_primaryPdf!);
+          }
+          return _pdf.ocrImageToSearchablePdf(_requireImage());
+        }
         if (_primaryPdf != null) {
           final text = await _pdf.ocrPdf(_primaryPdf!);
           setState(() => _textOutput = text);

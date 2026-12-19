@@ -893,6 +893,297 @@ class PdfOperationsService {
     }
   }
 
+  /// Builds a searchable PDF from page images and OCR line boxes.
+  ///
+  /// Each OCR line is placed as an invisible text layer over the page image so
+  /// text can be selected, searched, and copied while preserving the scan.
+  Future<PdfOperationResult> buildSearchablePdf(
+    List<PdfSearchablePage> pages, {
+    PdfScanPageSize pageSize = PdfScanPageSize.a4,
+    int jpegQuality = 88,
+    double? dpi,
+  }) async {
+    if (pages.isEmpty) {
+      throw ArgumentError('No pages were provided for the searchable PDF.');
+    }
+    final document = pw.Document();
+    var addedPages = 0;
+    var addedLines = 0;
+    for (final page in pages) {
+      final decoded = img.decodeImage(page.image.bytes);
+      if (decoded == null) continue;
+      final imageBytes = Uint8List.fromList(
+        img.encodeJpg(decoded, quality: jpegQuality.clamp(30, 100)),
+      );
+      final pdfImage = pw.MemoryImage(imageBytes);
+
+      late final pdf.PdfPageFormat format;
+      double imageLeft = 0;
+      double imageTop = 0;
+      late final double imageWidth;
+      late final double imageHeight;
+      if (pageSize == PdfScanPageSize.fitImage) {
+        final factor = dpi == null ? 1.0 : 72.0 / dpi;
+        imageWidth = decoded.width * factor;
+        imageHeight = decoded.height * factor;
+        format = pdf.PdfPageFormat(imageWidth, imageHeight);
+      } else {
+        final baseFormat = pageSize == PdfScanPageSize.letter
+            ? pdf.PdfPageFormat.letter
+            : pdf.PdfPageFormat.a4;
+        const margin = 18.0;
+        final availWidth = baseFormat.width - margin * 2;
+        final availHeight = baseFormat.height - margin * 2;
+        final scale = math.min(
+          availWidth / decoded.width,
+          availHeight / decoded.height,
+        );
+        imageWidth = decoded.width * scale;
+        imageHeight = decoded.height * scale;
+        imageLeft = margin + (availWidth - imageWidth) / 2;
+        imageTop = margin + (availHeight - imageHeight) / 2;
+        format = baseFormat;
+      }
+      final scaleX = imageWidth / decoded.width;
+      final scaleY = imageHeight / decoded.height;
+      final placedLines = <_SearchableOcrLine>[];
+      for (final line in page.lines) {
+        final text = line.text.trim();
+        if (text.isEmpty) continue;
+        final bounds = line.bounds;
+        if (bounds.width <= 0 || bounds.height <= 0) continue;
+        final left =
+            imageLeft +
+            bounds.left.clamp(0.0, decoded.width.toDouble()) * scaleX;
+        final top =
+            imageTop +
+            bounds.top.clamp(0.0, decoded.height.toDouble()) * scaleY;
+        final width = math.max(4.0, bounds.width * scaleX);
+        final height = math.max(4.0, bounds.height * scaleY);
+        final fitFont = width / math.max(1, text.length) / 0.48;
+        final fontSize = math.max(4.0, math.min(height * 0.82, fitFont));
+        placedLines.add(
+          _SearchableOcrLine(
+            text: text,
+            left: left,
+            top: top,
+            width: width,
+            height: height,
+            fontSize: fontSize,
+          ),
+        );
+        addedLines++;
+      }
+      document.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: pw.EdgeInsets.zero,
+          build: (context) {
+            final font = pdf.PdfFont.helvetica(context.document);
+            return pw.Stack(
+              children: [
+                pw.Positioned(
+                  left: imageLeft,
+                  top: imageTop,
+                  child: pw.SizedBox(
+                    width: imageWidth,
+                    height: imageHeight,
+                    child: pw.Image(pdfImage, fit: pw.BoxFit.fill),
+                  ),
+                ),
+                for (final line in placedLines)
+                  pw.Positioned(
+                    left: line.left,
+                    top: line.top,
+                    child: pw.CustomPaint(
+                      size: pdf.PdfPoint(line.width, line.height),
+                      painter: (canvas, size) {
+                        canvas.drawString(
+                          font,
+                          line.fontSize,
+                          line.text,
+                          0,
+                          size.y * 0.22,
+                          mode: pdf.PdfTextRenderingMode.invisible,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      );
+      addedPages++;
+    }
+    if (addedPages == 0) {
+      throw ArgumentError('Could not decode any of the selected images.');
+    }
+    return _result(
+      'searchable_ocr',
+      await document.save(),
+      PdfOutputFormat.pdf,
+      message:
+          'Created searchable PDF for $addedPages page(s) with $addedLines OCR line(s).',
+    );
+  }
+
+  /// Runs on-device OCR on an image and returns a searchable PDF.
+  Future<PdfOperationResult> ocrImageToSearchablePdf(
+    PdfPickedFile image, {
+    PdfScanPageSize pageSize = PdfScanPageSize.a4,
+    int jpegQuality = 88,
+  }) async {
+    final lines = await _ocrLinesForImage(image);
+    return buildSearchablePdf(
+      [PdfSearchablePage(image: image, lines: lines)],
+      pageSize: pageSize,
+      jpegQuality: jpegQuality,
+    );
+  }
+
+  /// Runs on-device OCR on multiple images and returns one searchable PDF.
+  Future<PdfOperationResult> ocrImagesToSearchablePdf(
+    List<PdfPickedFile> images, {
+    PdfScanPageSize pageSize = PdfScanPageSize.a4,
+    int jpegQuality = 88,
+  }) async {
+    if (images.isEmpty) throw ArgumentError('Select at least one image.');
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final tempDir = await getTemporaryDirectory();
+    final pages = <PdfSearchablePage>[];
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    try {
+      for (var index = 0; index < images.length; index++) {
+        final image = images[index];
+        final tempFile = File(
+          '${tempDir.path}/dexor_search_ocr_${stamp}_$index${_imageExtension(image)}',
+        );
+        try {
+          await tempFile.writeAsBytes(image.bytes, flush: true);
+          final result = await recognizer.processImage(
+            InputImage.fromFile(tempFile),
+          );
+          pages.add(
+            PdfSearchablePage(
+              image: image,
+              lines: _linesFromRecognizedText(result),
+            ),
+          );
+        } finally {
+          if (await tempFile.exists()) await tempFile.delete();
+        }
+      }
+    } finally {
+      await recognizer.close();
+    }
+    return buildSearchablePdf(
+      pages,
+      pageSize: pageSize,
+      jpegQuality: jpegQuality,
+    );
+  }
+
+  /// Rasterizes a PDF, runs on-device OCR, and rebuilds it as a searchable PDF.
+  Future<PdfOperationResult> ocrPdfToSearchablePdf(
+    PdfPickedFile file, {
+    double dpi = 200,
+    int jpegQuality = 88,
+  }) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final tempDir = await getTemporaryDirectory();
+    final pages = <PdfSearchablePage>[];
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    var page = 0;
+    try {
+      await for (final raster in Printing.raster(file.bytes, dpi: dpi)) {
+        final png = await raster.toPng();
+        final tempFile = File(
+          '${tempDir.path}/dexor_search_ocr_${stamp}_$page.png',
+        );
+        try {
+          await tempFile.writeAsBytes(png, flush: true);
+          final result = await recognizer.processImage(
+            InputImage.fromFile(tempFile),
+          );
+          pages.add(
+            PdfSearchablePage(
+              image: PdfPickedFile(
+                name: 'ocr_page_${page + 1}.png',
+                bytes: png,
+              ),
+              lines: _linesFromRecognizedText(result),
+            ),
+          );
+        } finally {
+          if (await tempFile.exists()) await tempFile.delete();
+        }
+        page++;
+      }
+    } finally {
+      await recognizer.close();
+    }
+    if (pages.isEmpty) {
+      throw ArgumentError('Could not rasterize any pages from the PDF.');
+    }
+    return buildSearchablePdf(
+      pages,
+      pageSize: PdfScanPageSize.fitImage,
+      jpegQuality: jpegQuality,
+      dpi: dpi,
+    );
+  }
+
+  Future<List<PdfOcrTextLine>> _ocrLinesForImage(PdfPickedFile image) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final tempDir = await getTemporaryDirectory();
+    final tempFile = File(
+      '${tempDir.path}/dexor_ocr_lines_${DateTime.now().microsecondsSinceEpoch}${_imageExtension(image)}',
+    );
+    try {
+      await tempFile.writeAsBytes(image.bytes, flush: true);
+      final result = await recognizer.processImage(
+        InputImage.fromFile(tempFile),
+      );
+      return _linesFromRecognizedText(result);
+    } finally {
+      await recognizer.close();
+      if (await tempFile.exists()) await tempFile.delete();
+    }
+  }
+
+  String _imageExtension(PdfPickedFile image) {
+    final bytes = image.bytes;
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return '.png';
+    }
+    if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8) {
+      return '.jpg';
+    }
+    final dot = image.name.lastIndexOf('.');
+    if (dot >= 0 && dot < image.name.length - 1) {
+      return image.name.substring(dot).toLowerCase();
+    }
+    return '.png';
+  }
+
+  List<PdfOcrTextLine> _linesFromRecognizedText(RecognizedText result) {
+    final lines = <PdfOcrTextLine>[];
+    for (final block in result.blocks) {
+      for (final line in block.lines) {
+        final text = line.text.trim();
+        final box = line.boundingBox;
+        if (text.isEmpty || box.width <= 0 || box.height <= 0) continue;
+        lines.add(PdfOcrTextLine(text: text, bounds: box));
+      }
+    }
+    return lines;
+  }
+
   List<PdfFormFieldInfo> listFormFields(
     PdfPickedFile file, {
     String? password,
@@ -1877,4 +2168,22 @@ class PdfOperationsService {
       // Unsupported field values are skipped so one bad field does not abort the fill.
     }
   }
+}
+
+class _SearchableOcrLine {
+  const _SearchableOcrLine({
+    required this.text,
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.fontSize,
+  });
+
+  final String text;
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+  final double fontSize;
 }

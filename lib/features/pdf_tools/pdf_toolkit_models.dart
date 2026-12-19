@@ -237,6 +237,22 @@ class PdfFormFieldDraft {
   final List<String> options;
 }
 
+class PdfOcrTextLine {
+  const PdfOcrTextLine({required this.text, required this.bounds});
+
+  final String text;
+
+  /// Pixel bounding box in the source page image.
+  final Rect bounds;
+}
+
+class PdfSearchablePage {
+  const PdfSearchablePage({required this.image, required this.lines});
+
+  final PdfPickedFile image;
+  final List<PdfOcrTextLine> lines;
+}
+
 class PdfAnnotationOptions {
   const PdfAnnotationOptions({
     this.type = PdfAnnotationType.highlight,
@@ -420,9 +436,10 @@ const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.ocr,
     label: 'OCR',
-    description: 'Recognize text from scans or images.',
+    description:
+        'Recognize text from scans or images, with optional searchable PDF output.',
     section: PdfToolkitSection.convert,
-    tags: ['ocr', 'scan'],
+    tags: ['ocr', 'scan', 'searchable pdf', 'text layer'],
   ),
   PdfToolkitTool(
     id: PdfToolId.compare,
@@ -526,9 +543,17 @@ const pdfToolkitTools = <PdfToolkitTool>[
     id: PdfToolId.scan,
     label: 'Scan to PDF',
     description:
-        'Capture multi-page documents with the camera, auto-crop, enhance, OCR, and export PDF.',
+        'Capture multi-page documents with perspective flattening, auto-crop, enhance, OCR, searchable PDF, and JPG export.',
     section: PdfToolkitSection.convert,
-    tags: ['scan', 'camera', 'document scanner', 'ocr', 'pdf'],
+    tags: [
+      'scan',
+      'camera',
+      'document scanner',
+      'perspective',
+      'ocr',
+      'searchable pdf',
+      'pdf',
+    ],
   ),
 ];
 

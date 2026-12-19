@@ -50,6 +50,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   ScanMode _mode = ScanMode.document;
   ScanFilter _filter = ScanFilter.magicColor;
   bool _autoCrop = true;
+  bool _autoPerspective = true;
   PdfScanPageSize _pageSize = PdfScanPageSize.a4;
   int _jpegQuality = 88;
 
@@ -159,16 +160,24 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   }
 
   Future<void> _addPageBytes(Uint8List bytes) async {
-    final prepared = ScanProcessor.prepare(bytes);
+    var prepared = ScanProcessor.prepare(bytes);
+    var flattened = false;
+    if (_autoPerspective) {
+      final quad = ScanProcessor.detectNormalizedQuad(prepared);
+      if (quad != null) {
+        prepared = ScanProcessor.warpPerspective(prepared, quad);
+        flattened = true;
+      }
+    }
     final item = ScanPageItem(
       baseBytes: prepared,
       filter: _filter,
-      autoCrop: _autoCrop,
+      autoCrop: _autoCrop && !flattened,
     );
     item.displayBytes = ScanProcessor.process(
       prepared,
       filter: _filter,
-      autoCrop: _autoCrop,
+      autoCrop: item.autoCrop,
     );
     if (mounted) {
       setState(() => _pages.add(item));
@@ -385,6 +394,34 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     );
   }
 
+  Future<void> _showPerspectiveDialog(int index) async {
+    final page = _pages[index];
+    final initial =
+        ScanProcessor.detectNormalizedQuad(page.baseBytes) ??
+        ScanQuad.fullFrame;
+    final quad = await showDialog<ScanQuad>(
+      context: context,
+      builder: (_) =>
+          _PerspectiveDialog(imageBytes: page.baseBytes, initial: initial),
+    );
+    if (quad == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final warped = ScanProcessor.warpPerspective(page.baseBytes, quad);
+      if (!mounted) return;
+      setState(() {
+        page.baseBytes = warped;
+        page.autoCrop = false;
+        _reprocess(index);
+        _status = 'Perspective flattened for page ${index + 1}.';
+      });
+    } catch (error) {
+      _snack('Could not flatten perspective: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _ocrPage(int index) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -511,6 +548,35 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
       await _handleResult(result);
     } catch (error) {
       _snack('Could not save images: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportSearchablePdf() async {
+    if (_pages.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _status = 'Recognizing text for searchable PDF…';
+    });
+    try {
+      final files = <PdfPickedFile>[
+        for (var index = 0; index < _pages.length; index++)
+          PdfPickedFile(
+            name: 'scan_page_${index + 1}.jpg',
+            bytes: _pages[index].displayBytes,
+          ),
+      ];
+      final result = await _pdf.ocrImagesToSearchablePdf(
+        files,
+        pageSize: _pageSize,
+        jpegQuality: _jpegQuality,
+      );
+      if (!mounted) return;
+      setState(() => _status = result.message ?? 'Searchable PDF ready.');
+      await _handleResult(result);
+    } catch (error) {
+      _snack('Could not create searchable PDF: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -700,6 +766,15 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                   onSelected: _busy
                       ? null
                       : (value) => setState(() => _autoCrop = value),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  avatar: const Icon(Icons.transform, size: 18),
+                  label: const Text('Auto flatten'),
+                  selected: _autoPerspective,
+                  onSelected: _busy
+                      ? null
+                      : (value) => setState(() => _autoPerspective = value),
                 ),
                 const SizedBox(width: 8),
                 for (final filter in ScanFilter.values)
@@ -975,6 +1050,11 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                   label: Text('Create PDF (${_pages.length})'),
                 ),
                 FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _exportSearchablePdf,
+                  icon: const Icon(Icons.find_in_page_outlined),
+                  label: const Text('Searchable PDF'),
+                ),
+                FilledButton.tonalIcon(
                   onPressed: _busy ? null : _exportImages,
                   icon: const Icon(Icons.image_outlined),
                   label: const Text('Save JPGs'),
@@ -1085,6 +1165,13 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                                 : (value) => _setPageAutoCrop(index, value),
                           ),
                           IconButton.outlined(
+                            tooltip: 'Flatten perspective',
+                            onPressed: _busy
+                                ? null
+                                : () => _showPerspectiveDialog(index),
+                            icon: const Icon(Icons.transform, size: 18),
+                          ),
+                          IconButton.outlined(
                             tooltip: 'Rotate left',
                             onPressed: _busy
                                 ? null
@@ -1141,6 +1228,214 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
       ),
     );
   }
+}
+
+class _PerspectiveDialog extends StatefulWidget {
+  const _PerspectiveDialog({required this.imageBytes, required this.initial});
+
+  final Uint8List imageBytes;
+  final ScanQuad initial;
+
+  @override
+  State<_PerspectiveDialog> createState() => _PerspectiveDialogState();
+}
+
+class _PerspectiveDialogState extends State<_PerspectiveDialog> {
+  late ScanQuad _quad = widget.initial;
+  double? _aspectRatio;
+
+  @override
+  void initState() {
+    super.initState();
+    final dims = ScanProcessor.imageDimensions(widget.imageBytes);
+    if (dims != null && dims.$1 > 0 && dims.$2 > 0) {
+      _aspectRatio = dims.$1 / dims.$2;
+    } else {
+      _aspectRatio = 1;
+    }
+  }
+
+  void _moveCorner(int index, Offset delta, Size boxSize) {
+    if (boxSize.width <= 0 || boxSize.height <= 0) return;
+    final point = _quad.points[index];
+    final moved = Offset(
+      (point.dx + delta.dx / boxSize.width).clamp(0.0, 1.0),
+      (point.dy + delta.dy / boxSize.height).clamp(0.0, 1.0),
+    );
+    setState(() {
+      _quad = switch (index) {
+        0 => _quad.copyWith(topLeft: moved),
+        1 => _quad.copyWith(topRight: moved),
+        2 => _quad.copyWith(bottomRight: moved),
+        _ => _quad.copyWith(bottomLeft: moved),
+      };
+    });
+  }
+
+  void _autoDetect() {
+    setState(() {
+      _quad =
+          ScanProcessor.detectNormalizedQuad(widget.imageBytes) ??
+          ScanQuad.fullFrame;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Flatten perspective'),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Drag the four corners to match the document edges.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320, maxHeight: 340),
+              child: AspectRatio(
+                aspectRatio: _aspectRatio ?? 1,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size = Size(
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    );
+                    final points = _quad.points;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(
+                              widget.imageBytes,
+                              fit: BoxFit.fill,
+                              gaplessPlayback: true,
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: _PerspectiveOverlayPainter(_quad),
+                            ),
+                          ),
+                        ),
+                        for (var index = 0; index < points.length; index++)
+                          Positioned(
+                            left: points[index].dx * size.width - 14,
+                            top: points[index].dy * size.height - 14,
+                            child: GestureDetector(
+                              onPanUpdate: (details) =>
+                                  _moveCorner(index, details.delta, size),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: theme.colorScheme.onPrimary,
+                                    width: 2,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      blurRadius: 4,
+                                      color: Colors.black38,
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  Icons.open_with,
+                                  size: 14,
+                                  color: theme.colorScheme.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _autoDetect,
+                  icon: const Icon(Icons.auto_fix_high, size: 18),
+                  label: const Text('Auto detect'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => _quad = ScanQuad.fullFrame),
+                  icon: const Icon(Icons.crop_free, size: 18),
+                  label: const Text('Reset'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_quad),
+          child: const Text('Apply flatten'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PerspectiveOverlayPainter extends CustomPainter {
+  const _PerspectiveOverlayPainter(this.quad);
+
+  final ScanQuad quad;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = [
+      for (final point in quad.points)
+        Offset(point.dx * size.width, point.dy * size.height),
+    ];
+    final path = Path()..addPolygon(points, true);
+    final outer = Path()
+      ..addRect(Offset.zero & size)
+      ..addPath(path, Offset.zero)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(
+      outer,
+      Paint()..color = Colors.black.withValues(alpha: 0.38),
+    );
+    final line = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawPath(path, line);
+    final guide = Paint()
+      ..color = Colors.white24
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawLine(points[0], points[1], guide);
+    canvas.drawLine(points[1], points[2], guide);
+    canvas.drawLine(points[2], points[3], guide);
+    canvas.drawLine(points[3], points[0], guide);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PerspectiveOverlayPainter oldDelegate) =>
+      oldDelegate.quad != quad;
 }
 
 class _ScannerOverlayPainter extends CustomPainter {

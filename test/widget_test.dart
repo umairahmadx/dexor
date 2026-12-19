@@ -40,6 +40,19 @@ void main() {
     expect(find.text('Header left'), findsOneWidget);
   });
 
+  testWidgets('OCR tool exposes searchable PDF option', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.ocr)),
+    );
+    expect(find.text('Create searchable PDF'), findsOneWidget);
+    expect(
+      find.textContaining('invisible selectable text layer'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

@@ -114,12 +114,13 @@ PDF** scanner:
 
 | Area | Capabilities |
 | --- | --- |
-| **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
+| **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, automatic **perspective flattening** with draggable 4-corner manual editor, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR, **searchable PDF with invisible OCR text layer**, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
 | **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT. |
 | **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, duplicate pages, extract selected pages. |
 | **Edit & annotate** | Add text/image, text/image watermarks (with layer removal), page numbers, headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, eSign signatures. |
 | **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, compress. |
 | **Forms & metadata** | Fill and flatten forms, form field editor (add text/checkbox/combo fields, rename, delete), read/edit metadata, bookmark/outline editor (load/add/rename/reorder/delete), compare PDFs. |
+| **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
 | **Batch & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text into a ZIP, built-in PDF viewer, OCR, save/share/open. |
 
 ### Security (4)
@@ -240,9 +241,10 @@ The test suite covers:
 - PDF operations service behavior (create, merge, split, rotate, metadata, forms,
   password protection and granular permissions, all annotation types, stamps,
   headers/footers, search & regex redaction, batch ZIP operations, bookmarks,
-  insert/duplicate/extract pages, form field add/rename/delete, scan PDF sizes/image ZIPs)
-- Scan processor tests (EXIF-safe preparation, auto-crop detection, filters, rotation,
-  normalized cropping)
+  insert/duplicate/extract pages, form field add/rename/delete, scan PDF sizes/image ZIPs,
+  searchable PDF invisible-text-layer generation and extraction)
+- Scan processor tests (EXIF-safe preparation, auto-crop detection, perspective
+  quad detection/homography warp, filters, rotation, normalized cropping)
 - Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF

@@ -433,7 +433,7 @@ class ToolRegistry {
     _tool(
       'scan-to-pdf',
       'Scan to PDF',
-      'Scan documents with camera, crop, filter, OCR, and export PDF or JPG.',
+      'Scan documents with perspective flattening, crop, filters, OCR, searchable PDF, and JPG export.',
       Icons.document_scanner_outlined,
       'PDF',
       '/pdf/scan',
@@ -448,6 +448,8 @@ class ToolRegistry {
         'lens',
         'whiteboard',
         'id',
+        'perspective',
+        'searchable',
       ],
       isNew: true,
     ),

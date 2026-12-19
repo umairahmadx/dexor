@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-
 import 'package:dexor/features/pdf_tools/scan_processor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -49,6 +48,45 @@ void main() {
       expect(processed.height, 260);
     });
 
+    test('detects and flattens a tilted document quadrilateral', () {
+      final source = _tiltedDocumentJpeg();
+      final quad = ScanProcessor.detectNormalizedQuad(source);
+      expect(quad, isNotNull);
+      expect(quad!.topLeft.dx, closeTo(0.2, 0.06));
+      expect(quad.topLeft.dy, closeTo(0.08, 0.06));
+      expect(quad.bottomRight.dx, closeTo(0.8, 0.06));
+      expect(quad.bottomRight.dy, closeTo(0.92, 0.06));
+      expect(quad.isNearFullFrame, isFalse);
+
+      final flattenedBytes = ScanProcessor.warpPerspective(source, quad);
+      final flattened = img.decodeImage(flattenedBytes)!;
+      expect(flattened.width, inInclusiveRange(120, 150));
+      expect(flattened.height, inInclusiveRange(180, 220));
+      final corner = flattened.getPixel(4, 4);
+      final center = flattened.getPixel(
+        flattened.width ~/ 2,
+        flattened.height ~/ 2,
+      );
+      expect((corner.r + corner.g + corner.b) / 3, greaterThan(150));
+      expect((center.r + center.g + center.b) / 3, greaterThan(150));
+    });
+
+    test('rejects degenerate perspective corners', () {
+      final source = _jpeg(width: 120, height: 120);
+      expect(
+        () => ScanProcessor.warpPerspective(
+          source,
+          const ScanQuad(
+            topLeft: Offset(0.5, 0.5),
+            topRight: Offset(0.5, 0.5),
+            bottomRight: Offset(0.5, 0.5),
+            bottomLeft: Offset(0.5, 0.5),
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rotates, crops normalized bounds, and applies filters', () {
       final source = _jpeg(width: 120, height: 80);
       final rotated = img.decodeImage(
@@ -94,6 +132,30 @@ void main() {
       }
     });
   });
+}
+
+Uint8List _tiltedDocumentJpeg() {
+  final image = img.Image(width: 200, height: 260);
+  img.fill(image, color: img.ColorRgb8(18, 18, 18));
+  img.fillPolygon(
+    image,
+    vertices: [
+      img.Point(40, 20),
+      img.Point(170, 35),
+      img.Point(160, 240),
+      img.Point(25, 225),
+    ],
+    color: img.ColorRgb8(238, 235, 225),
+  );
+  img.fillRect(
+    image,
+    x1: 60,
+    y1: 80,
+    x2: 145,
+    y2: 170,
+    color: img.ColorRgb8(220, 220, 210),
+  );
+  return Uint8List.fromList(img.encodeJpg(image, quality: 95));
 }
 
 Uint8List _jpeg({
