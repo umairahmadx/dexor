@@ -50,6 +50,10 @@ import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart
 import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
 import 'package:dexor/features/image/image_stitcher/image_stitcher_screen.dart';
 import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
+import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
+import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
+import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
+import 'package:dexor/features/image/image_histogram/image_histogram_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -641,6 +645,46 @@ void main() {
         ),
       );
       expect(find.text('Markdown content'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Base85, HTTP status, cron builder, histogram, PDF text extraction render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Base85Screen()));
+      expect(find.text('Base85 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Base85 variant'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HttpStatusScreen()));
+      expect(find.text('HTTP Status Codes'), findsAtLeastNWidgets(1));
+      expect(find.text('Search status code or name'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CronBuilderScreen()));
+      expect(find.text('Cron Expression Builder'), findsAtLeastNWidgets(1));
+      expect(find.text('Preset'), findsOneWidget);
+      expect(find.text('Generated cron expression'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageHistogramScreen()));
+      expect(find.text('Image Histogram'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Image'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.extractTextPages),
+        ),
+      );
+      expect(find.text('Text or pattern'), findsOneWidget);
+      expect(find.text('Whole words only'), findsOneWidget);
+      expect(
+        find.textContaining('Only pages whose text matches'),
+        findsOneWidget,
+      );
     },
   );
 

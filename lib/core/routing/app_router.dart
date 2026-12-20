@@ -31,6 +31,10 @@ import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.da
 import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
 import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
 import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
+import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
+import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
+import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
+import 'package:dexor/features/image/image_histogram/image_histogram_screen.dart';
 import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
 import 'package:dexor/features/image/image_stitcher/image_stitcher_screen.dart';
 import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
@@ -119,6 +123,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/encode/base85') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base85Screen(),
+      );
+    }
+
+    if (name == '/dev/http-status') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HttpStatusScreen(),
+      );
+    }
+
+    if (name == '/datetime/cron-builder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CronBuilderScreen(),
+      );
+    }
+
+    if (name == '/image/histogram') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageHistogramScreen(),
       );
     }
 

@@ -708,6 +708,63 @@ class PdfOperationsService {
     );
   }
 
+  Future<PdfOperationResult> extractPagesMatchingText(
+    PdfPickedFile file, {
+    required String query,
+    bool useRegex = false,
+    bool caseSensitive = false,
+    bool wholeWord = false,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Enter text or a pattern to match pages.');
+    }
+    final document = _openDocument(file);
+    final total = document.pages.count;
+    if (total == 0) {
+      document.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final extractor = sf.PdfTextExtractor(document);
+    final matched = <int>{};
+    for (var index = 0; index < total; index++) {
+      final text = extractor.extractText(
+        startPageIndex: index,
+        endPageIndex: index,
+      );
+      if (_textMatchesQuery(
+        text,
+        trimmed,
+        useRegex: useRegex,
+        caseSensitive: caseSensitive,
+        wholeWord: wholeWord,
+      )) {
+        matched.add(index);
+      }
+    }
+    if (matched.isEmpty) {
+      document.dispose();
+      final copy = _openDocument(file);
+      return _saveSyncfusion(
+        copy,
+        'extract_text_pages',
+        message: 'No pages matched "$trimmed".',
+      );
+    }
+    final output = sf.PdfDocument();
+    for (var index = 0; index < total; index++) {
+      if (matched.contains(index)) {
+        _copyPage(document, output, index);
+      }
+    }
+    document.dispose();
+    return _saveSyncfusion(
+      output,
+      'extract_text_pages',
+      message: 'Extracted ${matched.length} page(s) matching "$trimmed".',
+    );
+  }
+
   /// Returns the fraction of pixels darker than the background threshold.
   double pageInkCoverage(img.Image image, {int thresholdPercent = 96}) {
     if (image.width == 0 || image.height == 0) return 0;

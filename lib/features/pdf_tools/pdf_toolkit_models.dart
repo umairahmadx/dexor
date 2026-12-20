@@ -13,6 +13,7 @@ enum PdfToolId {
   deletePages,
   removeBlankPages,
   removeTextPages,
+  extractTextPages,
   rotate,
   rearrange,
   crop,
@@ -569,6 +570,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Delete every page whose text matches a query, whole word, or regular expression.',
     section: PdfToolkitSection.organize,
     tags: ['remove', 'delete', 'pages', 'text', 'search', 'regex', 'cleanup'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.extractTextPages,
+    label: 'Extract Pages by Text',
+    description:
+        'Keep only pages whose text matches a query, whole word, or regular expression.',
+    section: PdfToolkitSection.organize,
+    tags: ['extract', 'keep', 'pages', 'text', 'search', 'regex', 'filter'],
   ),
   PdfToolkitTool(
     id: PdfToolId.rotate,

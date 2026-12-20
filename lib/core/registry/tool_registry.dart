@@ -146,6 +146,15 @@ class ToolRegistry {
       ['escape', 'unescape', 'json', 'sql', 'javascript', 'xml', 'csv'],
     ),
     _tool(
+      'http-status',
+      'HTTP Status Codes',
+      'Search an offline reference of HTTP 1xx–5xx status codes and descriptions.',
+      Icons.http,
+      'Dev Tools',
+      '/dev/http-status',
+      ['http', 'status', 'code', 'reference', 'rest', 'api'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -665,6 +674,16 @@ class ToolRegistry {
       ['image', 'stitch', 'join', 'merge', 'vertical', 'horizontal'],
     ),
 
+    _tool(
+      'image-histogram',
+      'Image Histogram',
+      'Inspect RGB and luminance histograms with channel statistics and clipping percentages.',
+      Icons.show_chart,
+      'Image',
+      '/image/histogram',
+      ['image', 'histogram', 'levels', 'rgb', 'exposure', 'luminance'],
+    ),
+
     // PDF tools.
     _tool(
       'pdf-toolkit',
@@ -984,6 +1003,15 @@ class ToolRegistry {
       ['base58', 'bitcoin', 'encode', 'decode'],
     ),
     _tool(
+      'base85',
+      'Base85 Encoder/Decoder',
+      'Encode and decode text using Adobe Ascii85 or RFC 1924 Z85 Base85.',
+      Icons.code,
+      'Encoding',
+      '/encode/base85',
+      ['base85', 'ascii85', 'z85', 'rfc1924', 'encode', 'decode'],
+    ),
+    _tool(
       'cipher',
       'Text Cipher',
       'Encode or decode text with ROT13, ROT47, Caesar shift, and Atbash ciphers.',
@@ -1067,6 +1095,15 @@ class ToolRegistry {
       'Date / Time',
       '/datetime/duration',
       ['duration', 'interval', 'elapsed'],
+    ),
+    _tool(
+      'cron-builder',
+      'Cron Expression Builder',
+      'Build 5-field cron expressions from presets or editable fields with a human-readable description.',
+      Icons.calendar_today_outlined,
+      'Date / Time',
+      '/datetime/cron-builder',
+      ['cron', 'builder', 'schedule', 'expression', 'generator'],
     ),
     _tool(
       'date-calculator',

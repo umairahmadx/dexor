@@ -46,6 +46,10 @@ import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart
 import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
 import 'package:dexor/features/image/core/tools/image_stitcher.dart';
 import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
+import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
+import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
+import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
+import 'package:dexor/features/image/core/tools/image_histogram.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -3264,6 +3268,236 @@ Colors: #fff, #3B82F6, #1234567.
       expect(() => generatePassphrase(wordCount: 21), throwsArgumentError);
       expect(() => generatePassphrase(wordList: const []), throwsArgumentError);
       expect(() => passphraseEntropyBits(wordListSize: 1), throwsArgumentError);
+    });
+  });
+
+  group('Base85 Encoder/Decoder', () {
+    test('encodes and decodes Ascii85 values and wrappers', () {
+      expect(ascii85Encode([]), '');
+      expect(ascii85Encode(utf8.encode('Hello')), '87cURDZ');
+      expect(utf8.decode(ascii85Decode('87cURDZ')), 'Hello');
+      expect(ascii85Decode(''), isEmpty);
+      expect(ascii85Encode([0, 0, 0, 0, ...utf8.encode('Hello')]), 'z87cURDZ');
+      expect(ascii85Decode('z'), [0, 0, 0, 0]);
+      expect(ascii85Decode('z87cURDZ'), [0, 0, 0, 0, ...utf8.encode('Hello')]);
+      expect(utf8.decode(ascii85Decode('<~87cURDZ~>')), 'Hello');
+      expect(utf8.decode(ascii85Decode(' 87cU RDZ \n')), 'Hello');
+
+      final sample = <int>[
+        0,
+        1,
+        2,
+        255,
+        254,
+        0,
+        0,
+        0,
+        0,
+        83,
+        84,
+        85,
+        86,
+        87,
+        0,
+        0,
+        0,
+        1,
+      ];
+      expect(ascii85Decode(ascii85Encode(sample)), sample);
+
+      expect(() => ascii85Decode('v'), throwsFormatException);
+      expect(() => ascii85Decode('!'), throwsFormatException);
+      expect(() => ascii85Decode('!z'), throwsFormatException);
+      expect(() => ascii85Decode('<~abc'), throwsFormatException);
+      expect(() => ascii85Decode('abc~>'), throwsFormatException);
+      expect(() => ascii85Decode('uuuuu'), throwsFormatException);
+    });
+
+    test('encodes and decodes RFC 1924 / Z85 values', () {
+      final vector = [0x86, 0x4F, 0xD2, 0x6F, 0xB5, 0x59, 0xF7, 0x5B];
+      expect(z85Encode(vector), 'HelloWorld');
+      expect(z85Decode('HelloWorld'), vector);
+      expect(z85Encode([]), '');
+      expect(z85Decode(''), isEmpty);
+
+      final textBytes = utf8.encode('Test');
+      expect(utf8.decode(z85Decode(z85Encode(textBytes))), 'Test');
+      expect(z85Decode('HelloWorld 12345'.split(' ').first), vector);
+      expect(z85Encode(const [0, 0, 0, 0]), '00000');
+      expect(z85Decode('00000'), [0, 0, 0, 0]);
+
+      expect(() => z85Encode(utf8.encode('abc')), throwsFormatException);
+      expect(() => z85Decode('abcd'), throwsFormatException);
+      expect(() => z85Decode('~~~~~'), throwsFormatException);
+      expect(() => z85Decode('#####'), throwsFormatException);
+    });
+  });
+
+  group('HTTP Status Codes', () {
+    test('looks up and filters status codes', () {
+      expect(httpStatusCodes.length, greaterThanOrEqualTo(60));
+      final ok = lookupHttpStatus(200);
+      expect(ok?.name, 'OK');
+      expect(ok?.statusClass, 2);
+      expect(lookupHttpStatus(404)?.name, 'Not Found');
+      expect(lookupHttpStatus(418)?.name, contains('teapot'));
+      expect(lookupHttpStatus(999), isNull);
+
+      final all = filterHttpStatuses('');
+      expect(all.length, httpStatusCodes.length);
+      final notFound = filterHttpStatuses('not found');
+      expect(notFound.map((status) => status.code), contains(404));
+      final redirects = filterHttpStatuses('redirect');
+      expect(redirects.map((status) => status.code), containsAll([307, 308]));
+      final class5 = filterHttpStatuses('', statusClass: 5);
+      expect(class5, isNotEmpty);
+      expect(class5.every((status) => status.statusClass == 5), isTrue);
+      final tooMany = filterHttpStatuses('too', statusClass: 4);
+      expect(tooMany.map((status) => status.code), contains(429));
+      expect(filterHttpStatuses('zzzz-no-match'), isEmpty);
+    });
+  });
+
+  group('Cron Expression Builder', () {
+    test('builds expressions from fields and presets', () {
+      expect(
+        buildCronExpression(
+          minute: ' */15 ',
+          hour: '*',
+          dayOfMonth: '*',
+          month: '*',
+          dayOfWeek: '*',
+        ),
+        '*/15 * * * *',
+      );
+      expect(
+        buildCronExpression(
+          minute: '0',
+          hour: '9',
+          dayOfMonth: '*',
+          month: '*',
+          dayOfWeek: '1-5',
+        ),
+        '0 9 * * 1-5',
+      );
+      expect(() => buildCronExpression(minute: ''), throwsArgumentError);
+      expect(() => buildCronExpression(month: '1 2'), throwsArgumentError);
+      expect(cronPresets.length, greaterThanOrEqualTo(9));
+      final weekday = cronPresets.firstWhere(
+        (preset) => preset.label == 'Every weekday at 09:00',
+      );
+      expect(weekday.expression, '0 9 * * 1-5');
+      expect(
+        cronPresets.every((preset) => preset.expression.split(' ').length == 5),
+        isTrue,
+      );
+    });
+
+    test('describes common cron schedules', () {
+      expect(describeCronExpression('* * * * *'), 'Every minute');
+      expect(describeCronExpression('*/5 * * * *'), 'Every 5 minutes');
+      expect(describeCronExpression('0 * * * *'), 'Every hour');
+      expect(
+        describeCronExpression('15 * * * *'),
+        'At minute 15 of every hour',
+      );
+      expect(describeCronExpression('0 0 * * *'), 'Every day at 00:00');
+      expect(
+        describeCronExpression('0 9 * * 1-5'),
+        'At 09:00, Monday through Friday',
+      );
+      expect(describeCronExpression('30 8 * * 1'), 'At 08:30 every Monday');
+      expect(
+        describeCronExpression('0 12 15 * *'),
+        'On day 15 of every month at 12:00',
+      );
+      expect(describeCronExpression('0 0 1 1 *'), 'On January 1 at 00:00');
+      expect(
+        describeCronExpression('5 4 * * 2,4'),
+        'Custom schedule: 5 4 * * 2,4',
+      );
+      expect(describeCronExpression('bad'), 'Custom schedule: bad');
+    });
+  });
+
+  group('Image Histogram', () {
+    img.Image colorImage() {
+      final image = img.Image(width: 2, height: 2);
+      image.setPixelRgb(0, 0, 0, 0, 0);
+      image.setPixelRgb(1, 0, 255, 255, 255);
+      image.setPixelRgb(0, 1, 255, 0, 0);
+      image.setPixelRgb(1, 1, 0, 0, 255);
+      return image;
+    }
+
+    test('computes RGB and luminance histograms and statistics', () {
+      final result = ImageHistogram.analyze(colorImage());
+      expect(result.totalPixels, 4);
+      expect(result.sampledWidth, 2);
+      expect(result.sampledHeight, 2);
+      expect(result.red.counts[0], 2);
+      expect(result.red.counts[255], 2);
+      expect(result.red.minValue, 0);
+      expect(result.red.maxValue, 255);
+      expect(result.red.mean, 127.5);
+      expect(result.green.counts[0], 3);
+      expect(result.green.counts[255], 1);
+      expect(result.green.minValue, 0);
+      expect(result.green.maxValue, 255);
+      expect(result.green.mean, 63.75);
+      expect(result.blue.counts[0], 2);
+      expect(result.blue.counts[255], 2);
+      expect(result.blue.mean, 127.5);
+      expect(result.luminance.counts[0], 1);
+      expect(result.luminance.counts[29], 1);
+      expect(result.luminance.counts[76], 1);
+      expect(result.luminance.counts[255], 1);
+      expect(result.luminance.mean, 90);
+      expect(result.red.counts.reduce((a, b) => a + b), 4);
+      expect(result.green.counts.reduce((a, b) => a + b), 4);
+      expect(result.blue.counts.reduce((a, b) => a + b), 4);
+      expect(result.luminance.counts.reduce((a, b) => a + b), 4);
+      expect(result.red.blackRatio(4), 0.5);
+      expect(result.red.whiteRatio(4), 0.5);
+      expect(result.red.peakCount, 2);
+    });
+
+    test('handles black, transparent, sampled, and invalid images', () {
+      final black = img.Image(width: 2, height: 1);
+      img.fill(black, color: img.ColorRgb8(0, 0, 0));
+      final blackResult = ImageHistogram.analyze(black);
+      expect(blackResult.totalPixels, 2);
+      expect(blackResult.red.counts[0], 2);
+      expect(blackResult.red.mean, 0);
+      expect(blackResult.red.minValue, 0);
+      expect(blackResult.red.maxValue, 0);
+      expect(blackResult.luminance.counts[0], 2);
+
+      final transparent = img.Image(width: 2, height: 1, numChannels: 4);
+      img.fill(transparent, color: img.ColorRgba8(0, 0, 0, 0));
+      transparent.setPixelRgba(0, 0, 255, 0, 0, 255);
+      final transparentResult = ImageHistogram.analyze(transparent);
+      expect(transparentResult.totalPixels, 1);
+      expect(transparentResult.red.counts[255], 1);
+
+      final large = img.Image(width: 300, height: 100);
+      img.fill(large, color: img.ColorRgb8(255, 255, 255));
+      final sampled = ImageHistogram.analyze(large, maxSampleDimension: 100);
+      expect(sampled.sampledWidth, 100);
+      expect(sampled.sampledHeight, 33);
+      expect(sampled.totalPixels, 3300);
+      expect(sampled.red.counts[255], 3300);
+
+      final bytes = Uint8List.fromList(img.encodePng(colorImage()));
+      expect(ImageHistogram.analyzeBytes(bytes).totalPixels, 4);
+      expect(
+        () => ImageHistogram.analyzeBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageHistogram.analyze(colorImage(), maxSampleDimension: 0),
+        throwsArgumentError,
+      );
     });
   });
 }
