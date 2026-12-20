@@ -68,6 +68,11 @@ import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.da
 import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
 import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
 import 'package:dexor/features/audio/wav_bit_depth/wav_bit_depth_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_formatter/graphql_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_parser_screen.dart';
+import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
+import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
+import 'package:dexor/features/audio/wav_resampler/wav_resampler_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1279,6 +1284,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavBitDepthScreen(),
+      );
+    }
+
+    if (name == '/dev/graphql') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GraphQlFormatterScreen(),
+      );
+    }
+
+    if (name == '/dev/user-agent') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UserAgentParserScreen(),
+      );
+    }
+
+    if (name == '/converters/scientific-notation') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ScientificNotationScreen(),
+      );
+    }
+
+    if (name == '/image/base64') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageBase64Screen(),
+      );
+    }
+
+    if (name == '/audio/wav-resampler') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavResamplerScreen(),
       );
     }
 

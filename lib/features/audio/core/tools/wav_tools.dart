@@ -867,3 +867,92 @@ Uint8List convertWavBitDepth(
   );
   return _buildWav(converted, output);
 }
+
+/// Resamples a PCM or IEEE float WAV file with linear interpolation.
+Uint8List resampleWav(Uint8List bytes, {required int targetSampleRate}) {
+  if (targetSampleRate <= 0 || targetSampleRate > 1000000) {
+    throw ArgumentError('Target sample rate must be between 1 and 1000000 Hz.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Resampling supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.sampleRate == targetSampleRate) {
+    return Uint8List.fromList(bytes);
+  }
+  final outputFrameCount =
+      (parsed.frameCount * targetSampleRate / parsed.sampleRate).round();
+  if (outputFrameCount < 1) {
+    throw ArgumentError(
+      'Target sample rate produces no output frames for this WAV.',
+    );
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final targetBlockAlign = parsed.channels * bytesPerSample;
+  final output = Uint8List(outputFrameCount * targetBlockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < outputFrameCount; frame++) {
+    final numerator = frame * parsed.sampleRate;
+    final index0 = numerator ~/ targetSampleRate;
+    final remainder = numerator % targetSampleRate;
+    final frac = remainder / targetSampleRate;
+    final index1 = index0 + 1 < parsed.frameCount
+        ? index0 + 1
+        : parsed.frameCount - 1;
+    final offset0 = index0 * parsed.blockAlign;
+    final offset1 = index1 * parsed.blockAlign;
+    final outputOffset = frame * targetBlockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample0 = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset0 + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      double interpolated;
+      if (index0 == index1 || frac == 0) {
+        interpolated = sample0;
+      } else {
+        final sample1 = _readNormalizedSample(
+          parsed.dataBytes,
+          inputView,
+          offset1 + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+        interpolated = sample0 + (sample1 - sample0) * frac;
+      }
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        interpolated,
+      );
+    }
+  }
+  final resampled = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: targetSampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: targetBlockAlign,
+    byteRate: targetSampleRate * targetBlockAlign,
+    fmtPayload: _buildPcmFmtPayload(
+      parsed.audioFormat,
+      parsed.channels,
+      targetSampleRate,
+      parsed.bitsPerSample,
+    ),
+    dataBytes: output,
+  );
+  return _buildWav(resampled, output);
+}

@@ -108,6 +108,11 @@ import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.da
 import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
 import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
 import 'package:dexor/features/audio/wav_bit_depth/wav_bit_depth_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_formatter/graphql_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_parser_screen.dart';
+import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
+import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
+import 'package:dexor/features/audio/wav_resampler/wav_resampler_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1267,6 +1272,46 @@ void main() {
       expect(find.text('Pick WAV'), findsOneWidget);
       expect(find.text('Target format'), findsOneWidget);
       expect(find.text('Convert Format'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'GraphQL, User-Agent, scientific notation, image Base64, and WAV resampler render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: GraphQlFormatterScreen()),
+      );
+      expect(find.text('GraphQL Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('GraphQL input'), findsOneWidget);
+      expect(find.text('Formatted GraphQL'), findsOneWidget);
+      expect(find.text('Minify'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UserAgentParserScreen()));
+      expect(find.text('User-Agent Parser'), findsAtLeastNWidgets(1));
+      expect(find.text('User-Agent string'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ScientificNotationScreen()),
+      );
+      expect(
+        find.text('Scientific Notation Converter'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Number input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageBase64Screen()));
+      expect(find.text('Image to Base64'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavResamplerScreen()));
+      expect(find.text('WAV Resampler'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Target sample rate (Hz)'), findsOneWidget);
+      expect(find.text('Resample WAV'), findsOneWidget);
     },
   );
 

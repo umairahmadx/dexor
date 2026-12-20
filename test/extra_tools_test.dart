@@ -93,6 +93,10 @@ import 'package:dexor/features/developer_tools/yaml_formatter/yaml_formatter_scr
 import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.dart';
 import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
 import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_formatter/graphql_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_parser_screen.dart';
+import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
+import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6557,6 +6561,126 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('resamples WAV files with linear interpolation', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final source = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [0, 16384]),
+      );
+      final sourceInfo = inspectWav(source);
+      expect(sourceInfo.sampleRate, 8000);
+      expect(sourceInfo.frameCount, 2);
+      expect(resampleWav(source, targetSampleRate: 8000), source);
+
+      final up = resampleWav(source, targetSampleRate: 16000);
+      final upInfo = inspectWav(up);
+      expect(upInfo.sampleRate, 16000);
+      expect(upInfo.frameCount, 4);
+      expect(upInfo.bitsPerSample, 16);
+      expect(upInfo.byteRate, 32000);
+      expect(
+        upInfo.durationSeconds,
+        closeTo(sourceInfo.durationSeconds, 1e-12),
+      );
+      expect(decode16(up), [0, 8192, 16384, 16384]);
+
+      final downSource = buildWav(
+        sampleRate: 16000,
+        data: encode16(const [0, 8192, 16384, 8192]),
+      );
+      final down = resampleWav(downSource, targetSampleRate: 8000);
+      final downInfo = inspectWav(down);
+      expect(downInfo.sampleRate, 8000);
+      expect(downInfo.frameCount, 2);
+      expect(
+        downInfo.durationSeconds,
+        closeTo(inspectWav(downSource).durationSeconds, 1e-12),
+      );
+      expect(decode16(down), [0, 16384]);
+
+      final stereoSource = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [1000, -1000, 3000, -3000]),
+      );
+      final stereoUp = resampleWav(stereoSource, targetSampleRate: 16000);
+      final stereoInfo = inspectWav(stereoUp);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.blockAlign, 4);
+      expect(stereoInfo.frameCount, 4);
+      expect(stereoInfo.dataSizeBytes, 16);
+      expect(decode16(stereoUp), [
+        1000,
+        -1000,
+        2000,
+        -2000,
+        3000,
+        -3000,
+        3000,
+        -3000,
+      ]);
+
+      final floatBytes = ByteData(8)
+        ..setFloat32(0, 0.0, Endian.little)
+        ..setFloat32(4, 1.0, Endian.little);
+      final floatSource = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatBytes.buffer.asUint8List(),
+      );
+      final floatUp = resampleWav(floatSource, targetSampleRate: 16000);
+      final floatInfo = inspectWav(floatUp);
+      expect(floatInfo.formatName, 'IEEE Float');
+      expect(floatInfo.frameCount, 4);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatUp.sublist(44)),
+      );
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.5, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), 1.0);
+
+      expect(
+        () => resampleWav(source, targetSampleRate: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => resampleWav(source, targetSampleRate: -8000),
+        throwsArgumentError,
+      );
+      expect(
+        () => resampleWav(source, targetSampleRate: 2000000),
+        throwsArgumentError,
+      );
+      expect(
+        () => resampleWav(buildWav(data: const []), targetSampleRate: 44100),
+        throwsArgumentError,
+      );
+      expect(
+        () => resampleWav(
+          buildWav(sampleRate: 8000, data: encode16(const [0])),
+          targetSampleRate: 100,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => resampleWav(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+          targetSampleRate: 16000,
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -7435,6 +7559,478 @@ REPLACE INTO logs VALUES (4, 'last');
       expect(textToNatoPhonetic(''), '');
       expect(textToNatoPhonetic('   '), '');
       expect(textToNatoPhonetic('---'), '');
+    });
+  });
+  group('GraphQL Formatter', () {
+    test('formats queries, fragments, aliases, directives, and comments', () {
+      const query = 'query GetUser(\$id: ID!) { user(id: \$id) { id name } }';
+      expect(
+        formatGraphQl(query),
+        'query GetUser(\$id: ID!) {\n'
+        '  user(id: \$id) {\n'
+        '    id\n'
+        '    name\n'
+        '  }\n'
+        '}',
+      );
+      expect(
+        minifyGraphQl(query),
+        'query GetUser(\$id:ID!){user(id:\$id){id name}}',
+      );
+
+      const complex = '''
+# Fetch a user
+query UserCard(\$id: ID!, \$withEmail: Boolean = false) {
+  profile: user(id: \$id) @include(if: \$withEmail) {
+    id
+    ...UserFields
+    ... on Admin { role }
+  }
+  search(filter: { term: "ada", active: true }) { id }
+}
+fragment UserFields on User { name email }
+''';
+      expect(
+        formatGraphQl(complex),
+        '# Fetch a user\n'
+        'query UserCard(\$id: ID!, \$withEmail: Boolean = false) {\n'
+        '  profile: user(id: \$id) @include(if: \$withEmail) {\n'
+        '    id\n'
+        '    ...UserFields\n'
+        '    ... on Admin {\n'
+        '      role\n'
+        '    }\n'
+        '  }\n'
+        '  search(filter: {term: "ada", active: true}) {\n'
+        '    id\n'
+        '  }\n'
+        '}\n'
+        'fragment UserFields on User {\n'
+        '  name\n'
+        '  email\n'
+        '}',
+      );
+      expect(
+        minifyGraphQl(complex),
+        'query UserCard(\$id:ID! \$withEmail:Boolean=false)'
+        '{profile:user(id:\$id)@include(if:\$withEmail){id ...UserFields '
+        '... on Admin{role}} search(filter:{term:"ada" active:true}){id}} '
+        'fragment UserFields on User{name email}',
+      );
+
+      expect(formatGraphQl('query { empty { } }'), 'query {\n  empty {}\n}');
+      expect(
+        minifyGraphQl('query { f(s: """a "quoted" text""", n: -1.5e2) }'),
+        'query{f(s:"""a "quoted" text""" n:-1.5e2)}',
+      );
+      expect(formatGraphQl(''), '');
+      expect(minifyGraphQl('  # only a comment'), '');
+      expect(
+        formatGraphQl('query { field(arg: [1, 2, 3]) { id } }'),
+        'query {\n  field(arg: [1, 2, 3]) {\n    id\n  }\n}',
+      );
+    });
+
+    test('rejects malformed GraphQL tokens', () {
+      expect(
+        () => formatGraphQl('query { field(arg: "unterminated) }'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatGraphQl('query { field(arg: """unterminated) }'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatGraphQl('query { field(arg: 01) }'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatGraphQl('query { field(arg: -) }'),
+        throwsFormatException,
+      );
+      expect(() => formatGraphQl('query { field; }'), throwsFormatException);
+      expect(
+        () => minifyGraphQl('query { field(arg: 1.2.3) }'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('User-Agent Parser', () {
+    test(
+      'parses desktop and mobile browsers, engines, and operating systems',
+      () {
+        const chrome =
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+            'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 '
+            'Safari/537.36';
+        final chromeResult = parseUserAgent(chrome);
+        expect(chromeResult.raw, chrome);
+        expect(chromeResult.browserName, 'Chrome');
+        expect(chromeResult.browserVersion, '120.0.0.0');
+        expect(chromeResult.engineName, 'Blink');
+        expect(chromeResult.engineVersion, '120.0.0.0');
+        expect(chromeResult.osName, 'Windows');
+        expect(chromeResult.osVersion, '10/11');
+        expect(chromeResult.deviceType, 'Desktop');
+        expect(chromeResult.isBot, isFalse);
+        expect(chromeResult.vendor, '');
+        expect(chromeResult.model, '');
+
+        final safariIphone = parseUserAgent(
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 '
+          'Mobile/15E148 Safari/604.1',
+        );
+        expect(safariIphone.browserName, 'Safari');
+        expect(safariIphone.browserVersion, '17.2');
+        expect(safariIphone.engineName, 'WebKit');
+        expect(safariIphone.engineVersion, '605.1.15');
+        expect(safariIphone.osName, 'iOS');
+        expect(safariIphone.osVersion, '17.2');
+        expect(safariIphone.deviceType, 'Mobile');
+        expect(safariIphone.vendor, 'Apple');
+        expect(safariIphone.model, 'iPhone');
+
+        final safariMac = parseUserAgent(
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 '
+          'Safari/605.1.15',
+        );
+        expect(safariMac.browserName, 'Safari');
+        expect(safariMac.osName, 'macOS');
+        expect(safariMac.osVersion, '10.15.7');
+        expect(safariMac.deviceType, 'Desktop');
+
+        final firefox = parseUserAgent(
+          'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:121.0) '
+          'Gecko/20100101 Firefox/121.0',
+        );
+        expect(firefox.browserName, 'Firefox');
+        expect(firefox.browserVersion, '121.0');
+        expect(firefox.engineName, 'Gecko');
+        expect(firefox.engineVersion, '20100101');
+        expect(firefox.osName, 'Linux');
+        expect(firefox.deviceType, 'Desktop');
+
+        final edge = parseUserAgent(
+          'Mozilla/5.0 (Windows NT 6.1; Win64; x64) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 '
+          'Safari/537.36 Edg/120.0.0.0',
+        );
+        expect(edge.browserName, 'Edge');
+        expect(edge.browserVersion, '120.0.0.0');
+        expect(edge.engineName, 'Blink');
+        expect(edge.engineVersion, '120.0.0.0');
+        expect(edge.osName, 'Windows');
+        expect(edge.osVersion, '7');
+
+        final opera = parseUserAgent(
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 '
+          'Safari/537.36 OPR/105.0.0.0',
+        );
+        expect(opera.browserName, 'Opera');
+        expect(opera.browserVersion, '105.0.0.0');
+        expect(opera.engineVersion, '119.0.0.0');
+
+        final samsung = parseUserAgent(
+          'Mozilla/5.0 (Linux; Android 13; SM-X710 Build/TP1A.220624.014) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'SamsungBrowser/23.0 Chrome/115.0.0.0 Safari/537.36',
+        );
+        expect(samsung.browserName, 'Samsung Internet');
+        expect(samsung.browserVersion, '23.0');
+        expect(samsung.osName, 'Android');
+        expect(samsung.osVersion, '13');
+        expect(samsung.deviceType, 'Tablet');
+        expect(samsung.vendor, 'Samsung');
+        expect(samsung.model, 'SM-X710');
+      },
+    );
+
+    test('parses Android phones, bots, clients, and rejects empty input', () {
+      final pixel = parseUserAgent(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro Build/AP2A.240805.005; '
+        'wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+        'Chrome/126.0.6478.122 Mobile Safari/537.36',
+      );
+      expect(pixel.browserName, 'Chrome');
+      expect(pixel.browserVersion, '126.0.6478.122');
+      expect(pixel.engineName, 'Blink');
+      expect(pixel.osName, 'Android');
+      expect(pixel.osVersion, '14');
+      expect(pixel.deviceType, 'Mobile');
+      expect(pixel.vendor, 'Google');
+      expect(pixel.model, 'Pixel 8 Pro');
+
+      final googlebot = parseUserAgent(
+        'Mozilla/5.0 (compatible; Googlebot/2.1; '
+        '+http://www.google.com/bot.html)',
+      );
+      expect(googlebot.isBot, isTrue);
+      expect(googlebot.browserName, 'Googlebot');
+      expect(googlebot.browserVersion, '2.1');
+      expect(googlebot.deviceType, 'Bot');
+      expect(googlebot.engineName, 'Unknown');
+      expect(googlebot.osName, 'Unknown');
+
+      final curl = parseUserAgent('curl/8.4.0');
+      expect(curl.isBot, isTrue);
+      expect(curl.browserName, 'curl');
+      expect(curl.browserVersion, '8.4.0');
+      expect(curl.deviceType, 'Bot');
+
+      final custom = parseUserAgent('MyClient/3.2');
+      expect(custom.isBot, isFalse);
+      expect(custom.browserName, 'MyClient');
+      expect(custom.browserVersion, '3.2');
+      expect(custom.deviceType, 'Unknown');
+
+      expect(() => parseUserAgent(''), throwsFormatException);
+      expect(() => parseUserAgent('   '), throwsFormatException);
+    });
+  });
+
+  group('Scientific Notation Converter', () {
+    test('converts decimals, scientific, engineering, and E-notation', () {
+      final decimal = convertScientificNotation('1234.5');
+      expect(decimal.decimal, '1234.5');
+      expect(decimal.scientific, '1.2345 × 10^3');
+      expect(decimal.engineering, '1.2345 × 10^3');
+      expect(decimal.eNotation, '1.2345e3');
+      expect(decimal.mantissa, '1.2345');
+      expect(decimal.exponent, 3);
+
+      final small = convertScientificNotation('0.00045');
+      expect(small.decimal, '0.00045');
+      expect(small.scientific, '4.5 × 10^-4');
+      expect(small.engineering, '450 × 10^-6');
+      expect(small.eNotation, '4.5e-4');
+      expect(small.mantissa, '4.5');
+      expect(small.exponent, -4);
+
+      final expForm = convertScientificNotation('1.23 × 10^4');
+      expect(expForm.decimal, '12300');
+      expect(expForm.scientific, '1.23 × 10^4');
+      expect(expForm.engineering, '12.3 × 10^3');
+      expect(expForm.eNotation, '1.23e4');
+      expect(expForm.mantissa, '1.23');
+      expect(expForm.exponent, 4);
+
+      final avogadro = convertScientificNotation('6.022e23');
+      expect(avogadro.scientific, '6.022 × 10^23');
+      expect(avogadro.engineering, '602.2 × 10^21');
+      expect(avogadro.decimal.length, 24);
+      expect(avogadro.decimal, startsWith('6022'));
+      expect(avogadro.decimal, endsWith('0'));
+
+      final negative = convertScientificNotation('-0.0000012');
+      expect(negative.decimal, '-0.0000012');
+      expect(negative.scientific, '-1.2 × 10^-6');
+      expect(negative.engineering, '-1.2 × 10^-6');
+      expect(negative.eNotation, '-1.2e-6');
+      expect(negative.mantissa, '-1.2');
+      expect(negative.exponent, -6);
+
+      final half = convertScientificNotation('.5');
+      expect(half.decimal, '0.5');
+      expect(half.scientific, '5 × 10^-1');
+      expect(half.engineering, '500 × 10^-3');
+      expect(half.eNotation, '5e-1');
+      expect(half.exponent, -1);
+
+      final grouped = convertScientificNotation('1,234.50');
+      expect(grouped.decimal, '1234.5');
+      expect(grouped.scientific, '1.2345 × 10^3');
+      expect(grouped.exponent, 3);
+
+      final underscored = convertScientificNotation('12_345');
+      expect(underscored.decimal, '12345');
+      expect(underscored.scientific, '1.2345 × 10^4');
+      expect(underscored.engineering, '12.345 × 10^3');
+
+      final upper = convertScientificNotation('-42E+2');
+      expect(upper.decimal, '-4200');
+      expect(upper.scientific, '-4.2 × 10^3');
+      expect(upper.engineering, '-4.2 × 10^3');
+      expect(upper.eNotation, '-4.2e3');
+      expect(upper.mantissa, '-4.2');
+      expect(upper.exponent, 3);
+
+      final trailingDot = convertScientificNotation('12.');
+      expect(trailingDot.decimal, '12');
+      expect(trailingDot.scientific, '1.2 × 10^1');
+
+      for (final zero in ['0', '0.000', '-0.0e5', '+0']) {
+        final result = convertScientificNotation(zero);
+        expect(result.decimal, '0');
+        expect(result.scientific, '0 × 10^0');
+        expect(result.engineering, '0 × 10^0');
+        expect(result.eNotation, '0e0');
+        expect(result.mantissa, '0');
+        expect(result.exponent, 0);
+      }
+
+      final huge = convertScientificNotation('1e1000');
+      expect(huge.exponent, 1000);
+      expect(huge.decimal.length, 1001);
+    });
+
+    test('rejects invalid scientific notation input', () {
+      for (final invalid in [
+        '',
+        '   ',
+        'abc',
+        '12..3',
+        '1e',
+        '1e2.5',
+        '1e1001',
+        '1 × 10^',
+        'NaN',
+        'Infinity',
+      ]) {
+        expect(
+          () => convertScientificNotation(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(
+        () => convertScientificNotation(List.filled(2001, '1').join()),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image to Base64', () {
+    test('detects MIME types from magic bytes and file extensions', () {
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList([
+            0x89,
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            ...List<int>.filled(8, 0),
+          ]),
+          fileName: 'photo.jpg',
+        ),
+        'image/png',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0]),
+          fileName: 'photo.png',
+        ),
+        'image/jpeg',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(ascii.encode('GIF89a...')),
+        ),
+        'image/gif',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList([
+            ...ascii.encode('RIFF'),
+            0,
+            0,
+            0,
+            0,
+            ...ascii.encode('WEBP'),
+            0,
+          ]),
+        ),
+        'image/webp',
+      );
+      expect(
+        detectBase64ImageMimeType(Uint8List.fromList([0x42, 0x4D, 0, 0])),
+        'image/bmp',
+      );
+      expect(
+        detectBase64ImageMimeType(Uint8List.fromList([0x00, 0x00, 0x01, 0x00])),
+        'image/x-icon',
+      );
+      expect(
+        detectBase64ImageMimeType(Uint8List.fromList([0x49, 0x49, 0x2A, 0x00])),
+        'image/tiff',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList([
+            ...List<int>.filled(4, 0),
+            ...ascii.encode('ftypheic'),
+            0,
+          ]),
+        ),
+        'image/heic',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(utf8.encode('  <svg xmlns="x"></svg>')),
+        ),
+        'image/svg+xml',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(utf8.encode('<?xml version="1.0"?><svg/>')),
+        ),
+        'image/svg+xml',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(ascii.encode('raw')),
+          fileName: 'a.jpeg',
+        ),
+        'image/jpeg',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(ascii.encode('raw')),
+          fileName: 'a.svg',
+        ),
+        'image/svg+xml',
+      );
+      expect(
+        detectBase64ImageMimeType(
+          Uint8List.fromList(ascii.encode('raw')),
+          fileName: 'a.bin',
+        ),
+        'application/octet-stream',
+      );
+      expect(
+        detectBase64ImageMimeType(Uint8List(0), fileName: 'unknown.xyz'),
+        'application/octet-stream',
+      );
+    });
+
+    test('encodes image bytes to Base64 and data URI', () {
+      final bytes = Uint8List.fromList([
+        0xFF,
+        0xD8,
+        0xFF,
+        0xE0,
+        ...utf8.encode('fake-jpeg'),
+      ]);
+      final result = encodeImageBase64(bytes, fileName: 'sample.jpg');
+      expect(result.fileName, 'sample.jpg');
+      expect(result.mimeType, 'image/jpeg');
+      expect(result.byteLength, bytes.length);
+      expect(result.base64, base64Encode(bytes));
+      expect(result.dataUri, 'data:image/jpeg;base64,${base64Encode(bytes)}');
+      expect(formatImageSize(500), '500 B');
+      expect(formatImageSize(2048), '2.0 KB');
+      expect(formatImageSize(1024 * 1024), '1.00 MB');
+      expect(
+        () => encodeImageBase64(Uint8List(0), fileName: 'empty.png'),
+        throwsArgumentError,
+      );
     });
   });
 }
