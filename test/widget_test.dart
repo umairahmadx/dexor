@@ -14,6 +14,10 @@ import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_scree
 import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
 import 'package:dexor/features/image/image_collage/image_collage_screen.dart';
 import 'package:dexor/features/image/image_blur/image_blur_screen.dart';
+import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart';
+import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
+import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
+import 'package:dexor/features/image/color_vision/color_vision_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -354,6 +358,29 @@ void main() {
       find.textContaining('leaving annotations editable'),
       findsAtLeastNWidgets(1),
     );
+  });
+
+  testWidgets('Checksum, Markdown HTML, SQL, and color vision render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: FileChecksumScreen()));
+    expect(find.text('File Checksum'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick File'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: MarkdownHtmlScreen()));
+    expect(find.text('Markdown to HTML'), findsAtLeastNWidgets(1));
+    expect(find.text('Full HTML document'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: SqlFormatterScreen()));
+    expect(find.text('SQL Formatter'), findsAtLeastNWidgets(1));
+    expect(find.text('Format'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ColorVisionScreen()));
+    expect(find.text('Color Vision Simulator'), findsAtLeastNWidgets(1));
+    expect(find.text('Simulation type'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (

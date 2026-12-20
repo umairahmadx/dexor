@@ -8,6 +8,10 @@ import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_scree
 import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
 import 'package:dexor/features/image/core/tools/image_collage.dart';
 import 'package:dexor/features/image/core/tools/image_privacy.dart';
+import 'package:dexor/features/image/core/tools/color_vision_simulator.dart';
+import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart';
+import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
+import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -570,6 +574,208 @@ void main() {
       expect(img.decodeJpg(jpg), isNotNull);
       expect(
         () => ImagePrivacy.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('File checksum', () {
+    test('computes standard digests and normalizes comparisons', () {
+      final bytes = Uint8List.fromList(utf8.encode('hello'));
+      expect(computeChecksum(bytes, 'MD5'), '5d41402abc4b2a76b9719d911017c592');
+      expect(
+        computeChecksum(bytes, 'SHA-1'),
+        'aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d',
+      );
+      expect(
+        computeChecksum(bytes, 'SHA-256'),
+        '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+      );
+      expect(computeChecksum(bytes, 'SHA-512').length, 128);
+      expect(normalizeDigest(' AA BB\ncc '), 'aabbcc');
+      expect(checksumMatches('2CF24DBA', '2cf24dba'), isTrue);
+      expect(checksumMatches(' 2CF24DBA ', '2cf24dba'), isTrue);
+      expect(checksumMatches('', '2cf24dba'), isFalse);
+      expect(checksumMatches('abcd', '2cf24dba'), isFalse);
+      expect(() => computeChecksum(bytes, 'BLAKE3'), throwsArgumentError);
+    });
+  });
+
+  group('Markdown to HTML', () {
+    const sample = '''
+# Title
+
+Hello **bold**, *em*, `code`, [link](https://example.com) and <script>alert(1)</script>.
+
+- One
+- Two
+
+1. First
+2. Second
+
+> Quote **bold**
+
+```dart
+final x = 1 < 2;
+```
+
+| Name | Value |
+| --- | --- |
+| a | 1 |
+
+[bad](javascript:alert(1))
+''';
+
+    test('renders blocks and inline formatting safely', () {
+      final html = markdownToHtml(sample, title: 'Doc & Test');
+      expect(html, startsWith('<!DOCTYPE html>'));
+      expect(html, contains('<title>Doc &amp; Test</title>'));
+      expect(html, contains('<h1>Title</h1>'));
+      expect(html, contains('<strong>bold</strong>'));
+      expect(html, contains('<em>em</em>'));
+      expect(html, contains('<code>code</code>'));
+      expect(html, contains('<a href="https://example.com">link</a>'));
+      expect(html, contains('&lt;script&gt;alert(1)&lt;/script&gt;'));
+      expect(html, contains('<ul>\n<li>One</li>\n<li>Two</li>\n</ul>'));
+      expect(html, contains('<ol>\n<li>First</li>\n<li>Second</li>\n</ol>'));
+      expect(html, contains('<blockquote>'));
+      expect(
+        html,
+        contains(
+          '<pre><code class="language-dart">final x = 1 &lt; 2;</code></pre>',
+        ),
+      );
+      expect(html, contains('<table>'));
+      expect(html, contains('<th>Name</th>'));
+      expect(html, contains('<td>a</td>'));
+      expect(html, contains('<a href="#">bad</a>'));
+      expect(html, isNot(contains('javascript:')));
+    });
+
+    test('supports fragments and empty input', () {
+      final fragment = markdownToHtml('## Sub\n\nText', fullDocument: false);
+      expect(fragment, '<h2>Sub</h2>\n<p>Text</p>');
+      expect(fragment, isNot(contains('<html')));
+      final empty = markdownToHtml('');
+      expect(empty, contains('<body>'));
+      expect(empty, contains('</body>'));
+      expect(markdownToHtml('   ', fullDocument: false), '');
+    });
+  });
+
+  group('SQL formatter', () {
+    test('formats SELECT queries with clauses and joins', () {
+      final formatted = formatSql(
+        'select u.id, count(*) as total from users u left join orders o '
+        'on o.user_id = u.id where u.active = true '
+        'group by u.id order by total desc;',
+      );
+      expect(formatted, '''
+SELECT
+  u.id,
+  COUNT(*) AS total
+FROM
+  users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE
+  u.active = TRUE
+GROUP BY
+  u.id
+ORDER BY
+  total DESC;''');
+
+      final lower = formatSql(
+        'select a from t where x = 1 and y = 2 order by a desc;',
+        uppercaseKeywords: false,
+      );
+      expect(lower, '''
+select
+  a
+from
+  t
+where
+  x = 1
+  and y = 2
+order by
+  a desc;''');
+    });
+
+    test('handles comments, strings, and minification', () {
+      final commented = formatSql(
+        '-- pick users\nselect name from users where name = \'Ada Lovelace\';',
+      );
+      expect(commented, startsWith('-- pick users\nSELECT'));
+      expect(commented, contains("name = 'Ada Lovelace';"));
+      expect(
+        minifySql('select   a,b from   t where x = 1;'),
+        'SELECT a, b FROM t WHERE x = 1;',
+      );
+      expect(
+        minifySql('select a,b from t', uppercaseKeywords: false),
+        'select a, b from t',
+      );
+      expect(formatSql('   '), '');
+      expect(() => formatSql("select 'oops"), throwsFormatException);
+      expect(() => formatSql('select /* open'), throwsFormatException);
+    });
+  });
+
+  group('Color vision simulator', () {
+    test('simulates color matrices and image pixels', () {
+      expect(
+        ColorVisionSimulator.simulateColor(
+          255,
+          0,
+          0,
+          ColorVisionType.protanopia,
+        ),
+        [39, 29, 0],
+      );
+      expect(
+        ColorVisionSimulator.simulateColor(
+          255,
+          0,
+          0,
+          ColorVisionType.achromatopsia,
+        ),
+        [54, 54, 54],
+      );
+      expect(
+        ColorVisionSimulator.simulateColor(
+          255,
+          255,
+          255,
+          ColorVisionType.deuteranopia,
+        ),
+        [255, 255, 255],
+      );
+      final source = img.Image(width: 2, height: 1);
+      source.setPixelRgb(0, 0, 255, 0, 0);
+      source.setPixelRgb(1, 0, 0, 255, 0);
+      final simulated = ColorVisionSimulator.simulate(
+        source,
+        ColorVisionType.tritanopia,
+      );
+      final first = simulated.getPixel(0, 0);
+      expect(first.r, 255);
+      expect(first.g, 0);
+      expect(first.b, closeTo(1, 1));
+    });
+
+    test('processes image bytes and rejects invalid input', () {
+      final image = img.Image(width: 4, height: 4);
+      img.fill(image, color: img.ColorRgb8(200, 100, 50));
+      final bytes = Uint8List.fromList(img.encodePng(image));
+      final png = ColorVisionSimulator.applyBytes(
+        bytes,
+        type: ColorVisionType.deuteranopia,
+        outputFormat: 'png',
+      );
+      expect(img.decodePng(png)?.width, 4);
+      final jpg = ColorVisionSimulator.applyBytes(bytes);
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ColorVisionSimulator.applyBytes(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });

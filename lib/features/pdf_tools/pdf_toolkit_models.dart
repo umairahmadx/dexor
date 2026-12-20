@@ -279,7 +279,13 @@ enum PdfFormEditorAction { add, rename, editProperties, delete }
 
 enum PdfAttachmentAction { list, add, extract }
 
-enum PdfAnnotationManagerAction { list, deleteAll, deletePage }
+enum PdfAnnotationManagerAction {
+  list,
+  exportJson,
+  exportCsv,
+  deleteAll,
+  deletePage,
+}
 
 class PdfToolkitTool {
   const PdfToolkitTool({
@@ -945,9 +951,19 @@ const pdfToolkitTools = <PdfToolkitTool>[
   PdfToolkitTool(
     id: PdfToolId.annotationManager,
     label: 'Annotation Manager',
-    description: 'List existing PDF annotations and delete all or by page.',
+    description:
+        'List annotations, export them to JSON or CSV, and delete all or by page.',
     section: PdfToolkitSection.edit,
-    tags: ['annotation', 'comments', 'remove', 'delete', 'markup'],
+    tags: [
+      'annotation',
+      'comments',
+      'export',
+      'json',
+      'csv',
+      'remove',
+      'delete',
+      'markup',
+    ],
   ),
   PdfToolkitTool(
     id: PdfToolId.scan,

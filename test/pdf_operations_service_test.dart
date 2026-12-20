@@ -602,6 +602,46 @@ void main() {
     expect(utf8.decode(notes.content as List<int>), 'hello notes');
   });
 
+  test('exports annotations to JSON and CSV', () async {
+    final input = _picked('notes.pdf', _samplePdf(['Annotated page']));
+    final highlighted = await service.annotatePdf(
+      file: input,
+      note: 'Review, please',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(40, 40, 120, 20),
+      ),
+      type: PdfAnnotationType.highlight,
+    );
+    final noted = await service.annotatePdf(
+      file: _picked('notes.pdf', highlighted.bytes),
+      note: 'Note "quoted"',
+      placement: const PdfPlacement(
+        pageIndex: 0,
+        bounds: Rect.fromLTWH(40, 100, 140, 30),
+      ),
+      type: PdfAnnotationType.note,
+    );
+    final annotatedFile = _picked('notes.pdf', noted.bytes);
+
+    final jsonResult = await service.exportAnnotations(annotatedFile);
+    expect(jsonResult.format, PdfOutputFormat.json);
+    final jsonItems = json.decode(utf8.decode(jsonResult.bytes)) as List;
+    expect(jsonItems.length, 2);
+    expect(jsonItems.first['page'], 1);
+    expect(jsonItems.first['type'], 'Highlight');
+    expect(jsonItems.first['text'], 'Review, please');
+    expect(jsonItems.last['type'], 'Note');
+    expect(jsonItems.last['text'], 'Note "quoted"');
+
+    final csvResult = await service.exportAnnotations(annotatedFile, csv: true);
+    expect(csvResult.format, PdfOutputFormat.csv);
+    final csv = utf8.decode(csvResult.bytes);
+    expect(csv, startsWith('page,type,author,text'));
+    expect(csv, contains('"Review, please"'));
+    expect(csv, contains('Note ""quoted""'));
+  });
+
   test('lists and deletes annotations by page and across document', () async {
     final base = _picked('annotations.pdf', _samplePdf(['First', 'Second']));
     final withNote = await service.annotatePdf(

@@ -21,6 +21,10 @@ import 'package:dexor/features/developer_tools/yaml_to_json/yaml_to_json_screen.
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_models/json_to_models_screen.dart';
 import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
+import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
+import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart';
+import 'package:dexor/features/image/color_vision/color_vision_screen.dart';
 import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
 import 'package:dexor/features/image/image_collage/image_collage_screen.dart';
 import 'package:dexor/features/image/image_blur/image_blur_screen.dart';
@@ -209,6 +213,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const XmlFormatterScreen(),
+      );
+    }
+
+    if (name == '/dev/sql-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SqlFormatterScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-html') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownHtmlScreen(),
+      );
+    }
+
+    if (name == '/security/file-checksum') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FileChecksumScreen(),
+      );
+    }
+
+    if (name == '/image/color-vision') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorVisionScreen(),
       );
     }
 

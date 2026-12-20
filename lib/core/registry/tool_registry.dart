@@ -29,6 +29,15 @@ class ToolRegistry {
       ['xml', 'format', 'minify', 'validate', 'pretty'],
     ),
     _tool(
+      'sql-formatter',
+      'SQL Formatter',
+      'Format and minify SQL with keyword casing and clause layout.',
+      Icons.storage_outlined,
+      'Dev Tools',
+      '/dev/sql-formatter',
+      ['sql', 'query', 'format', 'minify', 'pretty'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -155,6 +164,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/markdown',
       ['markdown', 'preview', 'render'],
+    ),
+    _tool(
+      'markdown-html',
+      'Markdown to HTML',
+      'Convert Markdown to an HTML fragment or standalone document.',
+      Icons.html_outlined,
+      'Text / Data',
+      '/text/markdown-html',
+      ['markdown', 'html', 'convert', 'export'],
     ),
     _tool(
       'text-diff',
@@ -395,6 +413,16 @@ class ToolRegistry {
       ['blur', 'pixelate', 'privacy', 'redact', 'mosaic'],
     ),
 
+    _tool(
+      'color-vision',
+      'Color Vision Simulator',
+      'Simulate protanopia, deuteranopia, tritanopia, and achromatopsia on images.',
+      Icons.remove_red_eye_outlined,
+      'Image',
+      '/image/color-vision',
+      ['color', 'blindness', 'vision', 'accessibility', 'simulate'],
+    ),
+
     // PDF tools.
     _tool(
       'pdf-toolkit',
@@ -614,6 +642,16 @@ class ToolRegistry {
       'Security',
       '/security/cert',
       ['cert', 'pem', 'der', 'x509'],
+    ),
+
+    _tool(
+      'file-checksum',
+      'File Checksum',
+      'Compute MD5, SHA-1, SHA-256, and SHA-512 checksums for any file.',
+      Icons.receipt_long_outlined,
+      'Security',
+      '/security/file-checksum',
+      ['checksum', 'hash', 'file', 'verify', 'md5', 'sha256'],
     ),
 
     // Encoding tools.

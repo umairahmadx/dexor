@@ -2081,6 +2081,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                   child: Text('List annotations'),
                 ),
                 DropdownMenuItem(
+                  value: PdfAnnotationManagerAction.exportJson,
+                  child: Text('Export JSON'),
+                ),
+                DropdownMenuItem(
+                  value: PdfAnnotationManagerAction.exportCsv,
+                  child: Text('Export CSV'),
+                ),
+                DropdownMenuItem(
                   value: PdfAnnotationManagerAction.deleteAll,
                   child: Text('Delete all annotations'),
                 ),
@@ -2098,12 +2106,16 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             if (_annotationAction == PdfAnnotationManagerAction.deletePage)
               _numberField(_annotationPageController, 'Page number')
             else
-              Text(
-                _annotationAction == PdfAnnotationManagerAction.list
-                    ? 'Lists annotation type, page, author, and note text.'
-                    : 'Removes comments and markup from every page.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text(switch (_annotationAction) {
+                PdfAnnotationManagerAction.list =>
+                  'Lists annotation type, page, author, and note text.',
+                PdfAnnotationManagerAction.exportJson ||
+                PdfAnnotationManagerAction.exportCsv =>
+                  'Exports every annotation page, type, author, and text as a downloadable file.',
+                PdfAnnotationManagerAction.deleteAll =>
+                  'Removes comments and markup from every page.',
+                PdfAnnotationManagerAction.deletePage => '',
+              }, style: Theme.of(context).textTheme.bodySmall),
           ],
         );
       case PdfToolId.bates:
@@ -3270,6 +3282,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                         .join('\n');
             });
             return null;
+          case PdfAnnotationManagerAction.exportJson:
+            return _pdf.exportAnnotations(_requirePdf());
+          case PdfAnnotationManagerAction.exportCsv:
+            return _pdf.exportAnnotations(_requirePdf(), csv: true);
           case PdfAnnotationManagerAction.deleteAll:
             return _pdf.deleteAnnotations(file: _requirePdf());
           case PdfAnnotationManagerAction.deletePage:

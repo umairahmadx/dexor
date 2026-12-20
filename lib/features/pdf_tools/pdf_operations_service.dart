@@ -3279,6 +3279,50 @@ class PdfOperationsService {
     return annotations;
   }
 
+  /// Exports existing annotations to JSON or CSV with 1-based page numbers.
+  Future<PdfOperationResult> exportAnnotations(
+    PdfPickedFile file, {
+    bool csv = false,
+  }) async {
+    final items = listAnnotations(file);
+    if (csv) {
+      final buffer = StringBuffer('page,type,author,text\n');
+      for (final item in items) {
+        buffer.writeln(
+          [
+            '${item.pageIndex + 1}',
+            item.type,
+            item.author,
+            item.text,
+          ].map(_csvCell).join(','),
+        );
+      }
+      return _result(
+        'export_annotations',
+        Uint8List.fromList(utf8.encode(buffer.toString())),
+        PdfOutputFormat.csv,
+        message: 'Exported ${items.length} annotation(s) to CSV.',
+      );
+    }
+    final payload = [
+      for (final item in items)
+        {
+          'page': item.pageIndex + 1,
+          'type': item.type,
+          'author': item.author,
+          'text': item.text,
+        },
+    ];
+    return _result(
+      'export_annotations',
+      Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)),
+      ),
+      PdfOutputFormat.json,
+      message: 'Exported ${items.length} annotation(s) to JSON.',
+    );
+  }
+
   Future<PdfOperationResult> deleteAnnotations({
     required PdfPickedFile file,
     bool allPages = true,
