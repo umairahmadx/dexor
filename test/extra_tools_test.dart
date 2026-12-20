@@ -62,6 +62,10 @@ import 'package:dexor/features/converters/number_words/number_words_screen.dart'
 import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
 import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
 import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
+import 'package:dexor/features/image/core/tools/image_levels.dart';
+import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
+import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
+import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -4642,6 +4646,361 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => parseUlid('Z1ARZ3NDEKTSV4RRFFQ69G5FAV'),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Levels', () {
+    test('applies input/output levels and gamma', () {
+      final source = img.Image(width: 3, height: 1);
+      source.setPixelRgb(0, 0, 50, 50, 50);
+      source.setPixelRgb(1, 0, 125, 125, 125);
+      source.setPixelRgb(2, 0, 200, 200, 200);
+
+      final identity = ImageLevels.apply(source, const ImageLevelsConfig());
+      expect(
+        [for (var x = 0; x < 3; x++) identity.getPixel(x, 0).r.toInt()],
+        [50, 125, 200],
+      );
+
+      final clipped = ImageLevels.apply(
+        source,
+        const ImageLevelsConfig(inputBlack: 50, inputWhite: 200),
+      );
+      expect(clipped.getPixel(0, 0).r.toInt(), 0);
+      expect(clipped.getPixel(1, 0).r.toInt(), 128);
+      expect(clipped.getPixel(2, 0).r.toInt(), 255);
+
+      final mid = img.Image(width: 1, height: 1);
+      mid.setPixelRgb(0, 0, 128, 128, 128);
+      expect(
+        ImageLevels.apply(
+          mid,
+          const ImageLevelsConfig(gamma: 2.0),
+        ).getPixel(0, 0).r.toInt(),
+        181,
+      );
+      expect(
+        ImageLevels.apply(
+          mid,
+          const ImageLevelsConfig(gamma: 0.5),
+        ).getPixel(0, 0).r.toInt(),
+        64,
+      );
+      expect(
+        ImageLevels.apply(
+          mid,
+          const ImageLevelsConfig(outputBlack: 50, outputWhite: 200),
+        ).getPixel(0, 0).r.toInt(),
+        125,
+      );
+      expect(const ImageLevelsConfig().isIdentity, isTrue);
+      expect(const ImageLevelsConfig(inputBlack: 10).isIdentity, isFalse);
+    });
+
+    test('preserves alpha, processes bytes, and validates config', () {
+      final alpha = img.Image(width: 2, height: 1, numChannels: 4);
+      alpha.setPixelRgba(0, 0, 128, 128, 128, 0);
+      alpha.setPixelRgba(1, 0, 128, 128, 128, 128);
+      final out = ImageLevels.apply(alpha, const ImageLevelsConfig(gamma: 2.0));
+      expect(out.getPixel(0, 0).a.toInt(), 0);
+      expect(out.getPixel(1, 0).a.toInt(), 128);
+      expect(out.getPixel(1, 0).r.toInt(), 181);
+
+      final pngBytes = Uint8List.fromList(img.encodePng(alpha));
+      final png = ImageLevels.applyBytes(
+        pngBytes,
+        config: const ImageLevelsConfig(inputBlack: 100, inputWhite: 200),
+      );
+      final decodedPng = img.decodeImage(png)!;
+      expect(decodedPng.width, 2);
+      final jpg = ImageLevels.applyBytes(pngBytes, outputFormat: 'jpg');
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImageLevels.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageLevels.apply(
+          alpha,
+          const ImageLevelsConfig(inputBlack: 200, inputWhite: 200),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageLevels.apply(alpha, const ImageLevelsConfig(gamma: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageLevels.apply(
+          alpha,
+          const ImageLevelsConfig(outputBlack: 200, outputWhite: 100),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageLevels.apply(alpha, const ImageLevelsConfig(inputBlack: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            ImageLevels.apply(alpha, const ImageLevelsConfig(outputWhite: 256)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Markdown Table to CSV', () {
+    test('parses tables, alignments, escaped pipes, code spans, padding', () {
+      const markdown =
+          'Intro\n\n| Name | Score | Notes |\n| :--- | ---: | :---: |\n| Ada | 10 | `a|b` |\n| Grace | 9 | escaped \\| pipe |\n| Short | 8 |\n\nOutro\n';
+      final table = parseMarkdownTable(markdown);
+      expect(table.headers, ['Name', 'Score', 'Notes']);
+      expect(table.alignments, ['left', 'right', 'center']);
+      expect(table.columnCount, 3);
+      expect(table.rows.length, 3);
+      expect(table.rows[0], ['Ada', '10', '`a|b`']);
+      expect(table.rows[1], ['Grace', '9', 'escaped | pipe']);
+      expect(table.rows[2], ['Short', '8', '']);
+
+      expect(parseMarkdownTableRow('| a | b |'), ['a', 'b']);
+      expect(parseMarkdownTableRow('a | b'), ['a', 'b']);
+      expect(parseMarkdownTableRow('| a \\| b | `c|d` |'), ['a | b', '`c|d`']);
+      expect(parseMarkdownTableRow('| a || c |'), ['a', '', 'c']);
+      expect(parseMarkdownTableRow(''), isEmpty);
+
+      final noPipes = parseMarkdownTable('Name | Age\n--- | ---\nAda | 36');
+      expect(noPipes.headers, ['Name', 'Age']);
+      expect(noPipes.rows, [
+        ['Ada', '36'],
+      ]);
+
+      final multiple = parseMarkdownTable(
+        '| A |\n| --- |\n| 1 |\n\n| B |\n| --- |\n| 2 |\n',
+      );
+      expect(multiple.headers, ['A']);
+      expect(multiple.rows, [
+        ['1'],
+      ]);
+    });
+
+    test('converts to CSV with quoting, delimiters, and header options', () {
+      const markdown =
+          '| Name | Note |\n| --- | --- |\n| Ada | "hi", there |\n| Grace | plain |\n';
+      expect(
+        markdownTableToCsv(markdown),
+        'Name,Note\nAda,"""hi"", there"\nGrace,plain',
+      );
+      expect(
+        markdownTableToCsv(markdown, includeHeader: false),
+        'Ada,"""hi"", there"\nGrace,plain',
+      );
+      expect(
+        markdownTableToCsv(
+          '| Name | Score |\n| --- | --- |\n| Ada | 10 |\n',
+          delimiter: ';',
+        ),
+        'Name;Score\nAda;10',
+      );
+      expect(
+        markdownTableToCsv(
+          '| Name | Score |\n| --- | --- |\n| Ada | 10 |\n',
+          delimiter: '\t',
+        ),
+        'Name\tScore\nAda\t10',
+      );
+      expect(
+        () => markdownTableToCsv(markdown, delimiter: '::'),
+        throwsArgumentError,
+      );
+      expect(() => parseMarkdownTable('Hello world'), throwsFormatException);
+      expect(
+        () => parseMarkdownTable('| a | b |\n| --- |'),
+        throwsFormatException,
+      );
+      expect(() => markdownTableToCsv('no table'), throwsFormatException);
+    });
+  });
+
+  group('Data URI Codec', () {
+    test('encodes Base64 and percent data URIs', () {
+      expect(
+        encodeDataUri('Hello world'),
+        'data:text/plain;base64,SGVsbG8gd29ybGQ=',
+      );
+      expect(
+        encodeDataUri('Hello world', base64: false),
+        'data:text/plain,Hello%20world',
+      );
+      expect(
+        encodeDataUri(
+          'Café',
+          mimeType: 'text/plain;charset=utf-8',
+          base64: false,
+        ),
+        'data:text/plain;charset=utf-8,Caf%C3%A9',
+      );
+      expect(
+        encodeDataUriBytes(const [
+          0,
+          1,
+          2,
+          255,
+        ], mimeType: 'application/octet-stream'),
+        'data:application/octet-stream;base64,AAEC/w==',
+      );
+      expect(
+        encodeDataUriBytes(
+          const [65, 66],
+          mimeType: 'text/plain',
+          base64: false,
+        ),
+        'data:text/plain,AB',
+      );
+      expect(() => encodeDataUri('x', mimeType: '  '), throwsArgumentError);
+      expect(
+        () => encodeDataUri('x', mimeType: 'text/plain,bad'),
+        throwsArgumentError,
+      );
+    });
+
+    test('decodes data URIs and rejects malformed input', () {
+      final base64Result = decodeDataUri(
+        'data:text/plain;charset=utf-8;base64,SGVsbG8=',
+      );
+      expect(base64Result.mimeType, 'text/plain');
+      expect(base64Result.isBase64, isTrue);
+      expect(utf8.decode(base64Result.bytes), 'Hello');
+
+      final percentResult = decodeDataUri('data:text/plain,Hello%20World+plus');
+      expect(percentResult.mimeType, 'text/plain');
+      expect(percentResult.isBase64, isFalse);
+      expect(utf8.decode(percentResult.bytes), 'Hello World+plus');
+
+      final defaults = decodeDataUri('data:,Hello%20World');
+      expect(defaults.mimeType, 'text/plain');
+      expect(defaults.isBase64, isFalse);
+      expect(utf8.decode(defaults.bytes), 'Hello World');
+
+      final emptyMeta = decodeDataUri('data:;base64,SGVsbG8=');
+      expect(emptyMeta.mimeType, 'text/plain');
+      expect(utf8.decode(emptyMeta.bytes), 'Hello');
+
+      expect(
+        decodeDataUri('data:application/octet-stream;base64,AAEC/w==').bytes,
+        [0, 1, 2, 255],
+      );
+      expect(decodeDataUriText('DATA:text/plain;base64,SGVs\nbG8='), 'Hello');
+      expect(decodeDataUriText('data:text/plain,Café'), 'Café');
+      const text = 'Hello Café\n';
+      expect(decodeDataUriText(encodeDataUri(text)), text);
+      expect(decodeDataUriText(encodeDataUri(text, base64: false)), text);
+
+      expect(() => decodeDataUri(''), throwsFormatException);
+      expect(() => decodeDataUri('text/plain'), throwsFormatException);
+      expect(() => decodeDataUri('data:text/plain'), throwsFormatException);
+      expect(() => decodeDataUri('data:text/plain,%ZZ'), throwsFormatException);
+      expect(() => decodeDataUri('data:text/plain,%2'), throwsFormatException);
+      expect(
+        () => decodeDataUri('data:text/plain;base64,***'),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeDataUriText('data:application/octet-stream;base64,/w=='),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Semantic Version Tool', () {
+    test('parses and bumps semantic versions', () {
+      final version = SemanticVersion.parse('1.2.3-alpha.1+build.5');
+      expect(version.major, 1);
+      expect(version.minor, 2);
+      expect(version.patch, 3);
+      expect(version.prerelease, 'alpha.1');
+      expect(version.build, 'build.5');
+      expect(version.toString(), '1.2.3-alpha.1+build.5');
+      expect(version.nextMajor().toString(), '2.0.0');
+      expect(version.nextMinor().toString(), '1.3.0');
+      expect(version.nextPatch().toString(), '1.2.4');
+      expect(version.nextMajor().prerelease, isEmpty);
+      expect(version.nextMajor().build, isEmpty);
+      expect(SemanticVersion.parse('0.0.0').toString(), '0.0.0');
+      expect(
+        SemanticVersion.parse('1.0.0+20130313144700').build,
+        '20130313144700',
+      );
+      expect(SemanticVersion.parse('1.0.0-0a').prerelease, '0a');
+
+      for (final invalid in [
+        '',
+        '1.2',
+        '1.2.3.4',
+        'v1.2.3',
+        '01.2.3',
+        '1.02.3',
+        '1.2.03',
+        '1.2.3-',
+        '1.2.3+',
+        '1.2.3-01',
+        '1.2.3-alpha..1',
+        '1.2.3+build+meta',
+        '1.2.3-α',
+      ]) {
+        expect(
+          () => SemanticVersion.parse(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+    });
+
+    test('compares versions using semver precedence rules', () {
+      final ordered = [
+        '1.0.0-alpha',
+        '1.0.0-alpha.1',
+        '1.0.0-alpha.beta',
+        '1.0.0-beta',
+        '1.0.0-beta.2',
+        '1.0.0-beta.11',
+        '1.0.0-rc.1',
+        '1.0.0',
+        '1.0.1',
+        '1.1.0',
+        '2.0.0',
+      ];
+      for (var index = 0; index < ordered.length - 1; index++) {
+        final first = SemanticVersion.parse(ordered[index]);
+        final second = SemanticVersion.parse(ordered[index + 1]);
+        expect(first.compareTo(second), lessThan(0), reason: ordered[index]);
+        expect(second.compareTo(first), greaterThan(0));
+        expect(first.compareTo(first), 0);
+      }
+      expect(
+        SemanticVersion.parse(
+          '1.0.0+001',
+        ).compareTo(SemanticVersion.parse('1.0.0+20130313')),
+        0,
+      );
+      expect(
+        SemanticVersion.parse(
+          '1.0.0-1',
+        ).compareTo(SemanticVersion.parse('1.0.0-alpha')),
+        lessThan(0),
+      );
+      expect(
+        SemanticVersion.parse(
+          '1.0.0-2',
+        ).compareTo(SemanticVersion.parse('1.0.0-10')),
+        lessThan(0),
+      );
+      expect(
+        SemanticVersion.parse(
+          '1.0.0-alpha.2',
+        ).compareTo(SemanticVersion.parse('1.0.0-alpha.10')),
+        lessThan(0),
       );
     });
   });

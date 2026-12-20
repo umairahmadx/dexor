@@ -949,6 +949,26 @@ class PdfOperationsService {
     );
   }
 
+  /// Saves the pages of a PDF in reverse order.
+  Future<PdfOperationResult> reversePages(PdfPickedFile file) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final output = sf.PdfDocument();
+    for (var index = total - 1; index >= 0; index--) {
+      _copyPage(source, output, index);
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'reverse_pages',
+      message: 'Reversed order of $total page(s).',
+    );
+  }
+
   Future<PdfOperationResult> rotatePages(
     PdfPickedFile file, {
     required PdfPageSelection selection,

@@ -36,6 +36,10 @@ import 'package:dexor/features/developer_tools/json_schema_generator/json_schema
 import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
 import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
 import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
+import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
+import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
+import 'package:dexor/features/image/image_levels/image_levels_screen.dart';
+import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
 import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
 import 'package:dexor/features/converters/number_words/number_words_screen.dart';
 import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
@@ -174,6 +178,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const UlidScreen(),
+      );
+    }
+
+    if (name == '/dev/semver') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SemverScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-table-csv') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownTableCsvScreen(),
+      );
+    }
+
+    if (name == '/image/levels') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageLevelsScreen(),
+      );
+    }
+
+    if (name == '/encode/data-uri') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DataUriScreen(),
       );
     }
 

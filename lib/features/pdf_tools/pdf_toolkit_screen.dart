@@ -2339,6 +2339,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.reversePages:
+        return const Text(
+          'Save the pages from last to first without changing page content.',
+        );
       case PdfToolId.interleavePdf:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2990,6 +2994,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           _comparePdf ??
               (throw ArgumentError('Select a second PDF to interleave.')),
         );
+      case PdfToolId.reversePages:
+        return _pdf.reversePages(_requirePdf());
       case PdfToolId.rotate:
         return _pdf.rotatePages(
           _requirePdf(),
@@ -3941,6 +3947,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitFiles => Icons.call_split,
       PdfToolId.splitOddEven => Icons.vertical_split,
       PdfToolId.interleavePdf => Icons.swap_horiz,
+      PdfToolId.reversePages => Icons.swap_vert,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.splitByText => Icons.content_cut,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
@@ -3985,6 +3992,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitFiles => 'Split to ZIP',
       PdfToolId.splitOddEven => 'Split odd/even pages',
       PdfToolId.interleavePdf => 'Interleave PDFs',
+      PdfToolId.reversePages => 'Reverse page order',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.splitByText => 'Split by text',
       PdfToolId.removeBlankPages => 'Remove blank pages',

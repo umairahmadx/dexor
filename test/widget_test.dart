@@ -66,6 +66,10 @@ import 'package:dexor/features/converters/number_words/number_words_screen.dart'
 import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
 import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
 import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
+import 'package:dexor/features/image/image_levels/image_levels_screen.dart';
+import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
+import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
+import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -888,6 +892,60 @@ void main() {
       );
       expect(find.text('Whole words only'), findsOneWidget);
       expect(find.text('Split by text'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Image levels, Markdown table CSV, Data URI, Semver, PDF reverse render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ImageLevelsScreen()));
+      expect(find.text('Image Levels'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Image'), findsOneWidget);
+      expect(find.textContaining('Input black:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Levels'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Levels'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MarkdownTableCsvScreen()),
+      );
+      expect(find.text('Markdown Table to CSV'), findsAtLeastNWidgets(1));
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Include header row'), findsOneWidget);
+      expect(find.text('Markdown input'), findsOneWidget);
+      expect(find.text('CSV output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DataUriScreen()));
+      expect(find.text('Data URI Codec'), findsAtLeastNWidgets(1));
+      expect(find.text('MIME type'), findsOneWidget);
+      expect(find.text('Base64'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Data URI output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SemverScreen()));
+      expect(find.text('Semantic Version Tool'), findsAtLeastNWidgets(1));
+      expect(find.text('Version A'), findsOneWidget);
+      expect(find.text('Version B'), findsOneWidget);
+      expect(find.text('Comparison'), findsOneWidget);
+      expect(find.text('Version A details'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.reversePages),
+        ),
+      );
+      expect(
+        find.textContaining('Save the pages from last to first'),
+        findsOneWidget,
+      );
+      expect(find.text('Reverse page order'), findsOneWidget);
     },
   );
 

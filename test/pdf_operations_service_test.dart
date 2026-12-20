@@ -1965,6 +1965,32 @@ void main() {
     );
   });
 
+  test('reverses page order', () async {
+    final input = _picked(
+      'reverse.pdf',
+      _samplePdf(['First', 'Second', 'Third']),
+    );
+    final result = await service.reversePages(input);
+    expect(result.format, PdfOutputFormat.pdf);
+    expect(result.message, contains('Reversed order of 3 page(s).'));
+    final reversed = _picked('reversed.pdf', result.bytes);
+    expect(service.pageCount(reversed), 3);
+    final text = await service.extractText(reversed);
+    final positions = ['Third', 'Second', 'First'].map(text.indexOf).toList();
+    expect(positions.every((position) => position >= 0), isTrue);
+    for (var index = 1; index < positions.length; index++) {
+      expect(positions[index], greaterThan(positions[index - 1]));
+    }
+
+    final single = await service.reversePages(
+      _picked('single.pdf', _samplePdf(['Only'])),
+    );
+    expect(single.message, contains('Reversed order of 1 page(s).'));
+    final singleFile = _picked('single-out.pdf', single.bytes);
+    expect(service.pageCount(singleFile), 1);
+    expect(await service.extractText(singleFile), contains('Only'));
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

@@ -20,6 +20,7 @@ enum PdfToolId {
   removeDuplicatePages,
   rotate,
   rearrange,
+  reversePages,
   crop,
   trimMargins,
   addText,
@@ -628,6 +629,13 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Save pages in a new order.',
     section: PdfToolkitSection.organize,
     tags: ['reorder', 'organize'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.reversePages,
+    label: 'Reverse Pages',
+    description: 'Save the pages in reverse order, from last page to first.',
+    section: PdfToolkitSection.organize,
+    tags: ['reverse', 'order', 'pages', 'flip', 'organize'],
   ),
   PdfToolkitTool(
     id: PdfToolId.crop,

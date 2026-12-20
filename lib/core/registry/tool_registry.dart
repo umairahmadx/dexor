@@ -280,6 +280,15 @@ class ToolRegistry {
       '/dev/ulid',
       ['ulid', 'id', 'identifier', 'crockford', 'timestamp', 'generate'],
     ),
+    _tool(
+      'semver',
+      'Semantic Version Tool',
+      'Parse, validate, compare, and bump semantic versions with prerelease and build metadata.',
+      Icons.compare_arrows,
+      'Dev Tools',
+      '/dev/semver',
+      ['semver', 'version', 'compare', 'bump', 'prerelease', 'release'],
+    ),
 
     // Text / data.
     _tool(
@@ -452,6 +461,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/chunker',
       ['chunk', 'split', 'text', 'overlap', 'prompt', 'llm', 'segment'],
+    ),
+    _tool(
+      'markdown-table-csv',
+      'Markdown Table to CSV',
+      'Convert Markdown tables into delimited CSV or TSV with escaped cells and header controls.',
+      Icons.table_chart_outlined,
+      'Text / Data',
+      '/text/markdown-table-csv',
+      ['markdown', 'table', 'csv', 'convert', 'extract', 'tsv'],
     ),
 
     // Image utilities.
@@ -745,6 +763,15 @@ class ToolRegistry {
       'Image',
       '/image/histogram',
       ['image', 'histogram', 'levels', 'rgb', 'exposure', 'luminance'],
+    ),
+    _tool(
+      'image-levels',
+      'Image Levels',
+      'Adjust input/output black and white points and gamma for precise exposure and contrast control.',
+      Icons.tune,
+      'Image',
+      '/image/levels',
+      ['image', 'levels', 'gamma', 'black point', 'white point', 'exposure'],
     ),
 
     // PDF tools.
@@ -1099,6 +1126,23 @@ class ToolRegistry {
       'Encoding',
       '/encode/base62',
       ['base62', 'encode', 'decode', 'alphanumeric', 'id', 'url-safe'],
+    ),
+    _tool(
+      'data-uri',
+      'Data URI Codec',
+      'Encode text or bytes as RFC 2397 data URIs and decode Base64 or percent-encoded URIs.',
+      Icons.link,
+      'Encoding',
+      '/encode/data-uri',
+      [
+        'data uri',
+        'dataurl',
+        'base64',
+        'percent',
+        'rfc2397',
+        'encode',
+        'decode',
+      ],
     ),
     _tool(
       'cipher',
