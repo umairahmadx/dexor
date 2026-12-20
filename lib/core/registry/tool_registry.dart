@@ -38,6 +38,15 @@ class ToolRegistry {
       ['xml', 'json', 'convert', 'attributes', 'transform'],
     ),
     _tool(
+      'toml-json',
+      'TOML ↔ JSON',
+      'Convert TOML configuration to JSON and JSON objects to TOML.',
+      Icons.transform,
+      'Dev Tools',
+      '/dev/toml-json',
+      ['toml', 'json', 'config', 'convert', 'transform'],
+    ),
+    _tool(
       'sql-formatter',
       'SQL Formatter',
       'Format and minify SQL with keyword casing and clause layout.',
@@ -45,6 +54,15 @@ class ToolRegistry {
       'Dev Tools',
       '/dev/sql-formatter',
       ['sql', 'query', 'format', 'minify', 'pretty'],
+    ),
+    _tool(
+      'css-formatter',
+      'CSS Formatter',
+      'Format and minify CSS with readable indentation and comment handling.',
+      Icons.css_outlined,
+      'Dev Tools',
+      '/dev/css-formatter',
+      ['css', 'format', 'minify', 'beautify', 'stylesheet'],
     ),
     _tool(
       'base64',
@@ -451,6 +469,26 @@ class ToolRegistry {
       ['watermark', 'text', 'overlay', 'brand', 'image'],
     ),
 
+    _tool(
+      'image-compare',
+      'Image Compare',
+      'Compare two images pixel-by-pixel and highlight differences.',
+      Icons.compare,
+      'Image',
+      '/image/compare',
+      ['image', 'compare', 'diff', 'difference', 'qa', 'visual'],
+    ),
+
+    _tool(
+      'barcode',
+      'Barcode Generator',
+      'Generate Code 39 and EAN-13 barcodes and save them as PNG images.',
+      Icons.qr_code_2,
+      'Image',
+      '/image/barcode',
+      ['barcode', 'code39', 'ean13', 'generator', 'png'],
+    ),
+
     // PDF tools.
     _tool(
       'pdf-toolkit',
@@ -680,6 +718,16 @@ class ToolRegistry {
       'Security',
       '/security/file-checksum',
       ['checksum', 'hash', 'file', 'verify', 'md5', 'sha256'],
+    ),
+
+    _tool(
+      'totp',
+      'TOTP Generator',
+      'Generate time-based one-time passwords (2FA codes) from a Base32 secret.',
+      Icons.timer_outlined,
+      'Security',
+      '/security/totp',
+      ['totp', '2fa', 'otp', 'authenticator', 'one-time', 'code'],
     ),
 
     // Encoding tools.

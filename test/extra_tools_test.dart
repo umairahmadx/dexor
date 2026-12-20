@@ -16,6 +16,11 @@ import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
 import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
 import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
 import 'package:dexor/features/image/core/tools/image_watermark.dart';
+import 'package:dexor/features/security/totp/totp_screen.dart';
+import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_compare.dart';
+import 'package:dexor/features/image/core/tools/barcode_generator.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -1007,6 +1012,384 @@ order by
       expect(
         () =>
             ImageWatermark.applyBytes(Uint8List.fromList([1, 2, 3]), text: 'X'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('TOTP Generator', () {
+    String secretFor(String seed) => base32Encode(utf8.encode(seed));
+
+    test('matches RFC 6238 test vectors', () {
+      final t = DateTime.utc(1970, 1, 1, 0, 0, 59);
+      expect(
+        generateTotp(
+          secret: secretFor('12345678901234567890'),
+          time: t,
+          digits: 8,
+        ),
+        '94287082',
+      );
+      expect(
+        generateTotp(
+          secret: secretFor('12345678901234567890123456789012'),
+          time: t,
+          digits: 8,
+          algorithm: TotpAlgorithm.sha256,
+        ),
+        '46119246',
+      );
+      expect(
+        generateTotp(
+          secret: secretFor(
+            '1234567890123456789012345678901234567890123456789012345678901234',
+          ),
+          time: t,
+          digits: 8,
+          algorithm: TotpAlgorithm.sha512,
+        ),
+        '90693936',
+      );
+      final later = DateTime.utc(2005, 3, 18, 1, 58, 29);
+      expect(
+        generateTotp(
+          secret: secretFor('12345678901234567890'),
+          time: later,
+          digits: 8,
+        ),
+        '07081804',
+      );
+    });
+
+    test('computes remaining time and rejects invalid settings', () {
+      expect(
+        totpRemaining(DateTime.utc(1970, 1, 1, 0, 0, 59), period: 30).inSeconds,
+        1,
+      );
+      expect(
+        totpRemaining(DateTime.utc(1970, 1, 1, 0, 1, 0), period: 30).inSeconds,
+        30,
+      );
+      final secret = secretFor('12345678901234567890');
+      final now = DateTime.utc(2024, 1, 1);
+      expect(generateTotp(secret: secret, time: now), hasLength(6));
+      expect(() => generateTotp(secret: '', time: now), throwsFormatException);
+      expect(
+        () => generateTotp(secret: 'INVALID1', time: now),
+        throwsFormatException,
+      );
+      expect(
+        () => generateTotp(secret: secret, time: now, period: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateTotp(secret: secret, time: now, digits: 5),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('TOML ↔ JSON', () {
+    const toml = r'''
+# sample config
+title = "Dexor & PDF"
+enabled = true
+ports = [8080, 8081]
+ratio = 1_000.5
+hex = 0xFF
+date = 1979-05-27
+
+[server]
+host = 'localhost'
+port = 8080
+tags = ["web", "local"]
+
+[server.tls]
+enabled = true
+paths = [
+  "/a",
+  "/b", # trailing comment
+]
+
+[[users]]
+name = "Ada"
+roles = ["admin"]
+
+[[users]]
+name = "Grace"
+inline = { role = "dev", active = true }
+''';
+
+    test('parses TOML tables, arrays, dotted keys, and inline tables', () {
+      final decoded = jsonDecode(tomlToJsonText(toml)) as Map<String, dynamic>;
+      expect(decoded['title'], 'Dexor & PDF');
+      expect(decoded['enabled'], true);
+      expect(decoded['ports'], [8080, 8081]);
+      expect(decoded['ratio'], 1000.5);
+      expect(decoded['hex'], 255);
+      expect(decoded['date'], '1979-05-27');
+      final server = decoded['server'] as Map<String, dynamic>;
+      expect(server['host'], 'localhost');
+      expect(server['port'], 8080);
+      expect(server['tags'], ['web', 'local']);
+      expect((server['tls'] as Map)['enabled'], true);
+      expect((server['tls'] as Map)['paths'], ['/a', '/b']);
+      final users = decoded['users'] as List;
+      expect(users, hasLength(2));
+      expect((users[0] as Map)['name'], 'Ada');
+      expect((users[1] as Map)['inline'], {'role': 'dev', 'active': true});
+      expect(tomlToJsonText('a=1', pretty: false), '{"a":1}');
+      expect(tomlToJsonText('   '), '');
+      expect(
+        (jsonDecode(tomlToJsonText('a.b = 2\nquoted."key name" = "v"'))
+            as Map)['a'],
+        {'b': 2},
+      );
+    });
+
+    test('converts JSON objects to TOML and round-trips', () {
+      const json = '''
+{"title":"Dexor","count":3,"tags":["a","b"],"server":{"host":"localhost","port":8080},"users":[{"name":"Ada"},{"name":"Grace"}]}
+''';
+      expect(jsonToTomlText(json), '''
+title = "Dexor"
+count = 3
+tags = ["a", "b"]
+
+[server]
+host = "localhost"
+port = 8080
+
+[[users]]
+name = "Ada"
+
+[[users]]
+name = "Grace"''');
+      expect(jsonToTomlText('{"a b":1}'), '"a b" = 1');
+      expect(jsonToTomlText('{"empty":{}}'), '[empty]');
+      expect(jsonToTomlText('{"value":1.5}'), 'value = 1.5');
+      expect(jsonToTomlText('   '), '');
+      final roundTrip =
+          jsonDecode(tomlToJsonText(jsonToTomlText('{"a":{"b":1},"c":[1,2]}')))
+              as Map<String, dynamic>;
+      expect(roundTrip, {
+        'a': {'b': 1},
+        'c': [1, 2],
+      });
+      expect(() => jsonToTomlText('{"value":null}'), throwsFormatException);
+    });
+
+    test('rejects malformed TOML and invalid JSON roots', () {
+      expect(() => tomlToJsonText('a ='), throwsFormatException);
+      expect(() => tomlToJsonText('a = [1, 2'), throwsFormatException);
+      expect(() => tomlToJsonText('a = 1\na = 2'), throwsFormatException);
+      expect(() => tomlToJsonText('a = "unterminated'), throwsFormatException);
+      expect(() => tomlToJsonText('[table'), throwsFormatException);
+      expect(() => jsonToTomlText('[1, 2]'), throwsFormatException);
+      expect(() => jsonToTomlText('not json'), throwsFormatException);
+      expect(
+        () => jsonToTomlText('{"mixed":[1,{"a":2}]}'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('CSS Formatter', () {
+    test('formats nested CSS rules and selectors', () {
+      expect(formatCssText('body{color:red;margin:0px}'), '''
+body {
+  color: red;
+  margin: 0px;
+}''');
+      expect(formatCssText('@media (max-width: 600px){.a{color:#fff}}'), '''
+@media (max-width: 600px) {
+  .a {
+    color: #fff;
+  }
+}''');
+      expect(
+        formatCssText(
+          '/* header */\na,b>c+d~e{font-size:12px;background:url("a b.png")}',
+        ),
+        '''
+/* header */
+a, b > c + d ~ e {
+  font-size: 12px;
+  background: url("a b.png");
+}''',
+      );
+      expect(formatCssText(''), '');
+    });
+
+    test('minifies CSS safely', () {
+      expect(
+        formatCssText(
+          'body { color: red; margin: 0px; /* comment */ }',
+          minify: true,
+        ),
+        'body{color:red;margin:0px}',
+      );
+      expect(
+        formatCssText(
+          '.a > .b, .c { width: calc(100% - 10px); content: "a; b"; }',
+          minify: true,
+        ),
+        '.a>.b,.c{width:calc(100% - 10px);content:"a; b"}',
+      );
+      expect(formatCssText('   ', minify: true), '');
+    });
+
+    test('rejects malformed CSS', () {
+      expect(() => formatCssText('a{color:red'), throwsFormatException);
+      expect(() => formatCssText('a{color:red}}'), throwsFormatException);
+      expect(() => formatCssText('a{content:"oops}'), throwsFormatException);
+      expect(() => formatCssText('a{/* unclosed'), throwsFormatException);
+      expect(() => formatCssText('a{width:calc(1px}'), throwsFormatException);
+    });
+  });
+
+  group('Image Compare', () {
+    img.Image whiteImage(int width, int height) {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(255, 255, 255));
+      return image;
+    }
+
+    test('detects changed pixels and renders a difference image', () {
+      final first = whiteImage(10, 10);
+      final second = whiteImage(10, 10);
+      second.setPixelRgb(2, 3, 0, 0, 0);
+      final result = ImageCompare.compare(first, second);
+      expect(result.width, 10);
+      expect(result.height, 10);
+      expect(result.totalPixels, 100);
+      expect(result.changedPixels, 1);
+      expect(result.percentChanged, closeTo(1, 0.001));
+      expect(result.maxChannelDifference, 255);
+      expect(result.meanDifference, closeTo(2.55, 0.001));
+      expect(result.identical, isFalse);
+      final changedPixel = result.diffImage.getPixel(2, 3);
+      expect([changedPixel.r, changedPixel.g, changedPixel.b], [255, 0, 0]);
+      final unchangedPixel = result.diffImage.getPixel(0, 0);
+      expect(
+        [unchangedPixel.r, unchangedPixel.g, unchangedPixel.b],
+        [245, 245, 245],
+      );
+    });
+
+    test('applies thresholds and handles different image sizes', () {
+      final first = img.Image(width: 4, height: 4);
+      img.fill(first, color: img.ColorRgb8(0, 0, 0));
+      final second = img.Image(width: 4, height: 4);
+      img.fill(second, color: img.ColorRgb8(10, 10, 10));
+
+      final ignored = ImageCompare.compare(first, second, threshold: 10);
+      expect(ignored.changedPixels, 0);
+      expect(ignored.identical, isTrue);
+      final flagged = ImageCompare.compare(first, second, threshold: 9);
+      expect(flagged.changedPixels, 16);
+
+      final differentSize = ImageCompare.compare(
+        first,
+        whiteImage(6, 5),
+        threshold: 255,
+      );
+      expect(differentSize.width, 6);
+      expect(differentSize.height, 5);
+      expect(differentSize.totalPixels, 30);
+      expect(differentSize.changedPixels, 14);
+      expect(differentSize.diffImage.getPixel(5, 4).r, 255);
+    });
+
+    test('compares image bytes and rejects invalid data', () {
+      final firstBytes = ImageCompare.encodePng(whiteImage(5, 5));
+      final second = whiteImage(5, 5);
+      second.setPixelRgb(1, 1, 0, 0, 0);
+      final secondBytes = ImageCompare.encodePng(second);
+      final result = ImageCompare.compareBytes(firstBytes, secondBytes);
+      expect(result.changedPixels, 1);
+      expect(
+        () => ImageCompare.compareBytes(
+          Uint8List.fromList([1, 2, 3]),
+          secondBytes,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Barcode Generator', () {
+    test('encodes Code 39 patterns and renders PNG barcodes', () {
+      const stopStartPattern = '100010111011101';
+      const zeroPattern = '101000111011101';
+      final pattern = BarcodeGenerator.code39Pattern('0');
+      expect(pattern.length, 47);
+      expect(pattern.startsWith(stopStartPattern), isTrue);
+      expect(pattern.endsWith(stopStartPattern), isTrue);
+      expect(
+        pattern,
+        '$stopStartPattern${'0'}$zeroPattern${'0'}$stopStartPattern',
+      );
+      expect(
+        BarcodeGenerator.code39Pattern('a'),
+        BarcodeGenerator.code39Pattern('A'),
+      );
+      expect(() => BarcodeGenerator.code39Pattern(''), throwsFormatException);
+      expect(() => BarcodeGenerator.code39Pattern('A@'), throwsFormatException);
+      expect(() => BarcodeGenerator.code39Pattern('A*'), throwsFormatException);
+
+      final image = BarcodeGenerator.renderCode39('DEXOR', moduleWidth: 2);
+      expect(image.width, (16 * 7 - 1 + 20) * 2);
+      expect(image.height, 120);
+      expect(image.getPixel(0, 0).r, 255);
+      var blackPixels = 0;
+      for (var x = 0; x < image.width; x++) {
+        if (image.getPixel(x, image.height ~/ 2).r == 0) blackPixels++;
+      }
+      expect(blackPixels, greaterThan(0));
+      final png = BarcodeGenerator.encodePng(image);
+      expect(img.decodePng(png)?.width, image.width);
+    });
+
+    test('validates EAN-13 check digits and renders module patterns', () {
+      expect(BarcodeGenerator.ean13Digits('400638133393'), '4006381333931');
+      expect(BarcodeGenerator.ean13Digits('4006381333931'), '4006381333931');
+      expect(
+        () => BarcodeGenerator.ean13Digits('4006381333932'),
+        throwsFormatException,
+      );
+      expect(
+        () => BarcodeGenerator.ean13Digits('12345'),
+        throwsFormatException,
+      );
+      expect(
+        () => BarcodeGenerator.ean13Digits('40063813339a'),
+        throwsFormatException,
+      );
+
+      final pattern = BarcodeGenerator.ean13Pattern('4006381333931');
+      expect(pattern.length, 95);
+      expect(pattern.startsWith('101'), isTrue);
+      expect(pattern.endsWith('101'), isTrue);
+      expect(pattern.substring(45, 50), '01010');
+      expect(RegExp(r'^[01]+$').hasMatch(pattern), isTrue);
+
+      final image = BarcodeGenerator.render(
+        '4006381333931',
+        BarcodeFormat.ean13,
+        moduleWidth: 3,
+        height: 140,
+      );
+      expect(image.width, (95 + 20) * 3);
+      expect(image.height, 140);
+      expect(image.getPixel(0, 0).r, 255);
+      var blackPixels = 0;
+      for (var x = 0; x < image.width; x++) {
+        if (image.getPixel(x, image.height ~/ 2).r == 0) blackPixels++;
+      }
+      expect(blackPixels, greaterThan(0));
+      expect(
+        () => BarcodeGenerator.render('BAD', BarcodeFormat.ean13),
         throwsFormatException,
       );
     });

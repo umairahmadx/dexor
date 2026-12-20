@@ -23,6 +23,11 @@ import 'package:dexor/features/developer_tools/json_to_models/json_to_models_scr
 import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
+import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
+import 'package:dexor/features/image/image_compare/image_compare_screen.dart';
+import 'package:dexor/features/image/barcode_generator/barcode_generator_screen.dart';
+import 'package:dexor/features/security/totp/totp_screen.dart';
 import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
 import 'package:dexor/features/image/image_watermark/image_watermark_screen.dart';
 import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
@@ -91,6 +96,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/toml-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TomlJsonScreen(),
+      );
+    }
+
+    if (name == '/dev/css-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssFormatterScreen(),
+      );
+    }
+
+    if (name == '/image/compare') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageCompareScreen(),
+      );
+    }
+
+    if (name == '/image/barcode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BarcodeGeneratorScreen(),
+      );
+    }
+
+    if (name == '/security/totp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TotpScreen(),
       );
     }
 

@@ -22,6 +22,11 @@ import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
 import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
 import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
 import 'package:dexor/features/image/image_watermark/image_watermark_screen.dart';
+import 'package:dexor/features/security/totp/totp_screen.dart';
+import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
+import 'package:dexor/features/image/image_compare/image_compare_screen.dart';
+import 'package:dexor/features/image/barcode_generator/barcode_generator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -419,6 +424,35 @@ void main() {
       expect(find.text('Target size (KB)'), findsOneWidget);
     },
   );
+
+  testWidgets('TOTP, TOML JSON, CSS, image compare, and barcode render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: TotpScreen()));
+    expect(find.text('TOTP Generator'), findsAtLeastNWidgets(1));
+    expect(find.text('Base32 secret'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: TomlJsonScreen()));
+    expect(find.text('TOML ↔ JSON'), findsAtLeastNWidgets(1));
+    expect(find.text('TOML input'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: CssFormatterScreen()));
+    expect(find.text('CSS Formatter'), findsAtLeastNWidgets(1));
+    expect(find.text('CSS input'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImageCompareScreen()));
+    expect(find.text('Image Compare'), findsAtLeastNWidgets(1));
+    expect(find.text('Original image'), findsOneWidget);
+    expect(find.text('Modified image'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BarcodeGeneratorScreen()));
+    expect(find.text('Barcode Generator'), findsAtLeastNWidgets(1));
+    expect(find.text('Data to encode'), findsOneWidget);
+  });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

@@ -57,16 +57,18 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **76 tools across 8 categories**.
+Dexor currently ships **81 tools across 8 categories**.
 
-### Dev Tools (14)
+### Dev Tools (16)
 
 | Tool | What it does |
 | --- | --- |
 | JSON Formatter | Format, minify, validate, sort keys, and count UTF-8 bytes/lines. |
 | XML Formatter | Format, minify, and validate XML with indentation and balanced-tag checks. |
 | SQL Formatter | Format and minify SQL queries with keyword casing, clause layout, CTEs, joins, strings, and comments. |
+| CSS Formatter | Format or minify CSS with selector normalization, comment handling, and validation. |
 | XML ↔ JSON | Convert XML to JSON and JSON/XML back with attributes, repeated elements, mixed text, comments, CDATA, and pretty printing. |
+| TOML ↔ JSON | Convert TOML configuration (tables, arrays of tables, inline tables, dotted keys) to JSON and back. |
 | Base64 Encoder/Decoder | Encode/decode text and files, URL-safe mode, binary preview, save output. |
 | URL Parser | Inspect scheme, host, port, path segments, query parameters, and fragments. |
 | HTML Entities | Escape/unescape named and numeric entities with optional non-ASCII encoding. |
@@ -94,7 +96,7 @@ Dexor currently ships **76 tools across 8 categories**.
 | Markdown to HTML | Convert Markdown blocks, lists, tables, blockquotes, code fences, and inline formatting into safe HTML fragments or standalone documents. |
 | Find & Replace | Replace literal or regex matches with case-sensitive, whole-word, and `$1`/`$&`/`$$` regex replacement support. |
 
-### Image (22)
+### Image (24)
 
 | Tool | What it does |
 | --- | --- |
@@ -120,6 +122,8 @@ Dexor currently ships **76 tools across 8 categories**.
 | Image Blur & Pixelate | Pixelate or box-blur images for quick privacy redaction. |
 | Color Vision Simulator | Simulate protanopia, deuteranopia, tritanopia, and achromatopsia on images. |
 | Image Watermark | Add positioned, sized, colored, semi-transparent text watermarks to JPG/PNG images. |
+| Image Compare | Compare two images pixel-by-pixel with a configurable threshold and highlighted difference image. |
+| Barcode Generator | Generate Code 39 and EAN-13 barcodes as downloadable PNG images. |
 
 ### PDF (10 routes, full offline toolkit)
 
@@ -138,7 +142,7 @@ PDF** scanner:
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
 | **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text/convert to Word/grayscale/trim margins/remove blank pages into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
 
-### Security (5)
+### Security (6)
 
 | Tool | What it does |
 | --- | --- |
@@ -147,6 +151,7 @@ PDF** scanner:
 | Password Strength | Estimate password strength and entropy. |
 | Certificate Inspector | Inspect PEM/DER X.509 certificates, fields, and OIDs. |
 | File Checksum | Compute MD5, SHA-1, SHA-256, and SHA-512 checksums for any file and verify an expected digest. |
+| TOTP Generator | Generate RFC 6238 time-based 2FA codes from a Base32 secret with SHA-1/256/512 and countdown. |
 
 ### Encoding (6)
 
@@ -276,7 +281,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -297,7 +302,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (76 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (81 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings
