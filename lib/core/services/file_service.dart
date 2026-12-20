@@ -88,6 +88,39 @@ class FileService {
     }
   }
 
+  static const _wavExts = ['wav'];
+
+  static Future<File?> pickWav() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _wavExts,
+      );
+      return result?.files.firstOrNull?.path != null
+          ? File(result!.files.first.path!)
+          : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  static Future<List<File>> pickWavs() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _wavExts,
+        allowMultiple: true,
+      );
+      return result?.files
+              .where((f) => f.path != null)
+              .map((f) => File(f.path!))
+              .toList() ??
+          [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   static Future<File?> pickRaw() async {
     try {
       final result = await FilePicker.pickFiles(

@@ -78,6 +78,8 @@ import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
+import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
+import 'package:dexor/features/audio/core/tools/wav_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -5623,6 +5625,490 @@ Colors: #fff, #3B82F6, #1234567.
         0x7F,
       ]);
       expect(() => parseMp3(badId3), throwsFormatException);
+    });
+  });
+
+  group('MP3 ID3 tags and cover art', () {
+    Uint8List frame({int marker = 0}) {
+      final bytes = Uint8List(576);
+      bytes.setRange(0, 4, [0xFF, 0xE3, 0x88, 0xC0]);
+      if (marker != 0) bytes[4] = marker;
+      return bytes;
+    }
+
+    Uint8List joinBytes(List<List<int>> parts) {
+      final builder = BytesBuilder();
+      for (final part in parts) {
+        builder.add(part);
+      }
+      return builder.toBytes();
+    }
+
+    List<int> synchsafe(int value) => [
+      (value >> 21) & 0x7F,
+      (value >> 14) & 0x7F,
+      (value >> 7) & 0x7F,
+      value & 0x7F,
+    ];
+
+    Uint8List buildTag(
+      int major,
+      List<({String id, List<int> payload})> frames,
+    ) {
+      final body = BytesBuilder();
+      for (final frame in frames) {
+        body.add(ascii.encode(frame.id));
+        final size = frame.payload.length;
+        if (major == 2) {
+          body.add([(size >> 16) & 0xFF, (size >> 8) & 0xFF, size & 0xFF]);
+        } else {
+          body.add(
+            major == 4
+                ? synchsafe(size)
+                : [
+                    (size >> 24) & 0xFF,
+                    (size >> 16) & 0xFF,
+                    (size >> 8) & 0xFF,
+                    size & 0xFF,
+                  ],
+          );
+          body.add([0, 0]);
+        }
+        body.add(frame.payload);
+      }
+      final bodyBytes = body.toBytes();
+      return Uint8List.fromList([
+        0x49,
+        0x44,
+        0x33,
+        major,
+        0,
+        0,
+        ...synchsafe(bodyBytes.length),
+        ...bodyBytes,
+      ]);
+    }
+
+    List<int> latinText(String value) => [0, ...latin1.encode(value)];
+
+    Uint8List id3v1Tag() {
+      final tag = Uint8List(128);
+      tag.setRange(0, 3, ascii.encode('TAG'));
+      return tag;
+    }
+
+    test(
+      'reads and writes text tags while preserving audio and unknown frames',
+      () {
+        final audio = joinBytes([frame(marker: 1), frame(marker: 2)]);
+        final oldTag = buildTag(3, [
+          (id: 'TIT2', payload: latinText('Old Title')),
+          (id: 'TXXX', payload: latinText('keepme')),
+        ]);
+        final input = joinBytes([oldTag, audio, id3v1Tag()]);
+        final original = readMp3Tags(input);
+        expect(original.title, 'Old Title');
+        expect(original.artist, isEmpty);
+        expect(original.hasCover, isFalse);
+
+        final updated = writeMp3Tags(
+          input,
+          const Mp3TagData(
+            title: 'New Title',
+            artist: 'Artist',
+            album: 'Album',
+            albumArtist: 'Album Artist',
+            composer: 'Composer',
+            genre: 'Rock',
+            year: '2025',
+            track: '2/12',
+            comment: 'A comment',
+          ),
+        );
+        final reread = readMp3Tags(updated);
+        expect(reread.title, 'New Title');
+        expect(reread.artist, 'Artist');
+        expect(reread.album, 'Album');
+        expect(reread.albumArtist, 'Album Artist');
+        expect(reread.composer, 'Composer');
+        expect(reread.genre, 'Rock');
+        expect(reread.year, '2025');
+        expect(reread.track, '2/12');
+        expect(reread.comment, 'A comment');
+        expect(parseId3Tag(updated)!.versionMajor, 3);
+        expect(parseMp3(updated).frames, hasLength(2));
+        expect(parseMp3(updated).hasId3v1, isFalse);
+        expect(stripMp3Tags(updated), audio);
+        expect(
+          latin1.decode(updated, allowInvalid: true).contains('keepme'),
+          isTrue,
+        );
+
+        final cleared = writeMp3Tags(updated, const Mp3TagData(artist: 'Only'));
+        final clearedTags = readMp3Tags(cleared);
+        expect(clearedTags.title, isEmpty);
+        expect(clearedTags.artist, 'Only');
+        expect(clearedTags.album, isEmpty);
+        expect(clearedTags.comment, isEmpty);
+        expect(
+          latin1.decode(cleared, allowInvalid: true).contains('keepme'),
+          isTrue,
+        );
+
+        final removedAll = writeMp3Tags(cleared, const Mp3TagData());
+        final tagOnlyUnknown = parseId3Tag(removedAll)!;
+        expect(tagOnlyUnknown.frames.map((frame) => frame.id), ['TXXX']);
+        expect(readMp3Tags(removedAll).title, isEmpty);
+        expect(readMp3Tags(removedAll).artist, isEmpty);
+        expect(stripMp3Tags(removedAll), audio);
+        expect(writeMp3Tags(audio, const Mp3TagData()), audio);
+      },
+    );
+
+    test('round-trips Latin-1 and UTF-16 text values', () {
+      final audio = joinBytes([frame(marker: 7)]);
+      final tagged = writeMp3Tags(
+        audio,
+        const Mp3TagData(
+          title: 'Café',
+          artist: '日本語 🎵',
+          comment: 'Comment 日本語',
+        ),
+      );
+      final tags = readMp3Tags(tagged);
+      expect(tags.title, 'Café');
+      expect(tags.artist, '日本語 🎵');
+      expect(tags.comment, 'Comment 日本語');
+      expect(parseMp3(tagged).frames, hasLength(1));
+    });
+
+    test('extracts, embeds, replaces, and removes cover art', () {
+      final audio = joinBytes([frame(marker: 1), frame(marker: 2)]);
+      final base = writeMp3Tags(
+        audio,
+        const Mp3TagData(title: 'Song', artist: 'Artist'),
+      );
+      final jpeg = Uint8List.fromList([
+        0xFF,
+        0xD8,
+        0xFF,
+        0xE0,
+        ...latin1.encode('fake-jpeg'),
+      ]);
+      final png = Uint8List.fromList([
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        ...latin1.encode('fake-png'),
+      ]);
+      expect(detectImageMimeType(jpeg), 'image/jpeg');
+      expect(detectImageMimeType(png), 'image/png');
+      expect(detectImageMimeType(Uint8List.fromList([1, 2, 3])), isNull);
+
+      final embedded = embedMp3CoverArt(base, jpeg, mimeType: 'image/jpeg');
+      final cover = extractMp3CoverArt(embedded)!;
+      expect(cover.bytes, jpeg);
+      expect(cover.mimeType, 'image/jpeg');
+      expect(cover.pictureType, 3);
+      expect(cover.description, isEmpty);
+      final embeddedTags = readMp3Tags(embedded);
+      expect(embeddedTags.title, 'Song');
+      expect(embeddedTags.artist, 'Artist');
+      expect(embeddedTags.coverBytes, jpeg);
+      expect(parseMp3(embedded).frames, hasLength(2));
+
+      final edited = writeMp3Tags(embedded, const Mp3TagData(title: 'Edited'));
+      expect(extractMp3CoverArt(edited)!.bytes, jpeg);
+      expect(readMp3Tags(edited).title, 'Edited');
+
+      final replaced = embedMp3CoverArt(
+        edited,
+        png,
+        mimeType: 'image/png',
+        description: 'Front 日本',
+      );
+      final newCover = extractMp3CoverArt(replaced)!;
+      expect(newCover.bytes, png);
+      expect(newCover.mimeType, 'image/png');
+      expect(newCover.description, 'Front 日本');
+      expect(readMp3Tags(replaced).title, 'Edited');
+      expect(readMp3Tags(replaced).coverBytes, png);
+
+      final removed = removeMp3CoverArt(replaced);
+      expect(extractMp3CoverArt(removed), isNull);
+      expect(readMp3Tags(removed).title, 'Edited');
+      expect(readMp3Tags(removed).hasCover, isFalse);
+      expect(parseMp3(removed).frames, hasLength(2));
+
+      expect(
+        () => embedMp3CoverArt(replaced, Uint8List(0), mimeType: 'image/png'),
+        throwsArgumentError,
+      );
+      expect(
+        () => embedMp3CoverArt(replaced, png, mimeType: 'text/plain'),
+        throwsArgumentError,
+      );
+    });
+
+    test('reads ID3v2.4 and ID3v2.2 tags and converts them to v2.3', () {
+      final audio = joinBytes([frame(marker: 1)]);
+      final v24 = buildTag(4, [
+        (id: 'TIT2', payload: latinText('Version 4')),
+        (id: 'TDRC', payload: latinText('2024-05-06')),
+      ]);
+      final v24File = joinBytes([v24, audio]);
+      final v24Tags = readMp3Tags(v24File);
+      expect(v24Tags.title, 'Version 4');
+      expect(v24Tags.year, '2024');
+      final converted = writeMp3Tags(
+        v24File,
+        const Mp3TagData(title: 'Converted', artist: 'A'),
+      );
+      expect(parseId3Tag(converted)!.versionMajor, 3);
+      expect(readMp3Tags(converted).title, 'Converted');
+
+      final v22 = buildTag(2, [
+        (id: 'TT2', payload: latinText('Old Tag')),
+        (id: 'TP1', payload: latinText('Old Artist')),
+      ]);
+      final v22Tags = readMp3Tags(joinBytes([v22, audio]));
+      expect(v22Tags.title, 'Old Tag');
+      expect(v22Tags.artist, 'Old Artist');
+    });
+
+    test('rejects malformed ID3 tags', () {
+      expect(readMp3Tags(Uint8List(0)), isA<Mp3TagData>());
+      final badTag = Uint8List.fromList([
+        0x49,
+        0x44,
+        0x33,
+        3,
+        0,
+        0,
+        0x7F,
+        0x7F,
+        0x7F,
+        0x7F,
+      ]);
+      expect(() => parseId3Tag(badTag), throwsFormatException);
+      final badVersion = Uint8List.fromList([
+        0x49,
+        0x44,
+        0x33,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+      expect(() => parseId3Tag(badVersion), throwsFormatException);
+    });
+  });
+
+  group('WAV tools', () {
+    List<int> u16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+    List<int> u32(int value) => [
+      value & 0xFF,
+      (value >> 8) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 24) & 0xFF,
+    ];
+
+    Uint8List buildWav({
+      int sampleRate = 1000,
+      int channels = 1,
+      int bits = 16,
+      int formatTag = 1,
+      required List<int> data,
+    }) {
+      final blockAlign = channels * (bits ~/ 8);
+      final byteRate = sampleRate * blockAlign;
+      final fmt = [
+        ...u16(formatTag),
+        ...u16(channels),
+        ...u32(sampleRate),
+        ...u32(byteRate),
+        ...u16(blockAlign),
+        ...u16(bits),
+      ];
+      final builder = BytesBuilder();
+      builder.add(ascii.encode('RIFF'));
+      builder.add(
+        u32(4 + 8 + fmt.length + 8 + data.length + (data.length.isOdd ? 1 : 0)),
+      );
+      builder.add(ascii.encode('WAVE'));
+      builder.add(ascii.encode('fmt '));
+      builder.add(u32(fmt.length));
+      builder.add(fmt);
+      builder.add(ascii.encode('data'));
+      builder.add(u32(data.length));
+      builder.add(data);
+      if (data.length.isOdd) builder.addByte(0);
+      return builder.toBytes();
+    }
+
+    List<int> pcm16(int frames) => [
+      for (var index = 0; index < frames; index++) ...[
+        index & 0xFF,
+        (index >> 8) & 0xFF,
+      ],
+    ];
+
+    test('inspects PCM, stereo 24-bit, 8-bit odd, and float WAV files', () {
+      final mono = inspectWav(buildWav(data: pcm16(1000)));
+      expect(mono.channels, 1);
+      expect(mono.sampleRate, 1000);
+      expect(mono.bitsPerSample, 16);
+      expect(mono.blockAlign, 2);
+      expect(mono.byteRate, 2000);
+      expect(mono.frameCount, 1000);
+      expect(mono.durationSeconds, closeTo(1.0, 1e-12));
+      expect(mono.durationLabel, '00:01.000');
+      expect(mono.formatName, 'PCM');
+      expect(mono.formatLabel, '16-bit PCM');
+      expect(mono.channelLabel, 'Mono');
+      expect(mono.bitrateLabel, '16 kbps');
+      expect(mono.dataSizeBytes, 2000);
+      expect(mono.fileSizeBytes, 2044);
+
+      final stereoData = List<int>.generate(60, (index) => index);
+      final stereo = inspectWav(
+        buildWav(channels: 2, bits: 24, data: stereoData),
+      );
+      expect(stereo.channels, 2);
+      expect(stereo.bitsPerSample, 24);
+      expect(stereo.blockAlign, 6);
+      expect(stereo.frameCount, 10);
+      expect(stereo.durationSeconds, closeTo(0.01, 1e-12));
+      expect(stereo.channelLabel, 'Stereo');
+      expect(stereo.byteRate, 6000);
+      expect(stereo.bitrateLabel, '48 kbps');
+      expect(stereo.dataSizeBytes, 60);
+
+      final odd = inspectWav(buildWav(bits: 8, data: const [1, 2, 3]));
+      expect(odd.frameCount, 3);
+      expect(odd.durationSeconds, closeTo(0.003, 1e-12));
+      expect(odd.formatLabel, '8-bit PCM');
+      expect(odd.bitrateLabel, '8 kbps');
+
+      final floatWav = inspectWav(
+        buildWav(
+          sampleRate: 48000,
+          bits: 32,
+          formatTag: 3,
+          data: List<int>.filled(8, 0),
+        ),
+      );
+      expect(floatWav.formatName, 'IEEE Float');
+      expect(floatWav.formatLabel, '32-bit IEEE Float');
+      expect(floatWav.frameCount, 2);
+      expect(floatWav.durationSeconds, closeTo(2 / 48000, 1e-12));
+    });
+
+    test('cuts WAV files at sample boundaries', () {
+      final data = pcm16(1000);
+      final input = buildWav(data: data);
+      final cut = cutWav(input, startSeconds: 0.1, endSeconds: 0.3);
+      final info = inspectWav(cut);
+      expect(info.frameCount, 200);
+      expect(info.durationSeconds, closeTo(0.2, 1e-12));
+      expect(info.fileSizeBytes, 44 + 400);
+      expect(cut.sublist(44), data.sublist(200, 600));
+
+      final single = cutWav(input, startSeconds: 0.1005, endSeconds: 0.1006);
+      expect(inspectWav(single).frameCount, 1);
+      expect(single.sublist(44), data.sublist(200, 202));
+
+      final full = cutWav(input, startSeconds: 0, endSeconds: 99);
+      expect(inspectWav(full).frameCount, 1000);
+      expect(full.sublist(44), data);
+
+      expect(
+        () => cutWav(input, startSeconds: -1, endSeconds: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutWav(input, startSeconds: 0.5, endSeconds: 0.5),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutWav(input, startSeconds: 5, endSeconds: 6),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutWav(input, startSeconds: double.nan, endSeconds: 1),
+        throwsArgumentError,
+      );
+      final empty = buildWav(data: const []);
+      expect(
+        () => cutWav(empty, startSeconds: 0, endSeconds: 1),
+        throwsArgumentError,
+      );
+    });
+
+    test('merges compatible WAV files and rejects mismatched formats', () {
+      final firstData = pcm16(100);
+      final secondData = pcm16(50);
+      final first = buildWav(data: firstData);
+      final second = buildWav(data: secondData);
+      final merged = mergeWavs([first, second]);
+      final info = inspectWav(merged);
+      expect(info.frameCount, 150);
+      expect(info.durationSeconds, closeTo(0.15, 1e-12));
+      expect(merged.sublist(44), [...firstData, ...secondData]);
+
+      final third = buildWav(channels: 2, data: List<int>.filled(40, 0));
+      final fourth = buildWav(bits: 24, data: List<int>.filled(30, 0));
+      final fifth = buildWav(sampleRate: 2000, data: List<int>.filled(20, 0));
+      expect(() => mergeWavs([first]), throwsArgumentError);
+      expect(() => mergeWavs([]), throwsArgumentError);
+      expect(() => mergeWavs([first, third]), throwsArgumentError);
+      expect(() => mergeWavs([first, fourth]), throwsArgumentError);
+      expect(() => mergeWavs([first, fifth]), throwsArgumentError);
+      expect(
+        () => mergeWavs([first, buildWav(data: const [])]),
+        throwsArgumentError,
+      );
+
+      final oddData = const [1, 2, 3];
+      final odd = mergeWavs([
+        buildWav(bits: 8, data: oddData),
+        buildWav(bits: 8, data: const [4, 5]),
+      ]);
+      final oddInfo = inspectWav(odd);
+      expect(oddInfo.frameCount, 5);
+      expect(oddInfo.dataSizeBytes, 5);
+    });
+
+    test('rejects invalid WAV files', () {
+      expect(() => inspectWav(Uint8List(0)), throwsFormatException);
+      expect(
+        () => inspectWav(Uint8List.fromList(ascii.encode('not a wav file'))),
+        throwsFormatException,
+      );
+      final headerOnly = Uint8List.fromList([
+        ...ascii.encode('RIFF'),
+        0,
+        0,
+        0,
+        0,
+        ...ascii.encode('WAVE'),
+      ]);
+      expect(() => inspectWav(headerOnly), throwsFormatException);
+      final valid = buildWav(data: pcm16(10));
+      expect(
+        () => inspectWav(Uint8List.sublistView(valid, 0, valid.length - 4)),
+        throwsFormatException,
+      );
+      final isAdpcm = buildWav(formatTag: 2, data: const [1, 2, 3, 4]);
+      expect(() => inspectWav(isAdpcm), throwsFormatException);
     });
   });
 }
