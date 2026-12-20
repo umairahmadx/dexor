@@ -70,6 +70,10 @@ import 'package:dexor/features/image/image_levels/image_levels_screen.dart';
 import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
 import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
 import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
+import 'package:dexor/features/developer_tools/curl_converter/curl_converter_screen.dart';
+import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
+import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
+import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -946,6 +950,53 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Reverse page order'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cURL converter, sharpen, week number, Vigenere, PDF split blank render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CurlConverterScreen()));
+      expect(find.text('cURL to Code Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Target language'), findsOneWidget);
+      expect(find.text('cURL command'), findsOneWidget);
+      expect(find.text('Generated code'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageSharpenScreen()));
+      expect(find.text('Image Sharpen'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Image'), findsOneWidget);
+      expect(find.textContaining('Amount:'), findsOneWidget);
+      expect(find.text('Apply Sharpen'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WeekNumberScreen()));
+      expect(find.text('Week Number Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Date (YYYY-MM-DD)'), findsOneWidget);
+      expect(find.text('ISO week'), findsOneWidget);
+      expect(find.textContaining('Weekday'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: VigenereScreen()));
+      expect(find.text('Vigenère Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Keyword'), findsOneWidget);
+      expect(find.text('Decrypt'), findsOneWidget);
+      expect(find.text('Plaintext'), findsOneWidget);
+      expect(find.text('Ciphertext'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.splitAtBlank),
+        ),
+      );
+      expect(find.text('Background threshold (%)'), findsOneWidget);
+      expect(find.text('Blank page ink tolerance (%)'), findsOneWidget);
+      expect(
+        find.textContaining('Blank pages are used as separators'),
+        findsOneWidget,
+      );
+      expect(find.text('Split at blank pages'), findsOneWidget);
     },
   );
 

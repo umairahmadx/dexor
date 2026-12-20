@@ -37,6 +37,10 @@ import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
 import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
 import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
 import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
+import 'package:dexor/features/developer_tools/curl_converter/curl_converter_screen.dart';
+import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
+import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
+import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
 import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
 import 'package:dexor/features/image/image_levels/image_levels_screen.dart';
 import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
@@ -185,6 +189,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SemverScreen(),
+      );
+    }
+
+    if (name == '/dev/curl') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CurlConverterScreen(),
+      );
+    }
+
+    if (name == '/image/sharpen') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageSharpenScreen(),
+      );
+    }
+
+    if (name == '/datetime/week-number') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WeekNumberScreen(),
+      );
+    }
+
+    if (name == '/encode/vigenere') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const VigenereScreen(),
       );
     }
 

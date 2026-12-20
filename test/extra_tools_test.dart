@@ -66,6 +66,10 @@ import 'package:dexor/features/image/core/tools/image_levels.dart';
 import 'package:dexor/features/text_data/markdown_table_csv/markdown_table_csv_screen.dart';
 import 'package:dexor/features/encoding_tools/data_uri/data_uri_screen.dart';
 import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
+import 'package:dexor/features/developer_tools/curl_converter/curl_converter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_sharpen.dart';
+import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
+import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -5002,6 +5006,330 @@ Colors: #fff, #3B82F6, #1234567.
         ).compareTo(SemanticVersion.parse('1.0.0-alpha.10')),
         lessThan(0),
       );
+    });
+  });
+
+  group('cURL to Code Converter', () {
+    test('tokenizes shell quoting, escapes, and continuations', () {
+      expect(
+        splitCurlTokens(
+          "curl -X POST \\\n  'https://example.com/a b' \\\n  -H \"X-Test: a b\" -d '{\"a\":1}'",
+        ),
+        [
+          'curl',
+          '-X',
+          'POST',
+          'https://example.com/a b',
+          '-H',
+          'X-Test: a b',
+          '-d',
+          '{"a":1}',
+        ],
+      );
+      expect(splitCurlTokens(r'curl "a \"b\""'), ['curl', 'a "b"']);
+      expect(splitCurlTokens('curl --data "line1\\\nline2"'), [
+        'curl',
+        '--data',
+        'line1line2',
+      ]);
+      expect(
+        () => splitCurlTokens("curl 'unterminated"),
+        throwsFormatException,
+      );
+    });
+
+    test('parses common curl flags into requests', () {
+      final post = parseCurlCommand(
+        "curl -X POST https://api.example.com/items -H 'Content-Type: application/json' -H \"X-Token: abc 123\" -d '{\"name\":\"Ada\"}'",
+      );
+      expect(post.method, 'POST');
+      expect(post.url, 'https://api.example.com/items');
+      expect(post.headers['Content-Type'], 'application/json');
+      expect(post.headers['X-Token'], 'abc 123');
+      expect(post.body, '{"name":"Ada"}');
+
+      final get = parseCurlCommand(
+        "curl -A 'MyAgent/1.0' -b 'a=1' -b 'b=2' -e https://ref.example https://example.com/data",
+      );
+      expect(get.method, 'GET');
+      expect(get.headers['User-Agent'], 'MyAgent/1.0');
+      expect(get.headers['Cookie'], 'a=1; b=2');
+      expect(get.headers['Referer'], 'https://ref.example');
+      expect(get.body, isEmpty);
+
+      final auth = parseCurlCommand(
+        'curl -u alice:secret https://example.com/private',
+      );
+      expect(auth.headers['Authorization'], 'Basic YWxpY2U6c2VjcmV0');
+
+      final form = parseCurlCommand(
+        "curl https://example.com/form -d 'a=1' --data-raw 'b=2'",
+      );
+      expect(form.method, 'POST');
+      expect(form.body, 'a=1&b=2');
+
+      final json = parseCurlCommand(
+        "curl --json '{\"ok\":true}' https://example.com/api",
+      );
+      expect(json.method, 'POST');
+      expect(json.headers['Content-Type'], 'application/json');
+      expect(json.headers['Accept'], 'application/json');
+      expect(json.body, '{"ok":true}');
+
+      final getData = parseCurlCommand(
+        "curl -G https://example.com/search -d 'q=hello' -d 'page=2'",
+      );
+      expect(getData.method, 'GET');
+      expect(getData.url, 'https://example.com/search?q=hello&page=2');
+      expect(getData.body, isEmpty);
+
+      final getAfterData = parseCurlCommand(
+        "curl -d 'q=hello' -G https://example.com/search",
+      );
+      expect(getAfterData.url, 'https://example.com/search?q=hello');
+
+      final put = parseCurlCommand(
+        "curl --request=PUT --url=https://example.com/item/1 --data-binary 'x'",
+      );
+      expect(put.method, 'PUT');
+      expect(put.url, 'https://example.com/item/1');
+      expect(put.body, 'x');
+
+      final skipped = parseCurlCommand(
+        'curl -sL --compressed -m 10 https://example.com',
+      );
+      expect(skipped.method, 'GET');
+      expect(skipped.url, 'https://example.com');
+
+      final pathCurl = parseCurlCommand('/usr/bin/curl https://example.com');
+      expect(pathCurl.url, 'https://example.com');
+
+      final head = parseCurlCommand('curl -I https://example.com');
+      expect(head.method, 'HEAD');
+    });
+
+    test('rejects invalid and unsupported curl commands', () {
+      expect(() => parseCurlCommand(''), throwsFormatException);
+      expect(
+        () => parseCurlCommand('wget https://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCurlCommand("curl -H 'BadHeader' https://example.com"),
+        throwsFormatException,
+      );
+      expect(() => parseCurlCommand('curl -X'), throwsFormatException);
+      expect(() => parseCurlCommand('curl -H "X: 1"'), throwsFormatException);
+      expect(
+        () => parseCurlCommand('curl ftp://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCurlCommand('curl -F a=b https://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCurlCommand('curl --no-such-flag https://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCurlCommand('curl https://a.com https://b.com'),
+        throwsFormatException,
+      );
+    });
+
+    test('generates JavaScript, Python, Dart, and Go client code', () {
+      const command =
+          "curl -X POST https://api.example.com/items -H 'Content-Type: application/json' -d '{\"name\":\"Ada\",\"price\":5}'";
+      final request = parseCurlCommand(command);
+
+      final js = generateCurlCode(request, CurlTarget.javascriptFetch);
+      expect(js, contains('fetch("https://api.example.com/items"'));
+      expect(js, contains('method: "POST"'));
+      expect(js, contains('"Content-Type": "application/json"'));
+      expect(js, contains(r'body: "{\"name\":\"Ada\",\"price\":5}"'));
+      expect(js, contains('console.log(text)'));
+
+      final py = generateCurlCode(request, CurlTarget.pythonRequests);
+      expect(py, contains('import requests'));
+      expect(py, contains('"Content-Type": "application/json"'));
+      expect(
+        py,
+        contains(
+          'response = requests.request("POST", url, headers=headers, data=payload)',
+        ),
+      );
+
+      final dart = generateCurlCode(request, CurlTarget.dartHttp);
+      expect(dart, contains("import 'package:http/http.dart' as http;"));
+      expect(
+        dart,
+        contains(
+          'http.Request("POST", Uri.parse("https://api.example.com/items"))',
+        ),
+      );
+      expect(dart, contains('request.headers.addAll({'));
+      expect(dart, contains('request.body = '));
+      expect(dart, contains('http.Response.fromStream'));
+
+      final go = generateCurlCode(request, CurlTarget.goNetHttp);
+      expect(go, contains('package main'));
+      expect(
+        go,
+        contains(
+          'http.NewRequest("POST", "https://api.example.com/items", strings.NewReader(',
+        ),
+      );
+      expect(
+        go,
+        contains('req.Header.Set("Content-Type", "application/json")'),
+      );
+      expect(go, contains('"strings"'));
+
+      final getGo = generateCurlCode(
+        parseCurlCommand('curl https://example.com'),
+        CurlTarget.goNetHttp,
+      );
+      expect(
+        getGo,
+        contains('http.NewRequest("GET", "https://example.com", nil)'),
+      );
+      expect(getGo, isNot(contains('"strings"')));
+
+      final special = parseCurlCommand(
+        r"curl -d 'cost=$5' https://example.com",
+      );
+      final specialDart = generateCurlCode(special, CurlTarget.dartHttp);
+      expect(specialDart, contains(r'request.body = "cost=\$5";'));
+    });
+  });
+
+  group('Image Sharpen', () {
+    test('sharpens contrast while preserving uniform areas and alpha', () {
+      final uniform = img.Image(width: 5, height: 5);
+      img.fill(uniform, color: img.ColorRgb8(100, 100, 100));
+      final unchanged = ImageSharpen.apply(uniform, amount: 1.0);
+      expect(unchanged.getPixel(2, 2).r.toInt(), 100);
+      expect(unchanged.getPixel(0, 0).r.toInt(), 100);
+
+      final bright = img.Image(width: 3, height: 3);
+      img.fill(bright, color: img.ColorRgb8(100, 100, 100));
+      bright.setPixelRgb(1, 1, 200, 200, 200);
+      final brightSharp = ImageSharpen.apply(bright, amount: 1.0);
+      expect(brightSharp.getPixel(1, 1).r.toInt(), 255);
+
+      final dark = img.Image(width: 3, height: 3);
+      img.fill(dark, color: img.ColorRgb8(200, 200, 200));
+      dark.setPixelRgb(1, 1, 100, 100, 100);
+      final darkSharp = ImageSharpen.apply(dark, amount: 1.0);
+      expect(darkSharp.getPixel(1, 1).r.toInt(), 0);
+
+      final zero = ImageSharpen.apply(bright, amount: 0);
+      expect(zero.getPixel(1, 1).r.toInt(), 200);
+
+      final alpha = img.Image(width: 2, height: 1, numChannels: 4);
+      alpha.setPixelRgba(0, 0, 100, 100, 100, 0);
+      alpha.setPixelRgba(1, 0, 100, 100, 100, 128);
+      final alphaSharp = ImageSharpen.apply(alpha, amount: 1.0);
+      expect(alphaSharp.getPixel(0, 0).a.toInt(), 0);
+      expect(alphaSharp.getPixel(1, 0).a.toInt(), 128);
+    });
+
+    test('processes bytes and validates input', () {
+      final image = img.Image(width: 3, height: 3);
+      img.fill(image, color: img.ColorRgb8(100, 100, 100));
+      image.setPixelRgb(1, 1, 200, 200, 200);
+      final bytes = Uint8List.fromList(img.encodePng(image));
+      final png = ImageSharpen.applyBytes(bytes, amount: 1.0);
+      final decoded = img.decodeImage(png)!;
+      expect(decoded.getPixel(1, 1).r.toInt(), 255);
+      final jpg = ImageSharpen.applyBytes(bytes, outputFormat: 'jpg');
+      expect(img.decodeImage(jpg), isNotNull);
+      expect(
+        () => ImageSharpen.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageSharpen.apply(image, amount: -1), throwsArgumentError);
+      expect(() => ImageSharpen.apply(image, amount: 4), throwsArgumentError);
+      expect(
+        () => ImageSharpen.apply(image, amount: double.nan),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Week Number Calculator', () {
+    test('computes ISO weeks, ranges, and calendar facts', () {
+      final newYear = weekInfoFor(DateTime.utc(2021, 1, 1));
+      expect(newYear.isoWeekYear, 2020);
+      expect(newYear.isoWeekNumber, 53);
+      expect(newYear.isoWeekday, 5);
+      expect(newYear.weekdayName, 'Friday');
+      expect(newYear.dayOfYear, 1);
+      expect(newYear.daysInYear, 365);
+      expect(newYear.daysRemainingInYear, 364);
+      expect(newYear.quarter, 1);
+      expect(newYear.daysInMonth, 31);
+      expect(newYear.isLeapYear, isFalse);
+      expect(newYear.weekStart, DateTime.utc(2020, 12, 28));
+      expect(newYear.weekEnd, DateTime.utc(2021, 1, 3));
+
+      final rollover = weekInfoFor(DateTime.utc(2024, 12, 30));
+      expect(rollover.isoWeekYear, 2025);
+      expect(rollover.isoWeekNumber, 1);
+      expect(rollover.isoWeekday, 1);
+      expect(rollover.weekdayName, 'Monday');
+      expect(rollover.dayOfYear, 365);
+      expect(rollover.daysInYear, 366);
+      expect(rollover.daysRemainingInYear, 1);
+      expect(rollover.quarter, 4);
+      expect(rollover.weekStart, DateTime.utc(2024, 12, 30));
+      expect(rollover.weekEnd, DateTime.utc(2025, 1, 5));
+      expect(rollover.isLeapYear, isTrue);
+
+      final leapDay = weekInfoFor(DateTime.utc(2024, 2, 29));
+      expect(leapDay.isoWeekYear, 2024);
+      expect(leapDay.isoWeekNumber, 9);
+      expect(leapDay.isoWeekday, 4);
+      expect(leapDay.weekdayName, 'Thursday');
+      expect(leapDay.dayOfYear, 60);
+      expect(leapDay.daysInYear, 366);
+      expect(leapDay.daysRemainingInYear, 306);
+      expect(leapDay.quarter, 1);
+      expect(leapDay.daysInMonth, 29);
+      expect(leapDay.isLeapYear, isTrue);
+
+      final first2023 = weekInfoFor(DateTime.utc(2023, 1, 1));
+      expect(first2023.isoWeekYear, 2022);
+      expect(first2023.isoWeekNumber, 52);
+      expect(first2023.isoWeekday, 7);
+      expect(weekInfoFor(DateTime.utc(2020, 12, 31)).isoWeekNumber, 53);
+      expect(weekInfoFor(DateTime.utc(1900, 2, 28)).isLeapYear, isFalse);
+      expect(weekInfoFor(DateTime.utc(2000, 2, 29)).isLeapYear, isTrue);
+      expect(weekInfoFor(DateTime.utc(2100, 2, 28)).isLeapYear, isFalse);
+      expect(weekInfoFor(DateTime.utc(2400, 2, 29)).isLeapYear, isTrue);
+    });
+  });
+
+  group('Vigenère Cipher', () {
+    test('encrypts and decrypts while preserving case and symbols', () {
+      expect(vigenereTransform('ATTACKATDAWN', 'LEMON'), 'LXFOPVEFRNHR');
+      expect(
+        vigenereTransform('LXFOPVEFRNHR', 'LEMON', decrypt: true),
+        'ATTACKATDAWN',
+      );
+      expect(vigenereTransform('Attack at dawn!', 'LEMON'), 'Lxfopv ef rnhr!');
+      expect(
+        vigenereTransform('Lxfopv ef rnhr!', 'lemon', decrypt: true),
+        'Attack at dawn!',
+      );
+      expect(vigenereTransform('ab-cd', 'B'), 'bc-de');
+      expect(vigenereTransform('123!', 'LEMON'), '123!');
+      expect(vigenereTransform('', 'LEMON'), '');
+      expect(() => vigenereTransform('abc', ''), throwsArgumentError);
+      expect(() => vigenereTransform('abc', ' '), throwsArgumentError);
+      expect(() => vigenereTransform('abc', 'A1'), throwsArgumentError);
+      expect(() => vigenereTransform('abc', 'é'), throwsArgumentError);
     });
   });
 }

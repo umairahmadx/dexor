@@ -1991,6 +1991,111 @@ void main() {
     expect(await service.extractText(singleFile), contains('Only'));
   });
 
+  test('splits PDF into ZIP segments at blank separator pages', () async {
+    img.Image whitePage() {
+      final image = img.Image(width: 60, height: 80);
+      img.fill(image, color: img.ColorRgb8(255, 255, 255));
+      return image;
+    }
+
+    img.Image inkPage() {
+      final image = whitePage();
+      img.fillRect(
+        image,
+        x1: 10,
+        y1: 10,
+        x2: 49,
+        y2: 69,
+        color: img.ColorRgb8(20, 20, 20),
+      );
+      return image;
+    }
+
+    final blank = whitePage();
+    final ink = inkPage();
+    final blankService = PdfOperationsService(
+      rasterLoader: (_, _) async => [ink, blank, ink, ink, blank],
+    );
+    final input = _picked(
+      'separated.pdf',
+      _samplePdf(['A', 'SEP1', 'B', 'C', 'SEP2']),
+    );
+    final result = await blankService.splitAtBlankPages(input);
+    expect(result.format, PdfOutputFormat.zip);
+    expect(
+      result.message,
+      contains('Split 5 page(s) at 2 blank separator(s) into 2 PDF file(s).'),
+    );
+    final archive = ZipDecoder().decodeBytes(result.bytes);
+    expect(archive.files.map((file) => file.name).toList(), [
+      '01_page_1.pdf',
+      '02_pages_3-4.pdf',
+    ]);
+    final first = _picked(
+      'first.pdf',
+      Uint8List.fromList(archive.files.first.content as List<int>),
+    );
+    final second = _picked(
+      'second.pdf',
+      Uint8List.fromList(archive.files.last.content as List<int>),
+    );
+    expect(service.pageCount(first), 1);
+    expect(service.pageCount(second), 2);
+    final firstText = await service.extractText(first);
+    expect(firstText, contains('A'));
+    expect(firstText, isNot(contains('SEP1')));
+    final secondText = await service.extractText(second);
+    expect(secondText, contains('B'));
+    expect(secondText, contains('C'));
+    expect(secondText, isNot(contains('SEP2')));
+
+    final edgeService = PdfOperationsService(
+      rasterLoader: (_, _) async => [blank, ink, blank, blank, ink, blank],
+    );
+    final edgeInput = _picked(
+      'edge.pdf',
+      _samplePdf(['S0', 'P1', 'S2', 'S3', 'P4', 'S5']),
+    );
+    final edge = await edgeService.splitAtBlankPages(edgeInput);
+    final edgeArchive = ZipDecoder().decodeBytes(edge.bytes);
+    expect(edgeArchive.files.map((file) => file.name).toList(), [
+      '01_page_2.pdf',
+      '02_page_5.pdf',
+    ]);
+    expect(edge.message, contains('4 blank separator(s)'));
+    final edgePage1 = _picked(
+      'edge1.pdf',
+      Uint8List.fromList(edgeArchive.files.first.content as List<int>),
+    );
+    final edgePage2 = _picked(
+      'edge2.pdf',
+      Uint8List.fromList(edgeArchive.files.last.content as List<int>),
+    );
+    expect(service.pageCount(edgePage1), 1);
+    expect(service.pageCount(edgePage2), 1);
+    expect(await service.extractText(edgePage1), contains('P1'));
+    expect(await service.extractText(edgePage2), contains('P4'));
+
+    final noBlanks = PdfOperationsService(
+      rasterLoader: (_, _) async => [ink, ink],
+    );
+    await expectLater(
+      noBlanks.splitAtBlankPages(
+        _picked('noblank.pdf', _samplePdf(['A', 'B'])),
+      ),
+      throwsArgumentError,
+    );
+    final allBlank = PdfOperationsService(
+      rasterLoader: (_, _) async => [blank, blank],
+    );
+    await expectLater(
+      allBlank.splitAtBlankPages(
+        _picked('allblank.pdf', _samplePdf(['A', 'B'])),
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

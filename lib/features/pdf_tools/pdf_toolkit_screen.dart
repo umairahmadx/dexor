@@ -2315,6 +2315,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           'Burns comments, markup, and notes into page content while keeping form fields editable.',
         );
       case PdfToolId.removeBlankPages:
+      case PdfToolId.splitAtBlank:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2325,16 +2326,19 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Blank page ink tolerance (%)',
-                helperText:
-                    'Pages with less ink coverage than this are removed.',
-                border: OutlineInputBorder(),
+                helperText: tool == PdfToolId.removeBlankPages
+                    ? 'Pages with less ink coverage than this are removed.'
+                    : 'Blank pages with less ink coverage become split boundaries.',
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Pages are rendered locally and checked for non-background pixels.',
+              tool == PdfToolId.removeBlankPages
+                  ? 'Pages are rendered locally and checked for non-background pixels.'
+                  : 'Blank pages are used as separators and omitted from the ZIP segments.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -2950,6 +2954,18 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.removeBlankPages:
         return _pdf.removeBlankPages(
+          _requirePdf(),
+          thresholdPercent: _parsePositiveInt(
+            _blankThresholdController.text,
+            fallback: 96,
+          ),
+          inkTolerancePercent: _parseDouble(
+            _blankToleranceController.text,
+            fallback: 0.5,
+          ),
+        );
+      case PdfToolId.splitAtBlank:
+        return _pdf.splitAtBlankPages(
           _requirePdf(),
           thresholdPercent: _parsePositiveInt(
             _blankThresholdController.text,
@@ -3951,6 +3967,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.splitByText => Icons.content_cut,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
+      PdfToolId.splitAtBlank => Icons.call_split,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
       PdfToolId.extractTextPages => Icons.filter_list_alt,
       PdfToolId.removeDuplicatePages => Icons.content_copy,
@@ -3996,6 +4013,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.splitByText => 'Split by text',
       PdfToolId.removeBlankPages => 'Remove blank pages',
+      PdfToolId.splitAtBlank => 'Split at blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',
       PdfToolId.extractTextPages => 'Extract matching pages',
       PdfToolId.removeDuplicatePages => 'Remove duplicate pages',

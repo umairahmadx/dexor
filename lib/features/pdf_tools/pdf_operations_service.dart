@@ -969,6 +969,78 @@ class PdfOperationsService {
     );
   }
 
+  /// Splits a PDF into ZIP segments separated by blank pages.
+  Future<PdfOperationResult> splitAtBlankPages(
+    PdfPickedFile file, {
+    int thresholdPercent = 96,
+    double inkTolerancePercent = 0.5,
+    double dpi = 100,
+  }) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final images = await _loadRasterImages(file.bytes, dpi);
+    final tolerance = inkTolerancePercent.clamp(0.0, 100.0) / 100.0;
+    final ranges = <({int start, int end})>[];
+    int? rangeStart;
+    var blankCount = 0;
+    for (var index = 0; index < total; index++) {
+      final blank =
+          index < images.length &&
+          pageInkCoverage(images[index], thresholdPercent: thresholdPercent) <=
+              tolerance;
+      if (blank) {
+        blankCount++;
+        if (rangeStart != null) {
+          ranges.add((start: rangeStart, end: index - 1));
+          rangeStart = null;
+        }
+      } else {
+        rangeStart ??= index;
+      }
+    }
+    if (rangeStart != null) {
+      ranges.add((start: rangeStart, end: total - 1));
+    }
+    if (blankCount == 0) {
+      source.dispose();
+      throw ArgumentError(
+        'No blank separator pages were found at this tolerance.',
+      );
+    }
+    if (ranges.isEmpty) {
+      source.dispose();
+      throw ArgumentError('All pages look blank at this tolerance.');
+    }
+    final archive = Archive();
+    for (var index = 0; index < ranges.length; index++) {
+      final range = ranges[index];
+      final output = sf.PdfDocument();
+      for (var page = range.start; page <= range.end; page++) {
+        _copyPage(source, output, page);
+      }
+      final bytes = Uint8List.fromList(output.saveSync());
+      output.dispose();
+      final prefix = (index + 1).toString().padLeft(2, '0');
+      final label = range.start == range.end
+          ? 'page_${range.start + 1}'
+          : 'pages_${range.start + 1}-${range.end + 1}';
+      archive.addFile(ArchiveFile.bytes('${prefix}_$label.pdf', bytes));
+    }
+    source.dispose();
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'split_blank',
+      zipBytes,
+      PdfOutputFormat.zip,
+      message:
+          'Split $total page(s) at $blankCount blank separator(s) into ${ranges.length} PDF file(s).',
+    );
+  }
+
   Future<PdfOperationResult> rotatePages(
     PdfPickedFile file, {
     required PdfPageSelection selection,

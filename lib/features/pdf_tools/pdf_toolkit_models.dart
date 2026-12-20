@@ -12,6 +12,7 @@ enum PdfToolId {
   splitOddEven,
   splitByBookmarks,
   splitByText,
+  splitAtBlank,
   insertPdf,
   deletePages,
   removeBlankPages,
@@ -576,6 +577,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Insert selected pages from another PDF at any position.',
     section: PdfToolkitSection.organize,
     tags: ['insert', 'import', 'pages', 'another pdf', 'merge'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.splitAtBlank,
+    label: 'Split at Blank Pages',
+    description:
+        'Split a PDF into ZIP segments at blank separator pages using ink-coverage detection.',
+    section: PdfToolkitSection.organize,
+    tags: ['split', 'blank', 'separator', 'scan', 'chapters', 'zip'],
   ),
   PdfToolkitTool(
     id: PdfToolId.deletePages,

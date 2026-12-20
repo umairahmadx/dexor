@@ -289,6 +289,15 @@ class ToolRegistry {
       '/dev/semver',
       ['semver', 'version', 'compare', 'bump', 'prerelease', 'release'],
     ),
+    _tool(
+      'curl-converter',
+      'cURL to Code Converter',
+      'Convert cURL commands into JavaScript fetch, Python requests, Dart http, or Go net/http code.',
+      Icons.terminal,
+      'Dev Tools',
+      '/dev/curl',
+      ['curl', 'http', 'fetch', 'requests', 'api', 'code', 'convert'],
+    ),
 
     // Text / data.
     _tool(
@@ -773,6 +782,15 @@ class ToolRegistry {
       '/image/levels',
       ['image', 'levels', 'gamma', 'black point', 'white point', 'exposure'],
     ),
+    _tool(
+      'image-sharpen',
+      'Image Sharpen',
+      'Sharpen images with a configurable 3×3 unsharp kernel and PNG/JPG export.',
+      Icons.auto_fix_high,
+      'Image',
+      '/image/sharpen',
+      ['image', 'sharpen', 'unsharp', 'detail', 'clarity', 'enhance'],
+    ),
 
     // PDF tools.
     _tool(
@@ -1145,6 +1163,15 @@ class ToolRegistry {
       ],
     ),
     _tool(
+      'vigenere',
+      'Vigenère Cipher',
+      'Encrypt and decrypt letters with the classic keyword-based Vigenère cipher.',
+      Icons.lock_outline,
+      'Encoding',
+      '/encode/vigenere',
+      ['vigenere', 'cipher', 'keyword', 'encrypt', 'decrypt', 'classic'],
+    ),
+    _tool(
       'cipher',
       'Text Cipher',
       'Encode or decode text with ROT13, ROT47, Caesar shift, and Atbash ciphers.',
@@ -1302,6 +1329,15 @@ class ToolRegistry {
       'Date / Time',
       '/datetime/age',
       ['age', 'birthday', 'birth date', 'calculator', 'date', 'years'],
+    ),
+    _tool(
+      'week-number',
+      'Week Number Calculator',
+      'Find ISO week number/year, weekday, week range, day of year, quarter, and leap-year facts for a date.',
+      Icons.view_week,
+      'Date / Time',
+      '/datetime/week-number',
+      ['week', 'iso week', 'calendar', 'day of year', 'quarter', 'date'],
     ),
     _tool(
       'date-calculator',
