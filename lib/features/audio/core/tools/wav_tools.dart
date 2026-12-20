@@ -695,3 +695,78 @@ Uint8List convertWavChannels(Uint8List bytes, {required int targetChannels}) {
   );
   return _buildWav(converted, output);
 }
+
+/// Applies linear fade-in and fade-out ramps to a PCM or IEEE float WAV file.
+Uint8List fadeWav(
+  Uint8List bytes, {
+  double fadeInSeconds = 0,
+  double fadeOutSeconds = 0,
+}) {
+  if (!fadeInSeconds.isFinite || !fadeOutSeconds.isFinite) {
+    throw ArgumentError('Fade durations must be finite numbers.');
+  }
+  if (fadeInSeconds < 0 || fadeOutSeconds < 0) {
+    throw ArgumentError('Fade durations cannot be negative.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (fadeInSeconds == 0 && fadeOutSeconds == 0) {
+    return Uint8List.fromList(bytes);
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Fading supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final duration = parsed.durationSeconds;
+  var fadeInFrames = fadeInSeconds >= duration
+      ? parsed.frameCount
+      : (fadeInSeconds * parsed.sampleRate).round();
+  if (fadeInFrames > parsed.frameCount) fadeInFrames = parsed.frameCount;
+  var fadeOutFrames = fadeOutSeconds >= duration
+      ? parsed.frameCount
+      : (fadeOutSeconds * parsed.sampleRate).round();
+  if (fadeOutFrames > parsed.frameCount) fadeOutFrames = parsed.frameCount;
+  if (fadeInFrames == 0 && fadeOutFrames == 0) {
+    return Uint8List.fromList(bytes);
+  }
+  final dataLength = parsed.frameCount * parsed.blockAlign;
+  final data = Uint8List.fromList(
+    Uint8List.sublistView(parsed.dataBytes, 0, dataLength),
+  );
+  final view = ByteData.sublistView(data);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    var gain = 1.0;
+    if (fadeInFrames > 0 && frame < fadeInFrames) {
+      gain *= frame / fadeInFrames;
+    }
+    if (fadeOutFrames > 0 && frame >= parsed.frameCount - fadeOutFrames) {
+      final remaining = parsed.frameCount - 1 - frame;
+      gain *= remaining / fadeOutFrames;
+    }
+    if (gain >= 1.0) continue;
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        data,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        data,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  return _buildWav(parsed, data);
+}

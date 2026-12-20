@@ -85,6 +85,10 @@ import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
 import 'package:dexor/features/developer_tools/sql_insert_extractor/sql_insert_extractor_screen.dart';
 import 'package:dexor/features/text_data/readability/readability_screen.dart';
 import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
+import 'package:dexor/features/encoding_tools/base91/base91_screen.dart';
+import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
+import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
+import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6393,6 +6397,60 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('applies linear WAV fade in and fade out', () {
+      List<int> s16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+      final data = [...s16(1000), ...s16(1000), ...s16(1000), ...s16(1000)];
+      final input = buildWav(data: data);
+
+      final faded = fadeWav(input, fadeInSeconds: 0.002, fadeOutSeconds: 0.002);
+      expect(inspectWav(faded).frameCount, 4);
+      final fadedView = ByteData.sublistView(
+        Uint8List.fromList(faded.sublist(44)),
+      );
+      expect(fadedView.getInt16(0, Endian.little), 0);
+      expect(fadedView.getInt16(2, Endian.little), 500);
+      expect(fadedView.getInt16(4, Endian.little), 500);
+      expect(fadedView.getInt16(6, Endian.little), 0);
+
+      final fadeInOnly = fadeWav(input, fadeInSeconds: 0.002);
+      final fadeInView = ByteData.sublistView(
+        Uint8List.fromList(fadeInOnly.sublist(44)),
+      );
+      expect(fadeInView.getInt16(0, Endian.little), 0);
+      expect(fadeInView.getInt16(2, Endian.little), 500);
+      expect(fadeInView.getInt16(4, Endian.little), 1000);
+      expect(fadeInView.getInt16(6, Endian.little), 1000);
+
+      final fadeOutOnly = fadeWav(input, fadeOutSeconds: 0.002);
+      final fadeOutView = ByteData.sublistView(
+        Uint8List.fromList(fadeOutOnly.sublist(44)),
+      );
+      expect(fadeOutView.getInt16(0, Endian.little), 1000);
+      expect(fadeOutView.getInt16(2, Endian.little), 1000);
+      expect(fadeOutView.getInt16(4, Endian.little), 500);
+      expect(fadeOutView.getInt16(6, Endian.little), 0);
+
+      expect(fadeWav(input), input);
+      final wav8 = buildWav(bits: 8, data: const [200, 220]);
+      expect(fadeWav(wav8, fadeOutSeconds: 0.001).sublist(44), [200, 128]);
+
+      expect(() => fadeWav(input, fadeInSeconds: -1), throwsArgumentError);
+      expect(
+        () => fadeWav(input, fadeOutSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => fadeWav(input, fadeInSeconds: double.infinity),
+        throwsArgumentError,
+      );
+      expect(
+        () => fadeWav(buildWav(data: const []), fadeInSeconds: 1),
+        throwsArgumentError,
+      );
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(() => fadeWav(pcm64, fadeInSeconds: 1), throwsArgumentError);
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -6750,6 +6808,292 @@ REPLACE INTO logs VALUES (4, 'last');
         () => extractSqlInsertTables('INSERT INTO t VALUES ();'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('basE91 codec', () {
+    test('encodes and decodes known vectors and binary bytes', () {
+      expect(encodeBase91(const <int>[]), '');
+      expect(encodeBase91(ascii.encode('A')), '%A');
+      expect(encodeBase91(ascii.encode('AB')), 'fGC');
+      expect(encodeBase91(ascii.encode('Hello')), '>OwJh>A');
+      expect(encodeBase91(ascii.encode('Hello!!')), '>OwJh>gGC');
+      expect(encodeBase91(ascii.encode('test')), 'fPNKd');
+      expect(decodeBase91('%A'), ascii.encode('A'));
+      expect(utf8.decode(decodeBase91('>OwJh>A')), 'Hello');
+      expect(decodeBase91('fPNKd'), ascii.encode('test'));
+      final binary = Uint8List.fromList(
+        List<int>.generate(64, (index) => (index * 37 + 11) & 0xFF),
+      );
+      final encoded = encodeBase91(binary);
+      expect(decodeBase91(encoded), binary);
+      expect(base91Alphabet.length, 91);
+      expect(decodeBase91(''), isEmpty);
+    });
+
+    test('rejects invalid Base91 characters', () {
+      expect(() => decodeBase91(' '), throwsFormatException);
+      expect(() => decodeBase91('fPNK d'), throwsFormatException);
+      expect(() => decodeBase91('é'), throwsFormatException);
+    });
+  });
+
+  group('NanoID Generator', () {
+    test(
+      'generates IDs with presets, custom alphabets, and deterministic random',
+      () {
+        final id = generateNanoId();
+        expect(id.length, 21);
+        expect(
+          id.codeUnits.every(
+            (unit) => nanoIdUrlAlphabet.codeUnits.contains(unit),
+          ),
+          isTrue,
+        );
+        final alphanumeric = generateNanoId(
+          size: 32,
+          alphabet: nanoIdAlphanumericAlphabet,
+        );
+        expect(alphanumeric.length, 32);
+        expect(
+          alphanumeric.codeUnits.every(
+            (unit) => nanoIdAlphanumericAlphabet.codeUnits.contains(unit),
+          ),
+          isTrue,
+        );
+        final hex = generateNanoId(size: 20, alphabet: nanoIdHexAlphabet);
+        expect(RegExp(r'^[0-9a-f]{20}$').hasMatch(hex), isTrue);
+        final custom = generateNanoId(size: 50, alphabet: 'XYZ');
+        expect(RegExp(r'^[XYZ]{50}$').hasMatch(custom), isTrue);
+
+        final unicode = generateNanoId(size: 5, alphabet: 'αβγ');
+        expect(unicode.runes.length, 5);
+        final greek = 'αβγ'.runes.toSet();
+        expect(unicode.runes.every(greek.contains), isTrue);
+
+        final first = generateNanoId(
+          size: 16,
+          alphabet: nanoIdHexAlphabet,
+          random: math.Random(42),
+        );
+        final second = generateNanoId(
+          size: 16,
+          alphabet: nanoIdHexAlphabet,
+          random: math.Random(42),
+        );
+        expect(first, second);
+
+        final ids = generateNanoIds(count: 20, size: 21);
+        expect(ids, hasLength(20));
+        expect(ids.every((value) => value.length == 21), isTrue);
+        expect(ids.toSet(), hasLength(20));
+        expect(
+          generateNanoIds(count: 2, size: 4, alphabet: 'AB'),
+          hasLength(2),
+        );
+      },
+    );
+
+    test('validates size, count, and alphabet', () {
+      expect(() => generateNanoId(size: 0), throwsArgumentError);
+      expect(() => generateNanoId(size: 257), throwsArgumentError);
+      expect(() => generateNanoId(alphabet: ''), throwsArgumentError);
+      expect(
+        () => generateNanoId(alphabet: List<String>.filled(257, 'A').join()),
+        throwsArgumentError,
+      );
+      expect(() => generateNanoIds(count: 0), throwsArgumentError);
+      expect(() => generateNanoIds(count: 101), throwsArgumentError);
+
+      expect(
+        generateNanoId(size: 21, alphabet: 'A'),
+        List<String>.filled(21, 'A').join(),
+      );
+    });
+  });
+
+  group('HTTP Header Parser', () {
+    test(
+      'parses requests with cookies, repeated headers, and query params',
+      () {
+        const raw =
+            'GET /search?q=flutter&tag=pdf&tag=dart HTTP/1.1\r\n'
+            'Host: example.com\r\n'
+            'User-Agent: Dexor\r\n'
+            'Cookie: session=abc123; theme=dark\r\n'
+            'X-Test: one\r\n'
+            'X-Test: two\r\n'
+            '\r\n'
+            'ignored body';
+        final message = parseHttpMessage(raw);
+        expect(message.isRequest, isTrue);
+        expect(message.isResponse, isFalse);
+        expect(message.typeLabel, 'Request');
+        expect(message.method, 'GET');
+        expect(message.target, '/search?q=flutter&tag=pdf&tag=dart');
+        expect(message.version, 'HTTP/1.1');
+        expect(message.statusCode, isNull);
+        expect(message.headers, hasLength(5));
+        expect(message.headerValue('host'), 'example.com');
+        expect(message.headerValue('missing'), isNull);
+        expect(message.headerValues('X-Test'), ['one', 'two']);
+        expect(message.cookies, {'session': 'abc123', 'theme': 'dark'});
+        expect(message.query, {
+          'q': ['flutter'],
+          'tag': ['pdf', 'dart'],
+        });
+
+        final jsonText = httpMessageToJson(message);
+        final decoded = jsonDecode(jsonText) as Map<String, dynamic>;
+        expect(decoded['type'], 'request');
+        expect(decoded['method'], 'GET');
+        expect(decoded['target'], '/search?q=flutter&tag=pdf&tag=dart');
+        expect(decoded['headers'], hasLength(5));
+        final headerMap = decoded['headerMap'] as Map<String, dynamic>;
+        expect(headerMap['X-Test'], ['one', 'two']);
+        expect(decoded['cookies'], {'session': 'abc123', 'theme': 'dark'});
+        expect(
+          httpMessageToJson(message, pretty: false),
+          isNot(contains('\n')),
+        );
+      },
+    );
+
+    test('parses responses, folded headers, and header-only blocks', () {
+      const response =
+          'HTTP/1.1 404 Not Found\r\n'
+          'Content-Type: application/json\r\n'
+          'Content-Length: 0\r\n'
+          'Set-Cookie: a=1\r\n';
+      final parsed = parseHttpMessage(response);
+      expect(parsed.isResponse, isTrue);
+      expect(parsed.typeLabel, 'Response');
+      expect(parsed.statusCode, 404);
+      expect(parsed.reasonPhrase, 'Not Found');
+      expect(parsed.version, 'HTTP/1.1');
+      expect(parsed.headers, hasLength(3));
+      expect(parsed.headerValue('content-type'), 'application/json');
+      expect(parsed.cookies, isEmpty);
+
+      const folded = 'HTTP/1.1 200 OK\nX-Long: first\n\tsecond\n  third\n';
+      final foldedMessage = parseHttpMessage(folded);
+      expect(foldedMessage.statusCode, 200);
+      expect(foldedMessage.reasonPhrase, 'OK');
+      expect(foldedMessage.headerValue('x-long'), 'first second third');
+
+      const headersOnly = 'Host: example.com\nAccept: */*\nX-Rate: 10';
+      final headersMessage = parseHttpMessage(headersOnly);
+      expect(headersMessage.isRequest, isFalse);
+      expect(headersMessage.isResponse, isFalse);
+      expect(headersMessage.typeLabel, 'Headers');
+      expect(headersMessage.headers, hasLength(3));
+      expect(headersMessage.headerValue('accept'), '*/*');
+      expect(headersMessage.query, isEmpty);
+      expect(headersMessage.cookies, isEmpty);
+    });
+
+    test('rejects malformed HTTP header input', () {
+      expect(() => parseHttpMessage(''), throwsFormatException);
+      expect(() => parseHttpMessage('   \n\t'), throwsFormatException);
+      expect(() => parseHttpMessage('Not a start line'), throwsFormatException);
+      expect(
+        () => parseHttpMessage('HTTP/1.1 999 Oops\nHost: example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseHttpMessage('GET / HTTP/1.1\nBadHeader\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseHttpMessage('GET / HTTP/1.1\nBad Name: value\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseHttpMessage('GET / HTTP/1.1\n: value\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseHttpMessage('GET / HTTP/1.1\n  folded-first\n'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Date Formatter', () {
+    test('parses ISO, Unix seconds/ms/us, fractional, and YYYYMMDD input', () {
+      final iso = parseDateInput('2024-01-02T03:04:05Z');
+      expect(iso.isUtc, isTrue);
+      expect(iso, DateTime.utc(2024, 1, 2, 3, 4, 5));
+
+      final seconds = parseDateInput('1704164645');
+      expect(seconds.toUtc(), DateTime.utc(2024, 1, 2, 3, 4, 5));
+
+      final millis = parseDateInput('1704164645000');
+      expect(millis.toUtc(), DateTime.utc(2024, 1, 2, 3, 4, 5));
+
+      final micros = parseDateInput('1704164645000000');
+      expect(micros.toUtc(), DateTime.utc(2024, 1, 2, 3, 4, 5));
+
+      final fractional = parseDateInput('1704164645.5');
+      expect(fractional.toUtc(), DateTime.utc(2024, 1, 2, 3, 4, 5, 500));
+
+      final compact = parseDateInput('20240102');
+      expect(compact.year, 2024);
+      expect(compact.month, 1);
+      expect(compact.day, 2);
+
+      final spaced = parseDateInput('2024-01-02 03:04:05');
+      expect(spaced.year, 2024);
+      expect(spaced.month, 1);
+      expect(spaced.day, 2);
+      expect(spaced.hour, 3);
+      expect(spaced.minute, 4);
+      expect(spaced.second, 5);
+    });
+
+    test('formats custom patterns and RFC 2822 output', () {
+      final date = DateTime.utc(2024, 1, 2, 3, 4, 5, 6);
+      expect(
+        formatDateWithPattern(date, 'YYYY-MM-DD HH:mm:ss.SSS'),
+        '2024-01-02 03:04:05.006',
+      );
+      expect(
+        formatDateWithPattern(date, 'ddd, DD MMM YYYY hh:mm:ss A Z'),
+        'Tue, 02 Jan 2024 03:04:05 AM +00:00',
+      );
+      expect(
+        formatDateWithPattern(date, 'dddd MMMM D H m s a'),
+        'Tuesday January 2 3 4 5 am',
+      );
+      expect(
+        formatDateWithPattern(DateTime.utc(2024, 1, 1, 0, 30), 'hh:mm A'),
+        '12:30 AM',
+      );
+      expect(
+        formatDateWithPattern(DateTime.utc(2024, 1, 1, 12, 30), 'hh:mm A'),
+        '12:30 PM',
+      );
+      expect(
+        formatDateWithPattern(DateTime.utc(2024, 1, 1, 13, 5), 'hh:mm A'),
+        '01:05 PM',
+      );
+      expect(
+        formatDateWithPattern(DateTime.utc(2024, 1, 2), 'YY M D', utc: true),
+        '24 1 2',
+      );
+      expect(
+        dateToRfc2822(DateTime.utc(2024, 1, 2, 3, 4, 5), utc: true),
+        'Tue, 02 Jan 2024 03:04:05 +0000',
+      );
+    });
+
+    test('rejects invalid date input', () {
+      expect(() => parseDateInput(''), throwsFormatException);
+      expect(() => parseDateInput('   '), throwsFormatException);
+      expect(() => parseDateInput('not a date'), throwsFormatException);
+      expect(() => parseDateInput('20241340'), throwsFormatException);
+      expect(() => parseDateInput('20240230'), throwsFormatException);
+      expect(() => parseDateInput('2024-13-01'), throwsFormatException);
     });
   });
 }

@@ -98,6 +98,11 @@ import 'package:dexor/features/text_data/readability/readability_screen.dart';
 import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
 import 'package:dexor/features/audio/wav_channel_converter/wav_channel_converter_screen.dart';
 import 'package:dexor/features/audio/wav_silence_trimmer/wav_silence_trimmer_screen.dart';
+import 'package:dexor/features/encoding_tools/base91/base91_screen.dart';
+import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
+import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
+import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
+import 'package:dexor/features/audio/wav_fader/wav_fader_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1181,6 +1186,47 @@ void main() {
     expect(find.text('Silence threshold (dB)'), findsOneWidget);
     expect(find.text('Trim Silence'), findsOneWidget);
   });
+
+  testWidgets(
+    'Base91, NanoID, HTTP headers, date formatter, and WAV fader render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Base91Screen()));
+      expect(find.text('Base91 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Base91 output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: NanoIdScreen()));
+      expect(find.text('NanoID Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Size'), findsOneWidget);
+      expect(find.text('Count'), findsOneWidget);
+      expect(find.text('Alphabet'), findsOneWidget);
+      expect(find.text('Generate NanoIDs'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: HttpHeaderParserScreen()),
+      );
+      expect(find.text('HTTP Header Parser'), findsAtLeastNWidgets(1));
+      expect(find.text('Raw HTTP input'), findsOneWidget);
+      expect(find.text('Parsed JSON'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DateFormatterScreen()));
+      expect(find.text('Date Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('Date input'), findsOneWidget);
+      expect(find.text('Format pattern'), findsOneWidget);
+      expect(find.text('ISO 8601 (UTC)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavFaderScreen()));
+      expect(find.text('WAV Fader'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Fade in (seconds)'), findsOneWidget);
+      expect(find.text('Fade out (seconds)'), findsOneWidget);
+      expect(find.text('Apply Fade'), findsOneWidget);
+    },
+  );
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

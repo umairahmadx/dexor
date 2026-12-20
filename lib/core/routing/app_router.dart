@@ -58,6 +58,11 @@ import 'package:dexor/features/text_data/readability/readability_screen.dart';
 import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
 import 'package:dexor/features/audio/wav_channel_converter/wav_channel_converter_screen.dart';
 import 'package:dexor/features/audio/wav_silence_trimmer/wav_silence_trimmer_screen.dart';
+import 'package:dexor/features/encoding_tools/base91/base91_screen.dart';
+import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
+import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
+import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
+import 'package:dexor/features/audio/wav_fader/wav_fader_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1199,6 +1204,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavSilenceTrimmerScreen(),
+      );
+    }
+
+    if (name == '/encode/base91') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base91Screen(),
+      );
+    }
+
+    if (name == '/dev/nanoid') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NanoIdScreen(),
+      );
+    }
+
+    if (name == '/dev/http-headers') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HttpHeaderParserScreen(),
+      );
+    }
+
+    if (name == '/datetime/date-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DateFormatterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-fader') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavFaderScreen(),
       );
     }
 

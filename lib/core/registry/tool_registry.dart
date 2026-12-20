@@ -316,6 +316,24 @@ class ToolRegistry {
       '/dev/sql-insert',
       ['sql', 'insert', 'csv', 'json', 'extract', 'database', 'dump', 'values'],
     ),
+    _tool(
+      'nanoid',
+      'NanoID Generator',
+      'Generate compact, URL-friendly unique NanoIDs with configurable size, count, and alphabet presets.',
+      Icons.tag,
+      'Dev Tools',
+      '/dev/nanoid',
+      ['nanoid', 'id', 'unique', 'generator', 'random', 'url-safe'],
+    ),
+    _tool(
+      'http-header-parser',
+      'HTTP Header Parser',
+      'Parse raw HTTP requests, responses, or header blocks into structured JSON with headers, cookies, and query parameters.',
+      Icons.http,
+      'Dev Tools',
+      '/dev/http-headers',
+      ['http', 'headers', 'request', 'response', 'cookies', 'parser', 'curl'],
+    ),
 
     // Text / data.
     _tool(
@@ -1234,6 +1252,15 @@ class ToolRegistry {
       '/encode/base45',
       ['base45', 'rfc9285', 'encode', 'decode', 'qr', 'certificate'],
     ),
+    _tool(
+      'base91',
+      'Base91 Encoder/Decoder',
+      'Encode and decode binary or UTF-8 text with basE91, denser than Base85/Base64.',
+      Icons.code,
+      'Encoding',
+      '/encode/base91',
+      ['base91', 'b91', 'encode', 'decode', 'binary', 'text'],
+    ),
 
     // Colors.
     _tool(
@@ -1393,6 +1420,23 @@ class ToolRegistry {
       '/datetime/date-calculator',
       ['date', 'calculator', 'difference', 'add', 'subtract', 'business days'],
     ),
+    _tool(
+      'date-formatter',
+      'Date Formatter',
+      'Parse ISO dates, Unix timestamps, or YYYYMMDD dates and format them as ISO 8601, RFC 2822, Unix timestamps, or custom patterns.',
+      Icons.schedule,
+      'Date / Time',
+      '/datetime/date-formatter',
+      [
+        'date',
+        'time',
+        'formatter',
+        'iso8601',
+        'rfc2822',
+        'timestamp',
+        'pattern',
+      ],
+    ),
     // Audio tools.
     _tool(
       'mp3-cutter',
@@ -1528,6 +1572,15 @@ class ToolRegistry {
       'Audio',
       '/audio/wav-silence',
       ['wav', 'audio', 'silence', 'trim', 'threshold', 'db', 'pcm'],
+    ),
+    _tool(
+      'wav-fader',
+      'WAV Fader',
+      'Apply linear fade-in and fade-out ramps to PCM or IEEE float WAV files without re-encoding.',
+      Icons.gradient,
+      'Audio',
+      '/audio/wav-fader',
+      ['wav', 'audio', 'fade', 'fadein', 'fadeout', 'ramp', 'pcm'],
     ),
   ];
 
