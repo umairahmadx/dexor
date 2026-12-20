@@ -57,9 +57,9 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **96 tools across 8 categories**.
+Dexor currently ships **100 tools across 8 categories**.
 
-### Dev Tools (21)
+### Dev Tools (23)
 
 | Tool | What it does |
 | --- | --- |
@@ -75,6 +75,8 @@ Dexor currently ships **96 tools across 8 categories**.
 | JSON Diff | Compare two JSON documents structurally with path-based added, removed, and changed values. |
 | Base64 Encoder/Decoder | Encode/decode text and files, URL-safe mode, binary preview, save output. |
 | URL Parser | Inspect scheme, host, port, path segments, query parameters, and fragments. |
+| URL Encoder/Decoder | Percent-encode and decode URL components, query/form values, and full URIs. |
+| IPv4 Subnet Calculator | Compute network/broadcast addresses, masks, usable host ranges, classes, and scopes from CIDR. |
 | HTML Entities | Escape/unescape named and numeric entities with optional non-ASCII encoding. |
 | Regex Tester | Live matches, flags, capture groups/offsets, and `$1`/`$&`/`$$` replacement preview. |
 | JWT Decoder | Decode header/payload, inspect claims, and verify HS256/384/512 signatures. |
@@ -85,7 +87,7 @@ Dexor currently ships **96 tools across 8 categories**.
 | JSON to Models | Generate nested TypeScript interfaces or Dart data classes with `fromJson`/`toJson` from JSON samples. |
 | UUID Generator | Generate v1, v4, and v7 UUIDs in bulk with formatting options. |
 
-### Text / Data (15)
+### Text / Data (16)
 
 | Tool | What it does |
 | --- | --- |
@@ -99,13 +101,14 @@ Dexor currently ships **96 tools across 8 categories**.
 | Unicode Inspector | Grapheme-cluster breakdown with code points, UTF-8/UTF-16 details. |
 | Line Sorter | Sort, deduplicate, trim, remove empty lines, reverse, numeric-aware sort, and number lines. |
 | Markdown to HTML | Convert Markdown blocks, lists, tables, blockquotes, code fences, and inline formatting into safe HTML fragments or standalone documents. |
+| HTML to Markdown | Convert HTML headings, paragraphs, links, lists, tables, blockquotes, and code blocks into clean Markdown. |
 | Find & Replace | Replace literal or regex matches with case-sensitive, whole-word, and `$1`/`$&`/`$$` regex replacement support. |
 | Data Extractor | Extract unique emails, URLs, domains, IPv4 addresses, UUIDs, and hex colors from text with one-click copy. |
 | Markdown Table Generator | Convert CSV, TSV, or semicolon-delimited rows into aligned Markdown tables with escaping and alignment options. |
 | Markdown TOC Generator | Generate nested GitHub-style table of contents links from Markdown headings with duplicate-safe slugs. |
 | Word Frequency Analyzer | Count top words, percentages, and unique coverage with stop-word, case, length, and limit controls. |
 
-### Image (27)
+### Image (28)
 
 | Tool | What it does |
 | --- | --- |
@@ -136,17 +139,18 @@ Dexor currently ships **96 tools across 8 categories**.
 | Image Border & Corners | Add solid-color borders and rounded corners to images with hex color control and PNG/JPG output. |
 | Image ASCII Art | Convert images to customizable ASCII art with width, character set, inversion, copy, and text export. |
 | Image Placeholder | Generate solid-color placeholder images with custom dimensions, colors, and labels in PNG/JPG. |
+| Image Palette Extractor | Extract dominant image colors with pixel percentages and CSS/JSON/CSV export. |
 
 ### PDF (10 routes, full offline toolkit)
 
-The PDF Toolkit bundles **65 operations** plus a dedicated full-screen **Scan to
+The PDF Toolkit bundles **66 operations** plus a dedicated full-screen **Scan to
 PDF** scanner:
 
 | Area | Capabilities |
 | --- | --- |
 | **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, automatic **perspective flattening** with draggable 4-corner manual editor, **book double-page split** with gutter slider, **two-sided ID card merge** onto one sheet, **QR/barcode detection** on scanned pages, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR with script selection, **searchable PDF with invisible OCR text layer**, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
 | **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT, **PDF → editable Word (.docx)**, **PDF → Markdown**, **grayscale and high-contrast black & white conversion**, **automatic margin trimming**. |
-| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**, **split by bookmark/chapter (ZIP)**, **merge with preserved nested source bookmarks**, **auto-generate bookmarks from headings**, and **prepend a clickable table of contents built from bookmarks**, **remove blank pages**, and **tile pages into poster grids**. |
+| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**, **split by bookmark/chapter (ZIP)**, **merge with preserved nested source bookmarks**, **auto-generate bookmarks from headings**, and **prepend a clickable table of contents built from bookmarks**, **remove blank pages**, **remove pages matching a text query or regex**, and **tile pages into poster grids**. |
 | **Edit & annotate** | Add text/image, **clickable URL links**, **auto-detect URLs and emails into clickable links**, text/image watermarks (with layer removal), **custom page numbers** (template, position, start number, margin, font size, cover skip), **Bates numbering** (prefix/suffix/start/digits/skip cover), headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, **annotation manager** (list, export JSON/CSV, delete all or by page), **flatten annotations only** while keeping forms editable, eSign signatures. |
 | **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, **sanitize PDF** (strip metadata, annotations, attachments, forms, or bookmarks), compress, and **compress to a target file size in KB** with automatic image quality and scale tuning. |
 | **Forms & metadata** | **Flatten form fields only** while keeping annotations editable; **interactive form filling** with per-field text, checkbox, and dropdown controls; **form data export/import (JSON/CSV)**; fill and flatten forms; form field editor (add text/checkbox/combo fields, rename, edit properties incl. move/resize, read-only, tooltip, max length, delete); read/edit metadata; **nested bookmark/outline editor** (load/add/rename/reorder/indent/outdent/delete); compare PDFs. |
@@ -276,7 +280,7 @@ flutter test
 
 The test suite covers:
 
-- PDF operations service behavior (create, merge, split, rotate, metadata, forms,
+- PDF operations service behavior (create, merge, split, text-page removal, rotate, metadata, forms,
   password protection and granular permissions, all annotation types, stamps,
   headers/footers, search & regex redaction, batch ZIP operations, bookmarks,
   insert/duplicate/extract pages, form field add/rename/delete, scan PDF sizes/image ZIPs,
@@ -296,7 +300,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -317,7 +321,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (96 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (100 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings

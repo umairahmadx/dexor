@@ -110,6 +110,24 @@ class ToolRegistry {
       ['jwt', 'token', 'sign', 'hmac', 'hs256', 'builder'],
     ),
     _tool(
+      'url-codec',
+      'URL Encoder/Decoder',
+      'Percent-encode and decode URL components, query strings, or full URIs.',
+      Icons.http,
+      'Dev Tools',
+      '/dev/url-codec',
+      ['url', 'encode', 'decode', 'percent', 'query', 'uri'],
+    ),
+    _tool(
+      'subnet-calculator',
+      'IPv4 Subnet Calculator',
+      'Calculate IPv4 network, broadcast, masks, usable ranges, and host counts from CIDR.',
+      Icons.lan_outlined,
+      'Dev Tools',
+      '/dev/subnet',
+      ['ipv4', 'subnet', 'cidr', 'network', 'netmask', 'calculator'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -299,6 +317,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/markdown-table',
       ['markdown', 'table', 'csv', 'tsv', 'convert'],
+    ),
+    _tool(
+      'html-to-markdown',
+      'HTML to Markdown',
+      'Convert HTML headings, links, lists, tables, blockquotes, and code blocks into Markdown.',
+      Icons.description_outlined,
+      'Text / Data',
+      '/text/html-to-markdown',
+      ['html', 'markdown', 'convert', 'md', 'export'],
     ),
     _tool(
       'data-extractor',
@@ -598,6 +625,16 @@ class ToolRegistry {
       'Image',
       '/image/placeholder',
       ['image', 'placeholder', 'mockup', 'generator', 'wireframe'],
+    ),
+
+    _tool(
+      'image-palette',
+      'Image Palette Extractor',
+      'Extract dominant colors from an image and export CSS variables, JSON, or CSV.',
+      Icons.palette_outlined,
+      'Image',
+      '/image/palette',
+      ['image', 'palette', 'colors', 'dominant', 'extract', 'css'],
     ),
 
     // PDF tools.

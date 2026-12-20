@@ -62,6 +62,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   double _stampOpacity = 0.82;
   double _stampRotation = -8;
   bool _searchUseRegex = false;
+  bool _textPagesUseRegex = false;
+  bool _textPagesCaseSensitive = false;
+  bool _textPagesWholeWord = false;
   bool _searchCaseSensitive = false;
   bool _searchWholeWord = false;
   PdfFidelityMode _searchMode = PdfFidelityMode.rasterized;
@@ -136,6 +139,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   );
   final _footerRightController = TextEditingController();
   final _searchQueryController = TextEditingController();
+  final _textPagesQueryController = TextEditingController();
   final _batchWatermarkController = TextEditingController(text: 'DEXOR');
   final _bookmarkTitleController = TextEditingController();
   final _bookmarkPageController = TextEditingController(text: '1');
@@ -231,6 +235,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _footerCenterController.dispose();
     _footerRightController.dispose();
     _searchQueryController.dispose();
+    _textPagesQueryController.dispose();
     _batchWatermarkController.dispose();
     _bookmarkTitleController.dispose();
     _bookmarkPageController.dispose();
@@ -2302,6 +2307,43 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.removeTextPages:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _textPagesQueryController,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Text or pattern',
+                helperText:
+                    'Every page whose text matches will be removed from the PDF.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            CheckboxListTile(
+              value: _textPagesUseRegex,
+              onChanged: (value) =>
+                  setState(() => _textPagesUseRegex = value ?? false),
+              title: const Text('Use regular expression'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _textPagesCaseSensitive,
+              onChanged: (value) =>
+                  setState(() => _textPagesCaseSensitive = value ?? false),
+              title: const Text('Case sensitive'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _textPagesWholeWord,
+              onChanged: (value) =>
+                  setState(() => _textPagesWholeWord = value ?? false),
+              title: const Text('Whole words only'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ],
+        );
       case PdfToolId.tilePages:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2826,6 +2868,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             _blankToleranceController.text,
             fallback: 0.5,
           ),
+        );
+      case PdfToolId.removeTextPages:
+        return _pdf.removePagesMatchingText(
+          _requirePdf(),
+          query: _textPagesQueryController.text,
+          useRegex: _textPagesUseRegex,
+          caseSensitive: _textPagesCaseSensitive,
+          wholeWord: _textPagesWholeWord,
         );
       case PdfToolId.rotate:
         return _pdf.rotatePages(
@@ -3692,6 +3742,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       return _primaryPdf != null &&
           _searchQueryController.text.trim().isNotEmpty;
     }
+    if (tool == PdfToolId.removeTextPages) {
+      return _primaryPdf != null &&
+          _textPagesQueryController.text.trim().isNotEmpty;
+    }
     if (tool == PdfToolId.autoLink) {
       return _primaryPdf != null && (_autoLinkUrls || _autoLinkEmails);
     }
@@ -3769,6 +3823,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitFiles => Icons.call_split,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
+      PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
       PdfToolId.tilePages => Icons.grid_on,
       PdfToolId.formData => Icons.data_object,
       PdfToolId.pdfToMarkdown => Icons.code,
@@ -3806,6 +3861,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitFiles => 'Split to ZIP',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.removeBlankPages => 'Remove blank pages',
+      PdfToolId.removeTextPages => 'Remove matching pages',
       PdfToolId.tilePages => 'Tile pages',
       PdfToolId.formData => 'Run form data task',
       PdfToolId.pdfToMarkdown => 'Convert to Markdown',

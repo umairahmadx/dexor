@@ -37,6 +37,10 @@ import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.da
 import 'package:dexor/features/image/core/tools/image_placeholder.dart';
 import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
 import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
+import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
+import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
+import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
+import 'package:dexor/features/image/core/tools/image_palette.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -2662,5 +2666,295 @@ Colors: #fff, #3B82F6, #1234567.
         );
       },
     );
+  });
+
+  group('URL Encoder/Decoder', () {
+    test('encodes and decodes components, query strings, and full URIs', () {
+      const text = 'hello world & a/b?c=1';
+      const encoded = 'hello%20world%20%26%20a%2Fb%3Fc%3D1';
+      expect(urlEncodeText(text), encoded);
+      expect(urlDecodeText(encoded), text);
+      expect(urlEncodeText(''), '');
+      expect(urlDecodeText(''), '');
+
+      expect(urlEncodeText('a b&c=d', mode: UrlCodecMode.query), 'a+b%26c%3Dd');
+      expect(urlDecodeText('a+b%26c%3Dd', mode: UrlCodecMode.query), 'a b&c=d');
+
+      expect(
+        urlEncodeText(
+          'https://example.com/a b?q=x y',
+          mode: UrlCodecMode.fullUri,
+        ),
+        'https://example.com/a%20b?q=x%20y',
+      );
+      expect(
+        urlDecodeText(
+          'https://example.com/a%20b?q=x%20y',
+          mode: UrlCodecMode.fullUri,
+        ),
+        'https://example.com/a b?q=x y',
+      );
+      expect(urlEncodeText('café'), 'caf%C3%A9');
+      expect(urlDecodeText('caf%C3%A9'), 'café');
+      expect(() => urlDecodeText('%ZZ'), throwsFormatException);
+    });
+  });
+
+  group('IPv4 Subnet Calculator', () {
+    test('calculates private class C network details', () {
+      final result = calculateIpv4Subnet('192.168.1.10/24');
+      expect(result.cidr, '192.168.1.10/24');
+      expect(result.prefix, 24);
+      expect(result.networkAddress, '192.168.1.0');
+      expect(result.broadcastAddress, '192.168.1.255');
+      expect(result.subnetMask, '255.255.255.0');
+      expect(result.wildcardMask, '0.0.0.255');
+      expect(result.firstUsable, '192.168.1.1');
+      expect(result.lastUsable, '192.168.1.254');
+      expect(result.usableRange, '192.168.1.1 – 192.168.1.254');
+      expect(result.totalAddresses, 256);
+      expect(result.usableHosts, 254);
+      expect(result.ipClass, 'C');
+      expect(result.scope, 'Private (RFC 1918)');
+      expect(result.isPrivate, isTrue);
+      expect(result.binaryIp, '11000000.10101000.00000001.00001010');
+      expect(result.binaryMask, '11111111.11111111.11111111.00000000');
+      expect(result.summary(), contains('Network address: 192.168.1.0'));
+      expect(result.summary(), contains('Usable hosts: 254'));
+    });
+
+    test('handles class A/B, /31, /32, /0, and address scopes', () {
+      final classA = calculateIpv4Subnet('10.20.30.40/8');
+      expect(classA.networkAddress, '10.0.0.0');
+      expect(classA.broadcastAddress, '10.255.255.255');
+      expect(classA.totalAddresses, 16777216);
+      expect(classA.usableHosts, 16777214);
+      expect(classA.ipClass, 'A');
+      expect(classA.isPrivate, isTrue);
+
+      final classB = calculateIpv4Subnet('172.16.5.4/12');
+      expect(classB.networkAddress, '172.16.0.0');
+      expect(classB.broadcastAddress, '172.31.255.255');
+      expect(classB.subnetMask, '255.240.0.0');
+      expect(classB.wildcardMask, '0.15.255.255');
+      expect(classB.usableHosts, 1048574);
+      expect(classB.ipClass, 'B');
+      expect(classB.scope, 'Private (RFC 1918)');
+
+      final pointToPoint = calculateIpv4Subnet('192.168.1.1/31');
+      expect(pointToPoint.networkAddress, '192.168.1.0');
+      expect(pointToPoint.broadcastAddress, '192.168.1.1');
+      expect(pointToPoint.firstUsable, '192.168.1.0');
+      expect(pointToPoint.lastUsable, '192.168.1.1');
+      expect(pointToPoint.totalAddresses, 2);
+      expect(pointToPoint.usableHosts, 2);
+
+      final host = calculateIpv4Subnet('192.168.1.5/32');
+      expect(host.firstUsable, '192.168.1.5');
+      expect(host.lastUsable, '192.168.1.5');
+      expect(host.totalAddresses, 1);
+      expect(host.usableHosts, 1);
+
+      final all = calculateIpv4Subnet('0.0.0.0/0');
+      expect(all.subnetMask, '0.0.0.0');
+      expect(all.wildcardMask, '255.255.255.255');
+      expect(all.totalAddresses, 4294967296);
+      expect(all.usableHosts, 4294967294);
+
+      expect(calculateIpv4Subnet('127.0.0.1/8').scope, contains('Loopback'));
+      expect(
+        calculateIpv4Subnet('169.254.1.2/16').scope,
+        contains('Link-local'),
+      );
+      expect(calculateIpv4Subnet('224.0.0.1/24').scope, contains('Multicast'));
+      expect(calculateIpv4Subnet('8.8.8.8').networkAddress, '8.8.8.0');
+      expect(calculateIpv4Subnet('8.8.8.8/24').scope, 'Public');
+      expect(calculateIpv4Subnet('8.8.8.8/24').isPrivate, isFalse);
+    });
+
+    test('rejects invalid IPv4 addresses and prefixes', () {
+      for (final input in [
+        '',
+        '999.1.1.1/24',
+        '1.2.3/24',
+        '1.2.3.4.5/24',
+        '01.2.3.4/24',
+        '1.2.3.4/33',
+        '1.2.3.4/-1',
+        '1.2.3.4/abc',
+        '1.2.3.4/24/1',
+        'a.b.c.d/24',
+      ]) {
+        expect(
+          () => calculateIpv4Subnet(input),
+          throwsFormatException,
+          reason: input,
+        );
+      }
+    });
+  });
+
+  group('HTML to Markdown', () {
+    test('converts headings, formatting, links, images, and entities', () {
+      expect(
+        htmlToMarkdown(
+          '<h1>Title</h1><p>Hello <strong>world</strong> and '
+          '<em>friends</em>.</p>',
+        ),
+        '# Title\n\nHello **world** and *friends*.',
+      );
+      expect(
+        htmlToMarkdown(
+          '<p>Visit <a href="https://example.com?a=1&amp;b=2" '
+          'title="Example">Example</a> or <img src="a.png" alt="Logo">. '
+          'Use <code>a &lt; b</code>.</p>',
+        ),
+        'Visit [Example](https://example.com?a=1&b=2 "Example") or '
+        '![Logo](a.png). Use `a < b`.',
+      );
+      expect(
+        htmlToMarkdown(
+          '<p><strong>Bold</strong> <del>old</del> <code>`tick`</code></p>',
+        ),
+        '**Bold** ~~old~~ `` `tick` ``',
+      );
+      expect(htmlToMarkdown('<hr><p>After rule</p>'), '---\n\nAfter rule');
+    });
+
+    test('converts lists, blockquotes, code blocks, and tables', () {
+      expect(
+        htmlToMarkdown(
+          '<ul><li>One</li><li>Two<ul><li>Nested</li></ul></li></ul>',
+        ),
+        '- One\n- Two\n  - Nested',
+      );
+      expect(
+        htmlToMarkdown('<ol><li>First</li><li>Second</li></ol>'),
+        '1. First\n2. Second',
+      );
+      expect(
+        htmlToMarkdown('<blockquote><p>Quoted <b>text</b></p></blockquote>'),
+        '> Quoted **text**',
+      );
+      expect(
+        htmlToMarkdown(
+          '<pre><code class="language-dart">final x = 1;\nprint(x);</code></pre>',
+        ),
+        '```dart\nfinal x = 1;\nprint(x);\n```',
+      );
+      expect(
+        htmlToMarkdown('<pre>plain\n  indented</pre>'),
+        '```\nplain\n  indented\n```',
+      );
+      expect(
+        htmlToMarkdown(
+          '<table><thead><tr><th>Name</th><th>Age</th></tr></thead>'
+          '<tbody><tr><td>Ada</td><td>30</td></tr>'
+          '<tr><td>Grace | Hopper</td><td>85</td></tr></tbody></table>',
+        ),
+        '| Name | Age |\n| --- | --- |\n| Ada | 30 |\n'
+        r'| Grace \| Hopper | 85 |',
+      );
+    });
+
+    test('skips non-content blocks and tolerates common HTML documents', () {
+      expect(
+        htmlToMarkdown(
+          '<html><head><title>Ignored</title><style>p { color: red; }</style>'
+          '</head><body><p>Body</p><script>alert(1)</script></body></html>',
+        ),
+        'Body',
+      );
+      expect(
+        htmlToMarkdown('<div><p>First</p><p>Second</p></div>'),
+        'First\n\nSecond',
+      );
+      expect(htmlToMarkdown('<p>Hello <b>world'), 'Hello **world**');
+      expect(htmlToMarkdown('   '), '');
+      expect(htmlToMarkdown('<p></p><div> </div>'), '');
+    });
+  });
+
+  group('Image Palette Extractor', () {
+    img.Image twoColorImage({int width = 40, int height = 20}) {
+      final image = img.Image(width: width, height: height);
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          if (x < (width * 3) ~/ 4) {
+            image.setPixelRgb(x, y, 255, 0, 0);
+          } else {
+            image.setPixelRgb(x, y, 0, 0, 255);
+          }
+        }
+      }
+      return image;
+    }
+
+    test('extracts dominant colors with percentages and export formats', () {
+      final result = ImagePalette.extract(twoColorImage(), colorCount: 2);
+      expect(result.sampledPixels, 800);
+      expect(result.colors, hasLength(2));
+      expect(result.colors[0].hex, '#FF0000');
+      expect(result.colors[0].rgb, 'rgb(255, 0, 0)');
+      expect(result.colors[0].count, 600);
+      expect(result.colors[0].percentage, 75);
+      expect(result.colors[1].hex, '#0000FF');
+      expect(result.colors[1].count, 200);
+      expect(result.colors[1].percentage, 25);
+
+      expect(
+        result.toCss(),
+        ':root {\n  --color-1: #FF0000;\n  --color-2: #0000FF;\n}',
+      );
+      final decoded = jsonDecode(result.toJson()) as List;
+      expect(decoded, hasLength(2));
+      expect((decoded.first as Map)['hex'], '#FF0000');
+      expect((decoded.first as Map)['rgb'], [255, 0, 0]);
+      expect((decoded.first as Map)['percentage'], 75);
+      expect(
+        result.toCsv(),
+        startsWith('hex,r,g,b,percentage\n#FF0000,255,0,0,75.00'),
+      );
+      expect(result.export('json'), result.toJson());
+      expect(result.export('csv'), result.toCsv());
+      expect(result.export('other'), result.toCss());
+
+      final single = ImagePalette.extract(twoColorImage(), colorCount: 1);
+      expect(single.colors, hasLength(1));
+      expect(single.colors.single.hex, '#FF0000');
+      final capped = ImagePalette.extract(twoColorImage(), colorCount: 6);
+      expect(capped.colors, hasLength(2));
+    });
+
+    test('ignores transparent pixels and handles bytes and validation', () {
+      final transparent = img.Image(width: 4, height: 2, numChannels: 4);
+      img.fill(transparent, color: img.ColorRgba8(0, 0, 0, 0));
+      transparent.setPixelRgba(0, 0, 255, 0, 0, 255);
+      final result = ImagePalette.extract(transparent, colorCount: 4);
+      expect(result.sampledPixels, 1);
+      expect(result.colors.single.hex, '#FF0000');
+      expect(result.colors.single.percentage, 100);
+
+      final bytes = Uint8List.fromList(img.encodePng(twoColorImage()));
+      final fromBytes = ImagePalette.extractBytes(bytes, colorCount: 2);
+      expect(fromBytes.colors.first.hex, '#FF0000');
+      expect(fromBytes.sampledPixels, 800);
+      expect(
+        () => ImagePalette.extractBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImagePalette.extract(twoColorImage(), colorCount: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePalette.extract(twoColorImage(), colorCount: 33),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePalette.extract(twoColorImage(), maxSampleDimension: 0),
+        throwsArgumentError,
+      );
+    });
   });
 }

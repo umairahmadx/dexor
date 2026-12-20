@@ -1570,6 +1570,87 @@ void main() {
     );
     await expectLater(allBlank.removeBlankPages(input), throwsArgumentError);
   });
+  test('removes pages matching text queries and patterns', () async {
+    final input = _picked(
+      'text-pages.pdf',
+      _samplePdf([
+        'Introduction',
+        'Confidential report',
+        'Public summary',
+        'Confidential appendix',
+      ]),
+    );
+    final removed = await service.removePagesMatchingText(
+      input,
+      query: 'confidential',
+    );
+    expect(removed.format, PdfOutputFormat.pdf);
+    expect(
+      removed.message,
+      contains('Removed 2 page(s) matching "confidential"'),
+    );
+    final filtered = _picked('filtered.pdf', removed.bytes);
+    expect(service.pageCount(filtered), 2);
+    final filteredText = (await service.extractText(filtered)).toLowerCase();
+    expect(filteredText, contains('introduction'));
+    expect(filteredText, contains('public summary'));
+    expect(filteredText, isNot(contains('confidential')));
+    expect(filteredText, isNot(contains('appendix')));
+
+    final caseSensitive = await service.removePagesMatchingText(
+      input,
+      query: 'CONFIDENTIAL',
+      caseSensitive: true,
+    );
+    expect(caseSensitive.message, contains('No pages matched'));
+    expect(service.pageCount(_picked('unchanged.pdf', caseSensitive.bytes)), 4);
+
+    final words = _picked(
+      'words.pdf',
+      _samplePdf(['The cat sat', 'Catalog page', 'Dog only']),
+    );
+    final wholeWord = await service.removePagesMatchingText(
+      words,
+      query: 'cat',
+      wholeWord: true,
+    );
+    expect(wholeWord.message, contains('Removed 1 page(s)'));
+    final wholeOut = _picked('whole.pdf', wholeWord.bytes);
+    expect(service.pageCount(wholeOut), 2);
+    final wholeText = (await service.extractText(wholeOut)).toLowerCase();
+    expect(wholeText, contains('catalog page'));
+    expect(wholeText, isNot(contains('the cat')));
+
+    final numbers = _picked(
+      'numbers.pdf',
+      _samplePdf(['Page 1', 'Page 2', 'Page 3']),
+    );
+    final regex = await service.removePagesMatchingText(
+      numbers,
+      query: r'Page\s+[13]',
+      useRegex: true,
+    );
+    expect(regex.message, contains('Removed 2 page(s)'));
+    final regexOut = _picked('numbers-out.pdf', regex.bytes);
+    expect(service.pageCount(regexOut), 1);
+    expect(await service.extractText(regexOut), contains('Page 2'));
+
+    await expectLater(
+      service.removePagesMatchingText(input, query: '   '),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.removePagesMatchingText(input, query: '[', useRegex: true),
+      throwsFormatException,
+    );
+    await expectLater(
+      service.removePagesMatchingText(
+        _picked('only.pdf', _samplePdf(['Only page'])),
+        query: 'only',
+      ),
+      throwsArgumentError,
+    );
+  });
 
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));

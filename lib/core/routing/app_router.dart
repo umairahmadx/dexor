@@ -29,6 +29,10 @@ import 'package:dexor/features/developer_tools/html_formatter/html_formatter_scr
 import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
 import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
+import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
+import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
+import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
+import 'package:dexor/features/image/image_palette/image_palette_screen.dart';
 import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.dart';
 import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
 import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
@@ -111,6 +115,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/url-codec') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UrlCodecScreen(),
+      );
+    }
+
+    if (name == '/dev/subnet') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SubnetCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/html-to-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlToMarkdownScreen(),
+      );
+    }
+
+    if (name == '/image/palette') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImagePaletteScreen(),
       );
     }
 

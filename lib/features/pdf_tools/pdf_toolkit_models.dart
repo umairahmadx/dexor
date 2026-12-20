@@ -11,6 +11,7 @@ enum PdfToolId {
   insertPdf,
   deletePages,
   removeBlankPages,
+  removeTextPages,
   rotate,
   rearrange,
   crop,
@@ -551,6 +552,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Automatically detect and delete blank or nearly blank pages from scanned PDFs.',
     section: PdfToolkitSection.organize,
     tags: ['blank', 'remove', 'delete', 'scan', 'cleanup', 'pages'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.removeTextPages,
+    label: 'Remove Pages by Text',
+    description:
+        'Delete every page whose text matches a query, whole word, or regular expression.',
+    section: PdfToolkitSection.organize,
+    tags: ['remove', 'delete', 'pages', 'text', 'search', 'regex', 'cleanup'],
   ),
   PdfToolkitTool(
     id: PdfToolId.rotate,

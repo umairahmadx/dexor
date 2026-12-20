@@ -226,6 +226,96 @@ class PdfOperationsService {
     );
   }
 
+  bool _textMatchesQuery(
+    String text,
+    String query, {
+    required bool useRegex,
+    required bool caseSensitive,
+    required bool wholeWord,
+  }) {
+    final pattern = useRegex ? query : RegExp.escape(query);
+    final RegExp regex;
+    try {
+      regex = RegExp(pattern, caseSensitive: caseSensitive);
+    } catch (error) {
+      throw FormatException('Invalid regular expression: $error');
+    }
+    final matches = regex.allMatches(text);
+    if (!wholeWord) return matches.isNotEmpty;
+    final wordChar = RegExp(r'[A-Za-z0-9_]');
+    for (final match in matches) {
+      final before = match.start > 0 ? text[match.start - 1] : '';
+      final after = match.end < text.length ? text[match.end] : '';
+      final beforeWord = before.isNotEmpty && wordChar.hasMatch(before);
+      final afterWord = after.isNotEmpty && wordChar.hasMatch(after);
+      if (!beforeWord && !afterWord) return true;
+    }
+    return false;
+  }
+
+  Future<PdfOperationResult> removePagesMatchingText(
+    PdfPickedFile file, {
+    required String query,
+    bool useRegex = false,
+    bool caseSensitive = false,
+    bool wholeWord = false,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Enter text or a pattern to match pages.');
+    }
+    final document = _openDocument(file);
+    final total = document.pages.count;
+    if (total == 0) {
+      document.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final extractor = sf.PdfTextExtractor(document);
+    final toDelete = <int>{};
+    for (var index = 0; index < total; index++) {
+      final text = extractor.extractText(
+        startPageIndex: index,
+        endPageIndex: index,
+      );
+      if (_textMatchesQuery(
+        text,
+        trimmed,
+        useRegex: useRegex,
+        caseSensitive: caseSensitive,
+        wholeWord: wholeWord,
+      )) {
+        toDelete.add(index);
+      }
+    }
+    if (toDelete.isEmpty) {
+      document.dispose();
+      final copy = _openDocument(file);
+      return _saveSyncfusion(
+        copy,
+        'remove_text_pages',
+        message: 'No pages matched "$trimmed".',
+      );
+    }
+    if (toDelete.length == total) {
+      document.dispose();
+      throw ArgumentError(
+        'All pages matched the query. Refine the text or pattern and try again.',
+      );
+    }
+    final output = sf.PdfDocument();
+    for (var index = 0; index < total; index++) {
+      if (!toDelete.contains(index)) {
+        _copyPage(document, output, index);
+      }
+    }
+    document.dispose();
+    return _saveSyncfusion(
+      output,
+      'remove_text_pages',
+      message: 'Removed ${toDelete.length} page(s) matching "$trimmed".',
+    );
+  }
+
   /// Returns the fraction of pixels darker than the background threshold.
   double pageInkCoverage(img.Image image, {int thresholdPercent = 96}) {
     if (image.width == 0 || image.height == 0) return 0;

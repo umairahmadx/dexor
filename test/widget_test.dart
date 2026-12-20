@@ -42,6 +42,10 @@ import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.da
 import 'package:dexor/features/image/image_placeholder/image_placeholder_screen.dart';
 import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
 import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
+import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
+import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
+import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
+import 'package:dexor/features/image/image_palette/image_palette_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -562,6 +566,44 @@ void main() {
     expect(find.text('Text input'), findsOneWidget);
     expect(find.text('Top words'), findsOneWidget);
   });
+
+  testWidgets(
+    'URL codec, subnet, HTML to Markdown, palette, PDF text pages render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: UrlCodecScreen()));
+      expect(find.text('URL Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Encoding mode'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SubnetCalculatorScreen()),
+      );
+      expect(find.text('IPv4 Subnet Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('IP / CIDR'), findsOneWidget);
+      expect(find.text('Network address'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HtmlToMarkdownScreen()));
+      expect(find.text('HTML to Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('HTML input'), findsOneWidget);
+      expect(find.text('Markdown output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImagePaletteScreen()));
+      expect(find.text('Image Palette Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('Color count'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.removeTextPages),
+        ),
+      );
+      expect(find.text('Text or pattern'), findsOneWidget);
+      expect(find.text('Whole words only'), findsOneWidget);
+    },
+  );
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
