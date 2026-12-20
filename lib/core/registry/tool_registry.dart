@@ -244,6 +244,15 @@ class ToolRegistry {
       '/dev/uuid',
       ['uuid', 'guid', 'v4', 'v7'],
     ),
+    _tool(
+      'json-schema-generator',
+      'JSON Schema Generator',
+      'Infer a draft-07 JSON Schema with properties, required keys, and string formats from a JSON sample.',
+      Icons.account_tree_outlined,
+      'Dev Tools',
+      '/dev/json-schema-generator',
+      ['json', 'schema', 'generate', 'infer', 'draft07', 'sample'],
+    ),
 
     // Text / data.
     _tool(
@@ -389,6 +398,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/unicode',
       ['unicode', 'codepoint', 'glyph'],
+    ),
+    _tool(
+      'slug-generator',
+      'Slug Generator',
+      'Convert text or titles into clean URL-friendly slugs with separator, case, ASCII, and length controls.',
+      Icons.short_text,
+      'Text / Data',
+      '/text/slug-generator',
+      ['slug', 'url', 'seo', 'clean', 'permalink', 'text'],
     ),
 
     // Image utilities.
@@ -934,6 +952,23 @@ class ToolRegistry {
       '/security/passphrase',
       ['passphrase', 'password', 'diceware', 'words', 'entropy', 'generate'],
     ),
+    _tool(
+      'ssh-key-inspector',
+      'SSH Public Key Inspector',
+      'Parse OpenSSH public keys and compute SHA256/MD5 fingerprints, bit sizes, and comments.',
+      Icons.key_outlined,
+      'Security',
+      '/security/ssh-key-inspector',
+      [
+        'ssh',
+        'openssh',
+        'public key',
+        'fingerprint',
+        'rsa',
+        'ed25519',
+        'ecdsa',
+      ],
+    ),
 
     // Encoding tools.
     _tool(
@@ -1019,6 +1054,15 @@ class ToolRegistry {
       'Encoding',
       '/encode/cipher',
       ['cipher', 'rot13', 'rot47', 'caesar', 'atbash', 'encode', 'decode'],
+    ),
+    _tool(
+      'punycode',
+      'Punycode Converter',
+      'Convert internationalized Unicode domains and labels to RFC 3492 Punycode (xn--) and back.',
+      Icons.language,
+      'Encoding',
+      '/encode/punycode',
+      ['punycode', 'idn', 'domain', 'unicode', 'xn--', 'rfc3492'],
     ),
 
     // Colors.

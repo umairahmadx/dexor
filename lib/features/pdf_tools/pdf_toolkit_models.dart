@@ -14,6 +14,7 @@ enum PdfToolId {
   removeBlankPages,
   removeTextPages,
   extractTextPages,
+  removeDuplicatePages,
   rotate,
   rearrange,
   crop,
@@ -578,6 +579,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Keep only pages whose text matches a query, whole word, or regular expression.',
     section: PdfToolkitSection.organize,
     tags: ['extract', 'keep', 'pages', 'text', 'search', 'regex', 'filter'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.removeDuplicatePages,
+    label: 'Remove Duplicate Pages',
+    description:
+        'Detect visually identical repeated pages and keep only the first copy of each.',
+    section: PdfToolkitSection.organize,
+    tags: ['duplicate', 'dedupe', 'remove', 'pages', 'cleanup', 'repeat'],
   ),
   PdfToolkitTool(
     id: PdfToolId.rotate,

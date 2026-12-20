@@ -1730,6 +1730,65 @@ void main() {
     );
   });
 
+  test('removes visually duplicate pages while keeping first copies', () async {
+    final first = img.Image(width: 40, height: 40);
+    img.fill(first, color: img.ColorRgb8(200, 30, 30));
+    final second = img.Image(width: 40, height: 40);
+    img.fill(second, color: img.ColorRgb8(30, 30, 200));
+    final duplicateService = PdfOperationsService(
+      rasterLoader: (_, _) async => [first, first, second, first, second],
+    );
+    final input = _picked(
+      'duplicate-pages.pdf',
+      _samplePdf(['One', 'One again', 'Two', 'One copy', 'Two again']),
+    );
+    final removed = await duplicateService.removeDuplicatePages(input);
+    expect(removed.format, PdfOutputFormat.pdf);
+    expect(
+      removed.message,
+      contains('Removed 3 duplicate page(s); kept 2 page(s).'),
+    );
+    final deduped = _picked('deduped.pdf', removed.bytes);
+    expect(service.pageCount(deduped), 2);
+    final text = await service.extractText(deduped);
+    expect(text, contains('One'));
+    expect(text, contains('Two'));
+    expect(text, isNot(contains('One again')));
+    expect(text, isNot(contains('Two again')));
+
+    final uniqueService = PdfOperationsService(
+      rasterLoader: (_, _) async => [first, second],
+    );
+    final uniqueInput = _picked(
+      'unique-pages.pdf',
+      _samplePdf(['First', 'Second']),
+    );
+    final unique = await uniqueService.removeDuplicatePages(uniqueInput);
+    expect(unique.message, contains('No duplicate pages found.'));
+    expect(service.pageCount(_picked('unique.pdf', unique.bytes)), 2);
+
+    final nearA = img.Image(width: 40, height: 40);
+    img.fill(nearA, color: img.ColorRgb8(120, 120, 120));
+    final nearB = img.Image(width: 40, height: 40);
+    img.fill(nearB, color: img.ColorRgb8(121, 121, 121));
+    final nearService = PdfOperationsService(
+      rasterLoader: (_, _) async => [nearA, nearB],
+    );
+    final nearInput = _picked('near.pdf', _samplePdf(['A', 'B']));
+    final tolerant = await nearService.removeDuplicatePages(
+      nearInput,
+      tolerance: 2,
+    );
+    expect(tolerant.message, contains('kept 1 page(s)'));
+    expect(service.pageCount(_picked('tolerant.pdf', tolerant.bytes)), 1);
+    final strict = await nearService.removeDuplicatePages(
+      nearInput,
+      tolerance: 0,
+    );
+    expect(strict.message, contains('No duplicate pages found.'));
+    expect(service.pageCount(_picked('strict.pdf', strict.bytes)), 2);
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

@@ -32,6 +32,10 @@ import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
 import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
 import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
+import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
+import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
 import 'package:dexor/features/image/image_histogram/image_histogram_screen.dart';
@@ -130,6 +134,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const Base85Screen(),
+      );
+    }
+
+    if (name == '/dev/json-schema-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonSchemaGeneratorScreen(),
+      );
+    }
+
+    if (name == '/encode/punycode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PunycodeScreen(),
+      );
+    }
+
+    if (name == '/text/slug-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SlugGeneratorScreen(),
+      );
+    }
+
+    if (name == '/security/ssh-key-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SshKeyInspectorScreen(),
       );
     }
 

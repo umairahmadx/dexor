@@ -46,6 +46,10 @@ import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart
 import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
 import 'package:dexor/features/image/core/tools/image_stitcher.dart';
 import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
+import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
+import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -3497,6 +3501,252 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => ImageHistogram.analyze(colorImage(), maxSampleDimension: 0),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON Schema Generator', () {
+    test('infers objects, arrays, required keys, and formats', () {
+      final schema = generateJsonSchema({
+        'name': 'Ada',
+        'email': 'ada@example.com',
+        'website': 'https://example.com/a',
+        'id': '123e4567-e89b-12d3-a456-426614174000',
+        'ip': '192.168.1.1',
+        'birthday': '1990-01-02',
+        'created': '2024-01-02T03:04:05Z',
+        'age': 36,
+        'score': 9.5,
+        'active': true,
+        'nothing': null,
+        'tags': ['a', 'b'],
+        'empty': <dynamic>[],
+        'items': [
+          {'id': 1, 'label': 'one'},
+          {'id': 2, 'label': 'two', 'extra': true},
+        ],
+      }, title: 'User');
+
+      expect(schema[r'$schema'], 'http://json-schema.org/draft-07/schema#');
+      expect(schema['title'], 'User');
+      expect(schema['type'], 'object');
+      final properties = schema['properties'] as Map<String, dynamic>;
+      expect((properties['name'] as Map)['type'], 'string');
+      expect((properties['name'] as Map)['format'], isNull);
+      expect((properties['email'] as Map)['format'], 'email');
+      expect((properties['website'] as Map)['format'], 'uri');
+      expect((properties['id'] as Map)['format'], 'uuid');
+      expect((properties['ip'] as Map)['format'], 'ipv4');
+      expect((properties['birthday'] as Map)['format'], 'date');
+      expect((properties['created'] as Map)['format'], 'date-time');
+      expect((properties['age'] as Map)['type'], 'integer');
+      expect((properties['score'] as Map)['type'], 'number');
+      expect((properties['active'] as Map)['type'], 'boolean');
+      expect((properties['nothing'] as Map)['type'], 'null');
+      expect((properties['tags'] as Map)['type'], 'array');
+      expect(((properties['tags'] as Map)['items'] as Map)['type'], 'string');
+      expect(((properties['empty'] as Map)['items'] as Map), isEmpty);
+      final itemSchema =
+          ((properties['items'] as Map)['items'] as Map<String, dynamic>);
+      expect(itemSchema['type'], 'object');
+      final itemProps = itemSchema['properties'] as Map<String, dynamic>;
+      expect(itemProps.keys, containsAll(['id', 'label', 'extra']));
+      expect((itemProps['id'] as Map)['type'], 'integer');
+      expect((itemProps['label'] as Map)['type'], 'string');
+      expect((itemProps['extra'] as Map)['type'], 'boolean');
+      expect(itemSchema['required'], ['id', 'label']);
+      final required = schema['required'] as List;
+      expect(required, containsAll(properties.keys));
+      expect(required.length, properties.length);
+    });
+
+    test('supports options, mixed values, and invalid JSON text', () {
+      final flexible = generateJsonSchema(
+        {'email': 'ada@example.com', 'age': 36},
+        allPropertiesRequired: false,
+        detectFormats: false,
+      );
+      expect(flexible.containsKey('required'), isFalse);
+      final properties = flexible['properties'] as Map<String, dynamic>;
+      expect((properties['email'] as Map).containsKey('format'), isFalse);
+
+      final mixed = generateJsonSchema([1, 'two', true]);
+      final mixedItems = (mixed['items'] as Map)['type'] as List;
+      expect(mixedItems, containsAll(['integer', 'string', 'boolean']));
+      expect((generateJsonSchema([1, 2.5])['items'] as Map)['type'], 'number');
+      expect((generateJsonSchema([1, 2])['items'] as Map)['type'], 'integer');
+      final anyOfSchema = generateJsonSchema([
+        {'a': 1},
+        'text',
+      ]);
+      final anyOf = (anyOfSchema['items'] as Map)['anyOf'] as List;
+      expect(anyOf.any((entry) => (entry as Map)['type'] == 'object'), isTrue);
+      expect(anyOf.any((entry) => (entry as Map)['type'] == 'string'), isTrue);
+
+      final pretty = generateJsonSchemaText('{"a": 1}', title: 'Sample');
+      expect(pretty, contains('"title": "Sample"'));
+      expect(pretty, contains('\n'));
+      expect(() => generateJsonSchemaText('{bad'), throwsFormatException);
+    });
+  });
+
+  group('Punycode Converter', () {
+    test('encodes and decodes RFC 3492 labels and domains', () {
+      expect(punycodeEncodeLabel('mañana'), 'maana-pta');
+      expect(punycodeDecodeLabel('maana-pta'), 'mañana');
+      expect(punycodeEncodeLabel('bücher'), 'bcher-kva');
+      expect(punycodeDecodeLabel('bcher-kva'), 'bücher');
+      expect(punycodeEncodeLabel('例子'), 'fsqu00a');
+      expect(punycodeDecodeLabel('fsqu00a'), '例子');
+      expect(punycodeEncodeLabel('😀'), 'e28h');
+      expect(punycodeDecodeLabel('e28h'), '😀');
+      expect(punycodeEncodeLabel('abc'), 'abc-');
+      expect(punycodeDecodeLabel('abc-'), 'abc');
+      expect(punycodeEncodeLabel(''), '');
+      expect(punycodeDecodeLabel(''), '');
+
+      expect(punycodeEncodeDomain('münchen.de'), 'xn--mnchen-3ya.de');
+      expect(punycodeDecodeDomain('xn--mnchen-3ya.de'), 'münchen.de');
+      expect(punycodeEncodeDomain('例子.测试'), 'xn--fsqu00a.xn--0zwm56d');
+      expect(punycodeDecodeDomain('XN--FSQU00A.xn--0zwm56d'), '例子.测试');
+      expect(punycodeEncodeDomain('Example.COM.'), 'example.com.');
+      expect(punycodeDecodeDomain('example.com'), 'example.com');
+    });
+
+    test('rejects malformed labels and domains', () {
+      expect(() => punycodeEncodeDomain('   '), throwsFormatException);
+      expect(() => punycodeEncodeDomain('a..b'), throwsFormatException);
+      expect(() => punycodeEncodeDomain('.a'), throwsFormatException);
+      expect(() => punycodeDecodeDomain('xn--'), throwsFormatException);
+      expect(() => punycodeDecodeDomain('xn--!'), throwsFormatException);
+      expect(() => punycodeDecodeLabel('abc~'), throwsFormatException);
+      expect(() => punycodeDecodeLabel('\\u00e9'), throwsFormatException);
+      expect(() => punycodeDecodeLabel('!'), throwsFormatException);
+    });
+  });
+
+  group('Slug Generator', () {
+    test('creates clean slugs with options', () {
+      expect(slugify('Hello, World!'), 'hello-world');
+      expect(slugify('  Café Crème — Déjà Vu  '), 'cafe-creme-deja-vu');
+      expect(slugify('A__B   C'), 'a-b-c');
+      expect(slugify('Straße & Æsir'), 'strasse-aesir');
+      expect(slugify('Hello World', separator: '_'), 'hello_world');
+      expect(slugify('Hello World', separator: '.'), 'hello.world');
+      expect(slugify('Hello World', separator: ''), 'helloworld');
+      expect(slugify('Hello World', lowercase: false), 'Hello-World');
+      expect(slugify('Привет мир'), '');
+      expect(slugify('Привет мир', asciiOnly: false), 'привет-мир');
+      expect(
+        slugify('Привет Мир', asciiOnly: false, lowercase: false),
+        'Привет-Мир',
+      );
+      expect(slugify('Hello Wonderful World', maxLength: 6), 'hello');
+      expect(slugify('Hello Wonderful World', maxLength: 10), 'hello-wond');
+      expect(slugify('   !!!   '), '');
+      expect(slugify(''), '');
+    });
+
+    test('validates separator and max length', () {
+      expect(() => slugify('Hello', separator: ' '), throwsArgumentError);
+      expect(() => slugify('Hello', separator: 'a'), throwsArgumentError);
+      expect(() => slugify('Hello', maxLength: -1), throwsArgumentError);
+      expect(() => slugify('Hello', separator: '1'), throwsArgumentError);
+    });
+  });
+
+  group('SSH Public Key Inspector', () {
+    const edKey =
+        'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIl1LdfurI2HPPG/wtcEjKXDqH6jKC2bjvQXtnI3zdUr user@example.com';
+    const rsaKey =
+        'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDPaWzvMtwJzUUORR5q6i0Y3uGBojxfJmlsmDU2Xz2s0nGoOw5CNYDOzBKqITuvGcsdWy4iq0asbznaihQ+vYtsE8YKTzItxsMoe35lwP7YL5w1Yb/PkLQG3kC+jyi6QG6VSH44sGLqP+Oy1vL+wuJo1gzDIwIdAcI4abW+co3qPQ== rsa@example.com';
+    const ecKey =
+        'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBJZM6OnunbnpDgNdnWXPp4/ZjHrVwmU4VszzZb5Pupe13FYhM5WY1wisE90sGCnGC4I3foEhw1ZTmDnQcjqDKSc= ec@example.com';
+
+    test('parses OpenSSH keys and computes fingerprints', () {
+      final ed = parseSshPublicKey(edKey);
+      expect(ed.keyType, 'ssh-ed25519');
+      expect(ed.displayType, 'Ed25519');
+      expect(ed.bitLength, 256);
+      expect(ed.comment, 'user@example.com');
+      expect(ed.curve, isNull);
+      expect(
+        ed.sha256Fingerprint,
+        'SHA256:182gTV3lhfakt7euuxNufkB5UiyORW0WsaSoe+/B1JU',
+      );
+      expect(
+        ed.md5Fingerprint,
+        '0e:08:d0:39:c6:0c:73:32:56:5d:f7:d9:6d:7a:d1:86',
+      );
+      expect(ed.report, contains('Algorithm: ssh-ed25519'));
+      expect(ed.report, contains('Bits: 256'));
+      expect(ed.report, contains('SHA256: SHA256:'));
+
+      final rsa = parseSshPublicKey(rsaKey);
+      expect(rsa.keyType, 'ssh-rsa');
+      expect(rsa.displayType, 'RSA');
+      expect(rsa.bitLength, 1024);
+      expect(rsa.comment, 'rsa@example.com');
+      expect(
+        rsa.sha256Fingerprint,
+        'SHA256:wUEDygfdHD5QMRkF/DvwZUGCrSyh1anEZhpPTelouf4',
+      );
+      expect(
+        rsa.md5Fingerprint,
+        'fc:58:0d:12:8e:45:db:eb:27:23:ae:c0:49:6a:81:04',
+      );
+
+      final ec = parseSshPublicKey(ecKey);
+      expect(ec.keyType, 'ecdsa-sha2-nistp256');
+      expect(ec.displayType, 'ECDSA (nistp256)');
+      expect(ec.bitLength, 256);
+      expect(ec.curve, 'nistp256');
+      expect(ec.comment, 'ec@example.com');
+      expect(
+        ec.sha256Fingerprint,
+        'SHA256:NesJcUqHn7cYtfEg0WIEGDKk+YvwJiFijeg7dWbEsGo',
+      );
+      expect(
+        ec.md5Fingerprint,
+        'a4:4f:b9:cf:70:c2:21:ff:06:71:b4:cc:e0:be:24:80',
+      );
+
+      expect(
+        sshSha256Fingerprint(ed.blob),
+        'SHA256:182gTV3lhfakt7euuxNufkB5UiyORW0WsaSoe+/B1JU',
+      );
+      expect(sshMd5Fingerprint(ed.blob), ed.md5Fingerprint);
+
+      final withOptions = parseSshPublicKey(
+        '# comment line\n\nno-pty,command="echo hi" $edKey',
+      );
+      expect(withOptions.keyType, 'ssh-ed25519');
+      expect(withOptions.comment, 'user@example.com');
+      final noComment = parseSshPublicKey(edKey.split(' ').take(2).join(' '));
+      expect(noComment.comment, isEmpty);
+    });
+
+    test('rejects malformed and unsupported keys', () {
+      expect(() => parseSshPublicKey('   '), throwsFormatException);
+      expect(() => parseSshPublicKey('not a key'), throwsFormatException);
+      expect(() => parseSshPublicKey('ssh-rsa !!!'), throwsFormatException);
+      expect(
+        () => parseSshPublicKey(edKey.replaceFirst('ssh-ed25519', 'ssh-rsa')),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSshPublicKey('---- BEGIN SSH2 PUBLIC KEY ----'),
+        throwsFormatException,
+      );
+      final parts = edKey.split(' ');
+      final trailing = [...base64.decode(parts[1]), 1];
+      expect(
+        () => parseSshPublicKey('${parts[0]} ${base64.encode(trailing)}'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSshPublicKey("${parts[0]} ${parts[1]} comment 'quoted"),
+        returnsNormally,
       );
     });
   });

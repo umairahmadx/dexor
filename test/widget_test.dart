@@ -50,6 +50,10 @@ import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart
 import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
 import 'package:dexor/features/image/image_stitcher/image_stitcher_screen.dart';
 import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
+import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
+import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -685,6 +689,50 @@ void main() {
         find.textContaining('Only pages whose text matches'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'JSON schema generator, Punycode, slug, SSH inspector, PDF duplicates render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: JsonSchemaGeneratorScreen()),
+      );
+      expect(find.text('JSON Schema Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Schema title (optional)'), findsOneWidget);
+      expect(find.text('JSON sample'), findsOneWidget);
+      expect(find.text('Generated JSON Schema'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PunycodeScreen()));
+      expect(find.text('Punycode Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Unicode domain or label'), findsOneWidget);
+      expect(find.text('Punycode output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SlugGeneratorScreen()));
+      expect(find.text('Slug Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Separator'), findsOneWidget);
+      expect(find.text('Max length'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SshKeyInspectorScreen()));
+      expect(find.text('SSH Public Key Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('OpenSSH public key'), findsOneWidget);
+      expect(find.text('Key details'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.removeDuplicatePages),
+        ),
+      );
+      expect(
+        find.textContaining('Pages are rendered locally and compared visually'),
+        findsOneWidget,
+      );
+      expect(find.text('Remove duplicate pages'), findsOneWidget);
     },
   );
 

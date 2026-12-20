@@ -2335,6 +2335,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.removeDuplicatePages:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Pages are rendered locally and compared visually. Exact duplicate pages are removed, keeping the first occurrence of each.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pages with different content or layout are kept unchanged.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.removeTextPages:
       case PdfToolId.extractTextPages:
         return Column(
@@ -2920,6 +2934,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           caseSensitive: _textPagesCaseSensitive,
           wholeWord: _textPagesWholeWord,
         );
+      case PdfToolId.removeDuplicatePages:
+        return _pdf.removeDuplicatePages(_requirePdf());
       case PdfToolId.rotate:
         return _pdf.rotatePages(
           _requirePdf(),
@@ -3870,6 +3886,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
       PdfToolId.extractTextPages => Icons.filter_list_alt,
+      PdfToolId.removeDuplicatePages => Icons.content_copy,
       PdfToolId.markdownToPdf => Icons.article_outlined,
       PdfToolId.tilePages => Icons.grid_on,
       PdfToolId.formData => Icons.data_object,
@@ -3910,6 +3927,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.removeBlankPages => 'Remove blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',
       PdfToolId.extractTextPages => 'Extract matching pages',
+      PdfToolId.removeDuplicatePages => 'Remove duplicate pages',
       PdfToolId.markdownToPdf => 'Create PDF from Markdown',
       PdfToolId.tilePages => 'Tile pages',
       PdfToolId.formData => 'Run form data task',

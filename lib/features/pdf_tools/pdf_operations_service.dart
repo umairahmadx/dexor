@@ -765,6 +765,94 @@ class PdfOperationsService {
     );
   }
 
+  ({double aspect, List<int> pixels}) _pageThumbprint(img.Image image) {
+    const size = 32;
+    final resized = img.copyResize(
+      image,
+      width: size,
+      height: size,
+      interpolation: img.Interpolation.average,
+    );
+    final pixels = <int>[];
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
+        final pixel = resized.getPixel(x, y);
+        final luminance = 0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b;
+        pixels.add(luminance.round().clamp(0, 255).toInt());
+      }
+    }
+    final aspect = image.height == 0 ? 0.0 : image.width / image.height;
+    return (aspect: aspect, pixels: pixels);
+  }
+
+  bool _thumbprintsMatch(
+    ({double aspect, List<int> pixels}) first,
+    ({double aspect, List<int> pixels}) second,
+    int tolerance,
+  ) {
+    if ((first.aspect - second.aspect).abs() > 0.02) return false;
+    if (first.pixels.length != second.pixels.length) return false;
+    for (var index = 0; index < first.pixels.length; index++) {
+      if ((first.pixels[index] - second.pixels[index]).abs() > tolerance) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Removes repeated pages that render identically to an earlier page.
+  Future<PdfOperationResult> removeDuplicatePages(
+    PdfPickedFile file, {
+    double dpi = 72,
+    int tolerance = 2,
+  }) async {
+    final safeTolerance = tolerance.clamp(0, 255).toInt();
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final images = await _loadRasterImages(file.bytes, dpi);
+    final thumbprints = <({double aspect, List<int> pixels})>[];
+    final keptIndices = <int>[];
+    final duplicateIndices = <int>{};
+    for (var index = 0; index < total; index++) {
+      if (index < images.length) {
+        final thumbprint = _pageThumbprint(images[index]);
+        final duplicate = thumbprints.any(
+          (kept) => _thumbprintsMatch(kept, thumbprint, safeTolerance),
+        );
+        if (duplicate) {
+          duplicateIndices.add(index);
+          continue;
+        }
+        thumbprints.add(thumbprint);
+      }
+      keptIndices.add(index);
+    }
+    if (duplicateIndices.isEmpty) {
+      source.dispose();
+      final copy = _openDocument(file);
+      return _saveSyncfusion(
+        copy,
+        'remove_duplicate_pages',
+        message: 'No duplicate pages found.',
+      );
+    }
+    final output = sf.PdfDocument();
+    for (final index in keptIndices) {
+      _copyPage(source, output, index);
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'remove_duplicate_pages',
+      message:
+          'Removed ${duplicateIndices.length} duplicate page(s); kept ${keptIndices.length} page(s).',
+    );
+  }
+
   /// Returns the fraction of pixels darker than the background threshold.
   double pageInkCoverage(img.Image image, {int thresholdPercent = 96}) {
     if (image.width == 0 || image.height == 0) return 0;
