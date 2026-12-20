@@ -103,6 +103,11 @@ import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
 import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
 import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
 import 'package:dexor/features/audio/wav_fader/wav_fader_screen.dart';
+import 'package:dexor/features/developer_tools/yaml_formatter/yaml_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.dart';
+import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
+import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
+import 'package:dexor/features/audio/wav_bit_depth/wav_bit_depth_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1225,6 +1230,43 @@ void main() {
       expect(find.text('Fade in (seconds)'), findsOneWidget);
       expect(find.text('Fade out (seconds)'), findsOneWidget);
       expect(find.text('Apply Fade'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'YAML formatter, IPv6, HTML table, NATO, and WAV bit depth render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: YamlFormatterScreen()));
+      expect(find.text('YAML Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('YAML input'), findsOneWidget);
+      expect(find.text('Formatted YAML'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Ipv6SubnetScreen()));
+      expect(find.text('IPv6 Subnet Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('IPv6 address or CIDR'), findsOneWidget);
+      expect(find.text('Compressed'), findsOneWidget);
+      expect(find.text('Network'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HtmlTableScreen()));
+      expect(find.text('HTML Table ↔ CSV'), findsAtLeastNWidgets(1));
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('HTML input'), findsOneWidget);
+      expect(find.text('CSV output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: NatoPhoneticScreen()));
+      expect(find.text('NATO Phonetic Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Phonetic output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavBitDepthScreen()));
+      expect(find.text('WAV Bit Depth Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Target format'), findsOneWidget);
+      expect(find.text('Convert Format'), findsOneWidget);
     },
   );
 

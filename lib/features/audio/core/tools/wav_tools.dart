@@ -770,3 +770,100 @@ Uint8List fadeWav(
   }
   return _buildWav(parsed, data);
 }
+
+class WavSampleFormat {
+  const WavSampleFormat({
+    required this.audioFormat,
+    required this.bitsPerSample,
+    required this.label,
+  });
+
+  final int audioFormat;
+  final int bitsPerSample;
+  final String label;
+}
+
+const wavSampleFormats = <WavSampleFormat>[
+  WavSampleFormat(audioFormat: 1, bitsPerSample: 8, label: '8-bit PCM'),
+  WavSampleFormat(audioFormat: 1, bitsPerSample: 16, label: '16-bit PCM'),
+  WavSampleFormat(audioFormat: 1, bitsPerSample: 24, label: '24-bit PCM'),
+  WavSampleFormat(audioFormat: 1, bitsPerSample: 32, label: '32-bit PCM'),
+  WavSampleFormat(audioFormat: 3, bitsPerSample: 32, label: '32-bit float'),
+  WavSampleFormat(audioFormat: 3, bitsPerSample: 64, label: '64-bit float'),
+];
+
+/// Converts a WAV file between supported PCM and IEEE float sample formats.
+Uint8List convertWavBitDepth(
+  Uint8List bytes, {
+  required int audioFormat,
+  required int bitsPerSample,
+}) {
+  final targetSupported =
+      (audioFormat == 1 &&
+          (bitsPerSample == 8 ||
+              bitsPerSample == 16 ||
+              bitsPerSample == 24 ||
+              bitsPerSample == 32)) ||
+      (audioFormat == 3 && (bitsPerSample == 32 || bitsPerSample == 64));
+  if (!targetSupported) {
+    throw ArgumentError(
+      'Target format must be 8/16/24/32-bit PCM or 32/64-bit IEEE float.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Conversion supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.audioFormat == audioFormat &&
+      parsed.bitsPerSample == bitsPerSample) {
+    return Uint8List.fromList(bytes);
+  }
+  final sourceBytesPerSample = parsed.bitsPerSample ~/ 8;
+  final targetBytesPerSample = bitsPerSample ~/ 8;
+  final targetBlockAlign = parsed.channels * targetBytesPerSample;
+  final output = Uint8List(parsed.frameCount * targetBlockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final inputFrameOffset = frame * parsed.blockAlign;
+    final outputFrameOffset = frame * targetBlockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        inputFrameOffset + channel * sourceBytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputFrameOffset + channel * targetBytesPerSample,
+        audioFormat,
+        bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final converted = _ParsedWav(
+    audioFormat: audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: bitsPerSample,
+    blockAlign: targetBlockAlign,
+    byteRate: parsed.sampleRate * targetBlockAlign,
+    fmtPayload: _buildPcmFmtPayload(
+      audioFormat,
+      parsed.channels,
+      parsed.sampleRate,
+      bitsPerSample,
+    ),
+    dataBytes: output,
+  );
+  return _buildWav(converted, output);
+}

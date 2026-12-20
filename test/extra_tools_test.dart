@@ -89,6 +89,10 @@ import 'package:dexor/features/encoding_tools/base91/base91_screen.dart';
 import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
 import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
 import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/yaml_formatter/yaml_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.dart';
+import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
+import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6451,6 +6455,108 @@ Colors: #fff, #3B82F6, #1234567.
       expect(() => fadeWav(pcm64, fadeInSeconds: 1), throwsArgumentError);
     });
 
+    test('converts WAV bit depth and float sample formats', () {
+      List<int> s16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+      final sourceData = [...s16(1000), ...s16(-2000), ...s16(16000)];
+      final input = buildWav(data: sourceData);
+
+      final to8 = convertWavBitDepth(input, audioFormat: 1, bitsPerSample: 8);
+      final info8 = inspectWav(to8);
+      expect(info8.formatLabel, '8-bit PCM');
+      expect(info8.frameCount, 3);
+      expect(info8.blockAlign, 1);
+      expect(info8.dataSizeBytes, 3);
+      expect(to8.sublist(44, 47), [132, 120, 190]);
+
+      final to24 = convertWavBitDepth(input, audioFormat: 1, bitsPerSample: 24);
+      final info24 = inspectWav(to24);
+      expect(info24.formatLabel, '24-bit PCM');
+      expect(info24.blockAlign, 3);
+      expect(info24.dataSizeBytes, 9);
+      expect(to24.sublist(44, 50), [0x00, 0xE8, 0x03, 0x00, 0x30, 0xF8]);
+      final roundTrip24 = convertWavBitDepth(
+        to24,
+        audioFormat: 1,
+        bitsPerSample: 16,
+      );
+      expect(roundTrip24.sublist(44), sourceData);
+
+      final toFloat = convertWavBitDepth(
+        input,
+        audioFormat: 3,
+        bitsPerSample: 32,
+      );
+      final floatInfo = inspectWav(toFloat);
+      expect(floatInfo.formatName, 'IEEE Float');
+      expect(floatInfo.formatLabel, '32-bit IEEE Float');
+      expect(floatInfo.blockAlign, 4);
+      expect(floatInfo.dataSizeBytes, 12);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(toFloat.sublist(44)),
+      );
+      expect(
+        floatView.getFloat32(0, Endian.little),
+        closeTo(1000 / 32768, 1e-6),
+      );
+      expect(
+        floatView.getFloat32(4, Endian.little),
+        closeTo(-2000 / 32768, 1e-6),
+      );
+      expect(
+        floatView.getFloat32(8, Endian.little),
+        closeTo(16000 / 32768, 1e-6),
+      );
+      final roundTripFloat = convertWavBitDepth(
+        toFloat,
+        audioFormat: 1,
+        bitsPerSample: 16,
+      );
+      expect(roundTripFloat.sublist(44), sourceData);
+
+      final toFloat64 = convertWavBitDepth(
+        toFloat,
+        audioFormat: 3,
+        bitsPerSample: 64,
+      );
+      final doubleInfo = inspectWav(toFloat64);
+      expect(doubleInfo.formatLabel, '64-bit IEEE Float');
+      expect(doubleInfo.blockAlign, 8);
+      expect(doubleInfo.dataSizeBytes, 24);
+      final doubleView = ByteData.sublistView(
+        Uint8List.fromList(toFloat64.sublist(44)),
+      );
+      expect(
+        doubleView.getFloat64(0, Endian.little),
+        closeTo(1000 / 32768, 1e-9),
+      );
+
+      expect(
+        convertWavBitDepth(input, audioFormat: 1, bitsPerSample: 16),
+        input,
+      );
+      expect(
+        () => convertWavBitDepth(input, audioFormat: 1, bitsPerSample: 12),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWavBitDepth(input, audioFormat: 3, bitsPerSample: 16),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWavBitDepth(
+          buildWav(data: const []),
+          audioFormat: 1,
+          bitsPerSample: 16,
+        ),
+        throwsArgumentError,
+      );
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(
+        () => convertWavBitDepth(pcm64, audioFormat: 1, bitsPerSample: 16),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -7094,6 +7200,241 @@ REPLACE INTO logs VALUES (4, 'last');
       expect(() => parseDateInput('20241340'), throwsFormatException);
       expect(() => parseDateInput('20240230'), throwsFormatException);
       expect(() => parseDateInput('2024-13-01'), throwsFormatException);
+    });
+  });
+
+  group('YAML Formatter', () {
+    test('validates, formats, and sorts YAML keys', () {
+      const input =
+          'name:   Dexor\nnested:\n    b: 2\n    a: 1\nitems:\n  - z\n  - a\n';
+      final formatted = formatYamlText(input);
+      expect(formatted, contains('name: Dexor'));
+      expect(formatted, contains('items:'));
+      expect(formatted.indexOf('- z'), lessThan(formatted.indexOf('- a')));
+      expect(formatYamlText(formatted), formatted);
+      expect(formatYamlText('   '), '');
+      expect(formatYamlText('- one\n- two'), '- one\n- two');
+
+      final sorted = formatYamlText(input, sortKeys: true);
+      expect(sorted.indexOf('a: 1'), lessThan(sorted.indexOf('b: 2')));
+      expect(formatYamlText(sorted, sortKeys: true), sorted);
+    });
+
+    test('rejects invalid YAML', () {
+      expect(() => formatYamlText('a: 1\n  b: 2'), throwsFormatException);
+      expect(() => formatYamlText('a: 1\n- item'), throwsFormatException);
+    });
+  });
+
+  group('IPv6 Subnet Calculator', () {
+    test('parses, compresses, expands, and classifies IPv6 addresses', () {
+      final expanded = parseIpv6Address(
+        '2001:0db8:0000:0000:0000:0000:0000:0001',
+      );
+      expect(expanded.compressed, '2001:db8::1');
+      expect(expanded.expanded, '2001:0db8:0000:0000:0000:0000:0000:0001');
+      expect(expanded.typeLabel, 'Documentation');
+      expect(
+        parseIpv6Address('2606:4700:4700::1111').typeLabel,
+        'Global unicast',
+      );
+
+      final unspecified = parseIpv6Address('::');
+      expect(unspecified.compressed, '::');
+      expect(unspecified.typeLabel, 'Unspecified');
+      expect(unspecified.expanded, '0000:0000:0000:0000:0000:0000:0000:0000');
+
+      final loopback = parseIpv6Address('0:0:0:0:0:0:0:1');
+      expect(loopback.compressed, '::1');
+      expect(loopback.typeLabel, 'Loopback');
+
+      expect(parseIpv6Address('fe80::1').typeLabel, 'Link-local unicast');
+      expect(parseIpv6Address('fc00::1').typeLabel, 'Unique local (ULA)');
+      expect(parseIpv6Address('ff02::1').typeLabel, 'Multicast');
+      expect(parseIpv6Address('1:2:3:4:5:6:7:0').compressed, '1:2:3:4:5:6:7:0');
+      expect(parseIpv6Address('1:2:3:4:5:6:7::').compressed, '1:2:3:4:5:6:7:0');
+
+      final mapped = parseIpv6Address('::ffff:192.0.2.128');
+      expect(mapped.compressed, '::ffff:c000:280');
+      expect(mapped.expanded, '0000:0000:0000:0000:0000:ffff:c000:0280');
+      expect(mapped.isIPv4Mapped, isTrue);
+      expect(mapped.ipv4Mapped, '192.0.2.128');
+      expect(mapped.typeLabel, 'IPv4-mapped');
+      expect(
+        parseIpv6Address('2001:0db8::192.0.2.1').compressed,
+        '2001:db8::c000:201',
+      );
+
+      final zoned = parseIpv6Address('fe80::1%eth0');
+      expect(zoned.zone, 'eth0');
+      expect(zoned.compressed, 'fe80::1');
+      expect(zoned.toString(), 'fe80::1%eth0');
+      expect(zoned.reverseDns.endsWith('.ip6.arpa'), isTrue);
+      expect(zoned.reverseDns, startsWith('1.0.0.0.'));
+    });
+
+    test('calculates IPv6 subnet network, mask, range, and count', () {
+      final subnet = parseIpv6Cidr('2001:db8::1/64');
+      expect(subnet.prefixLength, 64);
+      expect(subnet.networkLabel, '2001:db8::/64');
+      expect(subnet.network.compressed, '2001:db8::');
+      expect(subnet.mask.compressed, 'ffff:ffff:ffff:ffff::');
+      expect(subnet.first.compressed, '2001:db8::');
+      expect(subnet.last.compressed, '2001:db8::ffff:ffff:ffff:ffff');
+      expect(subnet.rangeLabel, '2001:db8:: – 2001:db8::ffff:ffff:ffff:ffff');
+      expect(subnet.addressCount, BigInt.parse('18446744073709551616'));
+
+      final host = parseIpv6Cidr('::1');
+      expect(host.prefixLength, 128);
+      expect(host.addressCount, BigInt.one);
+      expect(host.network.compressed, '::1');
+      expect(host.rangeLabel, '::1 – ::1');
+
+      final thirtyTwo = parseIpv6Cidr('2001:db8::/32');
+      expect(thirtyTwo.addressCount, BigInt.one << 96);
+      expect(
+        thirtyTwo.last.compressed,
+        '2001:db8:ffff:ffff:ffff:ffff:ffff:ffff',
+      );
+
+      final all = parseIpv6Cidr('::/0');
+      expect(all.networkLabel, '::/0');
+      expect(all.mask.compressed, '::');
+      expect(all.last.compressed, 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff');
+      expect(all.addressCount, BigInt.one << 128);
+    });
+
+    test('rejects invalid IPv6 addresses and CIDR blocks', () {
+      for (final invalid in [
+        '',
+        '2001:db8:::1',
+        '2001:db8::1::2',
+        '1:2:3:4:5:6:7:8:9',
+        '12345::1',
+        'gggg::1',
+        '1:2:3:4:5:6:7:8::',
+        '::ffff:999.1.1.1',
+        'fe80::1%',
+      ]) {
+        expect(
+          () => parseIpv6Address(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      for (final invalid in [
+        '',
+        '2001:db8::1/129',
+        '2001:db8::1/-1',
+        '2001:db8::1/abc',
+        '2001:db8::1/64/64',
+        'fe80::1%eth0/64',
+      ]) {
+        expect(
+          () => parseIpv6Cidr(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+    });
+  });
+
+  group('HTML Table ↔ CSV', () {
+    test(
+      'extracts HTML tables with entities, attributes, and multiple tables',
+      () {
+        const html = '''
+<div>Before</div>
+<TABLE border="1">
+  <TR><TH>Name</TH><TH>Note</TH></TR>
+  <tr><td class="x">Alice</td><td>Likes &lt;code&gt; &amp; tea</td></tr>
+  <tr><td colspan="2">Bob<br>Builder</td></tr>
+</TABLE>
+<table><tr><td>Second</td><td>Table</td></tr></table>
+''';
+        final tables = extractHtmlTables(html);
+        expect(tables, hasLength(2));
+        expect(tables[0], [
+          ['Name', 'Note'],
+          ['Alice', 'Likes <code> & tea'],
+          ['Bob Builder'],
+        ]);
+        expect(tables[1], [
+          ['Second', 'Table'],
+        ]);
+        expect(
+          htmlTableToCsv(html),
+          'Name,Note\nAlice,Likes <code> & tea\nBob Builder',
+        );
+        expect(htmlTableToCsv(html, tableIndex: 1), 'Second,Table');
+        expect(
+          htmlTableToCsv(html, delimiter: '\t', tableIndex: 1),
+          'Second\tTable',
+        );
+        expect(
+          () => htmlTableToCsv('<div>no table</div>'),
+          throwsFormatException,
+        );
+        expect(
+          () => htmlTableToCsv(html, tableIndex: 2),
+          throwsFormatException,
+        );
+        expect(extractHtmlTables(''), isEmpty);
+      },
+    );
+
+    test('converts CSV rows to an HTML table and back', () {
+      const csv = 'Name,Notes\nAlice,"Likes <code> & tea"\nBob,"Line1, line2"';
+      final html = csvToHtmlTable(csv);
+      expect(html, contains('<table>'));
+      expect(html, contains('<thead>'));
+      expect(html, contains('<th>Name</th><th>Notes</th>'));
+      expect(
+        html,
+        contains('<td>Alice</td><td>Likes &lt;code&gt; &amp; tea</td>'),
+      );
+      expect(html, contains('<td>Bob</td><td>Line1, line2</td>'));
+      expect(html, endsWith('</table>'));
+      expect(extractHtmlTables(html).first, [
+        ['Name', 'Notes'],
+        ['Alice', 'Likes <code> & tea'],
+        ['Bob', 'Line1, line2'],
+      ]);
+
+      final semicolon = csvToHtmlTable('A;B\n1;2', delimiter: ';');
+      expect(semicolon, contains('<tr><td>1</td><td>2</td></tr>'));
+      final padded = csvToHtmlTable('A,B\n1');
+      expect(padded, contains('<tr><td>1</td><td></td></tr>'));
+
+      expect(() => csvToHtmlTable(''), throwsFormatException);
+      expect(() => csvToHtmlTable('a,"unterminated'), throwsFormatException);
+      expect(() => csvToHtmlTable('a,b', delimiter: 'ab'), throwsArgumentError);
+      expect(
+        () => htmlTableToCsv('<table></table>', delimiter: 'ab'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('NATO Phonetic Converter', () {
+    test('spells letters and digits with word separators', () {
+      expect(
+        textToNatoPhonetic('Hello World 42'),
+        'Hotel Echo Lima Lima Oscar / Whiskey Oscar Romeo Lima Delta / Four Two',
+      );
+      expect(
+        textToNatoPhonetic('ABC xyz'),
+        'Alfa Bravo Charlie / X-ray Yankee Zulu',
+      );
+      expect(textToNatoPhonetic('NATO 5'), 'November Alfa Tango Oscar / Five');
+      expect(textToNatoPhonetic('A! B?'), 'Alfa / Bravo');
+      expect(
+        textToNatoPhonetic('Line1\nLine2'),
+        'Lima India November Echo One\nLima India November Echo Two',
+      );
+      expect(textToNatoPhonetic(''), '');
+      expect(textToNatoPhonetic('   '), '');
+      expect(textToNatoPhonetic('---'), '');
     });
   });
 }

@@ -128,6 +128,15 @@ class ToolRegistry {
       ['ipv4', 'subnet', 'cidr', 'network', 'netmask', 'calculator'],
     ),
     _tool(
+      'ipv6-subnet',
+      'IPv6 Subnet Calculator',
+      'Inspect IPv6 addresses and calculate prefix networks, subnet masks, address ranges, counts, types, and reverse DNS names.',
+      Icons.lan,
+      'Dev Tools',
+      '/dev/ipv6-subnet',
+      ['ipv6', 'subnet', 'cidr', 'network', 'prefix', 'calculator'],
+    ),
+    _tool(
       'json-lines',
       'JSON Lines Converter',
       'Convert JSON arrays to newline-delimited JSON lines and back.',
@@ -216,6 +225,15 @@ class ToolRegistry {
       'Dev Tools',
       '/dev/yaml-json',
       ['yaml', 'json', 'convert'],
+    ),
+    _tool(
+      'yaml-formatter',
+      'YAML Formatter',
+      'Validate YAML and format it with consistent 2-space indentation, with optional recursive key sorting.',
+      Icons.format_align_left,
+      'Dev Tools',
+      '/dev/yaml-formatter',
+      ['yaml', 'format', 'validate', 'pretty', 'sort keys'],
     ),
     _tool(
       'csv-json',
@@ -524,6 +542,24 @@ class ToolRegistry {
       'Text / Data',
       '/text/readability',
       ['readability', 'flesch', 'grade', 'reading', 'analysis', 'smog', 'text'],
+    ),
+    _tool(
+      'html-table-csv',
+      'HTML Table ↔ CSV',
+      'Convert HTML tables to delimited CSV/TSV text or turn CSV rows into a clean HTML table.',
+      Icons.grid_on,
+      'Text / Data',
+      '/text/html-table',
+      ['html', 'table', 'csv', 'tsv', 'convert', 'parse'],
+    ),
+    _tool(
+      'nato-phonetic',
+      'NATO Phonetic Converter',
+      'Spell letters and digits using the NATO phonetic alphabet (Alfa, Bravo, Charlie…) with word separators.',
+      Icons.record_voice_over,
+      'Text / Data',
+      '/text/nato-phonetic',
+      ['nato', 'phonetic', 'alphabet', 'spell', 'radio', 'text'],
     ),
 
     // Image utilities.
@@ -1581,6 +1617,15 @@ class ToolRegistry {
       'Audio',
       '/audio/wav-fader',
       ['wav', 'audio', 'fade', 'fadein', 'fadeout', 'ramp', 'pcm'],
+    ),
+    _tool(
+      'wav-bit-depth',
+      'WAV Bit Depth Converter',
+      'Convert WAV files between 8/16/24/32-bit PCM and 32/64-bit IEEE float sample formats.',
+      Icons.sync_alt,
+      'Audio',
+      '/audio/wav-bit-depth',
+      ['wav', 'audio', 'bit depth', 'pcm', 'float', 'format', 'convert'],
     ),
   ];
 

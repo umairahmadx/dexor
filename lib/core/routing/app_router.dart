@@ -63,6 +63,11 @@ import 'package:dexor/features/developer_tools/nanoid/nanoid_screen.dart';
 import 'package:dexor/features/developer_tools/http_header_parser/http_header_parser_screen.dart';
 import 'package:dexor/features/datetime/date_formatter/date_formatter_screen.dart';
 import 'package:dexor/features/audio/wav_fader/wav_fader_screen.dart';
+import 'package:dexor/features/developer_tools/yaml_formatter/yaml_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/ipv6_subnet/ipv6_subnet_screen.dart';
+import 'package:dexor/features/text_data/html_table/html_table_screen.dart';
+import 'package:dexor/features/text_data/nato_phonetic/nato_phonetic_screen.dart';
+import 'package:dexor/features/audio/wav_bit_depth/wav_bit_depth_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1239,6 +1244,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavFaderScreen(),
+      );
+    }
+
+    if (name == '/dev/yaml-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const YamlFormatterScreen(),
+      );
+    }
+
+    if (name == '/dev/ipv6-subnet') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Ipv6SubnetScreen(),
+      );
+    }
+
+    if (name == '/text/html-table') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlTableScreen(),
+      );
+    }
+
+    if (name == '/text/nato-phonetic') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NatoPhoneticScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-bit-depth') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavBitDepthScreen(),
       );
     }
 
