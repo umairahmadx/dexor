@@ -55,6 +55,39 @@ class FileService {
     }
   }
 
+  static const _audioExts = ['mp3'];
+
+  static Future<File?> pickAudio() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _audioExts,
+      );
+      return result?.files.firstOrNull?.path != null
+          ? File(result!.files.first.path!)
+          : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  static Future<List<File>> pickAudios() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _audioExts,
+        allowMultiple: true,
+      );
+      return result?.files
+              .where((f) => f.path != null)
+              .map((f) => File(f.path!))
+              .toList() ??
+          [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   static Future<File?> pickRaw() async {
     try {
       final result = await FilePicker.pickFiles(

@@ -52,12 +52,14 @@ stays on your device.
   copy buttons, and status bars across tool screens.
 - **File workflows** — pick, preview, save, share, and open results using native
   platform integrations.
+- **Audio toolkit** — cut, merge, split, strip ID3 tags, and inspect MP3 files
+  offline without re-encoding.
 - **Offline privacy** — no network permissions or remote requests are required by
   any utility.
 
 ## Tool Catalog
 
-Dexor currently ships **132 tools across 9 categories**.
+Dexor currently ships **137 tools across 10 categories**.
 
 ### Dev Tools (32)
 
@@ -174,6 +176,16 @@ PDF** scanner:
 | **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images with **Latin, Devanagari, Chinese, Japanese, and Korean** script selection; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
 | **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text/convert to Word/grayscale/trim margins/remove blank pages into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
+
+### Audio (5)
+
+| Tool | What it does |
+| --- | --- |
+| MP3 Cutter | Cut an MP3 between start and end times at frame boundaries without re-encoding. |
+| MP3 Merger | Join multiple MP3 files into a single track in the order selected. |
+| MP3 Splitter | Split an MP3 into equal-length segments and save all parts as a ZIP archive. |
+| MP3 Tag Remover | Strip ID3v2 and ID3v1 metadata from an MP3 while preserving the audio frames. |
+| MP3 Info Viewer | Inspect duration, frame count, bitrate mode, sample rate, channels, MPEG version, VBR headers, and ID3 tags. |
 
 ### Security (8)
 
@@ -337,7 +349,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, text-page extraction, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, MP3 frame parsing/inspection/cutting/merging/splitting/tag stripping/timestamp handling, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -358,13 +370,14 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (132 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (137 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings
 │   │   ├── theme/                  # Material 3 light/dark themes
 │   │   └── widgets/                # Shared editor, split pane, palette, frame
 │   └── features/
+│       ├── audio/                  # MP3 cutter, merger, splitter, tag remover, info
 │       ├── colors/                 # Palette, contrast, gradient, Tailwind
 │       ├── datetime/               # Unix, cron, timezone, duration
 │       ├── developer_tools/        # JSON, Base64, URL, Regex, JWT, YAML, CSV, models, Diff, UUID

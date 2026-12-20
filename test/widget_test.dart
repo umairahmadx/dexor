@@ -78,6 +78,11 @@ import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
 import 'package:dexor/features/image/image_histogram/image_histogram_screen.dart';
+import 'package:dexor/features/audio/mp3_cutter/mp3_cutter_screen.dart';
+import 'package:dexor/features/audio/mp3_merger/mp3_merger_screen.dart';
+import 'package:dexor/features/audio/mp3_splitter/mp3_splitter_screen.dart';
+import 'package:dexor/features/audio/mp3_tag_remover/mp3_tag_remover_screen.dart';
+import 'package:dexor/features/audio/mp3_info/mp3_info_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -999,6 +1004,41 @@ void main() {
       expect(find.text('Split at blank pages'), findsOneWidget);
     },
   );
+
+  testWidgets('MP3 tools render with expected controls', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Mp3CutterScreen()));
+    expect(find.text('MP3 Cutter'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick MP3'), findsOneWidget);
+    expect(find.text('Start time'), findsOneWidget);
+    expect(find.text('End time'), findsOneWidget);
+    expect(find.text('Cut MP3'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Mp3MergerScreen()));
+    expect(find.text('MP3 Merger'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick MP3 files'), findsOneWidget);
+    expect(find.text('Merge MP3s'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Mp3SplitterScreen()));
+    expect(find.text('MP3 Splitter'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick MP3'), findsOneWidget);
+    expect(find.text('Segment length'), findsOneWidget);
+    expect(find.text('Split MP3'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Mp3TagRemoverScreen()));
+    expect(find.text('MP3 Tag Remover'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick MP3'), findsOneWidget);
+    expect(find.text('Remove Tags'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Mp3InfoScreen()));
+    expect(find.text('MP3 Info Viewer'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick MP3'), findsOneWidget);
+  });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

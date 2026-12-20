@@ -38,6 +38,11 @@ import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart
 import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
 import 'package:dexor/features/developer_tools/semver/semver_screen.dart';
 import 'package:dexor/features/developer_tools/curl_converter/curl_converter_screen.dart';
+import 'package:dexor/features/audio/mp3_cutter/mp3_cutter_screen.dart';
+import 'package:dexor/features/audio/mp3_merger/mp3_merger_screen.dart';
+import 'package:dexor/features/audio/mp3_splitter/mp3_splitter_screen.dart';
+import 'package:dexor/features/audio/mp3_tag_remover/mp3_tag_remover_screen.dart';
+import 'package:dexor/features/audio/mp3_info/mp3_info_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1039,6 +1044,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const LineSorterScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-cutter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3CutterScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-merger') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3MergerScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3SplitterScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-tag-remover') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3TagRemoverScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-info') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3InfoScreen(),
       );
     }
 

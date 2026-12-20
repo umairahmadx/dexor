@@ -1348,6 +1348,52 @@ class ToolRegistry {
       '/datetime/date-calculator',
       ['date', 'calculator', 'difference', 'add', 'subtract', 'business days'],
     ),
+    // Audio tools.
+    _tool(
+      'mp3-cutter',
+      'MP3 Cutter',
+      'Cut an MP3 between start and end times without re-encoding the audio.',
+      Icons.content_cut,
+      'Audio',
+      '/audio/mp3-cutter',
+      ['mp3', 'audio', 'cut', 'trim', 'clip', 'music'],
+    ),
+    _tool(
+      'mp3-merger',
+      'MP3 Merger',
+      'Join multiple MP3 files into one audio track in the order selected.',
+      Icons.playlist_add,
+      'Audio',
+      '/audio/mp3-merger',
+      ['mp3', 'audio', 'merge', 'join', 'combine', 'music'],
+    ),
+    _tool(
+      'mp3-splitter',
+      'MP3 Splitter',
+      'Split an MP3 into equal-length segments and download them as a ZIP.',
+      Icons.call_split,
+      'Audio',
+      '/audio/mp3-splitter',
+      ['mp3', 'audio', 'split', 'segments', 'parts', 'music'],
+    ),
+    _tool(
+      'mp3-tag-remover',
+      'MP3 Tag Remover',
+      'Strip ID3v2 and ID3v1 metadata from MP3 files without re-encoding.',
+      Icons.cleaning_services_outlined,
+      'Audio',
+      '/audio/mp3-tag-remover',
+      ['mp3', 'audio', 'tags', 'id3', 'metadata', 'remove', 'privacy'],
+    ),
+    _tool(
+      'mp3-info',
+      'MP3 Info Viewer',
+      'Inspect MP3 duration, bitrate mode, sample rate, frames, and ID3 tags.',
+      Icons.info_outline,
+      'Audio',
+      '/audio/mp3-info',
+      ['mp3', 'audio', 'info', 'metadata', 'bitrate', 'id3', 'inspect'],
+    ),
   ];
 
   static List<String> get categories =>

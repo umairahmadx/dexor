@@ -77,6 +77,7 @@ import 'package:dexor/features/image/core/tools/image_histogram.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
+import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -5330,6 +5331,298 @@ Colors: #fff, #3B82F6, #1234567.
       expect(() => vigenereTransform('abc', ' '), throwsArgumentError);
       expect(() => vigenereTransform('abc', 'A1'), throwsArgumentError);
       expect(() => vigenereTransform('abc', 'é'), throwsArgumentError);
+    });
+  });
+
+  group('MP3 tools', () {
+    Uint8List frame({
+      int marker = 0,
+      int bitrateIndex = 8,
+      int sampleRateIndex = 2,
+      int channelMode = 3,
+    }) {
+      const headerVersion = 0xE3;
+      final b2 = (bitrateIndex << 4) | (sampleRateIndex << 2);
+      final b3 = channelMode << 6;
+      const bitrates = [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        80,
+        96,
+        112,
+        128,
+        144,
+        160,
+        0,
+      ];
+      final frameLength = 72 * bitrates[bitrateIndex] * 1000 ~/ 8000;
+      final bytes = Uint8List(frameLength);
+      bytes.setRange(0, 4, [0xFF, headerVersion, b2, b3]);
+      if (marker != 0) bytes[4] = marker;
+      return bytes;
+    }
+
+    Uint8List joinFrames(List<Uint8List> frames) {
+      final builder = BytesBuilder();
+      for (final item in frames) {
+        builder.add(item);
+      }
+      return builder.toBytes();
+    }
+
+    Uint8List id3v2Tag() =>
+        Uint8List.fromList([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4]);
+
+    Uint8List id3v1Tag() {
+      final tag = Uint8List(128);
+      tag.setRange(0, 3, ascii.encode('TAG'));
+      return tag;
+    }
+
+    test('parses frames and reports audio info', () {
+      final data = joinFrames([
+        frame(marker: 1),
+        frame(marker: 2),
+        frame(marker: 3),
+      ]);
+      final parsed = parseMp3(data);
+      expect(parsed.frames, hasLength(3));
+      expect(parsed.frames.first.length, 576);
+      expect(parsed.frames.first.samplesPerFrame, 576);
+      expect(parsed.audioStart, 0);
+      expect(parsed.id3v2Size, 0);
+      expect(parsed.hasId3v1, isFalse);
+      expect(parsed.hasVbrHeader, isFalse);
+      expect(parsed.durationSeconds, closeTo(0.216, 1e-9));
+
+      final info = inspectMp3(data);
+      expect(info.fileSizeBytes, 1728);
+      expect(info.frameCount, 3);
+      expect(info.durationSeconds, closeTo(0.216, 1e-9));
+      expect(info.durationLabel, '00:00.216');
+      expect(info.averageBitrateKbps, closeTo(64, 0.01));
+      expect(info.constantBitrateKbps, 64);
+      expect(info.isVbr, isFalse);
+      expect(info.bitrateLabel, '64 kbps');
+      expect(info.sampleRate, 8000);
+      expect(info.channels, 1);
+      expect(info.version, Mp3Version.mpeg25);
+      expect(info.version.label, 'MPEG-2.5');
+      expect(info.hasId3v2, isFalse);
+      expect(info.hasId3v1, isFalse);
+      expect(info.hasVbrHeader, isFalse);
+    });
+
+    test('detects ID3 tags and strips them without touching frames', () {
+      final frames = [frame(marker: 1), frame(marker: 2), frame(marker: 3)];
+      final audio = joinFrames(frames);
+      final data = joinFrames([id3v2Tag(), audio, id3v1Tag()]);
+      final parsed = parseMp3(data);
+      expect(parsed.frames, hasLength(3));
+      expect(parsed.id3v2Size, 14);
+      expect(parsed.hasId3v1, isTrue);
+      expect(parsed.durationSeconds, closeTo(0.216, 1e-9));
+
+      final info = inspectMp3(data);
+      expect(info.fileSizeBytes, 14 + 1728 + 128);
+      expect(info.hasId3v2, isTrue);
+      expect(info.id3v2Size, 14);
+      expect(info.hasId3v1, isTrue);
+
+      final stripped = stripMp3Tags(data);
+      expect(stripped, audio);
+      final strippedInfo = inspectMp3(stripped);
+      expect(strippedInfo.hasId3v2, isFalse);
+      expect(strippedInfo.hasId3v1, isFalse);
+      expect(strippedInfo.frameCount, 3);
+    });
+
+    test('skips VBR headers and detects mixed bitrates', () {
+      final infoFrame = frame();
+      infoFrame.setRange(4, 8, ascii.encode('Xing'));
+      final withVbr = joinFrames([
+        infoFrame,
+        frame(marker: 1),
+        frame(marker: 2),
+      ]);
+      final parsed = parseMp3(withVbr);
+      expect(parsed.hasVbrHeader, isTrue);
+      expect(parsed.frames, hasLength(2));
+      expect(parsed.durationSeconds, closeTo(0.144, 1e-9));
+      expect(inspectMp3(withVbr).hasVbrHeader, isTrue);
+
+      final mixed = joinFrames([
+        frame(marker: 1, bitrateIndex: 8),
+        frame(marker: 2, bitrateIndex: 9),
+      ]);
+      final mixedInfo = inspectMp3(mixed);
+      expect(mixedInfo.frameCount, 2);
+      expect(mixedInfo.durationSeconds, closeTo(0.144, 1e-9));
+      expect(mixedInfo.constantBitrateKbps, isNull);
+      expect(mixedInfo.isVbr, isTrue);
+      expect(mixedInfo.averageBitrateKbps, closeTo(72, 0.01));
+      expect(mixedInfo.bitrateLabel, startsWith('VBR'));
+    });
+
+    test('cuts frame-aligned ranges and preserves ID3v2', () {
+      final audio = joinFrames([
+        for (var index = 1; index <= 6; index++) frame(marker: index),
+      ]);
+      final data = joinFrames([id3v2Tag(), audio, id3v1Tag()]);
+      final cut = cutMp3(data, startSeconds: 0.072, endSeconds: 0.216);
+      expect(cut.length, 14 + 2 * 576);
+      final parsed = parseMp3(cut);
+      expect(parsed.frames, hasLength(2));
+      expect(parsed.id3v2Size, 14);
+      expect(parsed.hasId3v1, isFalse);
+      expect(cut[14 + 4], 2);
+      expect(cut[14 + 576 + 4], 3);
+      expect(parsed.durationSeconds, closeTo(0.144, 1e-9));
+
+      final clamped = cutMp3(data, startSeconds: 0, endSeconds: 99);
+      expect(parseMp3(clamped).frames, hasLength(6));
+
+      expect(
+        () => cutMp3(data, startSeconds: -1, endSeconds: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutMp3(data, startSeconds: 0.2, endSeconds: 0.2),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutMp3(data, startSeconds: 5, endSeconds: 6),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutMp3(data, startSeconds: double.nan, endSeconds: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => cutMp3(data, startSeconds: 0, endSeconds: double.infinity),
+        throwsArgumentError,
+      );
+    });
+
+    test('merges frames in order and keeps the first ID3v2 tag', () {
+      final first = joinFrames([
+        id3v2Tag(),
+        frame(marker: 1),
+        frame(marker: 2),
+        id3v1Tag(),
+      ]);
+      final second = joinFrames([frame(marker: 3), frame(marker: 4)]);
+      final merged = mergeMp3([first, second]);
+      expect(merged.length, 14 + 4 * 576);
+      final parsed = parseMp3(merged);
+      expect(parsed.frames, hasLength(4));
+      expect(parsed.id3v2Size, 14);
+      expect(parsed.hasId3v1, isFalse);
+      for (var index = 0; index < 4; index++) {
+        expect(merged[14 + index * 576 + 4], index + 1);
+      }
+
+      final fromSecond = mergeMp3([second, first]);
+      expect(parseMp3(fromSecond).id3v2Size, 14);
+      expect(fromSecond.sublist(0, 3), ascii.encode('ID3'));
+
+      expect(() => mergeMp3([first]), throwsArgumentError);
+      expect(() => mergeMp3([]), throwsArgumentError);
+    });
+
+    test('splits into segments with ID3v2 on each part', () {
+      final audio = joinFrames([
+        for (var index = 1; index <= 5; index++) frame(marker: index),
+      ]);
+      final data = joinFrames([id3v2Tag(), audio, id3v1Tag()]);
+      final parts = splitMp3(data, segmentSeconds: 0.144);
+      expect(parts, hasLength(3));
+      expect(parseMp3(parts[0]).frames, hasLength(2));
+      expect(parseMp3(parts[1]).frames, hasLength(2));
+      expect(parseMp3(parts[2]).frames, hasLength(1));
+      for (final part in parts) {
+        expect(inspectMp3(part).id3v2Size, 14);
+        expect(inspectMp3(part).hasId3v1, isFalse);
+      }
+      expect(parts[0][14 + 4], 1);
+      expect(parts[1][14 + 4], 3);
+      expect(parts[2][14 + 4], 5);
+
+      final singleFrameParts = splitMp3(data, segmentSeconds: 0.072);
+      expect(singleFrameParts, hasLength(5));
+      expect(splitMp3(data, segmentSeconds: 10), hasLength(1));
+
+      expect(() => splitMp3(data, segmentSeconds: 0), throwsArgumentError);
+      expect(() => splitMp3(data, segmentSeconds: -1), throwsArgumentError);
+      expect(
+        () => splitMp3(data, segmentSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitMp3(data, segmentSeconds: double.infinity),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses and formats MP3 timestamps', () {
+      expect(parseMp3Time('0'), 0);
+      expect(parseMp3Time('60'), 60);
+      expect(parseMp3Time('1.5'), 1.5);
+      expect(parseMp3Time('1:30'), 90);
+      expect(parseMp3Time(' 2:05 '), 125);
+      expect(parseMp3Time('1:30.25'), 90.25);
+      expect(parseMp3Time('01:02:03.5'), 3723.5);
+      for (final bad in [
+        '',
+        ' ',
+        'abc',
+        '-1',
+        '1:60',
+        '1:60:00',
+        '1:2:3:4',
+        'NaN',
+        'Infinity',
+      ]) {
+        expect(() => parseMp3Time(bad), throwsFormatException, reason: bad);
+      }
+
+      expect(formatMp3Duration(0), '00:00.000');
+      expect(formatMp3Duration(0.072), '00:00.072');
+      expect(formatMp3Duration(59.9999), '01:00.000');
+      expect(formatMp3Duration(3723.5), '01:02:03.500');
+      expect(formatMp3Duration(3723.5, includeMilliseconds: false), '01:02:03');
+      expect(formatMp3Duration(-5), '00:00.000');
+      expect(formatMp3Duration(double.nan), '00:00.000');
+    });
+
+    test('rejects empty, invalid, and non-MP3 data', () {
+      expect(() => parseMp3(Uint8List(0)), throwsFormatException);
+      expect(
+        () => parseMp3(Uint8List.fromList([1, 2, 3, 4, 5])),
+        throwsFormatException,
+      );
+      final layer2 = Uint8List.fromList([0xFF, 0xE5, 0x88, 0xC0]);
+      expect(() => parseMp3(layer2), throwsFormatException);
+      final badId3 = Uint8List.fromList([
+        0x49,
+        0x44,
+        0x33,
+        3,
+        0,
+        0,
+        0x7F,
+        0x7F,
+        0x7F,
+        0x7F,
+      ]);
+      expect(() => parseMp3(badId3), throwsFormatException);
     });
   });
 }
