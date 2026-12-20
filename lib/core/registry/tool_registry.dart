@@ -253,6 +253,15 @@ class ToolRegistry {
       '/dev/json-schema-generator',
       ['json', 'schema', 'generate', 'infer', 'draft07', 'sample'],
     ),
+    _tool(
+      'csv-sql',
+      'CSV to SQL Generator',
+      'Turn CSV rows into properly quoted SQL INSERT statements with batching and type options.',
+      Icons.table_chart_outlined,
+      'Dev Tools',
+      '/dev/csv-sql',
+      ['csv', 'sql', 'insert', 'convert', 'database', 'generate'],
+    ),
 
     // Text / data.
     _tool(
@@ -407,6 +416,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/slug-generator',
       ['slug', 'url', 'seo', 'clean', 'permalink', 'text'],
+    ),
+    _tool(
+      'markdown-lint',
+      'Markdown Lint',
+      'Check Markdown for heading jumps, spacing, trailing whitespace, code fences, line length, and newline issues.',
+      Icons.fact_check_outlined,
+      'Text / Data',
+      '/text/markdown-lint',
+      ['markdown', 'lint', 'check', 'style', 'headings', 'quality'],
     ),
 
     // Image utilities.
@@ -1064,6 +1082,15 @@ class ToolRegistry {
       '/encode/punycode',
       ['punycode', 'idn', 'domain', 'unicode', 'xn--', 'rfc3492'],
     ),
+    _tool(
+      'quoted-printable',
+      'Quoted-Printable Encoder/Decoder',
+      'Encode and decode RFC 2045 Quoted-Printable text with UTF-8 bytes and line wrapping.',
+      Icons.code,
+      'Encoding',
+      '/encode/quoted-printable',
+      ['quoted-printable', 'mime', 'encode', 'decode', 'email', 'rfc2045'],
+    ),
 
     // Colors.
     _tool(
@@ -1101,6 +1128,15 @@ class ToolRegistry {
       'Colors',
       '/colors/tailwind',
       ['tailwind', 'palette', 'css'],
+    ),
+    _tool(
+      'color-name',
+      'Color Name Finder',
+      'Find the closest CSS named color for hex or RGB values and search the full named color catalog.',
+      Icons.colorize,
+      'Colors',
+      '/colors/name',
+      ['color', 'name', 'css', 'hex', 'rgb', 'nearest'],
     ),
 
     // Date and time.

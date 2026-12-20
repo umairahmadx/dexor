@@ -54,6 +54,10 @@ import 'package:dexor/features/developer_tools/json_schema_generator/json_schema
 import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
 import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
 import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
+import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
+import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
+import 'package:dexor/features/colors/color_name/color_name_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -733,6 +737,53 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Remove duplicate pages'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CSV SQL, Markdown lint, Quoted-Printable, color name, PDF odd/even render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CsvSqlScreen()));
+      expect(find.text('CSV to SQL Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Table name'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('SQL output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownLintScreen()));
+      expect(find.text('Markdown Lint'), findsAtLeastNWidgets(1));
+      expect(find.text('Max line length'), findsOneWidget);
+      expect(find.text('Markdown input'), findsOneWidget);
+      expect(find.text('Lint report'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: QuotedPrintableScreen()));
+      expect(
+        find.text('Quoted-Printable Encoder/Decoder'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Line length'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Quoted-Printable output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ColorNameScreen()));
+      expect(find.text('Color Name Finder'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex, RGB, or color name'), findsOneWidget);
+      expect(find.text('CSS named colors (148)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.splitOddEven),
+        ),
+      );
+      expect(
+        find.textContaining('Odd-numbered pages go into one PDF'),
+        findsOneWidget,
+      );
+      expect(find.text('Split odd/even pages'), findsOneWidget);
     },
   );
 

@@ -1789,6 +1789,56 @@ void main() {
     expect(service.pageCount(_picked('strict.pdf', strict.bytes)), 2);
   });
 
+  test('splits odd and even pages into a ZIP of two PDFs', () async {
+    final input = _picked(
+      'duplex-scan.pdf',
+      _samplePdf(['Page 1', 'Page 2', 'Page 3', 'Page 4']),
+    );
+    final result = await service.splitOddEvenPages(input);
+    expect(result.format, PdfOutputFormat.zip);
+    expect(
+      result.message,
+      contains('Split 4 page(s) into 2 odd and 2 even page(s).'),
+    );
+    final archive = ZipDecoder().decodeBytes(result.bytes);
+    expect(archive.files.length, 2);
+    expect(
+      archive.files.map((file) => file.name),
+      containsAll(['duplex-scan_odd.pdf', 'duplex-scan_even.pdf']),
+    );
+    final oddBytes = Uint8List.fromList(
+      archive.files
+              .firstWhere((file) => file.name == 'duplex-scan_odd.pdf')
+              .content
+          as List<int>,
+    );
+    final evenBytes = Uint8List.fromList(
+      archive.files
+              .firstWhere((file) => file.name == 'duplex-scan_even.pdf')
+              .content
+          as List<int>,
+    );
+    final odd = _picked('odd.pdf', oddBytes);
+    final even = _picked('even.pdf', evenBytes);
+    expect(service.pageCount(odd), 2);
+    expect(service.pageCount(even), 2);
+    final oddText = await service.extractText(odd);
+    expect(oddText, contains('Page 1'));
+    expect(oddText, contains('Page 3'));
+    expect(oddText, isNot(contains('Page 2\r\n')));
+    expect(oddText, isNot(contains('Page 4\r\n')));
+    final evenText = await service.extractText(even);
+    expect(evenText, contains('Page 2'));
+    expect(evenText, contains('Page 4'));
+    expect(evenText, isNot(contains('Page 1\r\n')));
+    expect(evenText, isNot(contains('Page 3\r\n')));
+
+    await expectLater(
+      service.splitOddEvenPages(_picked('single.pdf', _samplePdf(['Only']))),
+      throwsArgumentError,
+    );
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

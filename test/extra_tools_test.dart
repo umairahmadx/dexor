@@ -50,6 +50,10 @@ import 'package:dexor/features/developer_tools/json_schema_generator/json_schema
 import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
 import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
 import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
+import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
+import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
+import 'package:dexor/features/colors/color_name/color_name_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -3748,6 +3752,305 @@ Colors: #fff, #3B82F6, #1234567.
         () => parseSshPublicKey("${parts[0]} ${parts[1]} comment 'quoted"),
         returnsNormally,
       );
+    });
+  });
+
+  group('CSV to SQL Generator', () {
+    test('parses CSV quoting, delimiters, blank lines, BOMs, and newlines', () {
+      final rows = parseCsvGrid(
+        '\uFEFFname,note\r\nAda,"Hello, ""world"""\r\n\r\nGrace,"line1\nline2"\r\n',
+      );
+      expect(rows.length, 3);
+      expect(rows[0], ['name', 'note']);
+      expect(rows[1], ['Ada', 'Hello, "world"']);
+      expect(rows[2], ['Grace', 'line1\nline2']);
+      expect(parseCsvGrid('a;b\n1;2\n', delimiter: ';'), [
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      expect(parseCsvGrid('a,b\n"",x\n'), [
+        ['a', 'b'],
+        ['', 'x'],
+      ]);
+      expect(() => parseCsvGrid('a', delimiter: '::'), throwsArgumentError);
+      expect(() => parseCsvGrid('a,"b'), throwsFormatException);
+    });
+
+    test('generates INSERT statements with escaping and batching', () {
+      final sql = csvToSqlInserts(
+        'id,name,note\n1,Ada,"O\'Reilly"\n2,Grace,\n',
+        tableName: 'app.users',
+      );
+      expect(
+        sql,
+        'INSERT INTO "app"."users" ("id", "name", "note") VALUES (1, \'Ada\', \'O\'\'Reilly\');\n\n'
+        'INSERT INTO "app"."users" ("id", "name", "note") VALUES (2, \'Grace\', NULL);',
+      );
+
+      final batched = csvToSqlInserts(
+        '1,Ada\n2,Grace\n',
+        tableName: 'users',
+        firstRowHasHeaders: false,
+        inferNumbers: false,
+        rowsPerInsert: 2,
+      );
+      expect(
+        batched,
+        'INSERT INTO "users" ("column1", "column2") VALUES\n'
+        '  (\'1\', \'Ada\'),\n'
+        '  (\'2\', \'Grace\');',
+      );
+
+      final options = csvToSqlInserts(
+        'code,empty,space,big\n00123,, 42 ,1.5e3\n',
+        tableName: 't',
+        emptyCellsAsNull: false,
+      );
+      expect(
+        options,
+        'INSERT INTO "t" ("code", "empty", "space", "big") VALUES '
+        "('00123', '', 42, 1.5e3);",
+      );
+    });
+
+    test('validates table names, headers, row widths, and empty data', () {
+      expect(() => csvToSqlInserts('  ', tableName: 't'), throwsArgumentError);
+      expect(
+        () => csvToSqlInserts('a\n1\n', tableName: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => csvToSqlInserts('a\n1\n', tableName: 'app.'),
+        throwsArgumentError,
+      );
+      expect(
+        () => csvToSqlInserts('a,b\n', tableName: 't'),
+        throwsArgumentError,
+      );
+      expect(
+        () => csvToSqlInserts('a,a\n1,2\n', tableName: 't'),
+        throwsFormatException,
+      );
+      expect(
+        () => csvToSqlInserts(',b\n1,2\n', tableName: 't'),
+        throwsFormatException,
+      );
+      expect(
+        () => csvToSqlInserts('a,b\n1\n', tableName: 't'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Markdown Lint', () {
+    test('accepts clean Markdown and front matter', () {
+      const clean =
+          '# Title\n\n## Section\n\nSome text.\n\n```dart\nfinal value = 1;\n```\n\n- item\n';
+      expect(lintMarkdown(clean), isEmpty);
+      expect(lintMarkdown('---\ntitle: Test\n---\n\n# Heading\n'), isEmpty);
+      expect(lintMarkdown('   \n\n'), isEmpty);
+      expect(formatMarkdownLintReport(const []), 'No Markdown issues found.');
+    });
+
+    test('flags headings, whitespace, blank lines, and line length', () {
+      final jumped = lintMarkdown('# One\n\n### Three\n');
+      expect(
+        jumped.any(
+          (issue) => issue.rule == 'heading-increment' && issue.line == 3,
+        ),
+        isTrue,
+      );
+      expect(
+        lintMarkdown('# Title\ntext\n').any(
+          (issue) => issue.rule == 'heading-blank-lines' && issue.line == 1,
+        ),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          '  # Indented\n',
+        ).any((issue) => issue.rule == 'heading-indentation'),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          '##Missing\n',
+        ).any((issue) => issue.rule == 'heading-missing-space'),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          'Hello   \n',
+        ).any((issue) => issue.rule == 'trailing-whitespace'),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          'Hello  \n',
+        ).any((issue) => issue.rule == 'trailing-whitespace'),
+        isFalse,
+      );
+      expect(
+        lintMarkdown('Hello\tworld\n').any((issue) => issue.rule == 'no-tabs'),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          'a\n\n\nb\n',
+        ).any((issue) => issue.rule == 'no-multiple-blanks' && issue.line == 3),
+        isTrue,
+      );
+      expect(
+        lintMarkdown(
+          '${'a' * 20}\n',
+          maxLineLength: 10,
+        ).any((issue) => issue.rule == 'line-length'),
+        isTrue,
+      );
+      expect(() => lintMarkdown('a', maxLineLength: 0), throwsArgumentError);
+    });
+
+    test('checks code fences, newline endings, and report formatting', () {
+      final noLanguage = lintMarkdown('```\ncode\n```\n');
+      expect(
+        noLanguage
+            .where((issue) => issue.rule == 'fenced-code-language')
+            .length,
+        1,
+      );
+      expect(
+        lintMarkdown(
+          'text\n```dart\ncode\n```\nmore\n',
+        ).any((issue) => issue.rule == 'fenced-code-blank-lines'),
+        isTrue,
+      );
+      final unclosed = lintMarkdown('```dart\ncode\n');
+      expect(
+        unclosed.any(
+          (issue) =>
+              issue.rule == 'fenced-code-unclosed' &&
+              issue.severity == MarkdownLintSeverity.error,
+        ),
+        isTrue,
+      );
+      expect(
+        lintMarkdown('Hello').any((issue) => issue.rule == 'eof-newline'),
+        isTrue,
+      );
+      expect(
+        lintMarkdown('Hello\n\n').any((issue) => issue.rule == 'eof-newline'),
+        isTrue,
+      );
+      final report = formatMarkdownLintReport(unclosed);
+      expect(report, contains('1 issue(s): 1 error(s), 0 warning(s)'));
+      expect(report, contains('ERROR line 1 [fenced-code-unclosed]'));
+    });
+  });
+
+  group('Quoted-Printable Encoder/Decoder', () {
+    test('encodes text, UTF-8 bytes, trailing whitespace, and wraps', () {
+      expect(quotedPrintableEncode('Hello, World!'), 'Hello, World!');
+      expect(quotedPrintableEncode('Café = test'), 'Caf=C3=A9 =3D test');
+      expect(quotedPrintableEncode('Hi '), 'Hi=20');
+      expect(quotedPrintableEncode('Hi\t'), 'Hi=09');
+      expect(quotedPrintableEncode('a\nb'), 'a\nb');
+      expect(quotedPrintableEncode('a\n'), 'a\n');
+      expect(quotedPrintableEncode(''), '');
+      expect(
+        quotedPrintableEncode('abcdefghij', lineLength: 5),
+        'abcd=\nefgh=\nij',
+      );
+      expect(
+        utf8.decode(quotedPrintableDecode('abcd=\nefgh=\r\nij')),
+        'abcdefghij',
+      );
+      expect(
+        utf8.decode(quotedPrintableDecode('abcd=\nefgh=\nij')),
+        'abcdefghij',
+      );
+      const sample = 'Café = test\nSecond line with trailing \n';
+      expect(
+        quotedPrintableDecodeText(
+          quotedPrintableEncode(sample, lineLength: 12),
+        ),
+        sample,
+      );
+      expect(
+        () => quotedPrintableEncode('x', lineLength: 3),
+        throwsArgumentError,
+      );
+    });
+
+    test('decodes escapes, raw Unicode, and rejects invalid input', () {
+      expect(quotedPrintableDecodeText('Caf=C3=a9'), 'Café');
+      expect(quotedPrintableDecodeText('Café'), 'Café');
+      expect(quotedPrintableDecodeText('😀 =F0=9F=98=80'), '😀 😀');
+      expect(quotedPrintableDecode(''), isEmpty);
+      expect(() => quotedPrintableDecode('abc='), throwsFormatException);
+      expect(() => quotedPrintableDecode('=ZZ'), throwsFormatException);
+      expect(() => quotedPrintableDecode('=1'), throwsFormatException);
+      expect(() => quotedPrintableDecode('=\r'), throwsFormatException);
+      expect(() => quotedPrintableDecodeText('=FF'), throwsFormatException);
+    });
+  });
+
+  group('Color Name Finder', () {
+    test('parses hex and RGB color inputs', () {
+      expect(namedColors.length, 148);
+      final coral = parseColorInput('#ff7f50')!;
+      expect([coral.r, coral.g, coral.b], [255, 127, 80]);
+      expect(coral.hex, '#FF7F50');
+      expect(coral.rgbLabel, 'rgb(255, 127, 80)');
+      final short = parseColorInput('#f80')!;
+      expect([short.r, short.g, short.b], [255, 136, 0]);
+      final noHash = parseColorInput('00ff00')!;
+      expect([noHash.r, noHash.g, noHash.b], [0, 255, 0]);
+      final rgb = parseColorInput('rgb(12, 34, 56)')!;
+      expect([rgb.r, rgb.g, rgb.b], [12, 34, 56]);
+      final rgba = parseColorInput('RGBA(12,34,56,0.5)')!;
+      expect([rgba.r, rgba.g, rgba.b], [12, 34, 56]);
+      expect(parseColorInput('#12345678')!.hex, '#123456');
+      expect(parseColorInput('#ggg'), isNull);
+      expect(parseColorInput('rgb(300,0,0)'), isNull);
+      expect(parseColorInput('rgb(1,2)'), isNull);
+      expect(parseColorInput('rgba(1,2,3,2)'), isNull);
+      expect(parseColorInput('#1234'), isNull);
+      expect(parseColorInput(''), isNull);
+    });
+
+    test('finds nearest colors and searches the catalog', () {
+      expect(findNearestColorName(255, 127, 80).name, 'coral');
+      expect(findNearestColorName(0, 0, 0).name, 'black');
+      expect(findNearestColorName(255, 255, 255).name, 'white');
+      expect(findNearestColorName(254, 254, 254).name, 'white');
+      expect(findNearestColorName(255, 128, 80).name, 'coral');
+      final closest = nearestNamedColors(255, 127, 80, limit: 5);
+      expect(closest.first.color.name, 'coral');
+      expect(closest.first.isExact, isTrue);
+      expect(closest.first.distance, 0);
+      expect(closest.first.similarity, 100);
+      expect(closest.length, 5);
+      for (var index = 1; index < closest.length; index++) {
+        expect(
+          closest[index].distance,
+          greaterThanOrEqualTo(closest[index - 1].distance),
+        );
+        expect(closest[index].similarity, inInclusiveRange(0, 100));
+      }
+      expect(() => findNearestColorName(-1, 0, 0), throwsRangeError);
+      expect(() => nearestNamedColors(0, 0, 0, limit: 0), throwsArgumentError);
+
+      expect(searchNamedColors('rebecca').single.name, 'rebeccapurple');
+      expect(
+        searchNamedColors('#FF7F').map((color) => color.name),
+        contains('coral'),
+      );
+      expect(
+        searchNamedColors('grey').map((color) => color.name),
+        containsAll(['grey', 'darkgrey']),
+      );
+      expect(searchNamedColors('').length, 148);
+      expect(searchNamedColors('zzzz-no-color'), isEmpty);
     });
   });
 }

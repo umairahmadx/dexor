@@ -4295,6 +4295,48 @@ class PdfOperationsService {
     return _saveSyncfusion(output, 'resize_pages', message: message);
   }
 
+  /// Splits a PDF into odd-numbered and even-numbered page PDFs in a ZIP.
+  Future<PdfOperationResult> splitOddEvenPages(PdfPickedFile file) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    if (total < 2) {
+      source.dispose();
+      throw ArgumentError(
+        'This PDF needs at least 2 pages to split odd and even pages.',
+      );
+    }
+    final odd = sf.PdfDocument();
+    final even = sf.PdfDocument();
+    for (var index = 0; index < total; index++) {
+      if (index.isEven) {
+        _copyPage(source, odd, index);
+      } else {
+        _copyPage(source, even, index);
+      }
+    }
+    source.dispose();
+    final oddBytes = Uint8List.fromList(odd.saveSync());
+    odd.dispose();
+    final evenBytes = Uint8List.fromList(even.saveSync());
+    even.dispose();
+    final stem = _fileStem(file.name);
+    final archive = Archive()
+      ..addFile(ArchiveFile.bytes('${stem}_odd.pdf', oddBytes))
+      ..addFile(ArchiveFile.bytes('${stem}_even.pdf', evenBytes));
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'split_odd_even',
+      zipBytes,
+      PdfOutputFormat.zip,
+      message:
+          'Split $total page(s) into ${(total + 1) ~/ 2} odd and ${total ~/ 2} even page(s).',
+    );
+  }
+
   /// Splits each page into a grid of tiles for poster-style printing.
   Future<PdfOperationResult> tilePages(
     PdfPickedFile file, {

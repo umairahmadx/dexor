@@ -33,6 +33,10 @@ import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
 import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
+import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
+import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
+import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
+import 'package:dexor/features/colors/color_name/color_name_screen.dart';
 import 'package:dexor/features/encoding_tools/punycode/punycode_screen.dart';
 import 'package:dexor/features/text_data/slug_generator/slug_generator_screen.dart';
 import 'package:dexor/features/security/ssh_key_inspector/ssh_key_inspector_screen.dart';
@@ -141,6 +145,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const JsonSchemaGeneratorScreen(),
+      );
+    }
+
+    if (name == '/dev/csv-sql') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvSqlScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-lint') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownLintScreen(),
+      );
+    }
+
+    if (name == '/encode/quoted-printable') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const QuotedPrintableScreen(),
+      );
+    }
+
+    if (name == '/colors/name') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorNameScreen(),
       );
     }
 

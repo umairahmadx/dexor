@@ -8,6 +8,7 @@ enum PdfToolId {
   mergeBookmarks,
   split,
   splitFiles,
+  splitOddEven,
   splitByBookmarks,
   insertPdf,
   deletePages,
@@ -533,6 +534,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Split each PDF page into a grid of tiles for large-format poster printing.',
     section: PdfToolkitSection.organize,
     tags: ['tile', 'poster', 'split page', 'grid', 'print', 'enlarge'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.splitOddEven,
+    label: 'Split Odd & Even Pages',
+    description:
+        'Separate odd-numbered and even-numbered pages into two PDFs bundled in a ZIP.',
+    section: PdfToolkitSection.organize,
+    tags: ['split', 'odd', 'even', 'duplex', 'scan', 'zip', 'pages'],
   ),
   PdfToolkitTool(
     id: PdfToolId.splitByBookmarks,

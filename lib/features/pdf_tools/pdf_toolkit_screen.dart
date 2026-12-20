@@ -2335,6 +2335,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.splitOddEven:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Odd-numbered pages go into one PDF and even-numbered pages into another, bundled in a ZIP for duplex scanning.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Page 1, 3, 5… are saved as *_odd.pdf and page 2, 4, 6… as *_even.pdf.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.removeDuplicatePages:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2936,6 +2950,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.removeDuplicatePages:
         return _pdf.removeDuplicatePages(_requirePdf());
+      case PdfToolId.splitOddEven:
+        return _pdf.splitOddEvenPages(_requirePdf());
       case PdfToolId.rotate:
         return _pdf.rotatePages(
           _requirePdf(),
@@ -3882,6 +3898,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => Icons.grid_view,
       PdfToolId.resizePages => Icons.aspect_ratio,
       PdfToolId.splitFiles => Icons.call_split,
+      PdfToolId.splitOddEven => Icons.vertical_split,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
@@ -3923,6 +3940,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.nUp => 'Impose pages',
       PdfToolId.resizePages => 'Resize pages',
       PdfToolId.splitFiles => 'Split to ZIP',
+      PdfToolId.splitOddEven => 'Split odd/even pages',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.removeBlankPages => 'Remove blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',
