@@ -307,6 +307,15 @@ class ToolRegistry {
       '/dev/env-json',
       ['env', 'dotenv', 'json', 'config', 'environment', 'convert'],
     ),
+    _tool(
+      'sql-insert-extractor',
+      'SQL INSERT Extractor',
+      'Extract rows from SQL INSERT statements into CSV or JSON, including multi-row inserts, quoted values, NULLs, numbers, and booleans.',
+      Icons.table_chart_outlined,
+      'Dev Tools',
+      '/dev/sql-insert',
+      ['sql', 'insert', 'csv', 'json', 'extract', 'database', 'dump', 'values'],
+    ),
 
     // Text / data.
     _tool(
@@ -488,6 +497,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/markdown-table-csv',
       ['markdown', 'table', 'csv', 'convert', 'extract', 'tsv'],
+    ),
+    _tool(
+      'readability',
+      'Text Readability Analyzer',
+      'Analyze word and syllable counts, reading time, Flesch scores, SMOG, ARI, and Coleman-Liau grade levels.',
+      Icons.menu_book_outlined,
+      'Text / Data',
+      '/text/readability',
+      ['readability', 'flesch', 'grade', 'reading', 'analysis', 'smog', 'text'],
     ),
 
     // Image utilities.
@@ -1263,6 +1281,15 @@ class ToolRegistry {
       '/colors/name',
       ['color', 'name', 'css', 'hex', 'rgb', 'nearest'],
     ),
+    _tool(
+      'color-converter',
+      'Color Converter',
+      'Convert colors between HEX, RGB, HSL, HSV, and CMYK with a live preview swatch.',
+      Icons.color_lens_outlined,
+      'Colors',
+      '/colors/color-converter',
+      ['color', 'hex', 'rgb', 'hsl', 'hsv', 'cmyk', 'convert'],
+    ),
 
     // Converters.
     _tool(
@@ -1483,6 +1510,24 @@ class ToolRegistry {
       'Audio',
       '/audio/wav-normalizer',
       ['wav', 'audio', 'normalize', 'peak', 'volume', 'gain', 'pcm'],
+    ),
+    _tool(
+      'wav-channel-converter',
+      'WAV Channel Converter',
+      'Convert between mono and stereo WAV audio while preserving sample rate, bit depth, and encoding.',
+      Icons.swap_horiz,
+      'Audio',
+      '/audio/wav-channels',
+      ['wav', 'audio', 'mono', 'stereo', 'channels', 'downmix', 'upmix'],
+    ),
+    _tool(
+      'wav-silence-trimmer',
+      'WAV Silence Trimmer',
+      'Trim leading and trailing silence from PCM or IEEE float WAV files using a decibel threshold.',
+      Icons.cleaning_services_outlined,
+      'Audio',
+      '/audio/wav-silence',
+      ['wav', 'audio', 'silence', 'trim', 'threshold', 'db', 'pcm'],
     ),
   ];
 

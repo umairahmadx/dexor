@@ -53,6 +53,11 @@ import 'package:dexor/features/audio/wav_reverser/wav_reverser_screen.dart';
 import 'package:dexor/features/audio/wav_normalizer/wav_normalizer_screen.dart';
 import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
 import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
+import 'package:dexor/features/developer_tools/sql_insert_extractor/sql_insert_extractor_screen.dart';
+import 'package:dexor/features/text_data/readability/readability_screen.dart';
+import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
+import 'package:dexor/features/audio/wav_channel_converter/wav_channel_converter_screen.dart';
+import 'package:dexor/features/audio/wav_silence_trimmer/wav_silence_trimmer_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1159,6 +1164,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const EnvJsonScreen(),
+      );
+    }
+
+    if (name == '/dev/sql-insert') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SqlInsertExtractorScreen(),
+      );
+    }
+
+    if (name == '/text/readability') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ReadabilityScreen(),
+      );
+    }
+
+    if (name == '/colors/color-converter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorConverterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-channels') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavChannelConverterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-silence') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSilenceTrimmerScreen(),
       );
     }
 

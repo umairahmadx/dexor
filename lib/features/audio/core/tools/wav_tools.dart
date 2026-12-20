@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'audio_time.dart';
@@ -511,4 +512,186 @@ Uint8List normalizeWav(Uint8List bytes, {double targetPeak = 1.0}) {
     }
   }
   return _buildWav(parsed, data);
+}
+
+bool _supportsSampleProcessing(_ParsedWav parsed) =>
+    (parsed.audioFormat == 1 &&
+        (parsed.bitsPerSample == 8 ||
+            parsed.bitsPerSample == 16 ||
+            parsed.bitsPerSample == 24 ||
+            parsed.bitsPerSample == 32)) ||
+    (parsed.audioFormat == 3 &&
+        (parsed.bitsPerSample == 32 || parsed.bitsPerSample == 64));
+
+/// Removes leading and trailing audio frames quieter than [thresholdDb].
+Uint8List trimWavSilence(Uint8List bytes, {double thresholdDb = -50}) {
+  if (!thresholdDb.isFinite || thresholdDb > 0 || thresholdDb < -120) {
+    throw ArgumentError('Silence threshold must be between -120 dB and 0 dB.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Silence trimming supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final threshold = math.pow(10, thresholdDb / 20).toDouble();
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  bool frameIsSilent(int frame) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      ).abs();
+      if (sample.isFinite && sample > threshold) return false;
+    }
+    return true;
+  }
+
+  var first = 0;
+  while (first < parsed.frameCount && frameIsSilent(first)) {
+    first++;
+  }
+  if (first == parsed.frameCount) {
+    throw ArgumentError(
+      'The WAV file contains only silence at this threshold.',
+    );
+  }
+  var last = parsed.frameCount - 1;
+  while (last > first && frameIsSilent(last)) {
+    last--;
+  }
+  if (first == 0 && last == parsed.frameCount - 1) {
+    return Uint8List.fromList(bytes);
+  }
+  final data = Uint8List.fromList(
+    Uint8List.sublistView(
+      parsed.dataBytes,
+      first * parsed.blockAlign,
+      (last + 1) * parsed.blockAlign,
+    ),
+  );
+  return _buildWav(parsed, data);
+}
+
+Uint8List _buildPcmFmtPayload(
+  int audioFormat,
+  int channels,
+  int sampleRate,
+  int bitsPerSample,
+) {
+  final blockAlign = channels * (bitsPerSample ~/ 8);
+  final byteRate = sampleRate * blockAlign;
+  final data = ByteData(16);
+  data.setUint16(0, audioFormat, Endian.little);
+  data.setUint16(2, channels, Endian.little);
+  data.setUint32(4, sampleRate, Endian.little);
+  data.setUint32(8, byteRate, Endian.little);
+  data.setUint16(12, blockAlign, Endian.little);
+  data.setUint16(14, bitsPerSample, Endian.little);
+  return data.buffer.asUint8List();
+}
+
+/// Converts a mono or stereo WAV file to [targetChannels] (1 or 2).
+Uint8List convertWavChannels(Uint8List bytes, {required int targetChannels}) {
+  if (targetChannels != 1 && targetChannels != 2) {
+    throw ArgumentError('Target channels must be 1 (mono) or 2 (stereo).');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (parsed.channels > 2) {
+    throw ArgumentError('Only mono and stereo WAV files are supported.');
+  }
+  if (parsed.channels == targetChannels) {
+    return Uint8List.fromList(bytes);
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Channel conversion supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final targetBlockAlign = targetChannels * bytesPerSample;
+  final output = Uint8List(parsed.frameCount * targetBlockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final outputOffset = frame * targetBlockAlign;
+    if (targetChannels == 1) {
+      final left = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final right = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        (left + right) / 2,
+      );
+    } else {
+      final mono = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        mono,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputOffset + bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        mono,
+      );
+    }
+  }
+  final targetByteRate = parsed.sampleRate * targetBlockAlign;
+  final converted = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: targetChannels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: targetBlockAlign,
+    byteRate: targetByteRate,
+    fmtPayload: _buildPcmFmtPayload(
+      parsed.audioFormat,
+      targetChannels,
+      parsed.sampleRate,
+      parsed.bitsPerSample,
+    ),
+    dataBytes: output,
+  );
+  return _buildWav(converted, output);
 }

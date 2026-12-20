@@ -82,6 +82,9 @@ import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
 import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
 import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
+import 'package:dexor/features/developer_tools/sql_insert_extractor/sql_insert_extractor_screen.dart';
+import 'package:dexor/features/text_data/readability/readability_screen.dart';
+import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6236,6 +6239,160 @@ Colors: #fff, #3B82F6, #1234567.
       expect(() => normalizeWav(pcm64), throwsArgumentError);
     });
 
+    test('trims leading and trailing silence from WAV files', () {
+      List<int> s16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+
+      final data = [
+        ...s16(0),
+        ...s16(0),
+        ...s16(1000),
+        ...s16(-2000),
+        ...s16(0),
+        ...s16(0),
+      ];
+      final trimmed = trimWavSilence(buildWav(data: data), thresholdDb: -50);
+      final info = inspectWav(trimmed);
+      expect(info.frameCount, 2);
+      expect(info.durationSeconds, closeTo(0.002, 1e-12));
+      expect(trimmed.sublist(44), [...s16(1000), ...s16(-2000)]);
+
+      final noSilenceData = [...s16(200), ...s16(-200)];
+      final noSilence = buildWav(data: noSilenceData);
+      expect(trimWavSilence(noSilence, thresholdDb: -50), noSilence);
+      expect(
+        () => trimWavSilence(noSilence, thresholdDb: -10),
+        throwsArgumentError,
+      );
+      expect(
+        () => trimWavSilence(
+          buildWav(data: [...s16(0), ...s16(0)]),
+          thresholdDb: -50,
+        ),
+        throwsArgumentError,
+      );
+
+      final floatData = ByteData(20);
+      floatData.setFloat32(0, 0.0, Endian.little);
+      floatData.setFloat32(4, 0.0, Endian.little);
+      floatData.setFloat32(8, 0.25, Endian.little);
+      floatData.setFloat32(12, -0.25, Endian.little);
+      floatData.setFloat32(16, 0.0, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatTrimmed = trimWavSilence(floatWav, thresholdDb: -40);
+      expect(inspectWav(floatTrimmed).frameCount, 2);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatTrimmed.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.25, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-0.25, 1e-6));
+
+      expect(
+        () => trimWavSilence(buildWav(data: data), thresholdDb: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => trimWavSilence(buildWav(data: data), thresholdDb: -121),
+        throwsArgumentError,
+      );
+      expect(
+        () => trimWavSilence(buildWav(data: data), thresholdDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => trimWavSilence(buildWav(data: const []), thresholdDb: -50),
+        throwsArgumentError,
+      );
+    });
+
+    test('converts WAV mono and stereo channels', () {
+      List<int> s16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+
+      final monoData = [...s16(1000), ...s16(-2000)];
+      final mono = buildWav(data: monoData);
+      final stereo = convertWavChannels(mono, targetChannels: 2);
+      final stereoInfo = inspectWav(stereo);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 2);
+      expect(stereoInfo.blockAlign, 4);
+      expect(stereoInfo.byteRate, 4000);
+      expect(stereo.sublist(44), [
+        ...s16(1000),
+        ...s16(1000),
+        ...s16(-2000),
+        ...s16(-2000),
+      ]);
+
+      final backToMono = convertWavChannels(stereo, targetChannels: 1);
+      expect(inspectWav(backToMono).channels, 1);
+      expect(backToMono.sublist(44), monoData);
+      expect(convertWavChannels(mono, targetChannels: 1), mono);
+
+      final mixedData = [...s16(1000), ...s16(-2000), ...s16(500), ...s16(250)];
+      final mixed = convertWavChannels(
+        buildWav(channels: 2, data: mixedData),
+        targetChannels: 1,
+      );
+      final mixedView = ByteData.sublistView(
+        Uint8List.fromList(mixed.sublist(44)),
+      );
+      expect(mixedView.getInt16(0, Endian.little), -500);
+      expect(mixedView.getInt16(2, Endian.little), 375);
+
+      final wav8 = buildWav(
+        bits: 8,
+        channels: 2,
+        data: const [100, 200, 10, 20],
+      );
+      final mono8 = convertWavChannels(wav8, targetChannels: 1);
+      expect(mono8.sublist(44), [150, 16]);
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.5, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        channels: 2,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatMono = convertWavChannels(floatWav, targetChannels: 1);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatMono.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0, 1e-7));
+
+      final threeChannels = buildWav(
+        channels: 3,
+        bits: 8,
+        data: const [1, 2, 3],
+      );
+      expect(
+        () => convertWavChannels(threeChannels, targetChannels: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWavChannels(mono, targetChannels: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWavChannels(mono, targetChannels: 3),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWavChannels(buildWav(data: const []), targetChannels: 2),
+        throwsArgumentError,
+      );
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(
+        () => convertWavChannels(pcm64, targetChannels: 2),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -6375,6 +6532,224 @@ ESCAPED="quote \" backslash \\ tab\there"
       expect(() => jsonToEnvText('{"NESTED":{"a":1}}'), throwsFormatException);
       expect(() => jsonToEnvText('{"LIST":[1,2]}'), throwsFormatException);
       expect(() => jsonToEnvText('{bad'), throwsFormatException);
+    });
+  });
+
+  group('Text Readability Analyzer', () {
+    test('computes counts and readability scores', () {
+      const sample = 'The cat sat on the mat. It was a sunny day!';
+      final stats = analyzeReadability(sample);
+      expect(stats.words, 11);
+      expect(stats.sentences, 2);
+      expect(stats.paragraphs, 1);
+      expect(stats.characters, sample.length);
+      expect(stats.charactersNoSpaces, sample.replaceAll(' ', '').length);
+      expect(stats.syllables, 12);
+      expect(stats.complexWords, 0);
+      expect(stats.readingTimeSeconds, closeTo(3.3, 1e-9));
+      expect(stats.readingTimeLabel, '4 sec');
+      expect(
+        stats.fleschReadingEase,
+        closeTo(206.835 - 1.015 * 5.5 - 84.6 * (12 / 11), 1e-6),
+      );
+      expect(
+        stats.fleschKincaidGrade,
+        closeTo(0.39 * 5.5 + 11.8 * (12 / 11) - 15.59, 1e-6),
+      );
+      expect(stats.gunningFog, closeTo(2.2, 1e-6));
+      expect(stats.smogIndex, closeTo(3.1291, 1e-6));
+      expect(stats.automatedReadabilityIndex.isFinite, isTrue);
+      expect(stats.colemanLiauIndex.isFinite, isTrue);
+      expect(stats.difficultyLabel, 'Very easy');
+
+      final multi = analyzeReadability('One two three.\n\nFour five!');
+      expect(multi.paragraphs, 2);
+      expect(multi.sentences, 2);
+      expect(multi.words, 5);
+
+      final plain = analyzeReadability('hello world');
+      expect(plain.sentences, 1);
+      expect(plain.fleschKincaidGrade, closeTo(2.89, 1e-2));
+
+      final empty = analyzeReadability('   ');
+      expect(empty.words, 0);
+      expect(empty.sentences, 0);
+      expect(empty.paragraphs, 0);
+      expect(empty.readingTimeLabel, '0 sec');
+      expect(empty.difficultyLabel, 'No text');
+      expect(analyzeReadability('...').words, 0);
+    });
+
+    test('counts syllables with common heuristics', () {
+      expect(countSyllables('cat'), 1);
+      expect(countSyllables('hello'), 2);
+      expect(countSyllables('make'), 1);
+      expect(countSyllables('simple'), 2);
+      expect(countSyllables('sunny'), 2);
+      expect(countSyllables('day'), 1);
+      expect(countSyllables('123'), 1);
+      expect(countSyllables(''), 1);
+
+      final complex = analyzeReadability(
+        'Extraordinary beautiful wonderful. Simple.',
+      );
+      expect(complex.complexWords, greaterThan(0));
+      expect(complex.syllables, greaterThan(complex.words));
+      expect(complex.readingTimeSeconds, closeTo(complex.words * 0.3, 1e-9));
+    });
+  });
+
+  group('Color Converter', () {
+    test('parses and formats HEX, RGB, HSL, HSV, and CMYK values', () {
+      final red = parseColorValue('#f00');
+      expect(red.r, 255);
+      expect(red.g, 0);
+      expect(red.b, 0);
+      expect(colorToHex(red), '#FF0000');
+      expect(colorToRgb(red), 'rgb(255, 0, 0)');
+      expect(colorToHsl(red), 'hsl(0, 100%, 50%)');
+      expect(colorToHsv(red), 'hsv(0, 100%, 100%)');
+      expect(colorToCmyk(red), 'cmyk(0%, 100%, 100%, 0%)');
+
+      expect(colorToHex(parseColorValue('rgb(59, 130, 246)')), '#3B82F6');
+      expect(colorToHex(parseColorValue('rgba(255, 0, 0, 0.5)')), '#FF0000');
+      expect(colorToHex(parseColorValue('rgb(255 0 0)')), '#FF0000');
+      expect(colorToHex(parseColorValue('hsl(120, 100%, 50%)')), '#00FF00');
+      expect(colorToHex(parseColorValue('hsv(240, 100%, 100%)')), '#0000FF');
+      expect(colorToHex(parseColorValue('#abcd')), '#AABBCC');
+      expect(colorToHex(parseColorValue('#11223344')), '#112233');
+      expect(colorToHex(parseColorValue('  #3b82f6  ')), '#3B82F6');
+
+      final cyan = parseColorValue('#00FFFF');
+      expect(colorToHsl(cyan), 'hsl(180, 100%, 50%)');
+      expect(colorToHsv(cyan), 'hsv(180, 100%, 100%)');
+      expect(colorToCmyk(cyan), 'cmyk(100%, 0%, 0%, 0%)');
+      final gray = parseColorValue('#808080');
+      expect(colorToHsl(gray), 'hsl(0, 0%, 50%)');
+      expect(colorToHsv(gray), 'hsv(0, 0%, 50%)');
+      expect(colorToCmyk(gray), 'cmyk(0%, 0%, 0%, 50%)');
+      expect(colorToCmyk(parseColorValue('#000000')), 'cmyk(0%, 0%, 0%, 100%)');
+      expect(colorToCmyk(parseColorValue('#FFFFFF')), 'cmyk(0%, 0%, 0%, 0%)');
+    });
+
+    test('rejects invalid color input', () {
+      expect(() => parseColorValue(''), throwsFormatException);
+      expect(() => parseColorValue('#12'), throwsFormatException);
+      expect(() => parseColorValue('rgb(256, 0, 0)'), throwsFormatException);
+      expect(() => parseColorValue('rgb(0, 0)'), throwsFormatException);
+      expect(() => parseColorValue('hsl(0, 120%, 50%)'), throwsFormatException);
+      expect(() => parseColorValue('hsv(0, 50%, -1%)'), throwsFormatException);
+      expect(() => parseColorValue('rgba(0, 0, 0, 2)'), throwsFormatException);
+      expect(() => parseColorValue('notacolor'), throwsFormatException);
+    });
+  });
+
+  group('SQL INSERT Extractor', () {
+    test(
+      'extracts rows with escapes, comments, types, and CSV/JSON output',
+      () {
+        const sql = r'''
+-- dump header
+CREATE TABLE ignored (id int);
+INSERT INTO users (id, name, active, score, note) VALUES
+  (1, 'Alice', TRUE, 9.5, NULL),
+  (2, 'O''Brien', FALSE, -3, 'line1
+line2');
+INSERT INTO `users` (`id`, `name`, `active`, `score`, `note`) VALUES (3, "Charlie, Jr.", TRUE, 0, '');
+INSERT INTO users VALUES (4, 'Dana', false, 1.0, 'x');
+''';
+        final tables = extractSqlInsertTables(sql);
+        expect(tables, hasLength(1));
+        final users = tables.first;
+        expect(users.table, 'users');
+        expect(users.columns, ['id', 'name', 'active', 'score', 'note']);
+        expect(users.rows, hasLength(4));
+        expect(users.rows[0], [1, 'Alice', true, 9.5, null]);
+        expect(users.rows[1], [2, "O'Brien", false, -3, 'line1\nline2']);
+        expect(users.rows[2], [3, 'Charlie, Jr.', true, 0, '']);
+        expect(users.rows[3], [4, 'Dana', false, 1.0, 'x']);
+
+        final csv = sqlInsertsToCsv(sql);
+        final lines = csv.split('\n');
+        expect(lines.first, 'id,name,active,score,note');
+        expect(csv, contains("2,O'Brien,false,-3,\"line1\nline2\""));
+        expect(csv, contains('3,"Charlie, Jr.",true,0,'));
+        expect(csv, isNot(endsWith('\n')));
+
+        final jsonText = sqlInsertsToJson(sql);
+        final decoded = jsonDecode(jsonText) as List<dynamic>;
+        expect(decoded, hasLength(4));
+        final first = decoded.first as Map<String, dynamic>;
+        expect(first['id'], 1);
+        expect(first['name'], 'Alice');
+        expect(first['active'], true);
+        expect(first['score'], 9.5);
+        expect(first['note'], isNull);
+        final second = decoded[1] as Map<String, dynamic>;
+        expect(second['name'], "O'Brien");
+        expect(second['note'], 'line1\nline2');
+        expect(sqlInsertsToJson(sql, pretty: false), isNot(contains('\n  ')));
+      },
+    );
+
+    test('supports multiple tables, quoted names, and implicit columns', () {
+      const sql = r'''
+INSERT INTO "order items" ("id", "name") VALUES (1, 'A'), (2, 'B');
+INSERT INTO logs (id, message) VALUES (1, 'hello');
+INSERT INTO logs VALUES (2, 'world');
+INSERT OR REPLACE INTO logs (id, message) VALUES (3, 'again');
+REPLACE INTO logs VALUES (4, 'last');
+''';
+      final tables = extractSqlInsertTables(sql);
+      expect(tables.map((table) => table.table).toList(), [
+        'order items',
+        'logs',
+      ]);
+      expect(tables.first.columns, ['id', 'name']);
+      expect(tables.first.rows, [
+        [1, 'A'],
+        [2, 'B'],
+      ]);
+      expect(tables[1].columns, ['id', 'message']);
+      expect(tables[1].rows, [
+        [1, 'hello'],
+        [2, 'world'],
+        [3, 'again'],
+        [4, 'last'],
+      ]);
+      expect(sqlInsertsToCsv(sql, table: 'order items'), 'id,name\n1,A\n2,B');
+      final logsJson =
+          jsonDecode(sqlInsertsToJson(sql, table: 'logs')) as List<dynamic>;
+      expect(logsJson, hasLength(4));
+      expect((logsJson.last as Map<String, dynamic>)['message'], 'last');
+      expect(
+        () => sqlInsertsToCsv(sql, table: 'missing'),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects invalid or unsupported SQL', () {
+      expect(() => extractSqlInsertTables(''), throwsFormatException);
+      expect(
+        () => extractSqlInsertTables('CREATE TABLE t (id int);'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractSqlInsertTables('INSERT INTO t (id, name) VALUES (1);'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractSqlInsertTables("INSERT INTO t VALUES ('unterminated);"),
+        throwsFormatException,
+      );
+      expect(
+        () => extractSqlInsertTables('INSERT INTO t VALUES (hello);'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractSqlInsertTables('INSERT INTO t VALUES ();'),
+        throwsFormatException,
+      );
     });
   });
 }

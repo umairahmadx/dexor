@@ -93,6 +93,11 @@ import 'package:dexor/features/audio/wav_reverser/wav_reverser_screen.dart';
 import 'package:dexor/features/audio/wav_normalizer/wav_normalizer_screen.dart';
 import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
 import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
+import 'package:dexor/features/developer_tools/sql_insert_extractor/sql_insert_extractor_screen.dart';
+import 'package:dexor/features/text_data/readability/readability_screen.dart';
+import 'package:dexor/features/colors/color_converter/color_converter_screen.dart';
+import 'package:dexor/features/audio/wav_channel_converter/wav_channel_converter_screen.dart';
+import 'package:dexor/features/audio/wav_silence_trimmer/wav_silence_trimmer_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1127,6 +1132,54 @@ void main() {
     expect(find.text('Pick WAV'), findsOneWidget);
     expect(find.text('Target peak level (%)'), findsOneWidget);
     expect(find.text('Normalize WAV'), findsOneWidget);
+  });
+
+  testWidgets('SQL extractor, readability, color, and WAV tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: SqlInsertExtractorScreen()),
+    );
+    expect(find.text('SQL INSERT Extractor'), findsAtLeastNWidgets(1));
+    expect(find.text('Output format'), findsOneWidget);
+    expect(find.text('SQL input'), findsOneWidget);
+    expect(find.text('CSV output'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ReadabilityScreen()));
+    expect(find.text('Text Readability Analyzer'), findsAtLeastNWidgets(1));
+    expect(find.text('Text input'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Hello world.');
+    await tester.pump();
+    expect(find.text('Words'), findsOneWidget);
+    expect(find.text('Sentences'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ColorConverterScreen()));
+    expect(find.text('Color Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('Color input'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '#ff0000');
+    await tester.pump();
+    expect(find.text('#FF0000'), findsOneWidget);
+    expect(find.text('rgb(255, 0, 0)'), findsOneWidget);
+    expect(find.text('HEX'), findsOneWidget);
+    expect(find.text('RGB'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: WavChannelConverterScreen()),
+    );
+    expect(find.text('WAV Channel Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick WAV'), findsOneWidget);
+    expect(find.text('Target channels'), findsOneWidget);
+    expect(find.text('Convert Channels'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WavSilenceTrimmerScreen()));
+    expect(find.text('WAV Silence Trimmer'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick WAV'), findsOneWidget);
+    expect(find.text('Silence threshold (dB)'), findsOneWidget);
+    expect(find.text('Trim Silence'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
