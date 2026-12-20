@@ -28,6 +28,11 @@ import 'package:dexor/features/developer_tools/css_formatter/css_formatter_scree
 import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
+import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
+import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.dart';
+import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
+import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
+import 'package:dexor/features/image/image_placeholder/image_placeholder_screen.dart';
 import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
 import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
 import 'package:dexor/features/image/image_ascii/image_ascii_screen.dart';
@@ -106,6 +111,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/json-diff') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonDiffScreen(),
+      );
+    }
+
+    if (name == '/dev/jwt-builder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JwtBuilderScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-toc') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownTocScreen(),
+      );
+    }
+
+    if (name == '/text/word-frequency') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WordFrequencyScreen(),
+      );
+    }
+
+    if (name == '/image/placeholder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImagePlaceholderScreen(),
       );
     }
 

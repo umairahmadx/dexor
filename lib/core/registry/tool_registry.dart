@@ -92,6 +92,24 @@ class ToolRegistry {
       ['json', 'schema', 'validate', 'draft', 'validation'],
     ),
     _tool(
+      'json-diff',
+      'JSON Diff',
+      'Compare two JSON documents structurally and list added, removed, and changed values.',
+      Icons.compare_arrows,
+      'Dev Tools',
+      '/dev/json-diff',
+      ['json', 'diff', 'compare', 'changes', 'patch'],
+    ),
+    _tool(
+      'jwt-builder',
+      'JWT Builder',
+      'Create and sign HMAC-SHA256/384/512 JSON Web Tokens.',
+      Icons.edit_note,
+      'Dev Tools',
+      '/dev/jwt-builder',
+      ['jwt', 'token', 'sign', 'hmac', 'hs256', 'builder'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -290,6 +308,24 @@ class ToolRegistry {
       'Text / Data',
       '/text/extract',
       ['extract', 'emails', 'urls', 'domains', 'ipv4', 'uuid', 'hex', 'regex'],
+    ),
+    _tool(
+      'markdown-toc',
+      'Markdown TOC Generator',
+      'Generate a nested GitHub-style table of contents from Markdown headings.',
+      Icons.format_list_bulleted,
+      'Text / Data',
+      '/text/markdown-toc',
+      ['markdown', 'toc', 'table of contents', 'headings', 'links'],
+    ),
+    _tool(
+      'word-frequency',
+      'Word Frequency Analyzer',
+      'Count word frequencies, top terms, and coverage with stop-word and case options.',
+      Icons.bar_chart,
+      'Text / Data',
+      '/text/word-frequency',
+      ['word', 'frequency', 'count', 'text', 'analysis', 'keywords'],
     ),
     _tool(
       'unicode',
@@ -552,6 +588,16 @@ class ToolRegistry {
       'Image',
       '/image/ascii',
       ['image', 'ascii', 'art', 'text', 'convert'],
+    ),
+
+    _tool(
+      'image-placeholder',
+      'Image Placeholder',
+      'Generate solid-color placeholder images with centered labels in PNG or JPG.',
+      Icons.add_photo_alternate_outlined,
+      'Image',
+      '/image/placeholder',
+      ['image', 'placeholder', 'mockup', 'generator', 'wireframe'],
     ),
 
     // PDF tools.

@@ -37,6 +37,11 @@ import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
 import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
 import 'package:dexor/features/image/image_ascii/image_ascii_screen.dart';
 import 'package:dexor/features/datetime/date_calculator/date_calculator_screen.dart';
+import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
+import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.dart';
+import 'package:dexor/features/image/image_placeholder/image_placeholder_screen.dart';
+import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
+import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -524,6 +529,39 @@ void main() {
       expect(find.text('Start date'), findsOneWidget);
     },
   );
+
+  testWidgets('JSON diff, JWT builder, placeholder, TOC, frequency render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: JsonDiffScreen()));
+    expect(find.text('JSON Diff'), findsAtLeastNWidgets(1));
+    expect(find.text('Original JSON'), findsOneWidget);
+    expect(find.text('Modified JSON'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: JwtBuilderScreen()));
+    expect(find.text('JWT Builder'), findsAtLeastNWidgets(1));
+    expect(find.text('Payload (JSON)'), findsOneWidget);
+    expect(find.text('Secret'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImagePlaceholderScreen()));
+    expect(find.text('Image Placeholder'), findsAtLeastNWidgets(1));
+    expect(find.text('Width'), findsOneWidget);
+    expect(find.text('Label (optional)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: MarkdownTocScreen()));
+    expect(find.text('Markdown TOC Generator'), findsAtLeastNWidgets(1));
+    expect(find.text('Markdown input'), findsOneWidget);
+    expect(find.text('Max heading level'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WordFrequencyScreen()));
+    expect(find.text('Word Frequency Analyzer'), findsAtLeastNWidgets(1));
+    expect(find.text('Text input'), findsOneWidget);
+    expect(find.text('Top words'), findsOneWidget);
+  });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

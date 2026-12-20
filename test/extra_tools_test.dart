@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_models/model_generator.dart';
 import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
@@ -31,6 +32,11 @@ import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
 import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
 import 'package:dexor/features/image/core/tools/image_ascii.dart';
 import 'package:dexor/features/datetime/date_calculator/date_calculator_screen.dart';
+import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
+import 'package:dexor/features/developer_tools/jwt_builder/jwt_builder_screen.dart';
+import 'package:dexor/features/image/core/tools/image_placeholder.dart';
+import 'package:dexor/features/text_data/markdown_toc/markdown_toc_screen.dart';
+import 'package:dexor/features/text_data/word_frequency/word_frequency_screen.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -2255,5 +2261,406 @@ Colors: #fff, #3B82F6, #1234567.
       expect(formatDate(DateTime.utc(2024, 1, 5)), '2024-01-05');
       expect(weekdayName(DateTime.utc(2024, 1, 5)), 'Friday');
     });
+  });
+
+  group('JSON Diff', () {
+    test('reports added, removed, and changed nested values', () {
+      expect(diffJson({'a': 1}, {'a': 1}), isEmpty);
+      expect(formatJsonDiff(const []), 'No differences found.');
+      expect(diffJson({'a': 1}, {'a': 1.0}), isEmpty);
+
+      final changes = diffJson(
+        {
+          'a': 1,
+          'b': [1, 2],
+          'old': true,
+        },
+        {
+          'a': 2,
+          'b': [1, 3, 4],
+          'c': 'new',
+        },
+      );
+      expect(changes.map((change) => change.type).toList(), [
+        JsonChangeType.changed,
+        JsonChangeType.changed,
+        JsonChangeType.added,
+        JsonChangeType.removed,
+        JsonChangeType.added,
+      ]);
+      expect(changes.map((change) => change.path).toList(), [
+        r'$.a',
+        r'$.b[1]',
+        r'$.b[2]',
+        r'$.old',
+        r'$.c',
+      ]);
+      expect(
+        formatJsonDiff(changes),
+        '~ \$.a: 1 → 2\n'
+        '~ \$.b[1]: 2 → 3\n'
+        '+ \$.b[2]: 4\n'
+        '- \$.old: true\n'
+        '+ \$.c: "new"',
+      );
+    });
+
+    test('handles type changes, roots, special keys, and arrays', () {
+      final typeChange = diffJson(
+        {'a': 1},
+        {
+          'a': [1],
+        },
+      );
+      expect(typeChange.single.type, JsonChangeType.changed);
+      expect(typeChange.single.format(), '~ \$.a: 1 → [1]');
+
+      final special = diffJson({'key name': 1}, {'key name': 2});
+      expect(special.single.path, r"$['key name']");
+
+      final rootChange = diffJson(1, 'one');
+      expect(rootChange.single.path, r'$');
+      expect(rootChange.single.oldValue, 1);
+      expect(rootChange.single.newValue, 'one');
+
+      final removedList = diffJson([1, 2, 3], [1]);
+      expect(removedList.map((change) => change.path).toList(), [
+        r'$[1]',
+        r'$[2]',
+      ]);
+      expect(
+        removedList.every((change) => change.type == JsonChangeType.removed),
+        isTrue,
+      );
+
+      final nested = diffJson(
+        {
+          'users': [
+            {'name': 'Ada', 'role': 'dev'},
+            {'name': 'Grace', 'role': 'admin'},
+          ],
+        },
+        {
+          'users': [
+            {'name': 'Ada', 'role': 'lead'},
+            {'name': 'Hopper', 'role': 'admin'},
+            {'name': 'Linus', 'role': 'dev'},
+          ],
+        },
+      );
+      expect(nested.map((change) => change.path).toList(), [
+        r'$.users[0].role',
+        r'$.users[1].name',
+        r'$.users[2]',
+      ]);
+    });
+  });
+
+  group('JWT Builder', () {
+    test('creates the standard HS256 JWT example', () {
+      final token = buildJwt(
+        payload: {'sub': '1234567890', 'name': 'John Doe', 'iat': 1516239022},
+        secret: 'your-256-bit-secret',
+      );
+      expect(
+        token,
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
+        'eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.'
+        'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+      );
+    });
+
+    test('signs HS384/HS512 and supports custom headers', () {
+      final algorithms = {
+        JwtBuilderAlgorithm.hs384: sha384,
+        JwtBuilderAlgorithm.hs512: sha512,
+      };
+      for (final entry in algorithms.entries) {
+        final token = buildJwt(
+          payload: {
+            'role': 'admin',
+            'nested': [1, 2],
+          },
+          secret: 'super-secret',
+          algorithm: entry.key,
+        );
+        final parts = token.split('.');
+        expect(parts.length, 3);
+        final header =
+            jsonDecode(
+                  utf8.decode(base64Url.decode(base64Url.normalize(parts[0]))),
+                )
+                as Map<String, dynamic>;
+        expect(header['alg'], entry.key.label);
+        expect(header['typ'], 'JWT');
+        final payload =
+            jsonDecode(
+                  utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+                )
+                as Map<String, dynamic>;
+        expect(payload['role'], 'admin');
+        expect(payload['nested'], [1, 2]);
+        final expectedSignature = base64Url
+            .encode(
+              Hmac(
+                entry.value,
+                utf8.encode('super-secret'),
+              ).convert(utf8.encode('${parts[0]}.${parts[1]}')).bytes,
+            )
+            .replaceAll('=', '');
+        expect(parts[2], expectedSignature);
+      }
+
+      final custom = buildJwt(
+        payload: {'sub': '1'},
+        secret: 'secret',
+        header: {'kid': 'key-1', 'alg': 'none', 'typ': 'at+jwt'},
+      );
+      final customHeader =
+          jsonDecode(
+                utf8.decode(
+                  base64Url.decode(base64Url.normalize(custom.split('.')[0])),
+                ),
+              )
+              as Map<String, dynamic>;
+      expect(customHeader['kid'], 'key-1');
+      expect(customHeader['alg'], 'HS256');
+      expect(customHeader['typ'], 'at+jwt');
+      expect(
+        () => buildJwt(payload: {'a': 1}, secret: ''),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Placeholder', () {
+    int countNonBackground(img.Image image, int r, int g, int b) {
+      var count = 0;
+      for (var y = 0; y < image.height; y++) {
+        for (var x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          if (pixel.r.toInt() != r ||
+              pixel.g.toInt() != g ||
+              pixel.b.toInt() != b) {
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    test('generates sized placeholders with labels', () {
+      final image = ImagePlaceholder.generate(
+        width: 200,
+        height: 120,
+        label: 'Hello',
+        backgroundRed: 10,
+        backgroundGreen: 20,
+        backgroundBlue: 30,
+        textRed: 255,
+        textGreen: 255,
+        textBlue: 255,
+      );
+      expect(image.width, 200);
+      expect(image.height, 120);
+      final corner = image.getPixel(0, 0);
+      expect([corner.r, corner.g, corner.b], [10, 20, 30]);
+      expect(countNonBackground(image, 10, 20, 30), greaterThan(0));
+
+      final defaultLabel = ImagePlaceholder.generate(
+        width: 120,
+        height: 80,
+        backgroundRed: 0,
+        backgroundGreen: 0,
+        backgroundBlue: 0,
+      );
+      expect(defaultLabel.width, 120);
+      expect(countNonBackground(defaultLabel, 0, 0, 0), greaterThan(0));
+
+      final longLabel = ImagePlaceholder.generate(
+        width: 80,
+        height: 40,
+        label: 'A very long placeholder label that should be trimmed',
+      );
+      expect(longLabel.width, 80);
+      expect(countNonBackground(longLabel, 59, 130, 246), greaterThan(0));
+    });
+
+    test('encodes PNG/JPG bytes and validates dimensions and colors', () {
+      final png = ImagePlaceholder.generateBytes(
+        width: 64,
+        height: 48,
+        label: 'X',
+        outputFormat: 'png',
+      );
+      final decodedPng = img.decodePng(png);
+      expect(decodedPng?.width, 64);
+      expect(decodedPng?.height, 48);
+      final jpg = ImagePlaceholder.generateBytes(
+        width: 64,
+        height: 48,
+        label: 'X',
+        outputFormat: 'jpg',
+      );
+      expect(img.decodeJpg(jpg)?.width, 64);
+
+      expect(
+        () => ImagePlaceholder.generate(width: 0, height: 10),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePlaceholder.generate(width: 10, height: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePlaceholder.generate(width: 9000, height: 10),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePlaceholder.generate(width: 10, height: 10, textRed: 300),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Markdown TOC Generator', () {
+    test('builds nested TOCs, custom slugs, and ignores fences', () {
+      const markdown = '''
+# Project **Title**
+
+## Installation
+### Linux Setup
+```md
+# Not a heading
+```
+## Usage
+### Examples
+## Usage
+#### Deep Dive
+## [Linked](https://example.com) `code`
+''';
+      expect(generateMarkdownToc(markdown), '''
+- [Project Title](#project-title)
+  - [Installation](#installation)
+    - [Linux Setup](#linux-setup)
+  - [Usage](#usage)
+    - [Examples](#examples)
+  - [Usage](#usage-1)
+    - [Deep Dive](#deep-dive)
+  - [Linked code](#linked-code)''');
+      expect(
+        generateMarkdownToc(markdown, maxLevel: 3),
+        isNot(contains('Deep Dive')),
+      );
+      expect(generateMarkdownToc(markdown, maxLevel: 2, bullet: '*'), '''
+* [Project Title](#project-title)
+  * [Installation](#installation)
+  * [Usage](#usage)
+  * [Usage](#usage-1)
+  * [Linked code](#linked-code)''');
+      expect(
+        generateMarkdownToc(
+          '## Usage\n## Usage\n## Usage\n',
+          minLevel: 2,
+          maxLevel: 2,
+        ),
+        '''
+- [Usage](#usage)
+- [Usage](#usage-1)
+- [Usage](#usage-2)''',
+      );
+      expect(generateMarkdownToc('# !!!\n# ???\n## Closing heading ##'), '''
+- [!!!](#section)
+- [???](#section-1)
+  - [Closing heading](#closing-heading)''');
+      expect(generateMarkdownToc('Just text\n\nNo headings'), '');
+      expect(
+        () => generateMarkdownToc('# H', minLevel: 4, maxLevel: 2),
+        throwsArgumentError,
+      );
+    });
+
+    test('strips inline Markdown and creates heading slugs', () {
+      expect(
+        stripInlineMarkdown('**Bold** [Link](url) `code` <b>tag</b>'),
+        'Bold Link code tag',
+      );
+      expect(markdownHeadingSlug('Hello, **World**!'), 'hello-world');
+      expect(markdownHeadingSlug('  Multiple   Spaces  '), 'multiple-spaces');
+      expect(markdownHeadingSlug('snake_case and-dash'), 'snake_case-and-dash');
+      expect(generateMarkdownToc('# **Bold** Heading\n## `Code` Section'), '''
+- [Bold Heading](#bold-heading)
+  - [Code Section](#code-section)''');
+    });
+  });
+
+  group('Word Frequency Analyzer', () {
+    test('counts words, filters stop words, and computes percentages', () {
+      final result = analyzeWordFrequency(
+        'The cat and the hat. The cat sat!',
+        minLength: 2,
+        stopWords: const {'the', 'and'},
+      );
+      expect(result.totalWords, 4);
+      expect(result.uniqueWords, 3);
+      expect(result.entries.map((entry) => entry.word).toList(), [
+        'cat',
+        'hat',
+        'sat',
+      ]);
+      expect(result.entries.map((entry) => entry.count).toList(), [2, 1, 1]);
+      expect(result.entries.first.percentage, 50);
+      expect(result.entries[1].percentage, 25);
+      expect(result.asText(), 'cat: 2 (50.0%)\nhat: 1 (25.0%)\nsat: 1 (25.0%)');
+    });
+
+    test(
+      'supports case sensitivity, minimum length, limits, and empty text',
+      () {
+        final insensitive = analyzeWordFrequency('Go go GO');
+        expect(insensitive.totalWords, 3);
+        expect(insensitive.uniqueWords, 1);
+        expect(insensitive.entries.single.word, 'go');
+        expect(insensitive.entries.single.count, 3);
+
+        final sensitive = analyzeWordFrequency('Go go GO', caseSensitive: true);
+        expect(sensitive.totalWords, 3);
+        expect(sensitive.uniqueWords, 3);
+        expect(sensitive.entries.map((entry) => entry.word).toList(), [
+          'GO',
+          'Go',
+          'go',
+        ]);
+
+        final minLength = analyzeWordFrequency('a to cat', minLength: 2);
+        expect(minLength.entries.map((entry) => entry.word), ['cat', 'to']);
+        final minLength3 = analyzeWordFrequency('a to cat', minLength: 3);
+        expect(minLength3.entries.map((entry) => entry.word), ['cat']);
+
+        final allStopped = analyzeWordFrequency(
+          'Cat cat CAT',
+          stopWords: const {'cat'},
+        );
+        expect(allStopped.totalWords, 0);
+        expect(allStopped.uniqueWords, 0);
+        expect(allStopped.entries, isEmpty);
+
+        final limited = analyzeWordFrequency('b b a a c', limit: 2);
+        expect(limited.totalWords, 5);
+        expect(limited.uniqueWords, 3);
+        expect(limited.entries.map((entry) => entry.word), ['a', 'b']);
+        expect(limited.entries.map((entry) => entry.count), [2, 2]);
+
+        expect(analyzeWordFrequency('   ...  ').entries, isEmpty);
+        expect(analyzeWordFrequency('don\'t cat').entries.map((e) => e.word), [
+          'cat',
+          "don't",
+        ]);
+        expect(
+          () => analyzeWordFrequency('text', minLength: 0),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 }
