@@ -18,6 +18,8 @@ import 'package:dexor/features/developer_tools/regex_tester/regex_tester_screen.
 import 'package:dexor/features/developer_tools/html_entities/html_entities_screen.dart';
 import 'package:dexor/features/developer_tools/jwt_decoder/jwt_decoder_screen.dart';
 import 'package:dexor/features/developer_tools/yaml_to_json/yaml_to_json_screen.dart';
+import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_models/json_to_models_screen.dart';
 import 'package:dexor/features/text_data/token_generator/token_generator_screen.dart';
 import 'package:dexor/features/image/color_picker/color_picker_screen.dart';
 import 'package:dexor/features/image/image_resizer/image_resizer_screen.dart';
@@ -56,6 +58,9 @@ import 'package:dexor/features/security/password_generator/password_generator_sc
 import 'package:dexor/features/text_data/markdown_preview/markdown_preview_screen.dart';
 import 'package:dexor/features/text_data/text_diff/text_diff_screen.dart';
 import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_screen.dart';
+import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
+import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
+import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -179,6 +184,20 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const YamlJsonScreen(),
+      );
+    }
+
+    if (name == '/dev/csv-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvJsonScreen(),
+      );
+    }
+
+    if (name == '/dev/json-models') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToModelsScreen(),
       );
     }
 
@@ -469,6 +488,27 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const UnicodeInspectorScreen(),
+      );
+    }
+
+    if (name == '/text/lines') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LineSorterScreen(),
+      );
+    }
+
+    if (name == '/image/effects') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageEffectsScreen(),
+      );
+    }
+
+    if (name == '/image/favicon') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FaviconGeneratorScreen(),
       );
     }
 

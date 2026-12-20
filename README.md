@@ -7,7 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
 > **Dexor** is an offline-first, 100% local-processing developer utility suite for
-> Android, iOS, desktop, and web. It bundles **59 practical tools** for developers,
+> Android, iOS, desktop, and web. It bundles **64 practical tools** for developers,
 > designers, and everyday file tasks in one fast, privacy-friendly Flutter app.
 
 No accounts. No telemetry. No network calls. Everything you type, open, or process
@@ -29,7 +29,7 @@ stays on your device.
 
 ## Why Dexor
 
-- **One toolbox, 59 utilities** — developer tools, text utilities, encoding
+- **One toolbox, 64 utilities** — developer tools, text utilities, encoding
   converters, image editors, a full PDF toolkit, security helpers, color tools,
   and date/time calculators.
 - **Local by design** — files and text are processed on-device. There are no
@@ -57,9 +57,9 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **59 tools across 8 categories**.
+Dexor currently ships **64 tools across 8 categories**.
 
-### Dev Tools (9)
+### Dev Tools (11)
 
 | Tool | What it does |
 | --- | --- |
@@ -71,9 +71,11 @@ Dexor currently ships **59 tools across 8 categories**.
 | JWT Decoder | Decode header/payload, inspect claims, and verify HS256/384/512 signatures. |
 | Diff Viewer | Line-based diff with ignore-whitespace/case and swap sides. |
 | YAML ↔ JSON | Convert between YAML and JSON with mappings, sequences, flow values, and block scalars. |
+| CSV ↔ JSON | Convert CSV tables to JSON and JSON arrays to CSV with delimiter, header, type detection, and quoting controls. |
+| JSON to Models | Generate nested TypeScript interfaces or Dart data classes with `fromJson`/`toJson` from JSON samples. |
 | UUID Generator | Generate v1, v4, and v7 UUIDs in bulk with formatting options. |
 
-### Text / Data (8)
+### Text / Data (9)
 
 | Tool | What it does |
 | --- | --- |
@@ -85,8 +87,9 @@ Dexor currently ships **59 tools across 8 categories**.
 | Word Counter | Words, characters, lines, sentences, paragraphs, UTF-8 bytes, and reading time. |
 | Case Converter | 12 casing styles including camel, Pascal, snake, kebab, constant, and toggle. |
 | Unicode Inspector | Grapheme-cluster breakdown with code points, UTF-8/UTF-16 details. |
+| Line Sorter | Sort, deduplicate, trim, remove empty lines, reverse, numeric-aware sort, and number lines. |
 
-### Image (16)
+### Image (18)
 
 | Tool | What it does |
 | --- | --- |
@@ -106,6 +109,8 @@ Dexor currently ships **59 tools across 8 categories**.
 | Image Splitter | Grid tiles, Instagram 3×3, and custom pixel cuts. |
 | Passport Photo Maker | Print-ready photo sheets for standard passport/visa sizes. |
 | Transparent PNG Maker | Remove a selected background color with tolerance and feathering. |
+| Image Effects | Apply grayscale, sepia, invert, warm/cool presets with brightness, contrast, and saturation sliders. |
+| Favicon Generator | Generate `favicon.ico`, standard PNG icon sizes (16–512 px), and `site.webmanifest` in a ZIP. |
 
 ### PDF (10 routes, full offline toolkit)
 
@@ -259,7 +264,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, form data export/import, and expanded
   batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, and favicon ZIP generation
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -280,7 +285,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (59 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (64 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings
@@ -289,7 +294,7 @@ dexor/
 │   └── features/
 │       ├── colors/                 # Palette, contrast, gradient, Tailwind
 │       ├── datetime/               # Unix, cron, timezone, duration
-│       ├── developer_tools/        # JSON, Base64, URL, Regex, JWT, YAML, Diff, UUID
+│       ├── developer_tools/        # JSON, Base64, URL, Regex, JWT, YAML, CSV, models, Diff, UUID
 │       ├── encoding_tools/         # Hex, binary, Unicode escape, Morse
 │       ├── home/                   # Dashboard and navigation
 │       ├── image/                  # Image tools and core processing utilities

@@ -5,6 +5,11 @@ import 'package:dexor/app.dart';
 import 'package:dexor/core/registry/tool_registry.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_models.dart';
 import 'package:dexor/features/pdf_tools/pdf_toolkit_screen.dart';
+import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_models/json_to_models_screen.dart';
+import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
+import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
+import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -283,6 +288,32 @@ void main() {
       ),
     );
     expect(find.text('Password (if encrypted)'), findsOneWidget);
+  });
+
+  testWidgets('New utility tool screens render', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CsvJsonScreen()));
+    expect(find.text('CSV ↔ JSON'), findsAtLeastNWidgets(1));
+    expect(find.text('Header row'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: JsonToModelsScreen()));
+    expect(find.text('JSON to Models'), findsAtLeastNWidgets(1));
+    expect(find.text('Root model name'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: LineSorterScreen()));
+    expect(find.text('Line Sorter'), findsAtLeastNWidgets(1));
+    expect(find.text('Sort order'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImageEffectsScreen()));
+    expect(find.text('Image Effects'), findsAtLeastNWidgets(1));
+    expect(find.text('Effect preset'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: FaviconGeneratorScreen()));
+    expect(find.text('Favicon Generator'), findsAtLeastNWidgets(1));
+    expect(find.text('Include favicon.ico'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (

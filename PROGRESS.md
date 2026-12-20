@@ -1,7 +1,7 @@
 # Dexor — Implementation Status
 
 > **Status:** All registered tools implemented and wired.
-> **Tool count:** 59 tools across 8 categories.
+> **Tool count:** 64 tools across 8 categories.
 
 ---
 
@@ -17,16 +17,16 @@
   - Editor line numbers, word wrap, and font size
   - Recent tools and favorites
 - [x] **Routing System** — named routes for every tool + home + preferences
-- [x] **Tool Registry** — metadata for 59 tools with search, category filtering, descriptions, favorites
+- [x] **Tool Registry** — metadata for 64 tools with search, category filtering, descriptions, favorites
 - [x] **Command Palette** — searchable tool lookup via `SearchDelegate`; Ctrl/Cmd + K shortcut
 - [x] **Home Dashboard** — categories, recent tools, favorites, featured tools
 - [x] **Preferences Screen** — appearance, editor settings, history, export/import, about, licenses
 - [x] **Shared Widgets** — ThemedCodeEditor (line numbers, wrap, font size), SplitPane, ToolStatusBar, CopyButton
 
-### Tool Implementations (59 / 59)
-- **Dev Tools (9):** JSON Formatter, Base64 Encoder/Decoder, URL Parser, HTML Entities, Regex Tester, JWT Decoder, Diff Viewer, YAML ↔ JSON, UUID Generator
-- **Text / Data (8):** String Hasher, Token Generator, Lorem Ipsum, Markdown Preview, Text Diff, Word Counter, Case Converter, Unicode Inspector
-- **Image (16):** Image Resizer, SVG Optimizer, Color Picker, Image Converter, EXIF Viewer, QR Generator, Image Compressor, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Image Cropper, Image Splitter, Passport Photo Maker, Transparent PNG Maker
+### Tool Implementations (64 / 64)
+- **Dev Tools (11):** JSON Formatter, Base64 Encoder/Decoder, URL Parser, HTML Entities, Regex Tester, JWT Decoder, Diff Viewer, YAML ↔ JSON, CSV ↔ JSON, JSON to Models, UUID Generator
+- **Text / Data (9):** String Hasher, Token Generator, Lorem Ipsum, Markdown Preview, Text Diff, Word Counter, Case Converter, Unicode Inspector, Line Sorter
+- **Image (18):** Image Resizer, SVG Optimizer, Color Picker, Image Converter, EXIF Viewer, QR Generator, Image Compressor, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Image Cropper, Image Splitter, Passport Photo Maker, Transparent PNG Maker, Image Effects, Favicon Generator
 - **PDF (10 routes):** PDF Toolkit with 63 operations (create, merge, split, delete, remove blank pages, rotate, rearrange, crop, text/image, watermark, page numbers with custom format/position, headers & footers, Bates numbering, stamps, annotations incl. highlight/underline/strike/note/shapes/freehand, clickable links, auto-detect URLs/emails into links, annotation manager (list/delete), eSign, protect with granular permissions, unlock, area redact, search & regex redact, remove watermark, sanitize PDF (metadata/annotations/attachments/forms/bookmarks), compress, extract text/images, interactive fill form (per-field text/checkbox/dropdown), form data JSON/CSV export and JSON import, form field editor (properties incl. move/resize/read-only/tooltip/max length), PDF ↔ images, PDF → text, PDF → editable Word (.docx), PDF → Markdown, grayscale and high-contrast B&W PDF, auto-trim blank margins, OCR with script selection, searchable PDF, PDF/A export, batch operations (incl. PDF to Word, grayscale, trim margins, remove blank pages), nested bookmarks, flat print, insert/duplicate/extract pages, insert pages from another PDF, N-up imposition (2-up/4-up/9-up/booklet), page resize/scale, poster tile pages, split to multiple files ZIP, split by bookmarks ZIP, merge with nested source bookmarks, auto-generate bookmarks from headings, clickable table of contents page, metadata, attachments (list/add/extract), PDF inspector report, compare, flatten, flatten annotations only, viewer, share, print) + standalone **Scan to PDF** Office Lens-style scanner (camera capture, multi-page, auto/manual perspective flattening, book double-page split, two-sided ID card merge, QR/barcode detection, auto/manual crop, rotate, filters, OCR scripts, searchable PDF, PDF/JPG ZIP export); OCR tool supports searchable PDF with invisible text layer
 - **Security (4):** Crypto Hasher, Password Generator, Password Strength, Certificate Inspector
 - **Encoding (4):** Hex Converter, Unicode Escape, Morse Code, Binary Converter
@@ -60,7 +60,7 @@ flutter test
 - PDF layout tests (N-up, booklet, resize pages, split to files ZIP)
 - PDF document tool tests (attachments, annotation manager, form properties, Bates numbering, links, auto-detected links, insert PDF pages, PDF/A export, nested bookmarks, page numbering, flatten annotations, PDF-to-Word DOCX, margin trimming, grayscale/B&W, split by bookmarks, merge with bookmarks, auto bookmarks, clickable table of contents, sanitization, inspector report, blank page removal, poster tiling, Markdown conversion, form data export/import, expanded batch operations)
 - Searchable OCR PDF invisible text-layer tests
-- Utility unit tests (YAML, SVG optimizer, EXIF parser)
+- Utility unit tests (YAML, SVG optimizer, EXIF parser, CSV ↔ JSON, line sorter, JSON model generator, image effects, favicon generator)
 
 ---
 
