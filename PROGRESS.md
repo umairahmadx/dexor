@@ -1,7 +1,7 @@
 # Dexor — Implementation Status
 
 > **Status:** All registered tools implemented and wired.
-> **Tool count:** 142 tools across 10 categories.
+> **Tool count:** 147 tools across 10 categories.
 
 ---
 
@@ -17,20 +17,20 @@
   - Editor line numbers, word wrap, and font size
   - Recent tools and favorites
 - [x] **Routing System** — named routes for every tool + home + preferences
-- [x] **Tool Registry** — metadata for 142 tools with search, category filtering, descriptions, favorites
+- [x] **Tool Registry** — metadata for 147 tools with search, category filtering, descriptions, favorites
 - [x] **Command Palette** — searchable tool lookup via `SearchDelegate`; Ctrl/Cmd + K shortcut
 - [x] **Home Dashboard** — categories, recent tools, favorites, featured tools
 - [x] **Preferences Screen** — appearance, editor settings, history, export/import, about, licenses
 - [x] **Shared Widgets** — ThemedCodeEditor (line numbers, wrap, font size), SplitPane, ToolStatusBar, CopyButton
 
-### Tool Implementations (142 / 142)
-- **Dev Tools (32):** JSON Formatter, JSON Diff, JSON Lines Converter, XML Formatter, SQL Formatter, XML ↔ JSON, TOML ↔ JSON, JSONPath Tester, JSON Schema Validator, CSS Formatter, HTML Formatter, String Escaper, Base64 Encoder/Decoder, URL Parser, URL Encoder/Decoder, HTML Entities, Regex Tester, JWT Builder, JWT Decoder, Diff Viewer, YAML ↔ JSON, CSV ↔ JSON, JSON to Models, UUID Generator, IPv4 Subnet Calculator, HTTP Status Codes, JSON Schema Generator, CSV to SQL Generator, MIME Type Lookup, ULID Generator, Semantic Version Tool, cURL to Code Converter
+### Tool Implementations (147 / 147)
+- **Dev Tools (33):** JSON Formatter, JSON Diff, JSON Lines Converter, XML Formatter, SQL Formatter, XML ↔ JSON, TOML ↔ JSON, JSONPath Tester, JSON Schema Validator, CSS Formatter, HTML Formatter, String Escaper, Base64 Encoder/Decoder, URL Parser, URL Encoder/Decoder, HTML Entities, Regex Tester, JWT Builder, JWT Decoder, Diff Viewer, YAML ↔ JSON, CSV ↔ JSON, JSON to Models, UUID Generator, IPv4 Subnet Calculator, HTTP Status Codes, JSON Schema Generator, CSV to SQL Generator, MIME Type Lookup, ULID Generator, Semantic Version Tool, cURL to Code Converter, .env ↔ JSON
 - **Text / Data (20):** String Hasher, Token Generator, Lorem Ipsum, Markdown Preview, Text Diff, Word Counter, Case Converter, Unicode Inspector, Line Sorter, Markdown to HTML, HTML to Markdown, Find & Replace, Data Extractor, Markdown Table Generator, Markdown TOC Generator, Word Frequency Analyzer, Slug Generator, Markdown Lint, Text Chunker, Markdown Table to CSV
 - **Image (32):** Image Resizer, SVG Optimizer, Color Picker, Image Converter, EXIF Viewer, QR Generator, Image Compressor, Background Remover, Image Rotator, OCR, Social Media Resizer, Batch Processor, Image Cropper, Image Splitter, Passport Photo Maker, Transparent PNG Maker, Image Effects, Favicon Generator, Image Collage, Image Blur & Pixelate, Color Vision Simulator, Image Watermark, Image Compare, Barcode Generator, Image Border & Corners, Image ASCII Art, Image Placeholder, Image Palette Extractor, Image Stitcher, Image Histogram, Image Levels, Image Sharpen
 - **PDF (10 routes):** PDF Toolkit with 74 operations (create, Markdown to PDF, merge, split, delete, remove blank pages, remove pages matching text/query, extract pages matching text/query, remove duplicate pages, split odd/even pages, interleave PDFs, split by text, split at blank pages, rotate, rearrange, reverse pages, crop, text/image, watermark, page numbers with custom format/position, headers & footers, Bates numbering, stamps, annotations incl. highlight/underline/strike/note/shapes/freehand, clickable links, auto-detect URLs/emails into links, annotation manager (list, export JSON/CSV, delete), eSign, protect with granular permissions, unlock, area redact, search & regex redact, remove watermark, sanitize PDF (metadata/annotations/attachments/forms/bookmarks), compress, compress to target size in KB, extract text/images, flatten forms only while keeping annotations editable, interactive fill form (per-field text/checkbox/dropdown), form data JSON/CSV export and JSON import, form field editor (properties incl. move/resize/read-only/tooltip/max length), PDF ↔ images, PDF → text, PDF → editable Word (.docx), PDF → Markdown, grayscale and high-contrast B&W PDF, auto-trim blank margins, OCR with script selection, searchable PDF, PDF/A export, batch operations (incl. PDF to Word, grayscale, trim margins, remove blank pages), nested bookmarks, flat print, insert/duplicate/extract pages, insert pages from another PDF, N-up imposition (2-up/4-up/9-up/booklet), page resize/scale, poster tile pages, split to multiple files ZIP, split by bookmarks ZIP, merge with nested source bookmarks, auto-generate bookmarks from headings, clickable table of contents page, metadata, attachments (list/add/extract), PDF inspector report, compare, flatten, flatten annotations only, viewer, share, print) + standalone **Scan to PDF** Office Lens-style scanner (camera capture, multi-page, auto/manual perspective flattening, book double-page split, two-sided ID card merge, QR/barcode detection, auto/manual crop, rotate, filters, OCR scripts, searchable PDF, PDF/JPG ZIP export); OCR tool supports searchable PDF with invisible text layer
-- **Audio (10):** MP3 Cutter, MP3 Merger, MP3 Splitter, MP3 Tag Remover, MP3 Info Viewer, MP3 Tag Editor, MP3 Cover Art, MP3 Looper, WAV Cutter, WAV Merger
+- **Audio (13):** MP3 Cutter, MP3 Merger, MP3 Splitter, MP3 Tag Remover, MP3 Info Viewer, MP3 Tag Editor, MP3 Cover Art, MP3 Looper, WAV Cutter, WAV Merger, WAV Splitter, WAV Reverser, WAV Normalizer
 - **Security (8):** Crypto Hasher, Password Generator, Passphrase Generator, Password Strength, Certificate Inspector, SSH Public Key Inspector, File Checksum, TOTP Generator
-- **Encoding (14):** Hex Converter, Unicode Escape, Morse Code, Binary Converter, Number Base Converter, Base32 Encoder/Decoder, Text Cipher, Base58 Encoder/Decoder, Base85 Encoder/Decoder, Punycode Converter, Quoted-Printable Encoder/Decoder, Base62 Encoder/Decoder, Data URI Codec, Vigenère Cipher
+- **Encoding (15):** Hex Converter, Unicode Escape, Morse Code, Binary Converter, Number Base Converter, Base32 Encoder/Decoder, Text Cipher, Base58 Encoder/Decoder, Base85 Encoder/Decoder, Punycode Converter, Quoted-Printable Encoder/Decoder, Base62 Encoder/Decoder, Data URI Codec, Vigenère Cipher, Base45 Encoder/Decoder
 - **Colors (5):** Palette Generator, Contrast Checker, Gradient Builder, Tailwind Colors, Color Name Finder
 - **Converters (3):** Unit Converter, Roman Numeral Converter, Number to Words Converter
 - **Date / Time (8):** Unix Timestamp, Cron Parser, Timezone Converter, Duration Calculator, Date Calculator, Cron Expression Builder, Age Calculator, Week Number Calculator
@@ -64,7 +64,9 @@ flutter test
 - Searchable OCR PDF invisible text-layer tests
 - MP3 tools unit tests (frame parsing, inspection, VBR header detection, frame-aligned cutting, merging, splitting, looping, ID3 tag stripping, timestamp parsing/formatting)
 - ID3 and cover art unit tests (v2.2/v2.3/v2.4 tag reading, text tag writing, UTF-16 values, unknown-frame preservation, APIC extraction/embedding/removal, MIME detection)
-- WAV tools unit tests (PCM/float parsing, info, sample-accurate cutting, format-checked merging, invalid-file rejection)
+- WAV tools unit tests (PCM/float parsing, info, sample-accurate cutting, format-checked merging, segment splitting, frame reversal, peak normalization, invalid-file rejection)
+- Base45 RFC 9285 vector and invalid-input tests
+- .env ↔ JSON parsing/writing tests (comments, export, quotes, escapes, multiline, JSON types, errors)
 - Utility unit tests (YAML, SVG optimizer, EXIF parser, CSV ↔ JSON, line sorter, JSON model generator, image effects, favicon generator, XML formatter, number base converter, image collage, image blur/pixelate, file checksum, Markdown to HTML, SQL formatter, color vision simulator, find & replace, XML ↔ JSON, image watermark, Base32, TOTP, TOML ↔ JSON, CSS formatter, image compare, barcode generator, data extractor, text cipher, image frame, HTML formatter, JSONPath, JSON Schema, Base58, Markdown table, image ASCII art, date calculator, JSON diff, JWT builder, image placeholder, Markdown TOC, word frequency, URL codec, IPv4 subnet calculator, HTML to Markdown, image palette, PDF text-page removal, JSON Lines, string escaper, image stitcher, passphrase generator, Markdown to PDF, Base85/Ascii85/Z85, HTTP status codes, cron builder, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, annotation export)
 
 ---

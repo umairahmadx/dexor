@@ -80,6 +80,8 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
+import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6087,6 +6089,153 @@ Colors: #fff, #3B82F6, #1234567.
       expect(oddInfo.dataSizeBytes, 5);
     });
 
+    test('splits WAV files into sample-aligned segments', () {
+      final data = pcm16(1000);
+      final input = buildWav(data: data);
+      final parts = splitWav(input, segmentSeconds: 0.3);
+      expect(parts, hasLength(4));
+      expect(inspectWav(parts[0]).frameCount, 300);
+      expect(inspectWav(parts[1]).frameCount, 300);
+      expect(inspectWav(parts[2]).frameCount, 300);
+      expect(inspectWav(parts[3]).frameCount, 100);
+      expect(parts[0].sublist(44), data.sublist(0, 600));
+      expect(parts[1].sublist(44), data.sublist(600, 1200));
+      expect(parts[2].sublist(44), data.sublist(1200, 1800));
+      expect(parts[3].sublist(44), data.sublist(1800, 2000));
+
+      final exact = splitWav(input, segmentSeconds: 0.2);
+      expect(exact, hasLength(5));
+      for (final part in exact) {
+        expect(inspectWav(part).frameCount, 200);
+      }
+      final single = splitWav(input, segmentSeconds: 99);
+      expect(single, hasLength(1));
+      expect(inspectWav(single.first).frameCount, 1000);
+
+      final tinyInput = buildWav(data: pcm16(3));
+      final tiny = splitWav(tinyInput, segmentSeconds: 0.0001);
+      expect(tiny, hasLength(3));
+      for (final part in tiny) {
+        expect(inspectWav(part).frameCount, 1);
+      }
+
+      expect(() => splitWav(input, segmentSeconds: 0), throwsArgumentError);
+      expect(() => splitWav(input, segmentSeconds: -1), throwsArgumentError);
+      expect(
+        () => splitWav(input, segmentSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitWav(input, segmentSeconds: double.infinity),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitWav(buildWav(data: const []), segmentSeconds: 1),
+        throwsArgumentError,
+      );
+    });
+
+    test('reverses WAV frames while preserving channel layout', () {
+      final monoData = pcm16(4);
+      final mono = buildWav(data: monoData);
+      final reversed = reverseWav(mono);
+      final reversedData = reversed.sublist(44);
+      final expected = <int>[];
+      for (var index = 3; index >= 0; index--) {
+        expected.addAll(monoData.sublist(index * 2, (index + 1) * 2));
+      }
+      expect(reversedData, expected);
+      expect(inspectWav(reversed).frameCount, 4);
+      expect(inspectWav(reversed).durationSeconds, closeTo(0.004, 1e-12));
+
+      final stereo = buildWav(
+        bits: 8,
+        channels: 2,
+        data: const [1, 2, 3, 4, 5, 6],
+      );
+      final stereoReversed = reverseWav(stereo);
+      expect(stereoReversed.sublist(44), [5, 6, 3, 4, 1, 2]);
+      expect(() => reverseWav(buildWav(data: const [])), throwsArgumentError);
+    });
+
+    test('normalizes PCM and float WAV peaks', () {
+      List<int> s16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+
+      final mono = buildWav(data: [...s16(1000), ...s16(-2000), ...s16(500)]);
+      final half = normalizeWav(mono, targetPeak: 0.5);
+      final halfInfo = inspectWav(half);
+      expect(halfInfo.frameCount, 3);
+      expect(halfInfo.bitsPerSample, 16);
+      final halfView = ByteData.sublistView(
+        Uint8List.fromList(half.sublist(44)),
+      );
+      expect(halfView.getInt16(0, Endian.little), 8192);
+      expect(halfView.getInt16(2, Endian.little), -16384);
+      expect(halfView.getInt16(4, Endian.little), 4096);
+
+      final full = normalizeWav(mono);
+      final fullView = ByteData.sublistView(
+        Uint8List.fromList(full.sublist(44)),
+      );
+      expect(fullView.getInt16(0, Endian.little), 16384);
+      expect(fullView.getInt16(2, Endian.little), -32767);
+      expect(fullView.getInt16(4, Endian.little), 8192);
+
+      final stereo = buildWav(
+        data: [...s16(1000), ...s16(-4000), ...s16(500), ...s16(250)],
+      );
+      final stereoNormalized = normalizeWav(stereo, targetPeak: 0.5);
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoNormalized.sublist(44)),
+      );
+      expect(stereoView.getInt16(0, Endian.little), 4096);
+      expect(stereoView.getInt16(2, Endian.little), -16384);
+      expect(stereoView.getInt16(4, Endian.little), 2048);
+      expect(stereoView.getInt16(6, Endian.little), 1024);
+
+      final wav8 = buildWav(bits: 8, data: const [128, 228, 78]);
+      expect(normalizeWav(wav8, targetPeak: 0.5).sublist(44, 47), [
+        128,
+        192,
+        96,
+      ]);
+      final silence = buildWav(bits: 8, data: const [128, 128, 128]);
+      expect(normalizeWav(silence, targetPeak: 0.5), silence);
+
+      final data24 = [0xE8, 0x03, 0x00, 0x30, 0xF8, 0xFF];
+      final normalized24 = normalizeWav(
+        buildWav(bits: 24, data: data24),
+        targetPeak: 0.5,
+      );
+      expect(normalized24.sublist(44), [0x00, 0x00, 0x20, 0x00, 0x00, 0xC0]);
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.125, Endian.little);
+      floatData.setFloat32(4, -0.25, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final normalizedFloat = normalizeWav(floatWav, targetPeak: 0.5);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(normalizedFloat.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.25, 1e-7));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-0.5, 1e-7));
+
+      expect(() => normalizeWav(mono, targetPeak: 0), throwsArgumentError);
+      expect(() => normalizeWav(mono, targetPeak: -1), throwsArgumentError);
+      expect(() => normalizeWav(mono, targetPeak: 1.5), throwsArgumentError);
+      expect(
+        () => normalizeWav(mono, targetPeak: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => normalizeWav(buildWav(data: const [])), throwsArgumentError);
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(() => normalizeWav(pcm64), throwsArgumentError);
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -6109,6 +6258,123 @@ Colors: #fff, #3B82F6, #1234567.
       );
       final isAdpcm = buildWav(formatTag: 2, data: const [1, 2, 3, 4]);
       expect(() => inspectWav(isAdpcm), throwsFormatException);
+    });
+  });
+
+  group('Base45 codec', () {
+    test('encodes and decodes RFC 9285 vectors and binary bytes', () {
+      expect(encodeBase45(const <int>[]), '');
+      expect(encodeBase45(ascii.encode('AB')), 'BB8');
+      expect(encodeBase45(utf8.encode('Hello!!')), '%69 VD92EX0');
+      expect(encodeBase45(utf8.encode('A')), 'K1');
+      expect(decodeBase45('BB8'), ascii.encode('AB'));
+      expect(utf8.decode(decodeBase45('%69 VD92EX0')), 'Hello!!');
+      expect(utf8.decode(decodeBase45('K1')), 'A');
+      expect(encodeBase45(const [0]), '00');
+      expect(decodeBase45('00'), [0]);
+      expect(encodeBase45(const [255]), 'U5');
+      expect(decodeBase45('U5'), [255]);
+
+      final binary = Uint8List.fromList([0, 1, 44, 45, 255, 254, 128, 7]);
+      final encoded = encodeBase45(binary);
+      expect(decodeBase45(encoded), binary);
+      expect(decodeBase45(''), isEmpty);
+    });
+
+    test('rejects invalid Base45 input', () {
+      expect(() => decodeBase45('B'), throwsFormatException);
+      expect(() => decodeBase45('abc'), throwsFormatException);
+      expect(() => decodeBase45('ab'), throwsFormatException);
+      expect(() => decodeBase45(':::'), throwsFormatException);
+      expect(() => decodeBase45('ZZ'), throwsFormatException);
+      expect(() => decodeBase45('~'), throwsFormatException);
+    });
+  });
+
+  group('.env to JSON converter', () {
+    test('parses dotenv comments, quotes, exports, and multiline values', () {
+      const input = r'''
+# application settings
+export API_URL=https://example.com?a=1#frag
+NAME="Hello world"
+SINGLE='literal \n value'
+MULTILINE="line1\nline2"
+ACTUAL_MULTI="first
+second"
+HASH=value#keep # trailing comment
+EMPTY=
+SPACED = spaced value # comment
+ESCAPED="quote \" backslash \\ tab\there"
+''';
+      final map = parseEnvMap(input);
+      expect(map['API_URL'], 'https://example.com?a=1#frag');
+      expect(map['NAME'], 'Hello world');
+      expect(map['SINGLE'], r'literal \n value');
+      expect(map['MULTILINE'], 'line1\nline2');
+      expect(map['ACTUAL_MULTI'], 'first\nsecond');
+      expect(map['HASH'], 'value#keep');
+      expect(map['EMPTY'], '');
+      expect(map['SPACED'], 'spaced value');
+      expect(map['ESCAPED'], 'quote " backslash \\ tab\there');
+
+      final pretty = envToJsonText(input);
+      final decoded = jsonDecode(pretty) as Map<String, dynamic>;
+      expect(decoded['NAME'], 'Hello world');
+      expect(decoded['MULTILINE'], 'line1\nline2');
+      expect(pretty, contains('\n'));
+      expect(envToJsonText('A=1', pretty: false), '{"A":"1"}');
+      expect(envToJsonText('# only a comment'), '{}');
+      expect(envToJsonText('A=1\nA=2'), '{\n  "A": "2"\n}');
+    });
+
+    test('converts JSON objects to dotenv and round-trips values', () {
+      const json = r'''{
+  "APP_NAME": "Dexor",
+  "GREETING": "Hello world",
+  "MULTILINE": "line1\nline2",
+  "QUOTE": "say \"hi\"",
+  "URL": "https://example.com/a?b=1&c=2",
+  "EMPTY": "",
+  "PORT": 8080,
+  "DEBUG": true,
+  "MISSING": null
+}''';
+      final env = jsonToEnvText(json);
+      expect(env, contains('APP_NAME=Dexor'));
+      expect(env, contains('GREETING="Hello world"'));
+      expect(env, contains(r'MULTILINE="line1\nline2"'));
+      expect(env, contains(r'QUOTE="say \"hi\""'));
+      expect(env, contains('URL="https://example.com/a?b=1&c=2"'));
+      expect(env, contains('EMPTY='));
+      expect(env, contains('PORT=8080'));
+      expect(env, contains('DEBUG=true'));
+      expect(env, contains('MISSING='));
+
+      final parsed = parseEnvMap(env);
+      expect(parsed['APP_NAME'], 'Dexor');
+      expect(parsed['GREETING'], 'Hello world');
+      expect(parsed['MULTILINE'], 'line1\nline2');
+      expect(parsed['QUOTE'], 'say "hi"');
+      expect(parsed['URL'], 'https://example.com/a?b=1&c=2');
+      expect(parsed['EMPTY'], '');
+      expect(parsed['PORT'], '8080');
+      expect(parsed['DEBUG'], 'true');
+      expect(parsed['MISSING'], '');
+      expect(jsonToEnvText(''), '');
+    });
+
+    test('rejects malformed dotenv and JSON input', () {
+      expect(() => parseEnvMap('INVALID LINE'), throwsFormatException);
+      expect(() => parseEnvMap('1BAD=value'), throwsFormatException);
+      expect(() => parseEnvMap('FOO="unterminated'), throwsFormatException);
+      expect(() => parseEnvMap('FOO="closed" extra'), throwsFormatException);
+      expect(() => parseEnvMap('=value'), throwsFormatException);
+      expect(() => parseEnvMap('FOO="bad \\" escape'), throwsFormatException);
+      expect(() => jsonToEnvText('[]'), throwsFormatException);
+      expect(() => jsonToEnvText('{"1BAD":"x"}'), throwsFormatException);
+      expect(() => jsonToEnvText('{"NESTED":{"a":1}}'), throwsFormatException);
+      expect(() => jsonToEnvText('{"LIST":[1,2]}'), throwsFormatException);
+      expect(() => jsonToEnvText('{bad'), throwsFormatException);
     });
   });
 }

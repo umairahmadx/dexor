@@ -298,6 +298,15 @@ class ToolRegistry {
       '/dev/curl',
       ['curl', 'http', 'fetch', 'requests', 'api', 'code', 'convert'],
     ),
+    _tool(
+      'env-json',
+      '.env ↔ JSON',
+      'Convert dotenv configuration files to JSON and JSON objects to .env text with quoting and comments.',
+      Icons.tune,
+      'Dev Tools',
+      '/dev/env-json',
+      ['env', 'dotenv', 'json', 'config', 'environment', 'convert'],
+    ),
 
     // Text / data.
     _tool(
@@ -1198,6 +1207,15 @@ class ToolRegistry {
       '/encode/quoted-printable',
       ['quoted-printable', 'mime', 'encode', 'decode', 'email', 'rfc2045'],
     ),
+    _tool(
+      'base45',
+      'Base45 Encoder/Decoder',
+      'Encode and decode RFC 9285 Base45 payloads used in QR codes and digital certificates.',
+      Icons.qr_code_2,
+      'Encoding',
+      '/encode/base45',
+      ['base45', 'rfc9285', 'encode', 'decode', 'qr', 'certificate'],
+    ),
 
     // Colors.
     _tool(
@@ -1438,6 +1456,33 @@ class ToolRegistry {
       'Audio',
       '/audio/wav-merger',
       ['wav', 'audio', 'merge', 'join', 'combine', 'pcm'],
+    ),
+    _tool(
+      'wav-splitter',
+      'WAV Splitter',
+      'Split a PCM or IEEE float WAV file into equal-length segments and save them as a ZIP archive.',
+      Icons.call_split,
+      'Audio',
+      '/audio/wav-splitter',
+      ['wav', 'audio', 'split', 'segments', 'parts', 'pcm'],
+    ),
+    _tool(
+      'wav-reverser',
+      'WAV Reverser',
+      'Reverse WAV audio from end to start at sample boundaries without re-encoding.',
+      Icons.swap_vert,
+      'Audio',
+      '/audio/wav-reverser',
+      ['wav', 'audio', 'reverse', 'backwards', 'pcm'],
+    ),
+    _tool(
+      'wav-normalizer',
+      'WAV Normalizer',
+      'Peak-normalize PCM or IEEE float WAV audio to a chosen target level.',
+      Icons.tune,
+      'Audio',
+      '/audio/wav-normalizer',
+      ['wav', 'audio', 'normalize', 'peak', 'volume', 'gain', 'pcm'],
     ),
   ];
 

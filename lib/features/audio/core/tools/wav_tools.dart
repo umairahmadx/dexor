@@ -289,3 +289,226 @@ Uint8List mergeWavs(List<Uint8List> files) {
   }
   return _buildWav(first, builder.toBytes());
 }
+
+/// Splits a WAV file into sample-aligned segments of at most [segmentSeconds].
+List<Uint8List> splitWav(Uint8List bytes, {required double segmentSeconds}) {
+  if (!segmentSeconds.isFinite || segmentSeconds <= 0) {
+    throw ArgumentError('Segment length must be greater than 0.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (segmentSeconds >= parsed.durationSeconds - 1e-12) {
+    return [
+      _buildWav(
+        parsed,
+        Uint8List.fromList(
+          Uint8List.sublistView(
+            parsed.dataBytes,
+            0,
+            parsed.frameCount * parsed.blockAlign,
+          ),
+        ),
+      ),
+    ];
+  }
+  var framesPerSegment = ((segmentSeconds * parsed.sampleRate) + 1e-9).floor();
+  if (framesPerSegment < 1) framesPerSegment = 1;
+  final segments = <Uint8List>[];
+  for (var start = 0; start < parsed.frameCount; start += framesPerSegment) {
+    final end = start + framesPerSegment < parsed.frameCount
+        ? start + framesPerSegment
+        : parsed.frameCount;
+    final data = Uint8List.fromList(
+      Uint8List.sublistView(
+        parsed.dataBytes,
+        start * parsed.blockAlign,
+        end * parsed.blockAlign,
+      ),
+    );
+    segments.add(_buildWav(parsed, data));
+  }
+  return segments;
+}
+
+/// Reverses WAV audio frames while preserving the sample format.
+Uint8List reverseWav(Uint8List bytes) {
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  final blockAlign = parsed.blockAlign;
+  final data = Uint8List.fromList(
+    Uint8List.sublistView(parsed.dataBytes, 0, parsed.frameCount * blockAlign),
+  );
+  for (
+    var left = 0, right = parsed.frameCount - 1;
+    left < right;
+    left++, right--
+  ) {
+    final leftOffset = left * blockAlign;
+    final rightOffset = right * blockAlign;
+    for (var byteIndex = 0; byteIndex < blockAlign; byteIndex++) {
+      final temp = data[leftOffset + byteIndex];
+      data[leftOffset + byteIndex] = data[rightOffset + byteIndex];
+      data[rightOffset + byteIndex] = temp;
+    }
+  }
+  return _buildWav(parsed, data);
+}
+
+double _readNormalizedSample(
+  Uint8List data,
+  ByteData view,
+  int offset,
+  int audioFormat,
+  int bitsPerSample,
+) {
+  if (audioFormat == 3) {
+    return bitsPerSample == 32
+        ? view.getFloat32(offset, Endian.little)
+        : view.getFloat64(offset, Endian.little);
+  }
+  if (bitsPerSample == 8) {
+    return ((data[offset] & 0xFF) - 128) / 128.0;
+  }
+  if (bitsPerSample == 16) {
+    return view.getInt16(offset, Endian.little) / 32768.0;
+  }
+  if (bitsPerSample == 24) {
+    var value =
+        (data[offset] & 0xFF) |
+        ((data[offset + 1] & 0xFF) << 8) |
+        ((data[offset + 2] & 0xFF) << 16);
+    if ((value & 0x800000) != 0) value -= 0x1000000;
+    return value / 8388608.0;
+  }
+  if (bitsPerSample == 32) {
+    return view.getInt32(offset, Endian.little) / 2147483648.0;
+  }
+  throw StateError('Unsupported PCM bit depth: $bitsPerSample.');
+}
+
+int _clampInt(int value, int min, int max) {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+
+void _writeNormalizedSample(
+  Uint8List data,
+  ByteData view,
+  int offset,
+  int audioFormat,
+  int bitsPerSample,
+  double value,
+) {
+  final finite = value.isFinite ? value : 0.0;
+  final safe = finite.clamp(-1.0, 1.0).toDouble();
+  if (audioFormat == 3) {
+    if (bitsPerSample == 32) {
+      view.setFloat32(offset, safe, Endian.little);
+    } else {
+      view.setFloat64(offset, safe, Endian.little);
+    }
+    return;
+  }
+  if (bitsPerSample == 8) {
+    final sample = _clampInt((safe * 127.0 + 128.0).round(), 0, 255);
+    data[offset] = sample;
+    return;
+  }
+  if (bitsPerSample == 16) {
+    final sample = _clampInt((safe * 32767.0).round(), -32768, 32767);
+    view.setInt16(offset, sample, Endian.little);
+    return;
+  }
+  if (bitsPerSample == 24) {
+    final sample = _clampInt((safe * 8388607.0).round(), -8388608, 8388607);
+    final encoded = sample < 0 ? sample + 0x1000000 : sample;
+    data[offset] = encoded & 0xFF;
+    data[offset + 1] = (encoded >> 8) & 0xFF;
+    data[offset + 2] = (encoded >> 16) & 0xFF;
+    return;
+  }
+  if (bitsPerSample == 32) {
+    final sample = _clampInt(
+      (safe * 2147483647.0).round(),
+      -2147483648,
+      2147483647,
+    );
+    view.setInt32(offset, sample, Endian.little);
+    return;
+  }
+  throw StateError('Unsupported PCM bit depth: $bitsPerSample.');
+}
+
+/// Peak-normalizes a PCM or IEEE float WAV to [targetPeak] (0–1 full scale).
+Uint8List normalizeWav(Uint8List bytes, {double targetPeak = 1.0}) {
+  if (!targetPeak.isFinite || targetPeak <= 0 || targetPeak > 1) {
+    throw ArgumentError('Target peak must be greater than 0 and at most 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  final supported =
+      (parsed.audioFormat == 1 &&
+          (parsed.bitsPerSample == 8 ||
+              parsed.bitsPerSample == 16 ||
+              parsed.bitsPerSample == 24 ||
+              parsed.bitsPerSample == 32)) ||
+      (parsed.audioFormat == 3 &&
+          (parsed.bitsPerSample == 32 || parsed.bitsPerSample == 64));
+  if (!supported) {
+    throw ArgumentError(
+      'Normalization supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final dataLength = parsed.frameCount * parsed.blockAlign;
+  final data = Uint8List.fromList(
+    Uint8List.sublistView(parsed.dataBytes, 0, dataLength),
+  );
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(data);
+  double peak = 0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final magnitude = _readNormalizedSample(
+        data,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      ).abs();
+      if (magnitude.isFinite && magnitude > peak) peak = magnitude;
+    }
+  }
+  if (peak <= 0) return Uint8List.fromList(bytes);
+  final gain = targetPeak / peak;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        data,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        data,
+        view,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  return _buildWav(parsed, data);
+}

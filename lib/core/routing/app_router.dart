@@ -48,6 +48,11 @@ import 'package:dexor/features/audio/mp3_cover_art/mp3_cover_art_screen.dart';
 import 'package:dexor/features/audio/mp3_looper/mp3_looper_screen.dart';
 import 'package:dexor/features/audio/wav_cutter/wav_cutter_screen.dart';
 import 'package:dexor/features/audio/wav_merger/wav_merger_screen.dart';
+import 'package:dexor/features/audio/wav_splitter/wav_splitter_screen.dart';
+import 'package:dexor/features/audio/wav_reverser/wav_reverser_screen.dart';
+import 'package:dexor/features/audio/wav_normalizer/wav_normalizer_screen.dart';
+import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
+import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1119,6 +1124,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavMergerScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSplitterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-reverser') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavReverserScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-normalizer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavNormalizerScreen(),
+      );
+    }
+
+    if (name == '/encode/base45') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base45Screen(),
+      );
+    }
+
+    if (name == '/dev/env-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EnvJsonScreen(),
       );
     }
 

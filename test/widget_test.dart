@@ -88,6 +88,11 @@ import 'package:dexor/features/audio/mp3_cover_art/mp3_cover_art_screen.dart';
 import 'package:dexor/features/audio/mp3_looper/mp3_looper_screen.dart';
 import 'package:dexor/features/audio/wav_cutter/wav_cutter_screen.dart';
 import 'package:dexor/features/audio/wav_merger/wav_merger_screen.dart';
+import 'package:dexor/features/audio/wav_splitter/wav_splitter_screen.dart';
+import 'package:dexor/features/audio/wav_reverser/wav_reverser_screen.dart';
+import 'package:dexor/features/audio/wav_normalizer/wav_normalizer_screen.dart';
+import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
+import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1087,6 +1092,41 @@ void main() {
     expect(find.text('WAV Merger'), findsAtLeastNWidgets(1));
     expect(find.text('Pick WAV files'), findsOneWidget);
     expect(find.text('Merge WAVs'), findsOneWidget);
+  });
+
+  testWidgets('Base45, .env JSON, and new WAV tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Base45Screen()));
+    expect(find.text('Base45 Encoder/Decoder'), findsAtLeastNWidgets(1));
+    expect(find.text('Text input'), findsOneWidget);
+    expect(find.text('Base45 output'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: EnvJsonScreen()));
+    expect(find.text('.env ↔ JSON'), findsAtLeastNWidgets(1));
+    expect(find.text('.env input'), findsOneWidget);
+    expect(find.text('JSON output'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WavSplitterScreen()));
+    expect(find.text('WAV Splitter'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick WAV'), findsOneWidget);
+    expect(find.text('Segment length'), findsOneWidget);
+    expect(find.text('Split WAV'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WavReverserScreen()));
+    expect(find.text('WAV Reverser'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick WAV'), findsOneWidget);
+    expect(find.text('Reverse WAV'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WavNormalizerScreen()));
+    expect(find.text('WAV Normalizer'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick WAV'), findsOneWidget);
+    expect(find.text('Target peak level (%)'), findsOneWidget);
+    expect(find.text('Normalize WAV'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
