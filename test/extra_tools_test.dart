@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -41,6 +42,10 @@ import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
 import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
 import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
 import 'package:dexor/features/image/core/tools/image_palette.dart';
+import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
+import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
+import 'package:dexor/features/image/core/tools/image_stitcher.dart';
+import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -2955,6 +2960,310 @@ Colors: #fff, #3B82F6, #1234567.
         () => ImagePalette.extract(twoColorImage(), maxSampleDimension: 0),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('JSON Lines Converter', () {
+    test('converts JSON arrays to NDJSON and back', () {
+      expect(
+        jsonArrayToNdjson('[{"a":1},{"b":[1,2]}]'),
+        '{"a":1}\n{"b":[1,2]}',
+      );
+      expect(jsonArrayToNdjson('[1,"two",true,null]'), '1\n"two"\ntrue\nnull');
+      expect(jsonArrayToNdjson('[]'), '');
+      expect(jsonArrayToNdjson('   '), '');
+      expect(() => jsonArrayToNdjson('{"a":1}'), throwsFormatException);
+      expect(() => jsonArrayToNdjson('not json'), throwsFormatException);
+
+      final pretty = ndjsonToJsonArray('{"a":1}\n\n{"b":2}\n');
+      expect(jsonDecode(pretty), [
+        {'a': 1},
+        {'b': 2},
+      ]);
+      expect(pretty, contains('\n  {'));
+      expect(
+        ndjsonToJsonArray('{"a":1}\n{"b":2}', pretty: false),
+        '[{"a":1},{"b":2}]',
+      );
+      expect(
+        ndjsonToJsonArray('1\n"two"\ntrue\nnull', pretty: false),
+        '[1,"two",true,null]',
+      );
+      expect(ndjsonToJsonArray('   '), '');
+      expect(
+        () => ndjsonToJsonArray('{"a":1}\nnot json\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('line 2'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('String Escaper', () {
+    test('escapes and unescapes JSON and JavaScript strings', () {
+      const raw = 'He said "hi"\nnext line\\end';
+      final escaped = escapeStringFor(raw, StringEscapeMode.json);
+      expect(escaped, r'"He said \"hi\"\nnext line\\end"');
+      expect(unescapeStringFor(escaped, StringEscapeMode.json), raw);
+      expect(
+        unescapeStringFor(r'He\nsaid\u0021', StringEscapeMode.javascript),
+        'He\nsaid!',
+      );
+      expect(escapeStringFor('a\nb', StringEscapeMode.javascript), r'"a\nb"');
+      expect(
+        () => unescapeStringFor(r'"bad \x"', StringEscapeMode.json),
+        throwsFormatException,
+      );
+      expect(
+        () => unescapeStringFor('trailing\\', StringEscapeMode.json),
+        throwsFormatException,
+      );
+      expect(
+        () => unescapeStringFor(r'\u12', StringEscapeMode.json),
+        throwsFormatException,
+      );
+    });
+
+    test('escapes and unescapes SQL, XML, and CSV strings', () {
+      const sqlRaw = "O'Brien";
+      final sqlEscaped = escapeStringFor(sqlRaw, StringEscapeMode.sql);
+      expect(sqlEscaped, "'O''Brien'");
+      expect(unescapeStringFor(sqlEscaped, StringEscapeMode.sql), sqlRaw);
+      expect(
+        unescapeStringFor("It''s fine", StringEscapeMode.sql),
+        "It's fine",
+      );
+
+      const xmlRaw = '<a & "b"> \'c\'';
+      final xmlEscaped = escapeStringFor(xmlRaw, StringEscapeMode.xml);
+      expect(xmlEscaped, '&lt;a &amp; &quot;b&quot;&gt; &apos;c&apos;');
+      expect(unescapeStringFor(xmlEscaped, StringEscapeMode.xml), xmlRaw);
+      expect(
+        unescapeStringFor('&#65;&#x42;&amp;', StringEscapeMode.xml),
+        'AB&',
+      );
+
+      expect(escapeStringFor('a,b', StringEscapeMode.csv), '"a,b"');
+      expect(
+        escapeStringFor('He said "hi"', StringEscapeMode.csv),
+        '"He said ""hi"""',
+      );
+      expect(
+        escapeStringFor('line\nbreak', StringEscapeMode.csv),
+        '"line\nbreak"',
+      );
+      expect(escapeStringFor('plain', StringEscapeMode.csv), 'plain');
+      expect(unescapeStringFor('"a,b"', StringEscapeMode.csv), 'a,b');
+      expect(
+        unescapeStringFor('"He said ""hi"""', StringEscapeMode.csv),
+        'He said "hi"',
+      );
+      expect(unescapeStringFor('plain', StringEscapeMode.csv), 'plain');
+    });
+  });
+
+  group('Image Stitcher', () {
+    img.Image solidImage(int width, int height, int r, int g, int b) {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(r, g, b));
+      return image;
+    }
+
+    void expectRgb(img.Image image, int x, int y, List<int> rgb) {
+      final pixel = image.getPixel(x, y);
+      expect([pixel.r.toInt(), pixel.g.toInt(), pixel.b.toInt()], rgb);
+    }
+
+    test('stitches images vertically and horizontally with spacing', () {
+      final red = solidImage(2, 2, 255, 0, 0);
+      final blue = solidImage(3, 4, 0, 0, 255);
+      final vertical = ImageStitcher.stitch(
+        [red, blue],
+        axis: StitchAxis.vertical,
+        spacing: 2,
+        alignment: StitchAlignment.center,
+      );
+      expect(vertical.width, 3);
+      expect(vertical.height, 8);
+      expectRgb(vertical, 0, 0, [255, 0, 0]);
+      expectRgb(vertical, 2, 0, [255, 255, 255]);
+      expectRgb(vertical, 0, 2, [255, 255, 255]);
+      expectRgb(vertical, 2, 3, [255, 255, 255]);
+      expectRgb(vertical, 2, 7, [0, 0, 255]);
+
+      final start = ImageStitcher.stitch([
+        red,
+        blue,
+      ], alignment: StitchAlignment.start);
+      expectRgb(start, 0, 0, [255, 0, 0]);
+      final end = ImageStitcher.stitch([
+        red,
+        blue,
+      ], alignment: StitchAlignment.end);
+      expectRgb(end, 0, 0, [255, 255, 255]);
+      expectRgb(end, 2, 0, [255, 0, 0]);
+
+      final green = solidImage(2, 2, 0, 255, 0);
+      final yellow = solidImage(4, 4, 255, 255, 0);
+      final horizontal = ImageStitcher.stitch(
+        [green, yellow],
+        axis: StitchAxis.horizontal,
+        spacing: 1,
+        red: 10,
+        green: 20,
+        blue: 30,
+        alignment: StitchAlignment.center,
+      );
+      expect(horizontal.width, 7);
+      expect(horizontal.height, 4);
+      expectRgb(horizontal, 0, 0, [10, 20, 30]);
+      expectRgb(horizontal, 0, 1, [0, 255, 0]);
+      expectRgb(horizontal, 2, 0, [10, 20, 30]);
+      expectRgb(horizontal, 3, 0, [255, 255, 0]);
+      expectRgb(horizontal, 6, 3, [255, 255, 0]);
+
+      final horizontalEnd = ImageStitcher.stitch(
+        [green, yellow],
+        axis: StitchAxis.horizontal,
+        spacing: 1,
+        red: 10,
+        green: 20,
+        blue: 30,
+        alignment: StitchAlignment.end,
+      );
+      expectRgb(horizontalEnd, 0, 0, [10, 20, 30]);
+      expectRgb(horizontalEnd, 0, 2, [0, 255, 0]);
+    });
+
+    test('processes bytes and validates inputs', () {
+      final redBytes = Uint8List.fromList(
+        img.encodePng(solidImage(2, 2, 255, 0, 0)),
+      );
+      final blueBytes = Uint8List.fromList(
+        img.encodePng(solidImage(3, 4, 0, 0, 255)),
+      );
+      final png = ImageStitcher.stitchBytes(
+        [redBytes, blueBytes],
+        axis: StitchAxis.vertical,
+        spacing: 1,
+        red: 0,
+        green: 0,
+        blue: 0,
+        outputFormat: 'png',
+      );
+      final decodedPng = img.decodePng(png)!;
+      expect(decodedPng.width, 3);
+      expect(decodedPng.height, 7);
+      expectRgb(decodedPng, 0, 2, [0, 0, 0]);
+      final jpg = ImageStitcher.stitchBytes([
+        redBytes,
+        blueBytes,
+      ], outputFormat: 'jpg');
+      expect(img.decodeJpg(jpg)?.width, 3);
+
+      expect(() => ImageStitcher.stitch([]), throwsArgumentError);
+      expect(
+        () => ImageStitcher.stitch([solidImage(1, 1, 0, 0, 0)], spacing: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageStitcher.stitch([solidImage(1, 1, 0, 0, 0)], red: 300),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageStitcher.stitch([
+          solidImage(9000, 1, 0, 0, 0),
+          solidImage(9000, 1, 0, 0, 0),
+        ], axis: StitchAxis.horizontal),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageStitcher.stitchBytes([
+          Uint8List.fromList([1, 2, 3]),
+        ]),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Passphrase Generator', () {
+    test('uses a unique built-in word list and supports options', () {
+      expect(passphraseWordList.length, greaterThanOrEqualTo(128));
+      expect(passphraseWordList.toSet().length, passphraseWordList.length);
+      expect(
+        passphraseWordList.every((word) => RegExp(r'^[a-z]+$').hasMatch(word)),
+        isTrue,
+      );
+      final defaultPassphrase = generatePassphrase();
+      final defaultParts = defaultPassphrase.split('-');
+      expect(defaultParts, hasLength(5));
+      expect(defaultParts.every(passphraseWordList.contains), isTrue);
+
+      final custom = generatePassphrase(
+        wordList: const ['alpha', 'beta', 'gamma'],
+        wordCount: 3,
+        separator: '.',
+        random: math.Random(7),
+      );
+      final customParts = custom.split('.');
+      expect(customParts, hasLength(3));
+      expect(
+        customParts.every(const ['alpha', 'beta', 'gamma'].contains),
+        isTrue,
+      );
+
+      final capitalized = generatePassphrase(
+        wordList: const ['alpha', 'beta'],
+        wordCount: 2,
+        separator: ' ',
+        capitalize: true,
+        includeNumber: true,
+        random: math.Random(42),
+      );
+      final parts = capitalized.split(' ');
+      expect(parts, hasLength(3));
+      expect(parts[0][0], parts[0][0].toUpperCase());
+      expect(parts[1][0], parts[1][0].toUpperCase());
+      expect(parts[0].toLowerCase(), isIn(['alpha', 'beta']));
+      expect(parts[1].toLowerCase(), isIn(['alpha', 'beta']));
+      expect(RegExp(r'^\d{2}$').hasMatch(parts[2]), isTrue);
+
+      final deterministicA = generatePassphrase(
+        wordCount: 4,
+        random: math.Random(99),
+      );
+      final deterministicB = generatePassphrase(
+        wordCount: 4,
+        random: math.Random(99),
+      );
+      expect(deterministicA, deterministicB);
+    });
+
+    test('calculates entropy and validates parameters', () {
+      expect(passphraseEntropyBits(wordCount: 4, wordListSize: 16), 16);
+      expect(
+        passphraseEntropyBits(
+          wordCount: 4,
+          wordListSize: 16,
+          includeNumber: true,
+        ),
+        closeTo(16 + math.log(100) / math.ln2, 0.0001),
+      );
+      expect(passphraseStrengthLabel(49.9), 'Weak');
+      expect(passphraseStrengthLabel(50), 'Fair');
+      expect(passphraseStrengthLabel(69.9), 'Fair');
+      expect(passphraseStrengthLabel(70), 'Strong');
+      expect(passphraseStrengthLabel(89.9), 'Strong');
+      expect(passphraseStrengthLabel(90), 'Very strong');
+
+      expect(() => generatePassphrase(wordCount: 0), throwsArgumentError);
+      expect(() => generatePassphrase(wordCount: 21), throwsArgumentError);
+      expect(() => generatePassphrase(wordList: const []), throwsArgumentError);
+      expect(() => passphraseEntropyBits(wordListSize: 1), throwsArgumentError);
     });
   });
 }

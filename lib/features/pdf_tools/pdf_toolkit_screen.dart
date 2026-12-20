@@ -111,6 +111,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   List<PdfFormFieldInfo> _formFields = const <PdfFormFieldInfo>[];
 
   final _titleController = TextEditingController(text: 'Dexor PDF');
+  final _markdownController = TextEditingController(
+    text:
+        '# Project Report\n\nThis PDF was created from **Markdown**.\n\n'
+        '- Fast\n- Offline\n\n> Written locally with Dexor.',
+  );
   final _bodyController = TextEditingController(
     text: 'This PDF was created fully on device.',
   );
@@ -211,6 +216,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       ..removeListener(_syncSelectedToolToTab)
       ..dispose();
     _titleController.dispose();
+    _markdownController.dispose();
     _bodyController.dispose();
     _toolTextController.dispose();
     _passwordController.dispose();
@@ -580,6 +586,28 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               maxLines: 8,
               decoration: const InputDecoration(
                 labelText: 'Body',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        );
+      case PdfToolId.markdownToPdf:
+        return Column(
+          children: [
+            TextField(
+              controller: _titleController,
+              decoration: const InputDecoration(
+                labelText: 'Title',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _markdownController,
+              minLines: 8,
+              maxLines: 16,
+              decoration: const InputDecoration(
+                labelText: 'Markdown content',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -2841,6 +2869,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           title: _titleController.text,
           body: _bodyController.text,
         );
+      case PdfToolId.markdownToPdf:
+        return _pdf.markdownToPdf(
+          title: _titleController.text,
+          markdown: _markdownController.text,
+        );
       case PdfToolId.merge:
         return _pdf.mergePdfs(_pdfs);
       case PdfToolId.mergeBookmarks:
@@ -3767,6 +3800,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _needsPrimaryPdf(PdfToolId tool) {
     return switch (tool) {
       PdfToolId.create ||
+      PdfToolId.markdownToPdf ||
       PdfToolId.merge ||
       PdfToolId.mergeBookmarks ||
       PdfToolId.imagesToPdf ||
@@ -3824,6 +3858,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
+      PdfToolId.markdownToPdf => Icons.article_outlined,
       PdfToolId.tilePages => Icons.grid_on,
       PdfToolId.formData => Icons.data_object,
       PdfToolId.pdfToMarkdown => Icons.code,
@@ -3862,6 +3897,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.removeBlankPages => 'Remove blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',
+      PdfToolId.markdownToPdf => 'Create PDF from Markdown',
       PdfToolId.tilePages => 'Tile pages',
       PdfToolId.formData => 'Run form data task',
       PdfToolId.pdfToMarkdown => 'Convert to Markdown',

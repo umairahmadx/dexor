@@ -1808,6 +1808,60 @@ void main() {
       ]);
     },
   );
+
+  test('converts Markdown into a formatted PDF document', () async {
+    const markdown = """
+# Project Report
+
+This is **bold** and *italic* text with `code` and [Docs](https://example.com).
+
+## Tasks
+- First item
+- Second item
+1. Numbered one
+2. Numbered two
+
+> Quoted note
+
+```dart
+final x = 1;
+```
+
+| Name | Role |
+| --- | --- |
+| Ada | Engineer |
+| Grace | Admiral |
+
+---
+""";
+    final result = await service.markdownToPdf(
+      title: 'My Document',
+      markdown: markdown,
+    );
+    expect(result.format, PdfOutputFormat.pdf);
+    expect(result.name, contains('markdown'));
+    final file = _picked('markdown.pdf', result.bytes);
+    expect(service.pageCount(file), greaterThanOrEqualTo(1));
+    final text = (await service.extractText(
+      file,
+    )).replaceAll(RegExp(r'\s+'), ' ');
+    expect(text, contains('My Document'));
+    expect(text, contains('Project Report'));
+    expect(text, contains('bold'));
+    expect(text, contains('italic'));
+    expect(text, contains('Docs (https://example.com)'));
+    expect(text, contains('First item'));
+    expect(text, contains('Numbered one'));
+    expect(text, contains('Quoted note'));
+    expect(text, contains('final x = 1;'));
+    expect(text, contains('Ada'));
+    expect(text, contains('Engineer'));
+    expect(text, contains('Grace'));
+    await expectLater(
+      service.markdownToPdf(markdown: '   '),
+      throwsArgumentError,
+    );
+  });
 }
 
 PdfPickedFile _picked(String name, Uint8List bytes) {

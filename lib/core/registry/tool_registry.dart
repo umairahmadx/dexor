@@ -128,6 +128,24 @@ class ToolRegistry {
       ['ipv4', 'subnet', 'cidr', 'network', 'netmask', 'calculator'],
     ),
     _tool(
+      'json-lines',
+      'JSON Lines Converter',
+      'Convert JSON arrays to newline-delimited JSON lines and back.',
+      Icons.view_stream_outlined,
+      'Dev Tools',
+      '/dev/json-lines',
+      ['json', 'jsonl', 'ndjson', 'lines', 'convert'],
+    ),
+    _tool(
+      'string-escaper',
+      'String Escaper',
+      'Escape and unescape strings for JSON, JavaScript, SQL, XML, and CSV.',
+      Icons.code,
+      'Dev Tools',
+      '/dev/string-escape',
+      ['escape', 'unescape', 'json', 'sql', 'javascript', 'xml', 'csv'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -637,6 +655,16 @@ class ToolRegistry {
       ['image', 'palette', 'colors', 'dominant', 'extract', 'css'],
     ),
 
+    _tool(
+      'image-stitcher',
+      'Image Stitcher',
+      'Combine multiple images vertically or horizontally with spacing, alignment, and background color.',
+      Icons.straighten,
+      'Image',
+      '/image/stitch',
+      ['image', 'stitch', 'join', 'merge', 'vertical', 'horizontal'],
+    ),
+
     // PDF tools.
     _tool(
       'pdf-toolkit',
@@ -876,6 +904,16 @@ class ToolRegistry {
       'Security',
       '/security/totp',
       ['totp', '2fa', 'otp', 'authenticator', 'one-time', 'code'],
+    ),
+
+    _tool(
+      'passphrase',
+      'Passphrase Generator',
+      'Generate memorable multi-word passphrases with entropy estimate and separator options.',
+      Icons.vpn_key_outlined,
+      'Security',
+      '/security/passphrase',
+      ['passphrase', 'password', 'diceware', 'words', 'entropy', 'generate'],
     ),
 
     // Encoding tools.

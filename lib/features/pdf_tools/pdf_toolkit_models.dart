@@ -3,6 +3,7 @@ import 'dart:ui';
 
 enum PdfToolId {
   create,
+  markdownToPdf,
   merge,
   mergeBookmarks,
   split,
@@ -492,6 +493,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Build a text PDF with a table.',
     section: PdfToolkitSection.organize,
     tags: ['create', 'new'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.markdownToPdf,
+    label: 'Markdown to PDF',
+    description:
+        'Create a formatted PDF document from Markdown headings, lists, code blocks, quotes, and tables.',
+    section: PdfToolkitSection.convert,
+    tags: ['markdown', 'pdf', 'create', 'convert', 'document', 'md'],
   ),
   PdfToolkitTool(
     id: PdfToolId.merge,

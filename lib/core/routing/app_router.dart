@@ -30,6 +30,10 @@ import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
 import 'package:dexor/features/developer_tools/json_diff/json_diff_screen.dart';
 import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
+import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
+import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
+import 'package:dexor/features/image/image_stitcher/image_stitcher_screen.dart';
+import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
 import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
 import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
 import 'package:dexor/features/image/image_palette/image_palette_screen.dart';
@@ -115,6 +119,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/json-lines') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonLinesScreen(),
+      );
+    }
+
+    if (name == '/dev/string-escape') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const StringEscaperScreen(),
+      );
+    }
+
+    if (name == '/image/stitch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageStitcherScreen(),
+      );
+    }
+
+    if (name == '/security/passphrase') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PassphraseScreen(),
       );
     }
 

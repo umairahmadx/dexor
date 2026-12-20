@@ -75,6 +75,398 @@ class PdfOperationsService {
     );
   }
 
+  Future<PdfOperationResult> markdownToPdf({
+    required String markdown,
+    String title = '',
+  }) async {
+    if (markdown.trim().isEmpty) {
+      throw ArgumentError('Enter Markdown content to convert.');
+    }
+    final document = pw.Document();
+    final widgets = _buildMarkdownPdfWidgets(title.trim(), markdown);
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: pdf.PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(40),
+        build: (_) => widgets,
+      ),
+    );
+    return _result(
+      'markdown_to_pdf',
+      await document.save(),
+      PdfOutputFormat.pdf,
+      message: 'Created PDF from Markdown.',
+    );
+  }
+
+  List<pw.InlineSpan> _markdownPdfSpans(
+    String text, {
+    double fontSize = 11,
+    bool bold = false,
+    bool italic = false,
+  }) {
+    pw.TextStyle style({
+      bool? strong,
+      bool? emphasis,
+      double? size,
+      pdf.PdfColor? color,
+      bool code = false,
+    }) {
+      final useBold = strong ?? bold;
+      final useItalic = emphasis ?? italic;
+      return pw.TextStyle(
+        fontSize: size ?? fontSize,
+        font: code ? pw.Font.courier() : null,
+        fontWeight: useBold ? pw.FontWeight.bold : null,
+        fontStyle: useItalic ? pw.FontStyle.italic : null,
+        color: color,
+      );
+    }
+
+    final spans = <pw.InlineSpan>[];
+    final pattern = RegExp(
+      r'\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_|`([^`]+)`|!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(([^)]+)\)',
+    );
+    var cursor = 0;
+    for (final match in pattern.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(
+          pw.TextSpan(
+            text: text.substring(cursor, match.start),
+            style: style(),
+          ),
+        );
+      }
+      if (match.group(1) != null) {
+        spans.add(
+          pw.TextSpan(text: match.group(1), style: style(strong: true)),
+        );
+      } else if (match.group(2) != null || match.group(3) != null) {
+        spans.add(
+          pw.TextSpan(
+            text: match.group(2) ?? match.group(3),
+            style: style(emphasis: true),
+          ),
+        );
+      } else if (match.group(4) != null) {
+        spans.add(
+          pw.TextSpan(
+            text: match.group(4),
+            style: style(size: math.max(8, fontSize - 1), code: true),
+          ),
+        );
+      } else if (match.group(5) != null) {
+        final alt = match.group(5)!.trim();
+        if (alt.isNotEmpty) {
+          spans.add(pw.TextSpan(text: alt, style: style(emphasis: true)));
+        }
+      } else if (match.group(6) != null) {
+        spans.add(
+          pw.TextSpan(
+            text: '${match.group(6)} (${match.group(7)})',
+            style: style(color: pdf.PdfColors.blue),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(pw.TextSpan(text: text.substring(cursor), style: style()));
+    }
+    if (spans.isEmpty) {
+      spans.add(pw.TextSpan(text: text, style: style()));
+    }
+    return spans;
+  }
+
+  pw.Widget _markdownPdfRichText(
+    String text, {
+    double fontSize = 11,
+    bool bold = false,
+    bool italic = false,
+  }) {
+    return pw.RichText(
+      text: pw.TextSpan(
+        children: _markdownPdfSpans(
+          text,
+          fontSize: fontSize,
+          bold: bold,
+          italic: italic,
+        ),
+      ),
+    );
+  }
+
+  bool _markdownPdfTableSeparator(String line) {
+    final trimmed = line.trim();
+    return trimmed.contains('|') &&
+        trimmed.contains('-') &&
+        trimmed.replaceAll(RegExp(r'[\s|:-]'), '').isEmpty;
+  }
+
+  List<String> _markdownPdfTableCells(String line) {
+    var value = line.trim();
+    if (value.startsWith('|')) value = value.substring(1);
+    if (value.endsWith('|')) value = value.substring(0, value.length - 1);
+    return value.split('|').map((cell) => cell.trim()).toList();
+  }
+
+  String _stripMarkdownPdfInline(String text) {
+    var value = text;
+    value = value.replaceAllMapped(
+      RegExp(r'!\[([^\]]*)\]\([^)]*\)'),
+      (match) => match.group(1) ?? '',
+    );
+    value = value.replaceAllMapped(
+      RegExp(r'\[([^\]]+)\]\([^)]*\)'),
+      (match) => match.group(1) ?? '',
+    );
+    return value.replaceAll(RegExp(r'[*_`~]+'), '').trim();
+  }
+
+  List<pw.Widget> _buildMarkdownPdfWidgets(String title, String markdown) {
+    final lines = markdown.split(RegExp(r'\r?\n'));
+    final widgets = <pw.Widget>[];
+    if (title.isNotEmpty) {
+      widgets.add(
+        pw.Header(
+          level: 0,
+          child: pw.Text(
+            title,
+            style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
+          ),
+        ),
+      );
+      widgets.add(pw.SizedBox(height: 12));
+    }
+    bool startsBlock(String line) {
+      final trimmed = line.trim();
+      return trimmed.startsWith('```') ||
+          trimmed.startsWith('~~~') ||
+          RegExp(r'^#{1,6}\s+').hasMatch(trimmed) ||
+          trimmed.startsWith('>') ||
+          RegExp(r'^\s*[-*+]\s+').hasMatch(line) ||
+          RegExp(r'^\s*\d+[.)]\s+').hasMatch(line) ||
+          RegExp(r'^(?:-{3,}|\*{3,}|_{3,})$').hasMatch(trimmed);
+    }
+
+    var index = 0;
+    while (index < lines.length) {
+      final raw = lines[index];
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        index++;
+        continue;
+      }
+      if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+        final fenceChar = trimmed[0];
+        var fenceLength = 0;
+        while (fenceLength < trimmed.length &&
+            trimmed[fenceLength] == fenceChar) {
+          fenceLength++;
+        }
+        final closePattern = RegExp(
+          '^${RegExp.escape(fenceChar)}{$fenceLength,}\\s*\$',
+        );
+        index++;
+        final codeLines = <String>[];
+        while (index < lines.length) {
+          if (closePattern.hasMatch(lines[index].trim())) {
+            index++;
+            break;
+          }
+          codeLines.add(lines[index]);
+          index++;
+        }
+        if (codeLines.isNotEmpty) {
+          widgets.add(
+            pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 10),
+              padding: const pw.EdgeInsets.all(8),
+              decoration: const pw.BoxDecoration(color: pdf.PdfColors.grey200),
+              child: pw.Text(
+                codeLines.join('\n'),
+                style: pw.TextStyle(font: pw.Font.courier(), fontSize: 9),
+              ),
+            ),
+          );
+        }
+        continue;
+      }
+      final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(trimmed);
+      if (heading != null) {
+        final level = heading.group(1)!.length;
+        final sizes = <double>[26, 22, 18, 15, 13, 12];
+        final text = heading.group(2)!.trim();
+        if (text.isNotEmpty) {
+          widgets.add(
+            pw.Padding(
+              padding: pw.EdgeInsets.only(top: level <= 2 ? 8 : 5, bottom: 6),
+              child: _markdownPdfRichText(
+                text,
+                fontSize: sizes[level - 1],
+                bold: true,
+              ),
+            ),
+          );
+        }
+        index++;
+        continue;
+      }
+      if (RegExp(r'^(?:-{3,}|\*{3,}|_{3,})$').hasMatch(trimmed)) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 6),
+            child: pw.Divider(),
+          ),
+        );
+        index++;
+        continue;
+      }
+      if (trimmed.startsWith('>')) {
+        final quoted = <String>[];
+        while (index < lines.length &&
+            lines[index].trimLeft().startsWith('>')) {
+          quoted.add(
+            lines[index].trimLeft().replaceFirst(RegExp(r'^>\s?'), ''),
+          );
+          index++;
+        }
+        final text = quoted.join(' ').trim();
+        if (text.isNotEmpty) {
+          widgets.add(
+            pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 8),
+              padding: const pw.EdgeInsets.only(left: 12),
+              child: _markdownPdfRichText(text, fontSize: 11, italic: true),
+            ),
+          );
+        }
+        continue;
+      }
+      if (index + 1 < lines.length &&
+          lines[index].contains('|') &&
+          _markdownPdfTableSeparator(lines[index + 1])) {
+        final headers = _markdownPdfTableCells(
+          lines[index],
+        ).map(_stripMarkdownPdfInline).toList();
+        index += 2;
+        final rows = <List<String>>[];
+        while (index < lines.length &&
+            lines[index].trim().isNotEmpty &&
+            lines[index].contains('|')) {
+          final cells = _markdownPdfTableCells(lines[index]);
+          rows.add([
+            for (var column = 0; column < headers.length; column++)
+              column < cells.length
+                  ? _stripMarkdownPdfInline(cells[column])
+                  : '',
+          ]);
+          index++;
+        }
+        if (headers.isNotEmpty) {
+          widgets.add(
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 10),
+              child: pw.TableHelper.fromTextArray(
+                headers: headers,
+                data: rows,
+                headerStyle: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 10,
+                ),
+                cellStyle: pw.TextStyle(fontSize: 10),
+                headerDecoration: const pw.BoxDecoration(
+                  color: pdf.PdfColors.blueGrey100,
+                ),
+              ),
+            ),
+          );
+        }
+        continue;
+      }
+      final bullet = RegExp(r'^(\s*)[-*+]\s+(.*)$').firstMatch(raw);
+      if (bullet != null) {
+        final level = (bullet.group(1)!.length ~/ 2).clamp(0, 4);
+        final text = bullet.group(2)!.trim();
+        if (text.isNotEmpty) {
+          widgets.add(
+            pw.Padding(
+              padding: pw.EdgeInsets.only(left: 12 + level * 12.0, bottom: 4),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.SizedBox(
+                    width: 10,
+                    child: pw.Text(
+                      '•',
+                      style: const pw.TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  pw.Expanded(child: _markdownPdfRichText(text)),
+                ],
+              ),
+            ),
+          );
+        }
+        index++;
+        continue;
+      }
+      final numbered = RegExp(r'^(\s*)(\d+)[.)]\s+(.*)$').firstMatch(raw);
+      if (numbered != null) {
+        final level = (numbered.group(1)!.length ~/ 2).clamp(0, 4);
+        final marker = '${numbered.group(2)}.';
+        final text = numbered.group(3)!.trim();
+        if (text.isNotEmpty) {
+          widgets.add(
+            pw.Padding(
+              padding: pw.EdgeInsets.only(left: 12 + level * 12.0, bottom: 4),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.SizedBox(
+                    width: 22,
+                    child: pw.Text(
+                      marker,
+                      style: const pw.TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  pw.Expanded(child: _markdownPdfRichText(text)),
+                ],
+              ),
+            ),
+          );
+        }
+        index++;
+        continue;
+      }
+      final paragraph = <String>[trimmed];
+      index++;
+      while (index < lines.length) {
+        final next = lines[index];
+        final nextTrim = next.trim();
+        if (nextTrim.isEmpty || startsBlock(next)) break;
+        if (next.contains('|') &&
+            index + 1 < lines.length &&
+            _markdownPdfTableSeparator(lines[index + 1])) {
+          break;
+        }
+        paragraph.add(nextTrim);
+        index++;
+      }
+      final text = paragraph.join(' ');
+      if (text.isNotEmpty) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 8),
+            child: _markdownPdfRichText(text),
+          ),
+        );
+      }
+    }
+    return widgets;
+  }
+
   Future<PdfOperationResult> mergePdfs(List<PdfPickedFile> files) async {
     if (files.length < 2) {
       throw ArgumentError('Select at least two PDFs to merge.');

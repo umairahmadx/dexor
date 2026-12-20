@@ -46,6 +46,10 @@ import 'package:dexor/features/developer_tools/url_codec/url_codec_screen.dart';
 import 'package:dexor/features/developer_tools/subnet_calculator/subnet_calculator_screen.dart';
 import 'package:dexor/features/text_data/html_to_markdown/html_to_markdown_screen.dart';
 import 'package:dexor/features/image/image_palette/image_palette_screen.dart';
+import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart';
+import 'package:dexor/features/developer_tools/string_escaper/string_escaper_screen.dart';
+import 'package:dexor/features/image/image_stitcher/image_stitcher_screen.dart';
+import 'package:dexor/features/security/passphrase/passphrase_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -602,6 +606,41 @@ void main() {
       );
       expect(find.text('Text or pattern'), findsOneWidget);
       expect(find.text('Whole words only'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON lines, escaper, stitcher, passphrase, PDF Markdown render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonLinesScreen()));
+      expect(find.text('JSON Lines Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON array input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: StringEscaperScreen()));
+      expect(find.text('String Escaper'), findsAtLeastNWidgets(1));
+      expect(find.text('Escape mode'), findsOneWidget);
+      expect(find.text('Raw input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageStitcherScreen()));
+      expect(find.text('Image Stitcher'), findsAtLeastNWidgets(1));
+      expect(find.text('Direction'), findsOneWidget);
+      expect(find.text('Alignment'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PassphraseScreen()));
+      expect(find.text('Passphrase Generator'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Word count:'), findsOneWidget);
+      expect(find.text('Separator'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.markdownToPdf),
+        ),
+      );
+      expect(find.text('Markdown content'), findsOneWidget);
     },
   );
 
