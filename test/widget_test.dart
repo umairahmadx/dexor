@@ -62,6 +62,10 @@ import 'package:dexor/features/converters/unit_converter/unit_converter_screen.d
 import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
 import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
 import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
+import 'package:dexor/features/converters/number_words/number_words_screen.dart';
+import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
+import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
+import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -838,6 +842,52 @@ void main() {
       );
       expect(find.text('Select second PDF'), findsOneWidget);
       expect(find.text('Interleave PDFs'), findsAtLeastNWidgets(1));
+    },
+  );
+
+  testWidgets(
+    'Number words, age, Base62, ULID, PDF split-by-text screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: NumberWordsScreen()));
+      expect(find.text('Number to Words Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Number'), findsOneWidget);
+      expect(find.text('Words'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AgeCalculatorScreen()));
+      expect(find.text('Age Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Birth date (YYYY-MM-DD)'), findsOneWidget);
+      expect(find.text('As of date (YYYY-MM-DD)'), findsOneWidget);
+      expect(find.text('Age'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Base62Screen()));
+      expect(find.text('Base62 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Base62 output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UlidScreen()));
+      expect(find.text('ULID Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Count'), findsOneWidget);
+      expect(find.text('Generate ULIDs'), findsOneWidget);
+      expect(find.text('Generated ULIDs'), findsOneWidget);
+      expect(find.text('Inspect ULID'), findsOneWidget);
+      expect(find.text('ULID details'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.splitByText),
+        ),
+      );
+      expect(find.text('Text or pattern'), findsOneWidget);
+      expect(
+        find.textContaining('Each matching page starts a new PDF segment'),
+        findsOneWidget,
+      );
+      expect(find.text('Whole words only'), findsOneWidget);
+      expect(find.text('Split by text'), findsOneWidget);
     },
   );
 

@@ -1875,6 +1875,96 @@ void main() {
     }
   });
 
+  test('splits PDF into ZIP segments starting at matched text pages', () async {
+    final input = _picked(
+      'sections.pdf',
+      _samplePdf(['Cover', 'Chapter 1', 'Content A', 'Chapter 2', 'Content B']),
+    );
+    final result = await service.splitPdfByText(input, query: 'Chapter');
+    expect(result.format, PdfOutputFormat.zip);
+    expect(
+      result.message,
+      contains('Split 5 page(s) at 2 text match(es) into 3 PDF file(s).'),
+    );
+    final archive = ZipDecoder().decodeBytes(result.bytes);
+    expect(archive.files.map((file) => file.name).toList(), [
+      '00_front_matter.pdf',
+      '01_pages_2-3.pdf',
+      '02_pages_4-5.pdf',
+    ]);
+    Uint8List bytesOf(String name) => Uint8List.fromList(
+      archive.files.firstWhere((file) => file.name == name).content
+          as List<int>,
+    );
+    final cover = _picked('cover.pdf', bytesOf('00_front_matter.pdf'));
+    expect(service.pageCount(cover), 1);
+    final coverText = await service.extractText(cover);
+    expect(coverText, contains('Cover'));
+    expect(coverText, isNot(contains('Chapter 1')));
+
+    final partOne = _picked('part1.pdf', bytesOf('01_pages_2-3.pdf'));
+    expect(service.pageCount(partOne), 2);
+    final partOneText = await service.extractText(partOne);
+    expect(partOneText, contains('Chapter 1'));
+    expect(partOneText, contains('Content A'));
+    expect(partOneText, isNot(contains('Chapter 2')));
+
+    final partTwo = _picked('part2.pdf', bytesOf('02_pages_4-5.pdf'));
+    expect(service.pageCount(partTwo), 2);
+    final partTwoText = await service.extractText(partTwo);
+    expect(partTwoText, contains('Chapter 2'));
+    expect(partTwoText, contains('Content B'));
+
+    final numbers = _picked(
+      'numbers.pdf',
+      _samplePdf(['Page 1', 'Page 2', 'Page 3']),
+    );
+    final regex = await service.splitPdfByText(
+      numbers,
+      query: r'Page\s+[13]',
+      useRegex: true,
+    );
+    expect(
+      regex.message,
+      contains('Split 3 page(s) at 2 text match(es) into 2 PDF file(s).'),
+    );
+    final regexArchive = ZipDecoder().decodeBytes(regex.bytes);
+    expect(regexArchive.files.map((file) => file.name).toList(), [
+      '01_pages_1-2.pdf',
+      '02_page_3.pdf',
+    ]);
+    final firstPart = _picked(
+      'first.pdf',
+      Uint8List.fromList(regexArchive.files.first.content as List<int>),
+    );
+    final lastPart = _picked(
+      'last.pdf',
+      Uint8List.fromList(regexArchive.files.last.content as List<int>),
+    );
+    expect(service.pageCount(firstPart), 2);
+    expect(service.pageCount(lastPart), 1);
+    final firstText = await service.extractText(firstPart);
+    expect(firstText, contains('Page 1'));
+    expect(firstText, contains('Page 2'));
+    expect(firstText, isNot(contains('Page 3\r\n')));
+    final lastText = await service.extractText(lastPart);
+    expect(lastText, contains('Page 3'));
+    expect(lastText, isNot(contains('Page 1\r\n')));
+
+    await expectLater(
+      service.splitPdfByText(input, query: '   '),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.splitPdfByText(input, query: 'NoSuchText'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.splitPdfByText(input, query: '[', useRegex: true),
+      throwsFormatException,
+    );
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

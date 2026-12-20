@@ -11,6 +11,7 @@ enum PdfToolId {
   splitFiles,
   splitOddEven,
   splitByBookmarks,
+  splitByText,
   insertPdf,
   deletePages,
   removeBlankPages,
@@ -559,6 +560,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Split a PDF into separate files at outline bookmarks and bundle them in a ZIP.',
     section: PdfToolkitSection.organize,
     tags: ['split', 'bookmarks', 'chapters', 'sections', 'zip'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.splitByText,
+    label: 'Split by Text',
+    description:
+        'Start a new PDF segment whenever a page matches a query, whole word, or regular expression and bundle segments in a ZIP.',
+    section: PdfToolkitSection.organize,
+    tags: ['split', 'text', 'query', 'regex', 'chapters', 'sections', 'zip'],
   ),
   PdfToolkitTool(
     id: PdfToolId.insertPdf,

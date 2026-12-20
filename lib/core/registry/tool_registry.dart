@@ -271,6 +271,15 @@ class ToolRegistry {
       '/dev/mime-types',
       ['mime', 'media type', 'extension', 'file', 'reference', 'lookup'],
     ),
+    _tool(
+      'ulid',
+      'ULID Generator',
+      'Generate sortable 128-bit ULIDs and inspect their embedded timestamp and randomness.',
+      Icons.fingerprint,
+      'Dev Tools',
+      '/dev/ulid',
+      ['ulid', 'id', 'identifier', 'crockford', 'timestamp', 'generate'],
+    ),
 
     // Text / data.
     _tool(
@@ -1083,6 +1092,15 @@ class ToolRegistry {
       ['base85', 'ascii85', 'z85', 'rfc1924', 'encode', 'decode'],
     ),
     _tool(
+      'base62',
+      'Base62 Encoder/Decoder',
+      'Encode and decode text as compact URL-safe Base62 using the 0-9A-Za-z alphabet.',
+      Icons.code,
+      'Encoding',
+      '/encode/base62',
+      ['base62', 'encode', 'decode', 'alphanumeric', 'id', 'url-safe'],
+    ),
+    _tool(
       'cipher',
       'Text Cipher',
       'Encode or decode text with ROT13, ROT47, Caesar shift, and Atbash ciphers.',
@@ -1176,6 +1194,15 @@ class ToolRegistry {
       '/converters/roman',
       ['roman', 'numeral', 'number', 'convert', 'latin', 'date'],
     ),
+    _tool(
+      'number-words',
+      'Number to Words Converter',
+      'Convert whole numbers up to 18 digits into English words.',
+      Icons.translate,
+      'Converters',
+      '/converters/number-words',
+      ['number', 'words', 'spell', 'english', 'convert', 'cheque'],
+    ),
 
     // Date and time.
     _tool(
@@ -1222,6 +1249,15 @@ class ToolRegistry {
       'Date / Time',
       '/datetime/cron-builder',
       ['cron', 'builder', 'schedule', 'expression', 'generator'],
+    ),
+    _tool(
+      'age-calculator',
+      'Age Calculator',
+      'Calculate exact age in years, months, and days, totals, and the next birthday from a birth date.',
+      Icons.cake,
+      'Date / Time',
+      '/datetime/age',
+      ['age', 'birthday', 'birth date', 'calculator', 'date', 'years'],
     ),
     _tool(
       'date-calculator',

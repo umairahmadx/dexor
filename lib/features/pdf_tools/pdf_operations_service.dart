@@ -4580,6 +4580,85 @@ class PdfOperationsService {
     );
   }
 
+  /// Splits a PDF into ZIP segments that each begin at a text-matched page.
+  Future<PdfOperationResult> splitPdfByText(
+    PdfPickedFile file, {
+    required String query,
+    bool useRegex = false,
+    bool caseSensitive = false,
+    bool wholeWord = false,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Enter text or a pattern to match pages.');
+    }
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final extractor = sf.PdfTextExtractor(source);
+    final starts = <int>[];
+    for (var index = 0; index < total; index++) {
+      final text = extractor.extractText(
+        startPageIndex: index,
+        endPageIndex: index,
+      );
+      if (_textMatchesQuery(
+        text,
+        trimmed,
+        useRegex: useRegex,
+        caseSensitive: caseSensitive,
+        wholeWord: wholeWord,
+      )) {
+        starts.add(index);
+      }
+    }
+    if (starts.isEmpty) {
+      source.dispose();
+      throw ArgumentError(
+        'No pages matched "$trimmed", so no split points were found.',
+      );
+    }
+    final ranges = <({String name, int start, int end})>[];
+    if (starts.first > 0) {
+      ranges.add((
+        name: '00_front_matter.pdf',
+        start: 0,
+        end: starts.first - 1,
+      ));
+    }
+    for (var index = 0; index < starts.length; index++) {
+      final start = starts[index];
+      final end = index + 1 < starts.length ? starts[index + 1] - 1 : total - 1;
+      final prefix = (index + 1).toString().padLeft(2, '0');
+      final label = start == end
+          ? 'page_${start + 1}'
+          : 'pages_${start + 1}-${end + 1}';
+      ranges.add((name: '${prefix}_$label.pdf', start: start, end: end));
+    }
+    final archive = Archive();
+    for (final range in ranges) {
+      final output = sf.PdfDocument();
+      for (var page = range.start; page <= range.end; page++) {
+        _copyPage(source, output, page);
+      }
+      final bytes = Uint8List.fromList(output.saveSync());
+      output.dispose();
+      archive.addFile(ArchiveFile.bytes(range.name, bytes));
+    }
+    source.dispose();
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+    return _result(
+      'split_text',
+      zipBytes,
+      PdfOutputFormat.zip,
+      message:
+          'Split $total page(s) at ${starts.length} text match(es) into ${ranges.length} PDF file(s).',
+    );
+  }
+
   String _safeFilePart(String value) {
     final cleaned = value
         .replaceAll(RegExp(r'[\\/:*?"<>|\r\n]+'), ' ')

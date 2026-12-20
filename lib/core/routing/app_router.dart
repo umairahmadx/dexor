@@ -35,6 +35,10 @@ import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
 import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
 import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
+import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
+import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
+import 'package:dexor/features/converters/number_words/number_words_screen.dart';
+import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
 import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
 import 'package:dexor/features/converters/unit_converter/unit_converter_screen.dart';
 import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
@@ -163,6 +167,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const MimeTypesScreen(),
+      );
+    }
+
+    if (name == '/dev/ulid') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UlidScreen(),
+      );
+    }
+
+    if (name == '/encode/base62') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base62Screen(),
+      );
+    }
+
+    if (name == '/converters/number-words') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NumberWordsScreen(),
+      );
+    }
+
+    if (name == '/datetime/age') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AgeCalculatorScreen(),
       );
     }
 

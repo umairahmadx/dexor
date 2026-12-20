@@ -58,6 +58,10 @@ import 'package:dexor/features/converters/unit_converter/unit_converter_screen.d
 import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
 import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
 import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
+import 'package:dexor/features/converters/number_words/number_words_screen.dart';
+import 'package:dexor/features/datetime/age_calculator/age_calculator_screen.dart';
+import 'package:dexor/features/encoding_tools/base62/base62_screen.dart';
+import 'package:dexor/features/developer_tools/ulid/ulid_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -4426,6 +4430,219 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(searchMimeTypes('zzzz-no-match'), isEmpty);
       expect(searchMimeTypes('').length, mimeTypes.length);
+    });
+  });
+
+  group('Number to Words Converter', () {
+    test('spells numbers across scales and negative values', () {
+      expect(numberToWords(0), 'zero');
+      expect(numberToWords(1), 'one');
+      expect(numberToWords(13), 'thirteen');
+      expect(numberToWords(21), 'twenty-one');
+      expect(numberToWords(99), 'ninety-nine');
+      expect(numberToWords(100), 'one hundred');
+      expect(numberToWords(101), 'one hundred one');
+      expect(numberToWords(115), 'one hundred fifteen');
+      expect(numberToWords(999), 'nine hundred ninety-nine');
+      expect(numberToWords(1000), 'one thousand');
+      expect(numberToWords(1001), 'one thousand one');
+      expect(numberToWords(12345), 'twelve thousand three hundred forty-five');
+      expect(numberToWords(1000000), 'one million');
+      expect(numberToWords(1000001), 'one million one');
+      expect(numberToWords(1000000000), 'one billion');
+      expect(
+        numberToWords(1234567890),
+        'one billion two hundred thirty-four million five hundred sixty-seven thousand eight hundred ninety',
+      );
+      expect(
+        numberToWords(999999999999999999),
+        'nine hundred ninety-nine quadrillion nine hundred ninety-nine trillion nine hundred ninety-nine billion nine hundred ninety-nine million nine hundred ninety-nine thousand nine hundred ninety-nine',
+      );
+      expect(numberToWords(-42), 'negative forty-two');
+    });
+
+    test('rejects values outside the 18-digit range', () {
+      expect(() => numberToWords(1000000000000000000), throwsRangeError);
+      expect(() => numberToWords(-1000000000000000000), throwsRangeError);
+    });
+  });
+
+  group('Age Calculator', () {
+    test('parses and formats ISO dates with validation', () {
+      expect(parseIsoDate('1990-05-15'), DateTime.utc(1990, 5, 15));
+      expect(parseIsoDate(' 2024/2/29 '), DateTime.utc(2024, 2, 29));
+      expect(formatIsoDate(DateTime.utc(2024, 2, 5)), '2024-02-05');
+      expect(() => parseIsoDate(''), throwsFormatException);
+      expect(() => parseIsoDate('not a date'), throwsFormatException);
+      expect(() => parseIsoDate('2023-02-29'), throwsFormatException);
+      expect(() => parseIsoDate('2024-13-01'), throwsFormatException);
+      expect(() => parseIsoDate('2024-00-10'), throwsFormatException);
+      expect(() => parseIsoDate('2024-04-31'), throwsFormatException);
+    });
+
+    test('calculates exact age, totals, and next birthday', () {
+      final birth = parseIsoDate('1990-05-15');
+      final birthday = calculateAge(birth, asOf: DateTime.utc(2024, 5, 15));
+      expect(birthday.years, 34);
+      expect(birthday.months, 0);
+      expect(birthday.days, 0);
+      expect(birthday.totalDays, 12419);
+      expect(birthday.totalWeeks, 1774);
+      expect(birthday.totalMonths, 408);
+      expect(birthday.isBirthdayToday, isTrue);
+      expect(birthday.daysUntilNextBirthday, 0);
+      expect(birthday.nextBirthday, DateTime.utc(2024, 5, 15));
+      expect(birthday.nextBirthdayAge, 34);
+      expect(formatAgeResult(birthday), '34 years, 0 months, 0 days');
+
+      final dayBefore = calculateAge(birth, asOf: DateTime.utc(2024, 5, 14));
+      expect(dayBefore.years, 33);
+      expect(dayBefore.months, 11);
+      expect(dayBefore.days, 29);
+      expect(dayBefore.totalDays, 12418);
+      expect(dayBefore.isBirthdayToday, isFalse);
+      expect(dayBefore.daysUntilNextBirthday, 1);
+      expect(dayBefore.nextBirthdayAge, 34);
+
+      final dayAfter = calculateAge(birth, asOf: DateTime.utc(2024, 6, 16));
+      expect(dayAfter.years, 34);
+      expect(dayAfter.months, 1);
+      expect(dayAfter.days, 1);
+      expect(dayAfter.nextBirthday, DateTime.utc(2025, 5, 15));
+      expect(dayAfter.daysUntilNextBirthday, 333);
+      expect(dayAfter.nextBirthdayAge, 35);
+
+      final monthEnd = calculateAge(
+        DateTime.utc(2000, 1, 31),
+        asOf: DateTime.utc(2000, 3, 1),
+      );
+      expect(monthEnd.years, 0);
+      expect(monthEnd.months, 1);
+      expect(monthEnd.days, 1);
+
+      final leap = calculateAge(
+        DateTime.utc(2000, 2, 29),
+        asOf: DateTime.utc(2023, 2, 28),
+      );
+      expect(leap.years, 23);
+      expect(leap.months, 0);
+      expect(leap.days, 0);
+      expect(leap.isBirthdayToday, isTrue);
+      final leapAfter = calculateAge(
+        DateTime.utc(2000, 2, 29),
+        asOf: DateTime.utc(2023, 3, 1),
+      );
+      expect(leapAfter.years, 23);
+      expect(leapAfter.months, 0);
+      expect(leapAfter.days, 1);
+      expect(leapAfter.nextBirthday, DateTime.utc(2024, 2, 29));
+      expect(leapAfter.daysUntilNextBirthday, 365);
+      expect(leapAfter.nextBirthdayAge, 24);
+
+      expect(
+        () => calculateAge(birth, asOf: DateTime.utc(1990, 5, 14)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Base62 Encoder/Decoder', () {
+    test('encodes and decodes BigInt values and bytes', () {
+      expect(base62Alphabet.length, 62);
+      expect(base62EncodeBigInt(BigInt.zero), '0');
+      expect(base62EncodeBigInt(BigInt.one), '1');
+      expect(base62EncodeBigInt(BigInt.from(10)), 'A');
+      expect(base62EncodeBigInt(BigInt.from(35)), 'Z');
+      expect(base62EncodeBigInt(BigInt.from(36)), 'a');
+      expect(base62EncodeBigInt(BigInt.from(61)), 'z');
+      expect(base62EncodeBigInt(BigInt.from(62)), '10');
+      expect(base62EncodeBigInt(BigInt.from(3843)), 'zz');
+      expect(base62EncodeBigInt(BigInt.from(3844)), '100');
+      expect(base62DecodeBigInt('zz'), BigInt.from(3843));
+      expect(base62DecodeBigInt(' 1 0 '), BigInt.from(62));
+      expect(() => base62EncodeBigInt(BigInt.from(-1)), throwsArgumentError);
+      expect(() => base62DecodeBigInt(''), throwsFormatException);
+      expect(() => base62DecodeBigInt('abc?'), throwsFormatException);
+      expect(() => base62DecodeBigInt('é'), throwsFormatException);
+
+      expect(base62Encode(const []), '');
+      expect(base62Decode(''), isEmpty);
+      expect(base62Encode(const [0, 0]), '00');
+      expect(base62Decode('00'), [0, 0]);
+      expect(base62Encode(const [0, 0, 1]), '001');
+      expect(base62Decode('001'), [0, 0, 1]);
+      const bytes = [0, 1, 255, 10, 128];
+      expect(base62Decode(base62Encode(bytes)), bytes);
+      const text = 'Hello world!';
+      expect(utf8.decode(base62Decode(base62Encode(utf8.encode(text)))), text);
+      expect(() => base62Decode('abc?'), throwsFormatException);
+    });
+  });
+
+  group('ULID Generator', () {
+    test('generates canonically formatted sortable ULIDs', () {
+      expect(ulidAlphabet.length, 32);
+      expect(ulidAlphabet.contains('I'), isFalse);
+      expect(ulidAlphabet.contains('L'), isFalse);
+      expect(ulidAlphabet.contains('O'), isFalse);
+      expect(ulidAlphabet.contains('U'), isFalse);
+
+      final fixed = DateTime.utc(2024, 1, 2, 3, 4, 5, 678);
+      final generated = generateUlid(timestamp: fixed);
+      expect(generated.length, 26);
+      expect(
+        generated.runes.every(
+          (rune) => ulidAlphabet.contains(String.fromCharCode(rune)),
+        ),
+        isTrue,
+      );
+      expect('01234567'.contains(generated[0]), isTrue);
+      final parsed = parseUlid(generated);
+      expect(parsed.ulid, generated);
+      expect(parsed.timestamp, fixed);
+      expect(parsed.randomness.length, 16);
+      expect(
+        parsed.report,
+        contains('Timestamp (ms): ${fixed.millisecondsSinceEpoch}'),
+      );
+
+      final later = generateUlid(
+        timestamp: fixed.add(const Duration(seconds: 1)),
+      );
+      expect(generated.compareTo(later), lessThan(0));
+      final batch = List.generate(50, (_) => generateUlid(timestamp: fixed));
+      expect(batch.toSet().length, 50);
+      expect(
+        () => generateUlid(
+          timestamp: DateTime.fromMillisecondsSinceEpoch(-1, isUtc: true),
+        ),
+        throwsRangeError,
+      );
+    });
+
+    test('parses known ULIDs and validates malformed input', () {
+      const sample = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+      final info = parseUlid(sample);
+      expect(info.timestampMs, 1469922850259);
+      expect(info.timestamp, DateTime.utc(2016, 7, 30, 23, 54, 10, 259));
+      expect(info.timestamp.toIso8601String(), '2016-07-30T23:54:10.259Z');
+      expect(info.randomness, 'TSV4RRFFQ69G5FAV');
+      expect(info.ulid, sample);
+      expect(
+        parseUlid('  ${sample.toLowerCase()} ').timestampMs,
+        1469922850259,
+      );
+      expect(() => parseUlid(''), throwsFormatException);
+      expect(() => parseUlid(sample.substring(0, 25)), throwsFormatException);
+      expect(() => parseUlid('${sample}0'), throwsFormatException);
+      expect(
+        () => parseUlid('01ARZ3NDEKTSV4RRFFQ69G5FAI'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseUlid('Z1ARZ3NDEKTSV4RRFFQ69G5FAV'),
+        throwsFormatException,
+      );
     });
   });
 }

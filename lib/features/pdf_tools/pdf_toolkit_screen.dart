@@ -2383,6 +2383,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.removeTextPages:
       case PdfToolId.extractTextPages:
+      case PdfToolId.splitByText:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2391,9 +2392,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Text or pattern',
-                helperText: tool == PdfToolId.removeTextPages
-                    ? 'Every page whose text matches will be removed from the PDF.'
-                    : 'Only pages whose text matches will be kept in the new PDF.',
+                helperText: switch (tool) {
+                  PdfToolId.removeTextPages =>
+                    'Every page whose text matches will be removed from the PDF.',
+                  PdfToolId.extractTextPages =>
+                    'Only pages whose text matches will be kept in the new PDF.',
+                  _ =>
+                    'Each matching page starts a new PDF segment in the ZIP.',
+                },
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -2960,6 +2966,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.extractTextPages:
         return _pdf.extractPagesMatchingText(
+          _requirePdf(),
+          query: _textPagesQueryController.text,
+          useRegex: _textPagesUseRegex,
+          caseSensitive: _textPagesCaseSensitive,
+          wholeWord: _textPagesWholeWord,
+        );
+      case PdfToolId.splitByText:
+        return _pdf.splitPdfByText(
           _requirePdf(),
           query: _textPagesQueryController.text,
           useRegex: _textPagesUseRegex,
@@ -3842,7 +3856,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           _searchQueryController.text.trim().isNotEmpty;
     }
     if (tool == PdfToolId.removeTextPages ||
-        tool == PdfToolId.extractTextPages) {
+        tool == PdfToolId.extractTextPages ||
+        tool == PdfToolId.splitByText) {
       return _primaryPdf != null &&
           _textPagesQueryController.text.trim().isNotEmpty;
     }
@@ -3927,6 +3942,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitOddEven => Icons.vertical_split,
       PdfToolId.interleavePdf => Icons.swap_horiz,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
+      PdfToolId.splitByText => Icons.content_cut,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
       PdfToolId.extractTextPages => Icons.filter_list_alt,
@@ -3970,6 +3986,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.splitOddEven => 'Split odd/even pages',
       PdfToolId.interleavePdf => 'Interleave PDFs',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
+      PdfToolId.splitByText => 'Split by text',
       PdfToolId.removeBlankPages => 'Remove blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',
       PdfToolId.extractTextPages => 'Extract matching pages',
