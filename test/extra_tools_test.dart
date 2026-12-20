@@ -21,6 +21,11 @@ import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
 import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
 import 'package:dexor/features/image/core/tools/image_compare.dart';
 import 'package:dexor/features/image/core/tools/barcode_generator.dart';
+import 'package:dexor/features/encoding_tools/cipher/cipher_screen.dart';
+import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.dart';
+import 'package:dexor/features/image/core/tools/image_frame.dart';
+import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -1390,6 +1395,331 @@ a, b > c + d ~ e {
       expect(blackPixels, greaterThan(0));
       expect(
         () => BarcodeGenerator.render('BAD', BarcodeFormat.ean13),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Text Cipher', () {
+    test('supports ROT13, ROT47, Caesar, and Atbash', () {
+      expect(
+        transformCipher('Hello, World!', TextCipherType.rot13),
+        'Uryyb, Jbeyq!',
+      );
+      expect(
+        transformCipher('Uryyb, Jbeyq!', TextCipherType.rot13),
+        'Hello, World!',
+      );
+      expect(transformCipher('Hello', TextCipherType.rot47), 'w6==@');
+      expect(transformCipher('w6==@', TextCipherType.rot47), 'Hello');
+      expect(transformCipher('Abc é', TextCipherType.rot47), 'p34 é');
+
+      expect(
+        transformCipher('Hello, World!', TextCipherType.caesar, shift: 3),
+        'Khoor, Zruog!',
+      );
+      expect(
+        transformCipher(
+          'Khoor, Zruog!',
+          TextCipherType.caesar,
+          shift: 3,
+          decode: true,
+        ),
+        'Hello, World!',
+      );
+      expect(transformCipher('abc', TextCipherType.caesar, shift: 29), 'def');
+      expect(transformCipher('abc', TextCipherType.caesar, shift: -1), 'zab');
+      expect(
+        transformCipher('Hello, World!', TextCipherType.atbash),
+        'Svool, Dliow!',
+      );
+      expect(
+        transformCipher('Svool, Dliow!', TextCipherType.atbash),
+        'Hello, World!',
+      );
+    });
+  });
+
+  group('Data Extractor', () {
+    const text = '''
+Contact ada@example.com or grace@sub.example.org.
+Visit https://dexor.app/docs?x=1. Also http://www.example.org/path,
+IPs: 192.168.1.10, 999.1.2.3, 010.0.0.1, and 8.8.8.8.
+UUID: 550e8400-e29b-41d4-a716-446655440000 (repeat 550e8400-e29b-41d4-a716-446655440000)
+Colors: #fff, #3B82F6, #1234567.
+''';
+
+    test('extracts emails, URLs, domains, IPs, UUIDs, and hex colors', () {
+      final data = extractData(text);
+      expect(data.emails, ['ada@example.com', 'grace@sub.example.org']);
+      expect(data.urls, [
+        'https://dexor.app/docs?x=1',
+        'http://www.example.org/path',
+      ]);
+      expect(data.domains, [
+        'example.com',
+        'sub.example.org',
+        'dexor.app',
+        'example.org',
+      ]);
+      expect(data.ipv4, ['192.168.1.10', '8.8.8.8']);
+      expect(data.uuids, ['550e8400-e29b-41d4-a716-446655440000']);
+      expect(data.hexColors, ['#fff', '#3B82F6']);
+      expect(data.total, 13);
+      expect(data.isEmpty, isFalse);
+      final report = data.asText();
+      expect(report, contains('Emails (2)'));
+      expect(report, contains('IPv4 addresses (2)'));
+      expect(report, contains('#3B82F6'));
+    });
+
+    test('handles IP URLs, empty text, and deduplication', () {
+      final data = extractData(
+        'http://10.0.0.1:8080/api and http://10.0.0.1:8080/api '
+        'then mail a@b.co and a@b.co #abc #abc',
+      );
+      expect(data.urls, ['http://10.0.0.1:8080/api']);
+      expect(data.ipv4, ['10.0.0.1']);
+      expect(data.domains, ['b.co']);
+      expect(data.emails, ['a@b.co']);
+      expect(data.hexColors, ['#abc']);
+      final empty = extractData('nothing to extract here');
+      expect(empty.isEmpty, isTrue);
+      expect(empty.total, 0);
+      expect(empty.asText(), '');
+    });
+  });
+
+  group('Image Frame', () {
+    img.Image blackImage(int width, int height) {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(0, 0, 0));
+      return image;
+    }
+
+    test('adds borders and rounds corners', () {
+      final framed = ImageFrame.apply(
+        blackImage(10, 10),
+        borderWidth: 5,
+        red: 255,
+        green: 0,
+        blue: 0,
+      );
+      expect(framed.width, 20);
+      expect(framed.height, 20);
+      final corner = framed.getPixel(0, 0);
+      expect([corner.r, corner.g, corner.b, corner.a], [255, 0, 0, 255]);
+      final center = framed.getPixel(5, 5);
+      expect([center.r, center.g, center.b], [0, 0, 0]);
+      final edge = framed.getPixel(14, 14);
+      expect([edge.r, edge.g, edge.b], [0, 0, 0]);
+
+      final rounded = ImageFrame.apply(
+        blackImage(10, 10),
+        borderWidth: 0,
+        cornerRadius: 5,
+      );
+      expect(rounded.width, 10);
+      expect(rounded.getPixel(0, 0).a, 0);
+      expect(rounded.getPixel(5, 5).a, 255);
+
+      expect(
+        () => ImageFrame.apply(blackImage(10, 10), borderWidth: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageFrame.apply(blackImage(10, 10), red: 300),
+        throwsArgumentError,
+      );
+    });
+
+    test('processes PNG/JPG bytes and rejects invalid images', () {
+      final pngBytes = Uint8List.fromList(img.encodePng(blackImage(8, 8)));
+      final png = ImageFrame.applyBytes(
+        pngBytes,
+        borderWidth: 4,
+        red: 10,
+        green: 20,
+        blue: 30,
+        cornerRadius: 6,
+        outputFormat: 'png',
+      );
+      final decodedPng = img.decodePng(png);
+      expect(decodedPng?.width, 16);
+      expect(decodedPng?.getPixel(0, 0).a, 0);
+      final jpg = ImageFrame.applyBytes(
+        pngBytes,
+        borderWidth: 4,
+        cornerRadius: 6,
+        outputFormat: 'jpg',
+      );
+      final decodedJpg = img.decodeJpg(jpg);
+      expect(decodedJpg?.width, 16);
+      expect(
+        () => ImageFrame.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          borderWidth: 4,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('HTML Formatter', () {
+    test('formats nested HTML, inline content, comments, and raw blocks', () {
+      expect(formatHtmlText('<div><p>Hello <b>world</b></p></div>'), '''
+<div>
+  <p>
+    Hello <b>world</b>
+  </p>
+</div>''');
+      expect(
+        formatHtmlText(
+          '<!DOCTYPE html><html><head><title>Dexor</title>'
+          '<meta charset="utf-8"></head><body class="main">'
+          '<!-- intro --><img src="a.png" alt="a > b"></body></html>',
+        ),
+        '''
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Dexor</title>
+    <meta charset="utf-8">
+  </head>
+  <body class="main">
+    <!-- intro -->
+    <img src="a.png" alt="a > b">
+  </body>
+</html>''',
+      );
+      expect(formatHtmlText('<script>if (a < b) { log("ok"); }</script>'), '''
+<script>
+  if (a < b) { log("ok"); }
+</script>''');
+      expect(
+        formatHtmlText('<p>Hello <b>world</b> and <i>friends</i></p>'),
+        '<p>\n  Hello <b>world</b> and <i>friends</i>\n</p>',
+      );
+      expect(formatHtmlText('   '), '');
+      expect(
+        formatHtmlText('<input   disabled   class = "a b" />'),
+        '<input disabled class="a b">',
+      );
+    });
+
+    test('minifies HTML while preserving meaningful inline spacing', () {
+      const source = '''
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Dexor</title>
+  </head>
+  <body>
+    <p>Hello <b>world</b></p>
+    <!-- comment -->
+    <span>a</span> <span>b</span>
+    <img src="a.png" alt="a > b">
+  </body>
+</html>
+''';
+      expect(
+        formatHtmlText(source, minify: true),
+        '<!DOCTYPE html><html><head><title>Dexor</title></head><body>'
+        '<p>Hello <b>world</b></p>'
+        '<span>a</span> <span>b</span> '
+        '<img src="a.png" alt="a > b"></body></html>',
+      );
+      expect(
+        formatHtmlText('<script>let x = 1;\n</script>', minify: true),
+        '<script>let x = 1;\n</script>',
+      );
+      expect(formatHtmlText('  \n  ', minify: true), '');
+    });
+
+    test('rejects malformed HTML', () {
+      expect(() => formatHtmlText('<!-- unclosed'), throwsFormatException);
+      expect(() => formatHtmlText('<div class="x>'), throwsFormatException);
+      expect(() => formatHtmlText('<script>let x = 1;'), throwsFormatException);
+      expect(() => formatHtmlText('</>'), throwsFormatException);
+      expect(() => formatHtmlText('<div><p>x</div>'), isNot(throwsA(anything)));
+    });
+  });
+
+  group('JSONPath Tester', () {
+    const document = '''
+{
+  "store": {
+    "book": [
+      {"title": "A", "price": 8, "author": {"name": "Ann"}},
+      {"title": "B", "price": 15, "author": {"name": "Bob"}},
+      {"title": "C", "price": 5, "author": {"name": "Cat"}}
+    ],
+    "bicycle": {"color": "red", "price": 20}
+  },
+  "ids": [10, 20, 30]
+}
+''';
+    final root = jsonDecode(document);
+
+    test('queries properties, indexes, slices, wildcards, and unions', () {
+      expect(jsonPathQuery(root, r'$.store.book[*].title'), ['A', 'B', 'C']);
+      expect(jsonPathQuery(root, r'$.store.book[0].title'), ['A']);
+      expect(jsonPathQuery(root, r'$.store.book[-1].title'), ['C']);
+      expect(jsonPathQuery(root, r'$.ids[1:3]'), [20, 30]);
+      expect(jsonPathQuery(root, r'$.ids[-2:]'), [20, 30]);
+      expect(jsonPathQuery(root, r'$.ids[0,2]'), [10, 30]);
+      expect(jsonPathQuery(root, r'$["store"]["bicycle"]["color"]'), ['red']);
+      expect(jsonPathQuery(root, r"$['store']['bicycle']['color']"), ['red']);
+      expect(jsonPathQuery(root, r'$.store.bicycle.*'), ['red', 20]);
+      expect(jsonPathQuery(root, r'$.missing'), isEmpty);
+      expect(jsonPathQuery(root, r'$'), [root]);
+    });
+
+    test('evaluates recursive descent, filters, and paths', () {
+      expect(jsonPathQuery(root, r'$..price'), [8, 15, 5, 20]);
+      expect(jsonPathQuery(root, r'$.store.book[?(@.price > 7)].title'), [
+        'A',
+        'B',
+      ]);
+      expect(
+        jsonPathQuery(root, r"$.store.book[?(@.author.name == 'Bob')].title"),
+        ['B'],
+      );
+      expect(jsonPathQuery(root, r'$.store.book[?(@.title)].title'), [
+        'A',
+        'B',
+        'C',
+      ]);
+      expect(jsonPathQuery(root, r'$.store.book[?(@.price != 15)].title'), [
+        'A',
+        'C',
+      ]);
+      final matches = jsonPathMatches(root, r'$.ids[*]');
+      expect(matches.map((match) => match.path).toList(), [
+        r'$.ids[0]',
+        r'$.ids[1]',
+        r'$.ids[2]',
+      ]);
+      expect(matches.map((match) => match.value).toList(), [10, 20, 30]);
+      expect(jsonPathQuery(root, r'$..title'), ['A', 'B', 'C']);
+    });
+
+    test('rejects malformed JSONPath expressions', () {
+      expect(() => jsonPathQuery(root, ''), throwsFormatException);
+      expect(() => jsonPathQuery(root, 'store.book'), throwsFormatException);
+      expect(() => jsonPathQuery(root, r'$.'), throwsFormatException);
+      expect(() => jsonPathQuery(root, r'$.store['), throwsFormatException);
+      expect(
+        () => jsonPathQuery(root, r'$.store.book[?(@.price >)]'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonPathQuery(root, r'$.store.book[?(@.price = 5)]'),
+        throwsFormatException,
+      );
+      expect(() => jsonPathQuery(root, r'$[abc]'), throwsFormatException);
+      expect(
+        () => jsonPathQuery(root, r'$.store.book[0,abc]'),
         throwsFormatException,
       );
     });

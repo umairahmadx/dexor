@@ -25,6 +25,11 @@ import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_scree
 import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
 import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
 import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
+import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.dart';
+import 'package:dexor/features/image/image_frame/image_frame_screen.dart';
+import 'package:dexor/features/encoding_tools/cipher/cipher_screen.dart';
 import 'package:dexor/features/image/image_compare/image_compare_screen.dart';
 import 'package:dexor/features/image/barcode_generator/barcode_generator_screen.dart';
 import 'package:dexor/features/security/totp/totp_screen.dart';
@@ -96,6 +101,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/html-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlFormatterScreen(),
+      );
+    }
+
+    if (name == '/dev/jsonpath') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonPathScreen(),
+      );
+    }
+
+    if (name == '/text/extract') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DataExtractorScreen(),
+      );
+    }
+
+    if (name == '/image/border') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageFrameScreen(),
+      );
+    }
+
+    if (name == '/encode/cipher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextCipherScreen(),
       );
     }
 

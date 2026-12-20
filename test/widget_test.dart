@@ -27,6 +27,11 @@ import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
 import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
 import 'package:dexor/features/image/image_compare/image_compare_screen.dart';
 import 'package:dexor/features/image/barcode_generator/barcode_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/cipher/cipher_screen.dart';
+import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.dart';
+import 'package:dexor/features/image/image_frame/image_frame_screen.dart';
+import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -452,6 +457,36 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: BarcodeGeneratorScreen()));
     expect(find.text('Barcode Generator'), findsAtLeastNWidgets(1));
     expect(find.text('Data to encode'), findsOneWidget);
+  });
+
+  testWidgets('Cipher, data extractor, image frame, HTML, JSONPath render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: TextCipherScreen()));
+    expect(find.text('Text Cipher'), findsAtLeastNWidgets(1));
+    expect(find.text('Plain input'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: DataExtractorScreen()));
+    expect(find.text('Data Extractor'), findsAtLeastNWidgets(1));
+    expect(find.text('Text input'), findsOneWidget);
+    expect(find.text('Extracted data'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImageFrameScreen()));
+    expect(find.text('Image Border & Corners'), findsAtLeastNWidgets(1));
+    expect(find.text('Border color (hex)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: HtmlFormatterScreen()));
+    expect(find.text('HTML Formatter'), findsAtLeastNWidgets(1));
+    expect(find.text('HTML input'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: JsonPathScreen()));
+    expect(find.text('JSONPath Tester'), findsAtLeastNWidgets(1));
+    expect(find.text('JSONPath expression'), findsOneWidget);
+    expect(find.text('JSON input'), findsOneWidget);
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (

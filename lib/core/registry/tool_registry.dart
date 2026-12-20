@@ -65,6 +65,24 @@ class ToolRegistry {
       ['css', 'format', 'minify', 'beautify', 'stylesheet'],
     ),
     _tool(
+      'html-formatter',
+      'HTML Formatter',
+      'Format and minify HTML with indentation, attribute cleanup, and validation.',
+      Icons.html,
+      'Dev Tools',
+      '/dev/html-formatter',
+      ['html', 'format', 'minify', 'beautify', 'markup'],
+    ),
+    _tool(
+      'jsonpath',
+      'JSONPath Tester',
+      'Query JSON with JSONPath expressions, filters, wildcards, and recursive descent.',
+      Icons.alt_route,
+      'Dev Tools',
+      '/dev/jsonpath',
+      ['jsonpath', 'json', 'query', 'filter', 'extract'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -245,6 +263,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/lines',
       ['lines', 'sort', 'dedupe', 'unique', 'text'],
+    ),
+    _tool(
+      'data-extractor',
+      'Data Extractor',
+      'Extract emails, URLs, domains, IPv4 addresses, UUIDs, and hex colors from text.',
+      Icons.find_in_page_outlined,
+      'Text / Data',
+      '/text/extract',
+      ['extract', 'emails', 'urls', 'domains', 'ipv4', 'uuid', 'hex', 'regex'],
     ),
     _tool(
       'unicode',
@@ -487,6 +514,16 @@ class ToolRegistry {
       'Image',
       '/image/barcode',
       ['barcode', 'code39', 'ean13', 'generator', 'png'],
+    ),
+
+    _tool(
+      'image-frame',
+      'Image Border & Corners',
+      'Add solid borders and rounded corners to images with custom colors.',
+      Icons.border_outer,
+      'Image',
+      '/image/border',
+      ['image', 'border', 'frame', 'rounded', 'corners', 'padding'],
     ),
 
     // PDF tools.
@@ -786,6 +823,16 @@ class ToolRegistry {
       'Encoding',
       '/encode/base32',
       ['base32', 'encode', 'decode', 'rfc4648'],
+    ),
+
+    _tool(
+      'cipher',
+      'Text Cipher',
+      'Encode or decode text with ROT13, ROT47, Caesar shift, and Atbash ciphers.',
+      Icons.enhanced_encryption_outlined,
+      'Encoding',
+      '/encode/cipher',
+      ['cipher', 'rot13', 'rot47', 'caesar', 'atbash', 'encode', 'decode'],
     ),
 
     // Colors.
