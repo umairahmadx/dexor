@@ -2264,6 +2264,22 @@ class PdfOperationsService {
     );
   }
 
+  /// Flattens form fields while preserving annotations as editable markup.
+  Future<PdfOperationResult> flattenForms(PdfPickedFile file) async {
+    final document = _openDocument(file);
+    final count = document.form.fields.count;
+    if (count > 0) {
+      document.form.flattenAllFields();
+    }
+    return _saveSyncfusion(
+      document,
+      'flatten_forms',
+      message: count == 0
+          ? 'No form fields were found to flatten.'
+          : 'Flattened $count form field(s); annotations were left editable.',
+    );
+  }
+
   Future<PdfOperationResult> flattenAnnotations(PdfPickedFile file) async {
     final document = _openDocument(file);
     final noteFont = sf.PdfStandardFont(sf.PdfFontFamily.helvetica, 8);

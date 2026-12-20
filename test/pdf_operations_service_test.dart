@@ -907,6 +907,37 @@ void main() {
     expect(text, isNot(contains('No. 5/3')));
   });
 
+  test(
+    'flattens form fields only while keeping annotations editable',
+    () async {
+      final input = _picked('form.pdf', _formPdf());
+      final filled = await service.fillForm(
+        file: input,
+        values: const {'full_name': 'Ada Lovelace'},
+        flattenAfterFill: false,
+      );
+      final annotated = await service.annotatePdf(
+        file: _picked('form.pdf', filled.bytes),
+        note: 'Keep this markup',
+        placement: const PdfPlacement(
+          pageIndex: 0,
+          bounds: Rect.fromLTWH(50, 80, 120, 20),
+        ),
+        type: PdfAnnotationType.highlight,
+      );
+      final before = _picked('form.pdf', annotated.bytes);
+      expect(service.listFormFields(before), isNotEmpty);
+      expect(service.listAnnotations(before).length, 1);
+
+      final result = await service.flattenForms(before);
+      expect(result.message, contains('Flattened 1 form field'));
+      final after = _picked('form.pdf', result.bytes);
+      expect(service.listFormFields(after), isEmpty);
+      expect(service.listAnnotations(after).length, 1);
+      expect(await service.extractText(after), contains('Ada Lovelace'));
+    },
+  );
+
   test('flattens annotations while keeping form fields editable', () async {
     final input = _picked('form.pdf', _formPdf());
     final annotated = await service.annotatePdf(

@@ -20,6 +20,15 @@ class ToolRegistry {
       ['json', 'format', 'minify', 'validate'],
     ),
     _tool(
+      'xml-formatter',
+      'XML Formatter',
+      'Format, minify, and validate XML with tag balancing checks.',
+      Icons.code,
+      'Dev Tools',
+      '/dev/xml-formatter',
+      ['xml', 'format', 'minify', 'validate', 'pretty'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -367,6 +376,25 @@ class ToolRegistry {
       ['favicon', 'icon', 'app', 'png', 'ico', 'manifest'],
     ),
 
+    _tool(
+      'image-collage',
+      'Image Collage',
+      'Combine multiple images into a grid collage with spacing and background controls.',
+      Icons.collections_outlined,
+      'Image',
+      '/image/collage',
+      ['collage', 'grid', 'combine', 'images', 'layout', 'contact sheet'],
+    ),
+    _tool(
+      'image-blur',
+      'Image Blur & Pixelate',
+      'Pixelate or blur images for quick privacy redaction.',
+      Icons.blur_on,
+      'Image',
+      '/image/blur',
+      ['blur', 'pixelate', 'privacy', 'redact', 'mosaic'],
+    ),
+
     // PDF tools.
     _tool(
       'pdf-toolkit',
@@ -624,6 +652,16 @@ class ToolRegistry {
       'Encoding',
       '/encode/binary',
       ['binary', 'bit', 'base2'],
+    ),
+
+    _tool(
+      'number-base',
+      'Number Base Converter',
+      'Convert numbers between binary, octal, decimal, hex, and bases 2–36.',
+      Icons.numbers,
+      'Encoding',
+      '/encode/number-base',
+      ['base', 'binary', 'octal', 'decimal', 'hex', 'radix', 'convert'],
     ),
 
     // Colors.

@@ -54,6 +54,7 @@ enum PdfToolId {
   metadata,
   compare,
   flatten,
+  flattenForms,
   flattenAnnotations,
   bookmarks,
   autoBookmarks,
@@ -800,6 +801,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Flatten forms and annotations.',
     section: PdfToolkitSection.forms,
     tags: ['flatten'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.flattenForms,
+    label: 'Flatten Forms',
+    description:
+        'Flatten form fields into page content while leaving annotations editable.',
+    section: PdfToolkitSection.forms,
+    tags: ['form', 'flatten', 'fields', 'lock'],
   ),
   PdfToolkitTool(
     id: PdfToolId.flattenAnnotations,

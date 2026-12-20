@@ -4,6 +4,10 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_models/model_generator.dart';
+import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_collage.dart';
+import 'package:dexor/features/image/core/tools/image_privacy.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -391,6 +395,181 @@ void main() {
       expect(names, isNot(contains('favicon.ico')));
       expect(
         () => FaviconGenerator.generateZip(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('XML formatter', () {
+    const xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<catalog   version="1" >
+  <!-- items -->
+  <item id="1"  name="A &amp; B">
+    <title>  First  </title>
+    <empty />
+  </item>
+  <item id='2'><title>Second</title></item>
+</catalog>''';
+
+    test('formats XML with indentation and normalized tags', () {
+      final formatted = formatXml(xml);
+      final lines = formatted.split('\n');
+      expect(lines, [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<catalog version="1">',
+        '  <!-- items -->',
+        '  <item id="1" name="A &amp; B">',
+        '    <title>First</title>',
+        '    <empty/>',
+        '  </item>',
+        "  <item id='2'>",
+        '    <title>Second</title>',
+        '  </item>',
+        '</catalog>',
+      ]);
+      expect(formatXml('   '), '');
+      const cdata = '<root><![CDATA[a < b && c > d]]></root>';
+      expect(formatXml(cdata), '<root>\n  <![CDATA[a < b && c > d]]>\n</root>');
+    });
+
+    test('minifies XML and validates balanced tags', () {
+      final minified = minifyXml(xml);
+      expect(
+        minified,
+        '<?xml version="1.0" encoding="UTF-8"?><catalog version="1"><!-- items --><item id="1" name="A &amp; B"><title>First</title><empty/></item><item id=\'2\'><title>Second</title></item></catalog>',
+      );
+      expect(minifyXml('   '), '');
+      expect(() => formatXml('<a><b></a></b>'), throwsFormatException);
+      expect(() => formatXml('<a><b></a>'), throwsFormatException);
+      expect(() => formatXml('<a>'), throwsFormatException);
+      expect(() => formatXml('<!-- open'), throwsFormatException);
+      expect(() => formatXml('<>text</>'), throwsFormatException);
+      expect(() => minifyXml('<a x="1>'), throwsFormatException);
+    });
+  });
+
+  group('Number base converter', () {
+    test('converts between bases with big integers and prefixes', () {
+      expect(convertBase('255', fromBase: 10, toBase: 16), 'FF');
+      expect(convertBase('0xFF', fromBase: 16, toBase: 10), '255');
+      expect(convertBase('-1010', fromBase: 2, toBase: 10), '-10');
+      expect(convertBase('zz', fromBase: 36, toBase: 10), '1295');
+      expect(convertBase('10', fromBase: 10, toBase: 2), '1010');
+      expect(
+        convertBase('FFFFFFFFFFFFFFFFFFFFFFFF', fromBase: 16, toBase: 10),
+        '79228162514264337593543950335',
+      );
+      expect(convertToCommonBases('255', fromBase: 10), {
+        2: '11111111',
+        8: '377',
+        10: '255',
+        16: 'FF',
+      });
+    });
+
+    test('rejects invalid digits, empty input, and invalid bases', () {
+      expect(
+        () => convertBase('2', fromBase: 2, toBase: 10),
+        throwsFormatException,
+      );
+      expect(
+        () => convertBase('', fromBase: 10, toBase: 2),
+        throwsFormatException,
+      );
+      expect(
+        () => convertBase('10', fromBase: 1, toBase: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertBase('10', fromBase: 10, toBase: 37),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image collage', () {
+    img.Image solid(int width, int height, int r, int g, int b) {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(r, g, b));
+      return image;
+    }
+
+    test('builds grid collage with spacing, background, and aspect fit', () {
+      final collage = ImageCollage.build(
+        [
+          solid(100, 50, 200, 20, 20),
+          solid(50, 100, 20, 20, 200),
+          solid(100, 100, 20, 200, 20),
+        ],
+        columns: 2,
+        spacing: 10,
+        cellSize: 100,
+        background: img.ColorRgb8(0, 0, 0),
+      );
+      expect(collage.width, 230);
+      expect(collage.height, 230);
+      final background = collage.getPixel(1, 1);
+      expect(background.r, 0);
+      // First cell starts at (10, 10), a 100x50 image is centered vertically.
+      expect(collage.getPixel(10, 10).r, 0);
+      final first = collage.getPixel(60, 60);
+      expect(first.r, 200);
+      expect(first.g, 20);
+      // Second cell starts at x=120; a 50x100 image is centered horizontally.
+      final second = collage.getPixel(145, 20);
+      expect(second.b, 200);
+      expect(second.r, 20);
+      // Third image begins on the second row.
+      final third = collage.getPixel(60, 170);
+      expect(third.g, 200);
+    });
+
+    test('rejects empty image lists', () {
+      expect(() => ImageCollage.build([]), throwsArgumentError);
+    });
+  });
+
+  group('Image blur and pixelate', () {
+    test('pixelates blocks using average color', () {
+      final image = img.Image(width: 4, height: 4);
+      img.fill(image, color: img.ColorRgb8(0, 0, 0));
+      image.setPixelRgb(0, 0, 100, 100, 100);
+      final pixelated = ImagePrivacy.pixelate(image, blockSize: 2);
+      expect(pixelated.getPixel(0, 0).r, 25);
+      expect(pixelated.getPixel(1, 1).r, 25);
+      expect(pixelated.getPixel(2, 2).r, 0);
+    });
+
+    test('applies box blur with clamped edges', () {
+      final image = img.Image(width: 5, height: 1);
+      img.fill(image, color: img.ColorRgb8(0, 0, 0));
+      image.setPixelRgb(2, 0, 100, 100, 100);
+      final blurred = ImagePrivacy.blur(image, radius: 1);
+      final values = [
+        for (var x = 0; x < 5; x++) blurred.getPixel(x, 0).r.toInt(),
+      ];
+      expect(values, [0, 33, 33, 33, 0]);
+    });
+
+    test('processes bytes and rejects invalid images', () {
+      final image = img.Image(width: 8, height: 8);
+      img.fill(image, color: img.ColorRgb8(40, 80, 120));
+      final bytes = Uint8List.fromList(img.encodePng(image));
+      final png = ImagePrivacy.applyBytes(
+        bytes,
+        mode: ImageObscureMode.pixelate,
+        strength: 4,
+        outputFormat: 'png',
+      );
+      expect(img.decodePng(png)?.width, 8);
+      final jpg = ImagePrivacy.applyBytes(
+        bytes,
+        mode: ImageObscureMode.blur,
+        strength: 2,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImagePrivacy.applyBytes(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });

@@ -2243,6 +2243,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return const Text(
           'Flattening burns form fields and annotations into the page content.',
         );
+      case PdfToolId.flattenForms:
+        return const Text(
+          'Flattens form field values into the page content while leaving annotations editable.',
+        );
       case PdfToolId.flattenAnnotations:
         return const Text(
           'Burns comments, markup, and notes into page content while keeping form fields editable.',
@@ -3012,6 +3016,8 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.flatten:
         return _pdf.flattenPdf(_requirePdf());
+      case PdfToolId.flattenForms:
+        return _pdf.flattenForms(_requirePdf());
       case PdfToolId.flattenAnnotations:
         return _pdf.flattenAnnotations(_requirePdf());
       case PdfToolId.viewer:
@@ -3743,6 +3749,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.insertPdf => Icons.playlist_add,
       PdfToolId.addLink => Icons.link,
       PdfToolId.pdfA => Icons.verified_outlined,
+      PdfToolId.flattenForms => Icons.check_box_outlined,
       PdfToolId.flattenAnnotations => Icons.auto_fix_high,
       _ => Icons.play_arrow,
     };
@@ -3778,6 +3785,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.insertPdf => 'Insert pages',
       PdfToolId.addLink => 'Add link',
       PdfToolId.pdfA => 'Export PDF/A',
+      PdfToolId.flattenForms => 'Flatten forms',
       PdfToolId.flattenAnnotations => 'Flatten annotations',
       PdfToolId.pickShare => 'Ready',
       _ => 'Run ${toolForId(tool).label}',

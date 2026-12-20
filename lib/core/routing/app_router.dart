@@ -20,6 +20,10 @@ import 'package:dexor/features/developer_tools/jwt_decoder/jwt_decoder_screen.da
 import 'package:dexor/features/developer_tools/yaml_to_json/yaml_to_json_screen.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_models/json_to_models_screen.dart';
+import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
+import 'package:dexor/features/image/image_collage/image_collage_screen.dart';
+import 'package:dexor/features/image/image_blur/image_blur_screen.dart';
 import 'package:dexor/features/text_data/token_generator/token_generator_screen.dart';
 import 'package:dexor/features/image/color_picker/color_picker_screen.dart';
 import 'package:dexor/features/image/image_resizer/image_resizer_screen.dart';
@@ -198,6 +202,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const JsonToModelsScreen(),
+      );
+    }
+
+    if (name == '/dev/xml-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const XmlFormatterScreen(),
+      );
+    }
+
+    if (name == '/encode/number-base') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NumberBaseConverterScreen(),
+      );
+    }
+
+    if (name == '/image/collage') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageCollageScreen(),
+      );
+    }
+
+    if (name == '/image/blur') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageBlurScreen(),
       );
     }
 

@@ -10,6 +10,10 @@ import 'package:dexor/features/developer_tools/json_to_models/json_to_models_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/number_base/number_base_converter_screen.dart';
+import 'package:dexor/features/image/image_collage/image_collage_screen.dart';
+import 'package:dexor/features/image/image_blur/image_blur_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -314,6 +318,42 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: FaviconGeneratorScreen()));
     expect(find.text('Favicon Generator'), findsAtLeastNWidgets(1));
     expect(find.text('Include favicon.ico'), findsOneWidget);
+  });
+
+  testWidgets('XML, number base, collage, blur, and flatten forms render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: XmlFormatterScreen()));
+    expect(find.text('XML Formatter'), findsAtLeastNWidgets(1));
+    expect(find.text('Input XML'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: NumberBaseConverterScreen()),
+    );
+    expect(find.text('Number Base Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('From base'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImageCollageScreen()));
+    expect(find.text('Image Collage'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick Images'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ImageBlurScreen()));
+    expect(find.text('Image Blur & Pixelate'), findsAtLeastNWidgets(1));
+    expect(find.text('Pick Image'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.flattenForms),
+      ),
+    );
+    expect(
+      find.textContaining('leaving annotations editable'),
+      findsAtLeastNWidgets(1),
+    );
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
