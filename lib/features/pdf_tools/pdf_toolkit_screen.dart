@@ -544,12 +544,16 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             icon: Icon(
               tool == PdfToolId.insertPdf
                   ? Icons.picture_as_pdf_outlined
+                  : tool == PdfToolId.interleavePdf
+                  ? Icons.swap_horiz
                   : Icons.compare_outlined,
             ),
             label: Text(
               _comparePdf == null
                   ? (tool == PdfToolId.insertPdf
                         ? 'Select source PDF'
+                        : tool == PdfToolId.interleavePdf
+                        ? 'Select second PDF'
                         : 'Select compare PDF')
                   : _comparePdf!.name,
             ),
@@ -2335,6 +2339,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
             ),
           ],
         );
+      case PdfToolId.interleavePdf:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Alternates pages from the primary PDF and the second PDF, starting with the primary PDF.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Remaining pages from a longer document are appended at the end. Select the second PDF using the file picker above.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.splitOddEven:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2952,6 +2970,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return _pdf.removeDuplicatePages(_requirePdf());
       case PdfToolId.splitOddEven:
         return _pdf.splitOddEvenPages(_requirePdf());
+      case PdfToolId.interleavePdf:
+        return _pdf.interleavePdfs(
+          _requirePdf(),
+          _comparePdf ??
+              (throw ArgumentError('Select a second PDF to interleave.')),
+        );
       case PdfToolId.rotate:
         return _pdf.rotatePages(
           _requirePdf(),
@@ -3871,7 +3895,9 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   }
 
   bool _needsSecondPdf(PdfToolId tool) =>
-      tool == PdfToolId.compare || tool == PdfToolId.insertPdf;
+      tool == PdfToolId.compare ||
+      tool == PdfToolId.insertPdf ||
+      tool == PdfToolId.interleavePdf;
 
   bool _usesPlacement(PdfToolId tool) {
     return switch (tool) {
@@ -3899,6 +3925,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.resizePages => Icons.aspect_ratio,
       PdfToolId.splitFiles => Icons.call_split,
       PdfToolId.splitOddEven => Icons.vertical_split,
+      PdfToolId.interleavePdf => Icons.swap_horiz,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
       PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
       PdfToolId.removeTextPages => Icons.delete_sweep_outlined,
@@ -3941,6 +3968,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.resizePages => 'Resize pages',
       PdfToolId.splitFiles => 'Split to ZIP',
       PdfToolId.splitOddEven => 'Split odd/even pages',
+      PdfToolId.interleavePdf => 'Interleave PDFs',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
       PdfToolId.removeBlankPages => 'Remove blank pages',
       PdfToolId.removeTextPages => 'Remove matching pages',

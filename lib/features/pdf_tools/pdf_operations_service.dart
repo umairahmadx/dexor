@@ -572,6 +572,38 @@ class PdfOperationsService {
     );
   }
 
+  /// Alternates pages from two PDFs, appending leftovers from the longer one.
+  Future<PdfOperationResult> interleavePdfs(
+    PdfPickedFile primary,
+    PdfPickedFile secondary,
+  ) async {
+    final first = _openDocument(primary);
+    final second = _openDocument(secondary);
+    try {
+      final firstCount = first.pages.count;
+      final secondCount = second.pages.count;
+      if (firstCount == 0 || secondCount == 0) {
+        throw ArgumentError('Both PDFs must contain at least one page.');
+      }
+      final output = sf.PdfDocument();
+      final maxPages = math.max(firstCount, secondCount);
+      for (var index = 0; index < maxPages; index++) {
+        if (index < firstCount) _copyPage(first, output, index);
+        if (index < secondCount) _copyPage(second, output, index);
+      }
+      final result = await _saveSyncfusion(
+        output,
+        'interleave_pdfs',
+        message:
+            'Interleaved $firstCount and $secondCount page(s) into ${firstCount + secondCount} page(s).',
+      );
+      return result;
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  }
+
   Future<PdfOperationResult> splitPdf(
     PdfPickedFile file, {
     required int startPage,

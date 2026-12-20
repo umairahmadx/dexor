@@ -58,6 +58,10 @@ import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
 import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
 import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
 import 'package:dexor/features/colors/color_name/color_name_screen.dart';
+import 'package:dexor/features/converters/unit_converter/unit_converter_screen.dart';
+import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
+import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
+import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -784,6 +788,56 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Split odd/even pages'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Unit, Roman, chunker, MIME lookup, PDF interleave screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: UnitConverterScreen()));
+      expect(find.text('Unit Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Category'), findsOneWidget);
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From'), findsOneWidget);
+      expect(find.text('To'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RomanNumeralsScreen()));
+      expect(find.text('Roman Numeral Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Number (1–3999)'), findsOneWidget);
+      expect(find.text('Roman numeral'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextChunkerScreen()));
+      expect(find.text('Text Chunker'), findsAtLeastNWidgets(1));
+      expect(find.text('Split by'), findsOneWidget);
+      expect(find.text('Chunk size'), findsOneWidget);
+      expect(find.text('Overlap'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Chunks'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MimeTypesScreen()));
+      expect(find.text('MIME Type Lookup'), findsAtLeastNWidgets(1));
+      expect(
+        find.text('Search MIME type, extension, or description'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('MIME type(s)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.interleavePdf),
+        ),
+      );
+      expect(
+        find.textContaining('Alternates pages from the primary PDF'),
+        findsOneWidget,
+      );
+      expect(find.text('Select second PDF'), findsOneWidget);
+      expect(find.text('Interleave PDFs'), findsAtLeastNWidgets(1));
     },
   );
 

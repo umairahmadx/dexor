@@ -262,6 +262,15 @@ class ToolRegistry {
       '/dev/csv-sql',
       ['csv', 'sql', 'insert', 'convert', 'database', 'generate'],
     ),
+    _tool(
+      'mime-types',
+      'MIME Type Lookup',
+      'Search common MIME types by media type, file extension, or description.',
+      Icons.description_outlined,
+      'Dev Tools',
+      '/dev/mime-types',
+      ['mime', 'media type', 'extension', 'file', 'reference', 'lookup'],
+    ),
 
     // Text / data.
     _tool(
@@ -425,6 +434,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/markdown-lint',
       ['markdown', 'lint', 'check', 'style', 'headings', 'quality'],
+    ),
+    _tool(
+      'text-chunker',
+      'Text Chunker',
+      'Split long text into numbered chunks by characters, words, or lines with optional overlap.',
+      Icons.notes,
+      'Text / Data',
+      '/text/chunker',
+      ['chunk', 'split', 'text', 'overlap', 'prompt', 'llm', 'segment'],
     ),
 
     // Image utilities.
@@ -1137,6 +1155,26 @@ class ToolRegistry {
       'Colors',
       '/colors/name',
       ['color', 'name', 'css', 'hex', 'rgb', 'nearest'],
+    ),
+
+    // Converters.
+    _tool(
+      'unit-converter',
+      'Unit Converter',
+      'Convert length, mass, temperature, area, volume, speed, time, storage, pressure, energy, and angle units.',
+      Icons.straighten,
+      'Converters',
+      '/converters/units',
+      ['unit', 'convert', 'length', 'weight', 'temperature', 'volume', 'data'],
+    ),
+    _tool(
+      'roman-numerals',
+      'Roman Numeral Converter',
+      'Convert numbers from 1 to 3999 to Roman numerals and parse Roman numerals back to numbers.',
+      Icons.account_balance_outlined,
+      'Converters',
+      '/converters/roman',
+      ['roman', 'numeral', 'number', 'convert', 'latin', 'date'],
     ),
 
     // Date and time.

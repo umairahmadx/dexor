@@ -1839,6 +1839,42 @@ void main() {
     );
   });
 
+  test('interleaves pages from two PDFs alternating sources', () async {
+    final first = _picked('first.pdf', _samplePdf(['A1', 'A2', 'A3']));
+    final second = _picked('second.pdf', _samplePdf(['B1', 'B2']));
+    final result = await service.interleavePdfs(first, second);
+    expect(result.format, PdfOutputFormat.pdf);
+    expect(
+      result.message,
+      contains('Interleaved 3 and 2 page(s) into 5 page(s).'),
+    );
+    final interleaved = _picked('interleaved.pdf', result.bytes);
+    expect(service.pageCount(interleaved), 5);
+    final text = await service.extractText(interleaved);
+    final markers = ['A1', 'B1', 'A2', 'B2', 'A3'];
+    final positions = markers.map(text.indexOf).toList();
+    expect(positions.every((position) => position >= 0), isTrue);
+    for (var index = 1; index < positions.length; index++) {
+      expect(positions[index], greaterThan(positions[index - 1]));
+    }
+
+    final reversed = await service.interleavePdfs(second, first);
+    final reversedFile = _picked('reversed.pdf', reversed.bytes);
+    expect(service.pageCount(reversedFile), 5);
+    final reversedText = await service.extractText(reversedFile);
+    final reversedMarkers = ['B1', 'A1', 'B2', 'A2', 'A3'];
+    final reversedPositions = reversedMarkers
+        .map(reversedText.indexOf)
+        .toList();
+    expect(reversedPositions.every((position) => position >= 0), isTrue);
+    for (var index = 1; index < reversedPositions.length; index++) {
+      expect(
+        reversedPositions[index],
+        greaterThan(reversedPositions[index - 1]),
+      );
+    }
+  });
+
   test('tiles pages into a poster grid while preserving page scale', () async {
     final input = _picked('poster.pdf', _samplePdf(['Poster page']));
     final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);

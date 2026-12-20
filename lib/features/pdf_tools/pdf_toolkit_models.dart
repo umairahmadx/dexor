@@ -6,6 +6,7 @@ enum PdfToolId {
   markdownToPdf,
   merge,
   mergeBookmarks,
+  interleavePdf,
   split,
   splitFiles,
   splitOddEven,
@@ -542,6 +543,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Separate odd-numbered and even-numbered pages into two PDFs bundled in a ZIP.',
     section: PdfToolkitSection.organize,
     tags: ['split', 'odd', 'even', 'duplex', 'scan', 'zip', 'pages'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.interleavePdf,
+    label: 'Interleave PDFs',
+    description:
+        'Alternate pages from two PDFs into one document, starting with the primary PDF.',
+    section: PdfToolkitSection.organize,
+    tags: ['interleave', 'alternate', 'merge', 'combine', 'duplex', 'pages'],
   ),
   PdfToolkitTool(
     id: PdfToolId.splitByBookmarks,

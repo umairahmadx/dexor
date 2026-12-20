@@ -34,6 +34,10 @@ import 'package:dexor/features/developer_tools/json_lines/json_lines_screen.dart
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/json_schema_generator/json_schema_generator_screen.dart';
 import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
+import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
+import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
+import 'package:dexor/features/converters/unit_converter/unit_converter_screen.dart';
+import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
 import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
 import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
 import 'package:dexor/features/colors/color_name/color_name_screen.dart';
@@ -152,6 +156,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CsvSqlScreen(),
+      );
+    }
+
+    if (name == '/dev/mime-types') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MimeTypesScreen(),
+      );
+    }
+
+    if (name == '/text/chunker') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextChunkerScreen(),
+      );
+    }
+
+    if (name == '/converters/units') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnitConverterScreen(),
+      );
+    }
+
+    if (name == '/converters/roman') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RomanNumeralsScreen(),
       );
     }
 

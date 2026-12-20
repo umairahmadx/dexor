@@ -54,6 +54,10 @@ import 'package:dexor/features/developer_tools/csv_sql/csv_sql_screen.dart';
 import 'package:dexor/features/text_data/markdown_lint/markdown_lint_screen.dart';
 import 'package:dexor/features/encoding_tools/quoted_printable/quoted_printable_screen.dart';
 import 'package:dexor/features/colors/color_name/color_name_screen.dart';
+import 'package:dexor/features/converters/unit_converter/unit_converter_screen.dart';
+import 'package:dexor/features/converters/roman_numerals/roman_numerals_screen.dart';
+import 'package:dexor/features/text_data/text_chunker/text_chunker_screen.dart';
+import 'package:dexor/features/developer_tools/mime_types/mime_types_screen.dart';
 import 'package:dexor/features/encoding_tools/base85/base85_screen.dart';
 import 'package:dexor/features/developer_tools/http_status/http_status_screen.dart';
 import 'package:dexor/features/datetime/cron_builder/cron_builder_screen.dart';
@@ -4051,6 +4055,377 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(searchNamedColors('').length, 148);
       expect(searchNamedColors('zzzz-no-color'), isEmpty);
+    });
+  });
+
+  group('Unit Converter', () {
+    test(
+      'converts length, mass, volume, speed, time, data, pressure, energy, angle',
+      () {
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.length,
+            fromId: 'kilometer',
+            toId: 'meter',
+          ),
+          1000,
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.length,
+            fromId: 'mile',
+            toId: 'meter',
+          ),
+          closeTo(1609.344, 1e-9),
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.length,
+            fromId: 'inch',
+            toId: 'centimeter',
+          ),
+          closeTo(2.54, 1e-9),
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.mass,
+            fromId: 'kilogram',
+            toId: 'pound',
+          ),
+          closeTo(2.2046226218, 1e-6),
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.volume,
+            fromId: 'us-gallon',
+            toId: 'liter',
+          ),
+          closeTo(3.785411784, 1e-9),
+        );
+        expect(
+          convertUnit(
+            36,
+            category: UnitCategory.speed,
+            fromId: 'kilometer-per-hour',
+            toId: 'meter-per-second',
+          ),
+          closeTo(10, 1e-9),
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.time,
+            fromId: 'day',
+            toId: 'hour',
+          ),
+          24,
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.data,
+            fromId: 'kibibyte',
+            toId: 'byte',
+          ),
+          1024,
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.data,
+            fromId: 'megabyte',
+            toId: 'kilobyte',
+          ),
+          1000,
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.pressure,
+            fromId: 'atmosphere',
+            toId: 'pascal',
+          ),
+          closeTo(101325, 1e-6),
+        );
+        expect(
+          convertUnit(
+            1,
+            category: UnitCategory.energy,
+            fromId: 'kilowatt-hour',
+            toId: 'joule',
+          ),
+          closeTo(3600000, 1e-6),
+        );
+        expect(
+          convertUnit(
+            180,
+            category: UnitCategory.angle,
+            fromId: 'degree',
+            toId: 'radian',
+          ),
+          closeTo(3.141592653589793, 1e-12),
+        );
+        expect(
+          convertUnit(
+            7,
+            category: UnitCategory.length,
+            fromId: 'meter',
+            toId: 'meter',
+          ),
+          7,
+        );
+        expect(UnitCategory.values.length, 11);
+        expect(lengthUnits.length, 10);
+      },
+    );
+
+    test('converts temperatures, formats values, and validates units', () {
+      expect(
+        convertUnit(
+          0,
+          category: UnitCategory.temperature,
+          fromId: 'celsius',
+          toId: 'fahrenheit',
+        ),
+        closeTo(32, 1e-9),
+      );
+      expect(
+        convertUnit(
+          212,
+          category: UnitCategory.temperature,
+          fromId: 'fahrenheit',
+          toId: 'celsius',
+        ),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertUnit(
+          0,
+          category: UnitCategory.temperature,
+          fromId: 'celsius',
+          toId: 'kelvin',
+        ),
+        closeTo(273.15, 1e-9),
+      );
+      expect(
+        convertUnit(
+          0,
+          category: UnitCategory.temperature,
+          fromId: 'celsius',
+          toId: 'rankine',
+        ),
+        closeTo(491.67, 1e-9),
+      );
+      expect(
+        convertUnit(
+          -40,
+          category: UnitCategory.temperature,
+          fromId: 'fahrenheit',
+          toId: 'celsius',
+        ),
+        closeTo(-40, 1e-9),
+      );
+      expect(
+        convertUnit(
+          300,
+          category: UnitCategory.temperature,
+          fromId: 'kelvin',
+          toId: 'celsius',
+        ),
+        closeTo(26.85, 1e-9),
+      );
+
+      expect(formatConversionNumber(100), '100');
+      expect(formatConversionNumber(0.5), '0.5');
+      expect(formatConversionNumber(-0.0), '0');
+      expect(formatConversionNumber(1 / 3), '0.3333333333');
+      expect(formatConversionNumber(1e12), '1e12');
+      expect(formatConversionNumber(1e-10), '1e-10');
+
+      expect(
+        () => convertUnit(
+          1,
+          category: UnitCategory.length,
+          fromId: 'nope',
+          toId: 'meter',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertUnit(
+          1,
+          category: UnitCategory.length,
+          fromId: 'meter',
+          toId: 'kilogram',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertUnit(
+          double.nan,
+          category: UnitCategory.length,
+          fromId: 'meter',
+          toId: 'kilometer',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Roman Numeral Converter', () {
+    test('converts standard Roman numerals in both directions', () {
+      expect(intToRoman(1), 'I');
+      expect(intToRoman(4), 'IV');
+      expect(intToRoman(9), 'IX');
+      expect(intToRoman(14), 'XIV');
+      expect(intToRoman(40), 'XL');
+      expect(intToRoman(90), 'XC');
+      expect(intToRoman(400), 'CD');
+      expect(intToRoman(900), 'CM');
+      expect(intToRoman(1987), 'MCMLXXXVII');
+      expect(intToRoman(2024), 'MMXXIV');
+      expect(intToRoman(3999), 'MMMCMXCIX');
+      expect(romanToInt('MMXXIV'), 2024);
+      expect(romanToInt('  mmxxiv '), 2024);
+      expect(romanToInt('MCMXCIV'), 1994);
+      expect(romanToInt(intToRoman(3999)), 3999);
+    });
+
+    test('rejects out-of-range and non-canonical numerals', () {
+      expect(() => intToRoman(0), throwsRangeError);
+      expect(() => intToRoman(4000), throwsRangeError);
+      expect(() => intToRoman(-1), throwsRangeError);
+      expect(() => romanToInt(''), throwsFormatException);
+      expect(() => romanToInt('ABC'), throwsFormatException);
+      expect(() => romanToInt('IIII'), throwsFormatException);
+      expect(() => romanToInt('VV'), throwsFormatException);
+      expect(() => romanToInt('IC'), throwsFormatException);
+      expect(() => romanToInt('VX'), throwsFormatException);
+      expect(() => romanToInt('MMMM'), throwsFormatException);
+    });
+  });
+
+  group('Text Chunker', () {
+    test('chunks by characters, words, and lines with overlap', () {
+      expect(chunkText('abcdefghij', chunkSize: 4), ['abcd', 'efgh', 'ij']);
+      expect(chunkText('abcdefghij', chunkSize: 4, overlap: 1), [
+        'abcd',
+        'defg',
+        'ghij',
+      ]);
+      expect(chunkText('a😀b', chunkSize: 2), ['a😀', 'b']);
+      expect(chunkText('short', chunkSize: 10), ['short']);
+      expect(chunkText('', chunkSize: 4), isEmpty);
+      expect(
+        chunkText(
+          'one two three four five',
+          chunkSize: 2,
+          unit: TextChunkUnit.words,
+        ),
+        ['one two', 'three four', 'five'],
+      );
+      expect(
+        chunkText(
+          'one two three four five',
+          chunkSize: 2,
+          overlap: 1,
+          unit: TextChunkUnit.words,
+        ),
+        ['one two', 'two three', 'three four', 'four five'],
+      );
+      expect(
+        chunkText('   ', chunkSize: 2, unit: TextChunkUnit.words),
+        isEmpty,
+      );
+      expect(
+        chunkText(
+          'l1\nl2\nl3\nl4\nl5',
+          chunkSize: 2,
+          unit: TextChunkUnit.lines,
+        ),
+        ['l1\nl2', 'l3\nl4', 'l5'],
+      );
+      expect(
+        chunkText(
+          'l1\r\nl2\r\nl3\r\n',
+          chunkSize: 2,
+          unit: TextChunkUnit.lines,
+        ),
+        ['l1\nl2', 'l3'],
+      );
+      expect(
+        chunkText(
+          'l1\nl2\nl3\nl4\nl5',
+          chunkSize: 2,
+          overlap: 1,
+          unit: TextChunkUnit.lines,
+        ),
+        ['l1\nl2', 'l2\nl3', 'l3\nl4', 'l4\nl5'],
+      );
+    });
+
+    test('validates chunk settings and formats output', () {
+      expect(() => chunkText('abc', chunkSize: 0), throwsArgumentError);
+      expect(
+        () => chunkText('abc', chunkSize: 2, overlap: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => chunkText('abc', chunkSize: 2, overlap: 2),
+        throwsArgumentError,
+      );
+      final chunks = chunkText('abcdefghij', chunkSize: 5);
+      final formatted = formatTextChunks(chunks);
+      expect(formatted, contains('--- Chunk 1/2 (5 chars) ---'));
+      expect(formatted, contains('abcde'));
+      expect(formatted, contains('fghij'));
+      expect(formatTextChunks(const []), '');
+    });
+  });
+
+  group('MIME Type Lookup', () {
+    test('looks up extensions and media types', () {
+      expect(mimeTypes.length, greaterThanOrEqualTo(80));
+      expect(lookupMimeTypeForExtension('.png')?.type, 'image/png');
+      expect(lookupMimeTypeForExtension('JPG')?.type, 'image/jpeg');
+      expect(lookupMimeTypeForExtension('  .html ')?.type, 'text/html');
+      expect(
+        lookupMimeTypeForExtension('docx')?.type,
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      expect(lookupMimeTypeForExtension('zzz'), isNull);
+      expect(lookupMimeTypeForExtension(''), isNull);
+      expect(lookupMimeTypeForType('IMAGE/PNG')?.description, 'PNG image');
+      expect(lookupMimeTypeForType('nope/nope'), isNull);
+      expect(lookupMimeTypeForType(''), isNull);
+      expect(
+        lookupMimeTypeForExtension('jpeg')?.extensionLabel,
+        '.jpg, .jpeg, .jpe',
+      );
+    });
+
+    test('searches by type, description, and extension', () {
+      expect(
+        searchMimeTypes('pdf').map((info) => info.type),
+        contains('application/pdf'),
+      );
+      final images = searchMimeTypes('image/');
+      expect(images.length, greaterThanOrEqualTo(8));
+      expect(images.every((info) => info.type.startsWith('image/')), isTrue);
+      expect(searchMimeTypes('.woff2').single.type, 'font/woff2');
+      expect(
+        searchMimeTypes('spreadsheet').map((info) => info.type),
+        contains(
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ),
+      );
+      expect(searchMimeTypes('zzzz-no-match'), isEmpty);
+      expect(searchMimeTypes('').length, mimeTypes.length);
     });
   });
 }
