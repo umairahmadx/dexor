@@ -18,6 +18,10 @@ import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart'
 import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
 import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
 import 'package:dexor/features/image/color_vision/color_vision_screen.dart';
+import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
+import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
+import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
+import 'package:dexor/features/image/image_watermark/image_watermark_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -382,6 +386,39 @@ void main() {
     expect(find.text('Color Vision Simulator'), findsAtLeastNWidgets(1));
     expect(find.text('Simulation type'), findsOneWidget);
   });
+
+  testWidgets(
+    'Base32, replace, XML JSON, watermark, and target compress render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Base32Screen()));
+      expect(find.text('Base32 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextReplaceScreen()));
+      expect(find.text('Find & Replace'), findsAtLeastNWidgets(1));
+      expect(find.text('Find'), findsOneWidget);
+      expect(find.text('Replace with'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: XmlJsonScreen()));
+      expect(find.text('XML ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('Root element'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageWatermarkScreen()));
+      expect(find.text('Image Watermark'), findsAtLeastNWidgets(1));
+      expect(find.text('Watermark text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PdfToolkitScreen(initialTool: PdfToolId.compressTarget),
+        ),
+      );
+      expect(find.text('Target size (KB)'), findsOneWidget);
+    },
+  );
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

@@ -1112,6 +1112,44 @@ void main() {
     );
   });
 
+  test('compresses a PDF toward a target size', () async {
+    final noisy = img.Image(width: 240, height: 320);
+    for (var y = 0; y < noisy.height; y++) {
+      for (var x = 0; x < noisy.width; x++) {
+        noisy.setPixelRgb(
+          x,
+          y,
+          (x * 7 + y * 3) & 255,
+          (x * 5 + y * 11) & 255,
+          (x * 13 + y * 2) & 255,
+        );
+      }
+    }
+    final rasterService = PdfOperationsService(
+      rasterLoader: (_, _) async => [noisy],
+    );
+    final input = _picked('large.pdf', _samplePdf(['Target size']));
+    final result = await rasterService.compressPdfToTarget(
+      input,
+      targetKB: 40,
+      dpi: 72,
+    );
+    expect(result.format, PdfOutputFormat.pdf);
+    expect(result.message, contains('target 40 KB'));
+    expect(result.bytes.length, lessThanOrEqualTo(40 * 1024));
+    final compressedFile = _picked('small.pdf', result.bytes);
+    expect(service.pageCount(compressedFile), 1);
+    final doc = sf.PdfDocument(inputBytes: result.bytes);
+    expect(doc.pages[0].size.width, closeTo(595, 2));
+    expect(doc.pages[0].size.height, closeTo(842, 2));
+    doc.dispose();
+
+    await expectLater(
+      rasterService.compressPdfToTarget(input, targetKB: 0),
+      throwsArgumentError,
+    );
+  });
+
   test('trims white margins and converts PDFs to grayscale or mono', () async {
     final sourceImage = img.Image(width: 200, height: 300);
     img.fill(sourceImage, color: img.ColorRgb8(255, 255, 255));

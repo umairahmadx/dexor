@@ -22,6 +22,10 @@ import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_models/json_to_models_screen.dart';
 import 'package:dexor/features/developer_tools/xml_formatter/xml_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
+import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
+import 'package:dexor/features/image/image_watermark/image_watermark_screen.dart';
+import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
 import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
 import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart';
 import 'package:dexor/features/image/color_vision/color_vision_screen.dart';
@@ -220,6 +224,34 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SqlFormatterScreen(),
+      );
+    }
+
+    if (name == '/dev/xml-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const XmlJsonScreen(),
+      );
+    }
+
+    if (name == '/text/replace') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextReplaceScreen(),
+      );
+    }
+
+    if (name == '/image/watermark') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageWatermarkScreen(),
+      );
+    }
+
+    if (name == '/encode/base32') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base32Screen(),
       );
     }
 

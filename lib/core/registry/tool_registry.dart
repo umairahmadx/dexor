@@ -29,6 +29,15 @@ class ToolRegistry {
       ['xml', 'format', 'minify', 'validate', 'pretty'],
     ),
     _tool(
+      'xml-json',
+      'XML ↔ JSON',
+      'Convert XML to JSON and JSON to XML with attributes, lists, and pretty print.',
+      Icons.swap_calls_outlined,
+      'Dev Tools',
+      '/dev/xml-json',
+      ['xml', 'json', 'convert', 'attributes', 'transform'],
+    ),
+    _tool(
       'sql-formatter',
       'SQL Formatter',
       'Format and minify SQL with keyword casing and clause layout.',
@@ -173,6 +182,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/markdown-html',
       ['markdown', 'html', 'convert', 'export'],
+    ),
+    _tool(
+      'text-replace',
+      'Find & Replace',
+      'Find and replace text with literal, whole-word, case, and regex options.',
+      Icons.find_replace,
+      'Text / Data',
+      '/text/replace',
+      ['find', 'replace', 'regex', 'search', 'text'],
     ),
     _tool(
       'text-diff',
@@ -421,6 +439,16 @@ class ToolRegistry {
       'Image',
       '/image/color-vision',
       ['color', 'blindness', 'vision', 'accessibility', 'simulate'],
+    ),
+
+    _tool(
+      'image-watermark',
+      'Image Watermark',
+      'Overlay configurable text watermarks with position, size, color, and opacity.',
+      Icons.branding_watermark_outlined,
+      'Image',
+      '/image/watermark',
+      ['watermark', 'text', 'overlay', 'brand', 'image'],
     ),
 
     // PDF tools.
@@ -700,6 +728,16 @@ class ToolRegistry {
       'Encoding',
       '/encode/number-base',
       ['base', 'binary', 'octal', 'decimal', 'hex', 'radix', 'convert'],
+    ),
+
+    _tool(
+      'base32',
+      'Base32 Encoder/Decoder',
+      'Encode text to RFC 4648 Base32 or decode Base32 back to text.',
+      Icons.text_fields,
+      'Encoding',
+      '/encode/base32',
+      ['base32', 'encode', 'decode', 'rfc4648'],
     ),
 
     // Colors.

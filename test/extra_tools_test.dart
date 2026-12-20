@@ -12,6 +12,10 @@ import 'package:dexor/features/image/core/tools/color_vision_simulator.dart';
 import 'package:dexor/features/security/file_checksum/file_checksum_screen.dart';
 import 'package:dexor/features/text_data/markdown_html/markdown_html_screen.dart';
 import 'package:dexor/features/developer_tools/sql_formatter/sql_formatter_screen.dart';
+import 'package:dexor/features/developer_tools/xml_json/xml_json_screen.dart';
+import 'package:dexor/features/encoding_tools/base32/base32_screen.dart';
+import 'package:dexor/features/text_data/text_replace/text_replace_screen.dart';
+import 'package:dexor/features/image/core/tools/image_watermark.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -776,6 +780,233 @@ order by
       expect(img.decodeJpg(jpg), isNotNull);
       expect(
         () => ColorVisionSimulator.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Base32', () {
+    test('encodes and decodes RFC 4648 values', () {
+      final encoded = base32Encode(utf8.encode('foobar'));
+      expect(encoded, 'MZXW6YTBOI======');
+      expect(utf8.decode(base32Decode(encoded)), 'foobar');
+      expect(base32Encode(utf8.encode('foobar'), pad: false), 'MZXW6YTBOI');
+      expect(utf8.decode(base32Decode('MZXW6YTBOI')), 'foobar');
+      expect(utf8.decode(base32Decode('mzxw 6ytb oi======')), 'foobar');
+      expect(base32Encode(const []), '');
+      expect(base32Decode(''), isEmpty);
+    });
+
+    test('rejects invalid Base32 input', () {
+      expect(() => base32Decode('MZXW1==='), throwsFormatException);
+      expect(() => base32Decode('A'), throwsFormatException);
+      expect(() => base32Decode('MZ=XW==='), throwsFormatException);
+    });
+  });
+
+  group('Find & Replace', () {
+    test('performs literal, case-sensitive, and whole-word replacement', () {
+      final insensitive = replaceText(
+        'Hello hello HELLO',
+        'hello',
+        'hi',
+        caseSensitive: false,
+      );
+      expect(insensitive.output, 'hi hi hi');
+      expect(insensitive.replacements, 3);
+
+      final sensitive = replaceText('Hello hello HELLO', 'hello', 'hi');
+      expect(sensitive.output, 'Hello hi HELLO');
+      expect(sensitive.replacements, 1);
+
+      final whole = replaceText(
+        'cat catalog cat',
+        'cat',
+        'dog',
+        wholeWord: true,
+      );
+      expect(whole.output, 'dog catalog dog');
+      expect(whole.replacements, 2);
+
+      final literalDollar = replaceText('a', 'a', r'$1');
+      expect(literalDollar.output, r'$1');
+      expect(replaceText('text', '', 'x').replacements, 0);
+    });
+
+    test('supports regex groups and replacement escapes', () {
+      final grouped = replaceText(
+        'John 25, Jane 30',
+        r'(\w+) (\d+)',
+        r'$2 years: $1',
+        useRegex: true,
+      );
+      expect(grouped.output, '25 years: John, 30 years: Jane');
+      expect(grouped.replacements, 2);
+
+      final escapes = replaceText('abc', 'b', r'[$&$$]', useRegex: true);
+      expect(escapes.output, r'a[b$]c');
+      expect(
+        () => replaceText('abc', '[', 'x', useRegex: true),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('XML ↔ JSON', () {
+    const xml = '''
+<book id="42" lang='en'>
+  <title>Dexor &amp; PDF</title>
+  <author>Ada</author>
+  <tags>
+    <tag>tools</tag>
+    <tag>pdf</tag>
+  </tags>
+  <empty/>
+</book>
+''';
+
+    test('converts XML to JSON with attributes and repeated elements', () {
+      final jsonText = xmlToJsonText(xml);
+      final decoded = jsonDecode(jsonText) as Map<String, dynamic>;
+      final book = decoded['book'] as Map<String, dynamic>;
+      expect(book['@id'], '42');
+      expect(book['@lang'], 'en');
+      expect(book['title'], 'Dexor & PDF');
+      expect(book['author'], 'Ada');
+      expect(book['tags'], {
+        'tag': ['tools', 'pdf'],
+      });
+      expect(book['empty'], '');
+
+      final compact = xmlToJsonText('<p>Hello <b>world</b></p>', pretty: false);
+      expect(compact, '{"p":{"b":"world","#text":"Hello"}}');
+      expect(
+        xmlToJsonText('<root><n>1</n><n>2</n><n>3</n></root>'),
+        contains('"n"'),
+      );
+      final triple =
+          jsonDecode(xmlToJsonText('<root><n>1</n><n>2</n><n>3</n></root>'))
+              as Map<String, dynamic>;
+      expect((triple['root'] as Map)['n'], ['1', '2', '3']);
+    });
+
+    test('converts JSON to XML with root detection and formatting', () {
+      const json = '''
+{"book":{"@id":"42","title":"Dexor & PDF","tags":{"tag":["tools","pdf"]},"empty":null}}
+''';
+      final xmlOut = jsonToXmlText(json);
+      expect(xmlOut, '''
+<book id="42">
+  <title>Dexor &amp; PDF</title>
+  <tags>
+    <tag>tools</tag>
+    <tag>pdf</tag>
+  </tags>
+  <empty/>
+</book>''');
+      expect(
+        jsonToXmlText('{"host":"localhost","port":8080}', rootName: 'config'),
+        '''
+<config>
+  <host>localhost</host>
+  <port>8080</port>
+</config>''',
+      );
+      expect(jsonToXmlText('{"a":{"b":1}}', pretty: false), '<a><b>1</b></a>');
+      expect(
+        jsonToXmlText('[1, 2]', rootName: 'nums', pretty: false),
+        '<nums><item>1</item><item>2</item></nums>',
+      );
+      expect(xmlToJsonText('   '), '');
+      expect(jsonToXmlText('   '), '');
+    });
+
+    test('rejects malformed XML and JSON', () {
+      expect(() => xmlToJsonText('<a><b></a></b>'), throwsFormatException);
+      expect(() => xmlToJsonText('<a>'), throwsFormatException);
+      expect(() => xmlToJsonText('<a x=1/>'), throwsFormatException);
+      expect(() => xmlToJsonText('not xml'), throwsFormatException);
+      expect(() => jsonToXmlText('not json'), throwsFormatException);
+    });
+  });
+
+  group('Image watermark', () {
+    img.Image blackImage() {
+      final image = img.Image(width: 200, height: 120);
+      img.fill(image, color: img.ColorRgb8(0, 0, 0));
+      return image;
+    }
+
+    int maxChannel(img.Image image) {
+      var maxValue = 0;
+      for (var y = 0; y < image.height; y++) {
+        for (var x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          final value = [
+            pixel.r.toInt(),
+            pixel.g.toInt(),
+            pixel.b.toInt(),
+          ].reduce((a, b) => a > b ? a : b);
+          if (value > maxValue) maxValue = value;
+        }
+      }
+      return maxValue;
+    }
+
+    test('draws positioned, semi-transparent text watermarks', () {
+      final opaque = ImageWatermark.apply(
+        blackImage(),
+        text: 'TEST',
+        position: ImageWatermarkPosition.bottomRight,
+        size: ImageWatermarkSize.large,
+        opacity: 1.0,
+        margin: 10,
+      );
+      expect(opaque.width, 200);
+      expect(opaque.height, 120);
+      expect(maxChannel(opaque), greaterThan(200));
+      expect(opaque.getPixel(0, 0).r, 0);
+
+      final faded = ImageWatermark.apply(
+        blackImage(),
+        text: 'TEST',
+        position: ImageWatermarkPosition.bottomRight,
+        size: ImageWatermarkSize.large,
+        opacity: 0.25,
+        margin: 10,
+      );
+      final fadedMax = maxChannel(faded);
+      expect(fadedMax, greaterThan(0));
+      expect(fadedMax, lessThan(maxChannel(opaque)));
+
+      final centered = ImageWatermark.apply(
+        blackImage(),
+        text: 'A',
+        position: ImageWatermarkPosition.center,
+        size: ImageWatermarkSize.large,
+        opacity: 1.0,
+      );
+      expect(maxChannel(centered), greaterThan(0));
+    });
+
+    test('processes image bytes and validates input', () {
+      final bytes = Uint8List.fromList(img.encodePng(blackImage()));
+      final png = ImageWatermark.applyBytes(
+        bytes,
+        text: 'X',
+        opacity: 0.8,
+        outputFormat: 'png',
+      );
+      expect(img.decodePng(png)?.width, 200);
+      final jpg = ImageWatermark.applyBytes(bytes, text: 'X');
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageWatermark.apply(blackImage(), text: '   '),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            ImageWatermark.applyBytes(Uint8List.fromList([1, 2, 3]), text: 'X'),
         throwsFormatException,
       );
     });

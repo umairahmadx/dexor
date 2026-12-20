@@ -34,6 +34,7 @@ enum PdfToolId {
   removeWatermark,
   sanitize,
   compress,
+  compressTarget,
   extractText,
   extractImages,
   fillForm,
@@ -695,6 +696,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Compress streams or rasterize pages.',
     section: PdfToolkitSection.security,
     tags: ['compress'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.compressTarget,
+    label: 'Compress to Size',
+    description:
+        'Compress a PDF to fit a target size in KB using image quality and scale tuning.',
+    section: PdfToolkitSection.security,
+    tags: ['compress', 'target', 'size', 'upload', 'limit', 'kb'],
   ),
   PdfToolkitTool(
     id: PdfToolId.extractText,

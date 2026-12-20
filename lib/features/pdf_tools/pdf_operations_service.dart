@@ -980,6 +980,95 @@ class PdfOperationsService {
     );
   }
 
+  /// Compresses a PDF toward a target size in KB by tuning JPEG quality and scale.
+  Future<PdfOperationResult> compressPdfToTarget(
+    PdfPickedFile file, {
+    int targetKB = 500,
+    double dpi = 120,
+  }) async {
+    if (targetKB <= 0) {
+      throw ArgumentError('Enter a positive target size in KB.');
+    }
+    final targetBytes = targetKB * 1024;
+    final source = _openDocument(file);
+    final count = source.pages.count;
+    final sizes = <Size>[
+      for (var index = 0; index < count; index++) source.pages[index].size,
+    ];
+    source.dispose();
+    if (count == 0) {
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    var images = await _loadRasterImages(file.bytes, dpi);
+    if (images.isEmpty) {
+      throw StateError('Could not rasterize any pages to compress.');
+    }
+
+    Future<Uint8List> build(List<img.Image> layers, int quality) async {
+      final document = pw.Document();
+      for (var index = 0; index < layers.length; index++) {
+        _addImagePage(
+          document,
+          layers[index],
+          jpegQuality: quality,
+          pageSize: index < sizes.length ? sizes[index] : null,
+        );
+      }
+      return document.save();
+    }
+
+    Uint8List? chosen;
+    var chosenQuality = 10;
+    var scale = 1.0;
+    for (var pass = 0; pass < 7; pass++) {
+      final lowest = await build(images, 10);
+      if (lowest.length <= targetBytes) {
+        chosen = lowest;
+        chosenQuality = 10;
+        var low = 10;
+        var high = 92;
+        while (low <= high) {
+          final mid = (low + high) ~/ 2;
+          final candidate = await build(images, mid);
+          if (candidate.length <= targetBytes) {
+            chosen = candidate;
+            chosenQuality = mid;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
+        }
+        break;
+      }
+      if (pass == 6) {
+        chosen = lowest;
+        chosenQuality = 10;
+        break;
+      }
+      scale *= 0.8;
+      images = [
+        for (final image in images)
+          img.copyResize(
+            image,
+            width: math.max(1, (image.width * 0.8).round()),
+            height: math.max(1, (image.height * 0.8).round()),
+            interpolation: img.Interpolation.average,
+          ),
+      ];
+    }
+    final bytes = chosen!;
+    final achieved = (bytes.length / 1024).toStringAsFixed(1);
+    final reached = bytes.length <= targetBytes;
+    return _result(
+      'compress_target',
+      bytes,
+      PdfOutputFormat.pdf,
+      message: reached
+          ? 'Compressed to $achieved KB (target $targetKB KB, quality $chosenQuality, scale ${(scale * 100).round()}%).'
+          : 'Target $targetKB KB could not be reached; smallest output is $achieved KB (quality $chosenQuality, scale ${(scale * 100).round()}%).',
+    );
+  }
+
   Future<String> extractText(PdfPickedFile file) async {
     final document = _openDocument(file);
     final extractor = sf.PdfTextExtractor(document);

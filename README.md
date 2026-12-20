@@ -57,15 +57,16 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **72 tools across 8 categories**.
+Dexor currently ships **76 tools across 8 categories**.
 
-### Dev Tools (13)
+### Dev Tools (14)
 
 | Tool | What it does |
 | --- | --- |
 | JSON Formatter | Format, minify, validate, sort keys, and count UTF-8 bytes/lines. |
 | XML Formatter | Format, minify, and validate XML with indentation and balanced-tag checks. |
 | SQL Formatter | Format and minify SQL queries with keyword casing, clause layout, CTEs, joins, strings, and comments. |
+| XML ↔ JSON | Convert XML to JSON and JSON/XML back with attributes, repeated elements, mixed text, comments, CDATA, and pretty printing. |
 | Base64 Encoder/Decoder | Encode/decode text and files, URL-safe mode, binary preview, save output. |
 | URL Parser | Inspect scheme, host, port, path segments, query parameters, and fragments. |
 | HTML Entities | Escape/unescape named and numeric entities with optional non-ASCII encoding. |
@@ -77,7 +78,7 @@ Dexor currently ships **72 tools across 8 categories**.
 | JSON to Models | Generate nested TypeScript interfaces or Dart data classes with `fromJson`/`toJson` from JSON samples. |
 | UUID Generator | Generate v1, v4, and v7 UUIDs in bulk with formatting options. |
 
-### Text / Data (10)
+### Text / Data (11)
 
 | Tool | What it does |
 | --- | --- |
@@ -91,8 +92,9 @@ Dexor currently ships **72 tools across 8 categories**.
 | Unicode Inspector | Grapheme-cluster breakdown with code points, UTF-8/UTF-16 details. |
 | Line Sorter | Sort, deduplicate, trim, remove empty lines, reverse, numeric-aware sort, and number lines. |
 | Markdown to HTML | Convert Markdown blocks, lists, tables, blockquotes, code fences, and inline formatting into safe HTML fragments or standalone documents. |
+| Find & Replace | Replace literal or regex matches with case-sensitive, whole-word, and `$1`/`$&`/`$$` regex replacement support. |
 
-### Image (21)
+### Image (22)
 
 | Tool | What it does |
 | --- | --- |
@@ -117,10 +119,11 @@ Dexor currently ships **72 tools across 8 categories**.
 | Image Collage | Combine multiple images into a configurable grid collage with spacing, background color, and JPG/PNG output. |
 | Image Blur & Pixelate | Pixelate or box-blur images for quick privacy redaction. |
 | Color Vision Simulator | Simulate protanopia, deuteranopia, tritanopia, and achromatopsia on images. |
+| Image Watermark | Add positioned, sized, colored, semi-transparent text watermarks to JPG/PNG images. |
 
 ### PDF (10 routes, full offline toolkit)
 
-The PDF Toolkit bundles **64 operations** plus a dedicated full-screen **Scan to
+The PDF Toolkit bundles **65 operations** plus a dedicated full-screen **Scan to
 PDF** scanner:
 
 | Area | Capabilities |
@@ -129,7 +132,7 @@ PDF** scanner:
 | **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT, **PDF → editable Word (.docx)**, **PDF → Markdown**, **grayscale and high-contrast black & white conversion**, **automatic margin trimming**. |
 | **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**, **split by bookmark/chapter (ZIP)**, **merge with preserved nested source bookmarks**, **auto-generate bookmarks from headings**, and **prepend a clickable table of contents built from bookmarks**, **remove blank pages**, and **tile pages into poster grids**. |
 | **Edit & annotate** | Add text/image, **clickable URL links**, **auto-detect URLs and emails into clickable links**, text/image watermarks (with layer removal), **custom page numbers** (template, position, start number, margin, font size, cover skip), **Bates numbering** (prefix/suffix/start/digits/skip cover), headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, **annotation manager** (list, export JSON/CSV, delete all or by page), **flatten annotations only** while keeping forms editable, eSign signatures. |
-| **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, **sanitize PDF** (strip metadata, annotations, attachments, forms, or bookmarks), compress. |
+| **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, **sanitize PDF** (strip metadata, annotations, attachments, forms, or bookmarks), compress, and **compress to a target file size in KB** with automatic image quality and scale tuning. |
 | **Forms & metadata** | **Flatten form fields only** while keeping annotations editable; **interactive form filling** with per-field text, checkbox, and dropdown controls; **form data export/import (JSON/CSV)**; fill and flatten forms; form field editor (add text/checkbox/combo fields, rename, edit properties incl. move/resize, read-only, tooltip, max length, delete); read/edit metadata; **nested bookmark/outline editor** (load/add/rename/reorder/indent/outdent/delete); compare PDFs. |
 | **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images with **Latin, Devanagari, Chinese, Japanese, and Korean** script selection; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
@@ -145,7 +148,7 @@ PDF** scanner:
 | Certificate Inspector | Inspect PEM/DER X.509 certificates, fields, and OIDs. |
 | File Checksum | Compute MD5, SHA-1, SHA-256, and SHA-512 checksums for any file and verify an expected digest. |
 
-### Encoding (5)
+### Encoding (6)
 
 | Tool | What it does |
 | --- | --- |
@@ -154,6 +157,7 @@ PDF** scanner:
 | Morse Code | Encode/decode text and Morse with punctuation support. |
 | Binary Converter | UTF-8 text ↔ binary byte groups. |
 | Number Base Converter | Convert arbitrary-size integers between bases 2–36 with common-base quick results. |
+| Base32 Encoder/Decoder | Encode and decode UTF-8 text with RFC 4648 Base32 (padded or unpadded). |
 
 ### Colors (4)
 
@@ -272,7 +276,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -293,7 +297,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (72 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (76 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings

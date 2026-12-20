@@ -162,6 +162,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _tileRowsController = TextEditingController(text: '2');
   final _blankThresholdController = TextEditingController(text: '96');
   final _blankToleranceController = TextEditingController(text: '0.5');
+  final _targetCompressKbController = TextEditingController(text: '500');
   final _formDataJsonController = TextEditingController();
   final _annotationPageController = TextEditingController(text: '1');
   final _formFieldTooltipController = TextEditingController();
@@ -256,6 +257,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _tileRowsController.dispose();
     _blankThresholdController.dispose();
     _blankToleranceController.dispose();
+    _targetCompressKbController.dispose();
     _formDataJsonController.dispose();
     _annotationPageController.dispose();
     _formFieldTooltipController.dispose();
@@ -634,6 +636,18 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       case PdfToolId.redact:
       case PdfToolId.compress:
         return _modePicker(tool);
+      case PdfToolId.compressTarget:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _numberField(_targetCompressKbController, 'Target size (KB)'),
+            const SizedBox(height: 8),
+            Text(
+              'Renders pages locally and tunes JPEG quality and resolution to fit the target size.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
       case PdfToolId.addText:
         return Column(
           children: [
@@ -2935,6 +2949,14 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.compress:
         return _pdf.compressPdf(_requirePdf(), mode: _mode);
+      case PdfToolId.compressTarget:
+        return _pdf.compressPdfToTarget(
+          _requirePdf(),
+          targetKB: _parsePositiveInt(
+            _targetCompressKbController.text,
+            fallback: 500,
+          ),
+        );
       case PdfToolId.extractText:
         final text = await _pdf.extractText(_requirePdf());
         setState(() => _textOutput = text);
@@ -3754,6 +3776,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.autoLink => Icons.link,
       PdfToolId.pdfToDocx => Icons.description_outlined,
       PdfToolId.grayscale => Icons.contrast,
+      PdfToolId.compressTarget => Icons.compress,
       PdfToolId.mergeBookmarks => Icons.bookmarks_outlined,
       PdfToolId.autoBookmarks => Icons.auto_awesome,
       PdfToolId.toc => Icons.toc,
@@ -3790,6 +3813,7 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.autoLink => 'Detect links',
       PdfToolId.pdfToDocx => 'Convert to Word',
       PdfToolId.grayscale => 'Convert colors',
+      PdfToolId.compressTarget => 'Compress to target',
       PdfToolId.mergeBookmarks => 'Merge with bookmarks',
       PdfToolId.autoBookmarks => 'Generate bookmarks',
       PdfToolId.toc => 'Create table of contents',
