@@ -226,6 +226,70 @@ class PdfOperationsService {
     );
   }
 
+  /// Returns the fraction of pixels darker than the background threshold.
+  double pageInkCoverage(img.Image image, {int thresholdPercent = 96}) {
+    if (image.width == 0 || image.height == 0) return 0;
+    final threshold = thresholdPercent.clamp(0, 100) / 100.0 * 255.0;
+    var ink = 0;
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        final pixel = image.getPixel(x, y);
+        if (pixel.a < 16) continue;
+        final luminance = 0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b;
+        if (luminance < threshold) ink++;
+      }
+    }
+    return ink / (image.width * image.height);
+  }
+
+  /// Removes blank or nearly blank pages detected from rendered pages.
+  Future<PdfOperationResult> removeBlankPages(
+    PdfPickedFile file, {
+    int thresholdPercent = 96,
+    double inkTolerancePercent = 0.5,
+    double dpi = 100,
+  }) async {
+    final source = _openDocument(file);
+    final total = source.pages.count;
+    if (total == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final images = await _loadRasterImages(file.bytes, dpi);
+    final tolerance = inkTolerancePercent.clamp(0.0, 100.0) / 100.0;
+    final output = sf.PdfDocument();
+    var removed = 0;
+    var kept = 0;
+    for (var index = 0; index < total; index++) {
+      var blank = false;
+      if (index < images.length) {
+        final coverage = pageInkCoverage(
+          images[index],
+          thresholdPercent: thresholdPercent,
+        );
+        blank = coverage <= tolerance;
+      }
+      if (blank) {
+        removed++;
+      } else {
+        _copyPage(source, output, index);
+        kept++;
+      }
+    }
+    source.dispose();
+    if (kept == 0) {
+      output.dispose();
+      throw ArgumentError(
+        'All pages look blank at this tolerance. Lower the threshold and try again.',
+      );
+    }
+    return _saveSyncfusion(
+      output,
+      'remove_blank_pages',
+      message: 'Removed $removed blank page(s); kept $kept page(s).',
+    );
+  }
+
   Future<PdfOperationResult> rotatePages(
     PdfPickedFile file, {
     required PdfPageSelection selection,
@@ -1047,6 +1111,160 @@ class PdfOperationsService {
         .replaceAll("'", '&apos;');
   }
 
+  /// Converts extracted PDF lines to Markdown with headings and lists.
+  Future<PdfOperationResult> pdfToMarkdown(
+    PdfPickedFile file, {
+    bool includeHeadings = true,
+    bool pageBreaks = true,
+  }) async {
+    final document = _openDocument(file);
+    final extracted = <({String text, int page, double size})>[];
+    try {
+      final lines = sf.PdfTextExtractor(document).extractTextLines();
+      for (final line in lines) {
+        final text = line.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (text.isEmpty) continue;
+        extracted.add((text: text, page: line.pageIndex, size: line.fontSize));
+      }
+    } finally {
+      document.dispose();
+    }
+    if (extracted.isEmpty) {
+      return _result(
+        'pdf_to_markdown',
+        Uint8List.fromList(utf8.encode('')),
+        PdfOutputFormat.md,
+        message: 'No selectable text was found to convert.',
+      );
+    }
+    final sizeWeight = <double, int>{};
+    for (final line in extracted) {
+      final rounded = (line.size * 2).round() / 2;
+      sizeWeight[rounded] = (sizeWeight[rounded] ?? 0) + line.text.length;
+    }
+    double bodySize = 11;
+    var bestWeight = -1;
+    sizeWeight.forEach((size, weight) {
+      if (weight > bestWeight) {
+        bestWeight = weight;
+        bodySize = size;
+      }
+    });
+    if (bodySize <= 0) bodySize = 11;
+    final headingSizes = includeHeadings
+        ? (extracted
+              .map((line) => (line.size * 2).round() / 2)
+              .where((size) => size > bodySize * 1.15)
+              .toSet()
+              .toList()
+            ..sort((a, b) => b.compareTo(a)))
+        : <double>[];
+    final markdown = StringBuffer();
+    var lastLineBlank = true;
+    void writeLine([String line = '']) {
+      markdown.writeln(line);
+      lastLineBlank = line.isEmpty;
+    }
+
+    final paragraph = <String>[];
+    var inList = false;
+    var currentPage = extracted.first.page;
+    var hasOutputBlock = false;
+
+    void ensureSeparator() {
+      if (hasOutputBlock && !lastLineBlank) writeLine('');
+    }
+
+    void flushParagraph() {
+      if (paragraph.isEmpty) return;
+      final text = _escapeMarkdown(paragraph.join(' ')).trim();
+      if (text.isNotEmpty) {
+        ensureSeparator();
+        writeLine(text);
+        writeLine();
+        hasOutputBlock = true;
+      }
+      paragraph.clear();
+    }
+
+    void closeList() {
+      if (!inList) return;
+      writeLine();
+      inList = false;
+    }
+
+    for (final line in extracted) {
+      if (line.page != currentPage) {
+        flushParagraph();
+        closeList();
+        if (pageBreaks) {
+          ensureSeparator();
+          writeLine('---');
+          writeLine();
+          hasOutputBlock = true;
+        }
+        currentPage = line.page;
+      }
+      var isHeading = false;
+      if (headingSizes.isNotEmpty && line.text.length <= 120) {
+        final rounded = (line.size * 2).round() / 2;
+        final headingIndex = headingSizes.indexOf(rounded);
+        if (headingIndex >= 0) {
+          flushParagraph();
+          closeList();
+          ensureSeparator();
+          final level = math.min(6, headingIndex + 1);
+          writeLine('${'#' * level} ${_escapeMarkdown(line.text)}');
+          writeLine();
+          hasOutputBlock = true;
+          isHeading = true;
+        }
+      }
+      if (isHeading) continue;
+      final bullet = RegExp(r'^[•●▪◦·*-]\s+(.*)$').firstMatch(line.text);
+      if (bullet != null) {
+        flushParagraph();
+        if (!inList) {
+          ensureSeparator();
+          inList = true;
+        }
+        writeLine('- ${_escapeMarkdown(bullet.group(1) ?? '')}');
+        hasOutputBlock = true;
+        continue;
+      }
+      final numbered = RegExp(r'^(\d+)[.)]\s+(.*)$').firstMatch(line.text);
+      if (numbered != null) {
+        flushParagraph();
+        if (!inList) {
+          ensureSeparator();
+          inList = true;
+        }
+        writeLine(
+          '${numbered.group(1)}. ${_escapeMarkdown(numbered.group(2) ?? '')}',
+        );
+        hasOutputBlock = true;
+        continue;
+      }
+      closeList();
+      paragraph.add(line.text);
+    }
+    flushParagraph();
+    closeList();
+    return _result(
+      'pdf_to_markdown',
+      Uint8List.fromList(utf8.encode('${markdown.toString().trimRight()}\n')),
+      PdfOutputFormat.md,
+      message: 'Converted ${extracted.length} text line(s) to Markdown.',
+    );
+  }
+
+  String _escapeMarkdown(String value) {
+    return value.replaceAllMapped(
+      RegExp(r'([\\`*_\[\]])'),
+      (match) => '\\${match.group(1)}',
+    );
+  }
+
   /// Converts rendered pages to grayscale or high-contrast black and white.
   Future<PdfOperationResult> convertToGrayscale(
     PdfPickedFile file, {
@@ -1713,6 +1931,120 @@ class PdfOperationsService {
     );
   }
 
+  /// Exports form field metadata and values as JSON or CSV.
+  Future<PdfOperationResult> exportFormData(
+    PdfPickedFile file, {
+    bool csv = false,
+  }) async {
+    final fields = listFormFields(file);
+    if (csv) {
+      final buffer = StringBuffer('name,type,value,options\n');
+      for (final field in fields) {
+        buffer.writeln(
+          [
+            field.name,
+            field.type,
+            field.value,
+            field.options.join('|'),
+          ].map(_csvCell).join(','),
+        );
+      }
+      return _result(
+        'form_data',
+        Uint8List.fromList(utf8.encode(buffer.toString())),
+        PdfOutputFormat.csv,
+        message: 'Exported ${fields.length} form field(s) to CSV.',
+      );
+    }
+    final payload = [
+      for (final field in fields)
+        {
+          'name': field.name,
+          'type': field.type,
+          'value': field.value,
+          'options': field.options,
+        },
+    ];
+    final text = const JsonEncoder.withIndent('  ').convert(payload);
+    return _result(
+      'form_data',
+      Uint8List.fromList(utf8.encode(text)),
+      PdfOutputFormat.json,
+      message: 'Exported ${fields.length} form field(s) to JSON.',
+    );
+  }
+
+  /// Imports form field values from JSON text and fills matching fields.
+  Future<PdfOperationResult> importFormData(
+    PdfPickedFile file, {
+    required String jsonText,
+    bool flattenAfterFill = false,
+  }) async {
+    final trimmed = jsonText.trim();
+    if (trimmed.isEmpty) throw ArgumentError('Paste or select form JSON data.');
+    dynamic decoded;
+    try {
+      decoded = json.decode(trimmed);
+    } catch (error) {
+      throw ArgumentError('Invalid JSON: $error');
+    }
+    final values = <String, String>{};
+    void addValue(String name, dynamic value) {
+      if (name.trim().isEmpty || value == null) return;
+      values[name.trim()] = _formValueToString(value);
+    }
+
+    if (decoded is Map) {
+      if (decoded['fields'] is List) {
+        decoded = decoded['fields'];
+      } else {
+        decoded.forEach((key, value) {
+          if (value is Map && value.containsKey('value')) {
+            addValue(key.toString(), value['value']);
+          } else {
+            addValue(key.toString(), value);
+          }
+        });
+      }
+    }
+    if (decoded is List) {
+      for (final item in decoded) {
+        if (item is Map && item['name'] != null) {
+          addValue(item['name'].toString(), item['value']);
+        }
+      }
+    }
+    if (values.isEmpty) {
+      throw ArgumentError('No form field values were found in the JSON data.');
+    }
+    final result = await fillForm(
+      file: file,
+      values: values,
+      flattenAfterFill: flattenAfterFill,
+    );
+    return PdfOperationResult(
+      name: result.name,
+      bytes: result.bytes,
+      format: result.format,
+      message: 'Imported ${values.length} form field value(s).',
+    );
+  }
+
+  String _formValueToString(dynamic value) {
+    if (value is List) return value.map((item) => item.toString()).join(', ');
+    return value.toString();
+  }
+
+  String _csvCell(String value) {
+    if (value.contains(',') ||
+        value.contains('"') ||
+        value.contains('\n') ||
+        value.contains('\r')) {
+      return '"${value.replaceAll('"', '""')}"';
+    }
+    return value;
+  }
+
   PdfMetadata readMetadata(PdfPickedFile file) {
     final document = _openDocument(file);
     final info = document.documentInformation;
@@ -2182,6 +2514,11 @@ class PdfOperationsService {
     int degrees = 90,
     PdfFidelityMode mode = PdfFidelityMode.preserveStructure,
     PdfOutputFormat imageFormat = PdfOutputFormat.png,
+    PdfGrayscaleMode grayscaleMode = PdfGrayscaleMode.grayscale,
+    int grayscaleThreshold = 170,
+    int trimThresholdPercent = 96,
+    double trimPadding = 12,
+    double blankInkTolerancePercent = 0.5,
     void Function(int done, int total, String name)? onProgress,
   }) async {
     if (files.isEmpty) {
@@ -2238,6 +2575,35 @@ class PdfOperationsService {
                 '${stem}_text.txt',
                 Uint8List.fromList(utf8.encode(text)),
               ),
+            );
+          case PdfBatchOperation.pdfToDocx:
+            final result = await pdfToDocx(file);
+            archive.addFile(ArchiveFile.bytes('$stem.docx', result.bytes));
+          case PdfBatchOperation.grayscale:
+            final result = await convertToGrayscale(
+              file,
+              mode: grayscaleMode,
+              threshold: grayscaleThreshold,
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_grayscale.pdf', result.bytes),
+            );
+          case PdfBatchOperation.trimMargins:
+            final result = await trimMargins(
+              file,
+              thresholdPercent: trimThresholdPercent,
+              padding: trimPadding,
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_trimmed.pdf', result.bytes),
+            );
+          case PdfBatchOperation.removeBlankPages:
+            final result = await removeBlankPages(
+              file,
+              inkTolerancePercent: blankInkTolerancePercent,
+            );
+            archive.addFile(
+              ArchiveFile.bytes('${stem}_cleaned.pdf', result.bytes),
             );
         }
         done++;
@@ -3151,6 +3517,54 @@ class PdfOperationsService {
         ? 'Scaled $sourceCount page(s) to ${(factor * 100).round()}%.'
         : 'Resized $sourceCount page(s) to ${mode.label}.';
     return _saveSyncfusion(output, 'resize_pages', message: message);
+  }
+
+  /// Splits each page into a grid of tiles for poster-style printing.
+  Future<PdfOperationResult> tilePages(
+    PdfPickedFile file, {
+    int columns = 2,
+    int rows = 2,
+  }) async {
+    final cols = columns.clamp(1, 8);
+    final rowCount = rows.clamp(1, 8);
+    if (cols == 1 && rowCount == 1) {
+      throw ArgumentError('Choose at least 2 columns or rows to tile pages.');
+    }
+    final source = _openDocument(file);
+    final pageCount = source.pages.count;
+    if (pageCount == 0) {
+      source.dispose();
+      throw ArgumentError('The selected PDF has no pages.');
+    }
+    final output = sf.PdfDocument();
+    for (var index = 0; index < pageCount; index++) {
+      final sourcePage = source.pages[index];
+      final size = sourcePage.size;
+      final cellWidth = size.width / cols;
+      final cellHeight = size.height / rowCount;
+      for (var row = 0; row < rowCount; row++) {
+        for (var col = 0; col < cols; col++) {
+          final section = output.sections!.add();
+          section.pageSettings.orientation = cellWidth > cellHeight
+              ? sf.PdfPageOrientation.landscape
+              : sf.PdfPageOrientation.portrait;
+          section.pageSettings.size = Size(cellWidth, cellHeight);
+          final tilePage = section.pages.add();
+          tilePage.graphics.drawPdfTemplate(
+            sourcePage.createTemplate(),
+            Offset(-col * cellWidth, -row * cellHeight),
+            size,
+          );
+        }
+      }
+    }
+    source.dispose();
+    return _saveSyncfusion(
+      output,
+      'tile_pages',
+      message:
+          'Tiled $pageCount page(s) into a ${cols}x$rowCount grid (${pageCount * cols * rowCount} page(s)).',
+    );
   }
 
   /// Splits a PDF into multiple PDF files and bundles them in a ZIP.

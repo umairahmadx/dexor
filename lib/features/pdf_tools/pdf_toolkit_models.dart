@@ -10,6 +10,7 @@ enum PdfToolId {
   splitByBookmarks,
   insertPdf,
   deletePages,
+  removeBlankPages,
   rotate,
   rearrange,
   crop,
@@ -36,6 +37,7 @@ enum PdfToolId {
   extractText,
   extractImages,
   fillForm,
+  formData,
   formEditor,
   attachments,
   annotationManager,
@@ -44,6 +46,7 @@ enum PdfToolId {
   pdfA,
   pdfToTextFile,
   pdfToDocx,
+  pdfToMarkdown,
   grayscale,
   ocr,
   scan,
@@ -58,6 +61,7 @@ enum PdfToolId {
   pageTools,
   nUp,
   resizePages,
+  tilePages,
   viewer,
   inspector,
   pickShare,
@@ -65,7 +69,7 @@ enum PdfToolId {
 
 enum PdfToolkitSection { organize, edit, security, convert, forms, viewer }
 
-enum PdfOutputFormat { pdf, png, jpg, txt, zip, docx }
+enum PdfOutputFormat { pdf, png, jpg, txt, zip, docx, md, json, csv }
 
 enum PdfFidelityMode { preserveStructure, rasterized }
 
@@ -100,6 +104,20 @@ enum PdfBatchOperation {
   protect,
   unlock,
   extractText,
+  pdfToDocx,
+  grayscale,
+  trimMargins,
+  removeBlankPages,
+}
+
+enum PdfFormDataAction { exportJson, exportCsv, importJson }
+
+extension PdfFormDataActionX on PdfFormDataAction {
+  String get label => switch (this) {
+    PdfFormDataAction.exportJson => 'Export JSON',
+    PdfFormDataAction.exportCsv => 'Export CSV',
+    PdfFormDataAction.importJson => 'Import JSON',
+  };
 }
 
 enum PdfAnnotationType {
@@ -308,6 +326,9 @@ class PdfOperationResult {
     PdfOutputFormat.txt => 'txt',
     PdfOutputFormat.zip => 'zip',
     PdfOutputFormat.docx => 'docx',
+    PdfOutputFormat.md => 'md',
+    PdfOutputFormat.json => 'json',
+    PdfOutputFormat.csv => 'csv',
   };
 
   String get saveName {
@@ -486,6 +507,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['split', 'extract pages'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.tilePages,
+    label: 'Tile Pages (Poster)',
+    description:
+        'Split each PDF page into a grid of tiles for large-format poster printing.',
+    section: PdfToolkitSection.organize,
+    tags: ['tile', 'poster', 'split page', 'grid', 'print', 'enlarge'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.splitByBookmarks,
     label: 'Split by Bookmarks',
     description:
@@ -506,6 +535,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     description: 'Remove selected pages.',
     section: PdfToolkitSection.organize,
     tags: ['delete', 'remove pages'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.removeBlankPages,
+    label: 'Remove Blank Pages',
+    description:
+        'Automatically detect and delete blank or nearly blank pages from scanned PDFs.',
+    section: PdfToolkitSection.organize,
+    tags: ['blank', 'remove', 'delete', 'scan', 'cleanup', 'pages'],
   ),
   PdfToolkitTool(
     id: PdfToolId.rotate,
@@ -704,6 +741,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
     tags: ['docx', 'word', 'convert', 'editable'],
   ),
   PdfToolkitTool(
+    id: PdfToolId.pdfToMarkdown,
+    label: 'PDF to Markdown',
+    description:
+        'Convert PDF text into Markdown with headings, lists, paragraphs, and page breaks.',
+    section: PdfToolkitSection.convert,
+    tags: ['markdown', 'md', 'convert', 'text', 'headings'],
+  ),
+  PdfToolkitTool(
     id: PdfToolId.grayscale,
     label: 'Grayscale PDF',
     description:
@@ -733,6 +778,14 @@ const pdfToolkitTools = <PdfToolkitTool>[
         'Fill forms interactively with per-field text, checkbox, and dropdown controls.',
     section: PdfToolkitSection.forms,
     tags: ['form', 'fill', 'interactive', 'checkbox', 'dropdown'],
+  ),
+  PdfToolkitTool(
+    id: PdfToolId.formData,
+    label: 'Form Data',
+    description:
+        'Export PDF form fields to JSON or CSV, or import JSON values into a form.',
+    section: PdfToolkitSection.forms,
+    tags: ['form', 'data', 'json', 'csv', 'export', 'import', 'fill'],
   ),
   PdfToolkitTool(
     id: PdfToolId.metadata,

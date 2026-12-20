@@ -94,6 +94,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   bool _sanitizeAttachments = true;
   bool _sanitizeForms = false;
   bool _sanitizeBookmarks = false;
+  bool _markdownHeadings = true;
+  bool _markdownPageBreaks = true;
+  PdfFormDataAction _formDataAction = PdfFormDataAction.exportJson;
+  PdfPickedFile? _formDataFile;
   int _newBookmarkLevel = 0;
   List<PdfBookmarkEntry> _bookmarks = <PdfBookmarkEntry>[];
   bool _skipFirstPage = false;
@@ -154,6 +158,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
   final _headingMaxLengthController = TextEditingController(text: '90');
   final _headingMaxLevelsController = TextEditingController(text: '3');
   final _inspectionPasswordController = TextEditingController();
+  final _tileColumnsController = TextEditingController(text: '2');
+  final _tileRowsController = TextEditingController(text: '2');
+  final _blankThresholdController = TextEditingController(text: '96');
+  final _blankToleranceController = TextEditingController(text: '0.5');
+  final _formDataJsonController = TextEditingController();
   final _annotationPageController = TextEditingController(text: '1');
   final _formFieldTooltipController = TextEditingController();
   final _formFieldMaxLengthController = TextEditingController(text: '0');
@@ -243,6 +252,11 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     _headingMaxLengthController.dispose();
     _headingMaxLevelsController.dispose();
     _inspectionPasswordController.dispose();
+    _tileColumnsController.dispose();
+    _tileRowsController.dispose();
+    _blankThresholdController.dispose();
+    _blankToleranceController.dispose();
+    _formDataJsonController.dispose();
     _annotationPageController.dispose();
     _formFieldTooltipController.dispose();
     _formFieldMaxLengthController.dispose();
@@ -1469,6 +1483,56 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
                   border: OutlineInputBorder(),
                 ),
               ),
+            if (_batchOperation == PdfBatchOperation.grayscale)
+              DropdownButtonFormField<PdfGrayscaleMode>(
+                initialValue: _grayscaleMode,
+                decoration: const InputDecoration(
+                  labelText: 'Conversion mode',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final mode in PdfGrayscaleMode.values)
+                    DropdownMenuItem(value: mode, child: Text(mode.label)),
+                ],
+                onChanged: (value) => setState(
+                  () => _grayscaleMode = value ?? PdfGrayscaleMode.grayscale,
+                ),
+              ),
+            if (_batchOperation == PdfBatchOperation.trimMargins) ...[
+              _numberField(_trimThresholdController, 'Content threshold (%)'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _trimPaddingController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Padding (pt)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_batchOperation == PdfBatchOperation.removeBlankPages) ...[
+              _numberField(
+                _blankThresholdController,
+                'Background threshold (%)',
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _blankToleranceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Blank page ink tolerance (%)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_batchOperation == PdfBatchOperation.pdfToDocx)
+              const Text(
+                'Each PDF becomes an editable Word (.docx) file in the ZIP.',
+              ),
             const SizedBox(height: 12),
             Text(
               'Output is a ZIP containing each processed file or text file.',
@@ -2183,6 +2247,132 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return const Text(
           'Burns comments, markup, and notes into page content while keeping form fields editable.',
         );
+      case PdfToolId.removeBlankPages:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _numberField(_blankThresholdController, 'Background threshold (%)'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _blankToleranceController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Blank page ink tolerance (%)',
+                helperText:
+                    'Pages with less ink coverage than this are removed.',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Pages are rendered locally and checked for non-background pixels.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.tilePages:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _numberField(_tileColumnsController, 'Grid columns'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _numberField(_tileRowsController, 'Grid rows')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Each source page is split into a grid of vector-preserving tile pages sized for poster printing.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.pdfToMarkdown:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              value: _markdownHeadings,
+              onChanged: (value) =>
+                  setState(() => _markdownHeadings = value ?? true),
+              title: const Text('Detect headings'),
+              subtitle: const Text(
+                'Uses larger font sizes for Markdown heading levels',
+              ),
+              contentPadding: EdgeInsets.zero,
+            ),
+            CheckboxListTile(
+              value: _markdownPageBreaks,
+              onChanged: (value) =>
+                  setState(() => _markdownPageBreaks = value ?? true),
+              title: const Text('Insert page separators'),
+              contentPadding: EdgeInsets.zero,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Body lines become paragraphs and bullet or numbered lines become Markdown lists.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        );
+      case PdfToolId.formData:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PdfFormDataAction>(
+              initialValue: _formDataAction,
+              decoration: const InputDecoration(
+                labelText: 'Form data action',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                for (final action in PdfFormDataAction.values)
+                  DropdownMenuItem(value: action, child: Text(action.label)),
+              ],
+              onChanged: (value) => setState(
+                () => _formDataAction = value ?? PdfFormDataAction.exportJson,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_formDataAction == PdfFormDataAction.importJson) ...[
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : _pickFormDataFile,
+                icon: const Icon(Icons.upload_file),
+                label: Text(
+                  _formDataFile == null
+                      ? 'Select JSON file'
+                      : _formDataFile!.name,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _formDataJsonController,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: 'JSON values',
+                  helperText:
+                      'Paste field JSON or a name-to-value object, or select a JSON file above.',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Imported values fill matching form fields without flattening by default.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ] else
+              Text(
+                'Exports every form field name, type, value, and available options.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        );
       case PdfToolId.mergeBookmarks:
         return const Text(
           'Combines selected PDFs in order. Each source file becomes a top-level bookmark and its existing outline is nested beneath it.',
@@ -2508,6 +2698,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     setState(() => _attachments = picked);
   }
 
+  Future<void> _pickFormDataFile() async {
+    final picked = await _files.pickAnyFiles();
+    if (picked.isEmpty) return;
+    setState(() => _formDataFile = picked.first);
+  }
+
   void _reorderPickedAttachment(int oldIndex, int newIndex) {
     setState(() => _attachments = _moved(_attachments, oldIndex, newIndex));
   }
@@ -2588,6 +2784,18 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return _pdf.deletePages(
           _requirePdf(),
           _parsePageList(_pagesController.text),
+        );
+      case PdfToolId.removeBlankPages:
+        return _pdf.removeBlankPages(
+          _requirePdf(),
+          thresholdPercent: _parsePositiveInt(
+            _blankThresholdController.text,
+            fallback: 96,
+          ),
+          inkTolerancePercent: _parseDouble(
+            _blankToleranceController.text,
+            fallback: 0.5,
+          ),
         );
       case PdfToolId.rotate:
         return _pdf.rotatePages(
@@ -2723,6 +2931,19 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           values: _collectFormValues(),
           flattenAfterFill: _flattenAfterFill,
         );
+      case PdfToolId.formData:
+        switch (_formDataAction) {
+          case PdfFormDataAction.exportJson:
+            return _pdf.exportFormData(_requirePdf());
+          case PdfFormDataAction.exportCsv:
+            return _pdf.exportFormData(_requirePdf(), csv: true);
+          case PdfFormDataAction.importJson:
+            var jsonText = _formDataJsonController.text.trim();
+            if (jsonText.isEmpty && _formDataFile != null) {
+              jsonText = utf8.decode(_formDataFile!.bytes);
+            }
+            return _pdf.importFormData(_requirePdf(), jsonText: jsonText);
+        }
       case PdfToolId.pdfToImages:
         return _pdf.pdfToImages(_requirePdf(), format: _imageFormat);
       case PdfToolId.imagesToPdf:
@@ -2731,6 +2952,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         return _pdf.pdfToTextFile(_requirePdf());
       case PdfToolId.pdfToDocx:
         return _pdf.pdfToDocx(_requirePdf());
+      case PdfToolId.pdfToMarkdown:
+        return _pdf.pdfToMarkdown(
+          _requirePdf(),
+          includeHeadings: _markdownHeadings,
+          pageBreaks: _markdownPageBreaks,
+        );
       case PdfToolId.grayscale:
         return _pdf.convertToGrayscale(
           _requirePdf(),
@@ -2848,6 +3075,20 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
           watermarkText: _batchWatermarkController.text,
           degrees: _batchDegrees,
           mode: _mode,
+          grayscaleMode: _grayscaleMode,
+          grayscaleThreshold: _parsePositiveInt(
+            _bwThresholdController.text,
+            fallback: 170,
+          ),
+          trimThresholdPercent: _parsePositiveInt(
+            _trimThresholdController.text,
+            fallback: 96,
+          ),
+          trimPadding: _parseDouble(_trimPaddingController.text, fallback: 12),
+          blankInkTolerancePercent: _parseDouble(
+            _blankToleranceController.text,
+            fallback: 0.5,
+          ),
           onProgress: (done, total, name) {
             if (!mounted) return;
             setState(() => _status = 'Batching $done/$total: $name');
@@ -2935,6 +3176,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
         );
       case PdfToolId.splitByBookmarks:
         return _pdf.splitByBookmarks(_requirePdf(), level: _splitBookmarkLevel);
+      case PdfToolId.tilePages:
+        return _pdf.tilePages(
+          _requirePdf(),
+          columns: _parsePositiveInt(_tileColumnsController.text, fallback: 2),
+          rows: _parsePositiveInt(_tileRowsController.text, fallback: 2),
+        );
       case PdfToolId.formEditor:
         switch (_formAction) {
           case PdfFormEditorAction.add:
@@ -3215,6 +3462,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfBatchOperation.protect => 'Protect',
       PdfBatchOperation.unlock => 'Unlock',
       PdfBatchOperation.extractText => 'Extract text',
+      PdfBatchOperation.pdfToDocx => 'PDF to Word',
+      PdfBatchOperation.grayscale => 'Grayscale',
+      PdfBatchOperation.trimMargins => 'Trim margins',
+      PdfBatchOperation.removeBlankPages => 'Remove blank pages',
     };
   }
 
@@ -3400,6 +3651,12 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
     if (tool == PdfToolId.autoLink) {
       return _primaryPdf != null && (_autoLinkUrls || _autoLinkEmails);
     }
+    if (tool == PdfToolId.formData &&
+        _formDataAction == PdfFormDataAction.importJson) {
+      if (_primaryPdf == null) return false;
+      return _formDataFile != null ||
+          _formDataJsonController.text.trim().isNotEmpty;
+    }
     if (tool == PdfToolId.ocr) return _primaryPdf != null || _images.isNotEmpty;
     if (_needsSecondPdf(tool) && _comparePdf == null) return false;
     if (_needsPrimaryPdf(tool) && _primaryPdf == null) return false;
@@ -3467,6 +3724,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.resizePages => Icons.aspect_ratio,
       PdfToolId.splitFiles => Icons.call_split,
       PdfToolId.splitByBookmarks => Icons.bookmarks_outlined,
+      PdfToolId.removeBlankPages => Icons.layers_clear_outlined,
+      PdfToolId.tilePages => Icons.grid_on,
+      PdfToolId.formData => Icons.data_object,
+      PdfToolId.pdfToMarkdown => Icons.code,
       PdfToolId.trimMargins => Icons.crop_free,
       PdfToolId.autoLink => Icons.link,
       PdfToolId.pdfToDocx => Icons.description_outlined,
@@ -3498,6 +3759,10 @@ class _PdfToolkitScreenState extends State<PdfToolkitScreen>
       PdfToolId.resizePages => 'Resize pages',
       PdfToolId.splitFiles => 'Split to ZIP',
       PdfToolId.splitByBookmarks => 'Split by bookmarks',
+      PdfToolId.removeBlankPages => 'Remove blank pages',
+      PdfToolId.tilePages => 'Tile pages',
+      PdfToolId.formData => 'Run form data task',
+      PdfToolId.pdfToMarkdown => 'Convert to Markdown',
       PdfToolId.trimMargins => 'Trim margins',
       PdfToolId.autoLink => 'Detect links',
       PdfToolId.pdfToDocx => 'Convert to Word',

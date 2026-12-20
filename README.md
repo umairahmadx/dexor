@@ -109,20 +109,20 @@ Dexor currently ships **59 tools across 8 categories**.
 
 ### PDF (10 routes, full offline toolkit)
 
-The PDF Toolkit bundles **59 operations** plus a dedicated full-screen **Scan to
+The PDF Toolkit bundles **63 operations** plus a dedicated full-screen **Scan to
 PDF** scanner:
 
 | Area | Capabilities |
 | --- | --- |
 | **Scan to PDF (Office Lens-style)** | Camera capture with document/whiteboard/ID card/photo modes, flash and camera switch, multi-page capture, gallery import, automatic **perspective flattening** with draggable 4-corner manual editor, **book double-page split** with gutter slider, **two-sided ID card merge** onto one sheet, **QR/barcode detection** on scanned pages, auto-crop for dark backgrounds, manual crop, rotate, page reorder/delete, filters (Enhance, Magic Color, Grayscale, Black & White, Lighten), per-page and all-page OCR with script selection, **searchable PDF with invisible OCR text layer**, A4/Letter/fit-to-image page sizes, JPEG quality, PDF or JPG ZIP export, save/share/open. |
-| **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT, **PDF → editable Word (.docx)**, **grayscale and high-contrast black & white conversion**, **automatic margin trimming**. |
-| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**, **split by bookmark/chapter (ZIP)**, **merge with preserved nested source bookmarks**, **auto-generate bookmarks from headings**, and **prepend a clickable table of contents built from bookmarks**. |
+| **Create & convert** | Text/table PDFs, images → PDF (with page sizes), PDF → JPG/PNG images, PDF → TXT, **PDF → editable Word (.docx)**, **PDF → Markdown**, **grayscale and high-contrast black & white conversion**, **automatic margin trimming**. |
+| **Organize pages** | Merge, split, delete, rotate, rearrange, crop, insert blank pages, **insert pages from another PDF**, duplicate pages, extract selected pages, **N-up imposition (2-up landscape/portrait, 4-up, 9-up, booklet)**, **resize/scale pages to A4, US Letter, or percentage**, **split into multiple PDF files by ranges or every N pages (ZIP)**, **split by bookmark/chapter (ZIP)**, **merge with preserved nested source bookmarks**, **auto-generate bookmarks from headings**, and **prepend a clickable table of contents built from bookmarks**, **remove blank pages**, and **tile pages into poster grids**. |
 | **Edit & annotate** | Add text/image, **clickable URL links**, **auto-detect URLs and emails into clickable links**, text/image watermarks (with layer removal), **custom page numbers** (template, position, start number, margin, font size, cover skip), **Bates numbering** (prefix/suffix/start/digits/skip cover), headers & footers with `{page}`/`{pages}`/`{date}`/`{title}` placeholders and skip-first-page, stamps (Approved/Confidential/Draft/Reviewed/custom with color/opacity/rotation), highlight/underline/strikethrough/sticky note/rectangle/ellipse/line/arrow/freehand annotations, **annotation manager** (list/delete all or by page), **flatten annotations only** while keeping forms editable, eSign signatures. |
 | **Search, redact & security** | Search & redact every literal or regex match (case-sensitive/whole-word options, permanent rasterized or overlay mode), visual area redaction, AES-256 password protect/unlock with granular print/copy/edit/annotation/form/assembly/accessibility permissions, **sanitize PDF** (strip metadata, annotations, attachments, forms, or bookmarks), compress. |
-| **Forms & metadata** | **Interactive form filling** with per-field text, checkbox, and dropdown controls; fill and flatten forms; form field editor (add text/checkbox/combo fields, rename, edit properties incl. move/resize, read-only, tooltip, max length, delete); read/edit metadata; **nested bookmark/outline editor** (load/add/rename/reorder/indent/outdent/delete); compare PDFs. |
+| **Forms & metadata** | **Interactive form filling** with per-field text, checkbox, and dropdown controls; **form data export/import (JSON/CSV)**; fill and flatten forms; form field editor (add text/checkbox/combo fields, rename, edit properties incl. move/resize, read-only, tooltip, max length, delete); read/edit metadata; **nested bookmark/outline editor** (load/add/rename/reorder/indent/outdent/delete); compare PDFs. |
 | **OCR & searchable PDFs** | On-device ML Kit OCR for PDFs and images with **Latin, Devanagari, Chinese, Japanese, and Korean** script selection; optional searchable PDF output keeps the scanned image and embeds an invisible selectable/searchable text layer at OCR line positions. |
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
-| **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
+| **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text/convert to Word/grayscale/trim margins/remove blank pages into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
 
 ### Security (4)
 
@@ -256,7 +256,9 @@ The test suite covers:
   numbering, flatten annotations while preserving form fields, PDF-to-Word DOCX
   conversion, margin trimming, grayscale/B&W conversion, bookmark-based splitting,
   bookmark-preserving merge, auto bookmarks from headings, clickable table of
-  contents generation, PDF sanitization, and inspection reports)
+  contents generation, PDF sanitization, inspection reports, blank page removal,
+  poster tiling, PDF-to-Markdown conversion, form data export/import, and expanded
+  batch processing)
 - Utility unit tests for YAML parsing/serialization, SVG optimization, and EXIF parsing
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF

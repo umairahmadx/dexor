@@ -195,6 +195,50 @@ void main() {
     expect(find.text('Bookmark level'), findsOneWidget);
   });
 
+  testWidgets('Blank page, tile, Markdown, form data, and batch tools render', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.removeBlankPages),
+      ),
+    );
+    expect(find.text('Background threshold (%)'), findsOneWidget);
+    expect(find.text('Blank page ink tolerance (%)'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.tilePages),
+      ),
+    );
+    expect(find.text('Grid columns'), findsOneWidget);
+    expect(find.text('Grid rows'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.pdfToMarkdown),
+      ),
+    );
+    expect(find.text('Detect headings'), findsOneWidget);
+    expect(find.text('Insert page separators'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PdfToolkitScreen(initialTool: PdfToolId.formData),
+      ),
+    );
+    expect(find.text('Form data action'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: PdfToolkitScreen(initialTool: PdfToolId.batch)),
+    );
+    expect(find.text('Batch operation'), findsOneWidget);
+  });
+
   testWidgets('Bookmark, sanitize, TOC, and inspection tools render', (
     WidgetTester tester,
   ) async {

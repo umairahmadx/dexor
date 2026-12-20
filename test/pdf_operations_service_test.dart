@@ -258,6 +258,65 @@ void main() {
       rotatedArchive.files.map((file) => file.name),
       containsAll(['one_rotated.pdf', 'two_rotated.pdf']),
     );
+
+    final docx = await service.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.pdfToDocx,
+    );
+    final docxArchive = ZipDecoder().decodeBytes(docx.bytes);
+    expect(
+      docxArchive.files.map((file) => file.name),
+      containsAll(['one.docx', 'two.docx']),
+    );
+    final oneDocx = Uint8List.fromList(
+      docxArchive.files.firstWhere((file) => file.name == 'one.docx').content
+          as List<int>,
+    );
+    final innerDocx = ZipDecoder().decodeBytes(oneDocx);
+    final wordXml = utf8.decode(
+      innerDocx.files
+              .firstWhere((file) => file.name == 'word/document.xml')
+              .content
+          as List<int>,
+    );
+    expect(wordXml, contains('Alpha'));
+
+    final inkImage = img.Image(width: 100, height: 140);
+    img.fill(inkImage, color: img.ColorRgb8(255, 255, 255));
+    img.fillRect(
+      inkImage,
+      x1: 20,
+      y1: 20,
+      x2: 79,
+      y2: 119,
+      color: img.ColorRgb8(30, 30, 30),
+    );
+    final rasterService = PdfOperationsService(
+      rasterLoader: (_, _) async => [inkImage],
+    );
+    final grayscale = await rasterService.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.grayscale,
+    );
+    expect(
+      ZipDecoder().decodeBytes(grayscale.bytes).files.map((file) => file.name),
+      containsAll(['one_grayscale.pdf', 'two_grayscale.pdf']),
+    );
+    final trimmed = await rasterService.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.trimMargins,
+    );
+    expect(
+      ZipDecoder().decodeBytes(trimmed.bytes).files.map((file) => file.name),
+      containsAll(['one_trimmed.pdf', 'two_trimmed.pdf']),
+    );
+    final cleaned = await rasterService.batchPdfs(
+      files: files,
+      operation: PdfBatchOperation.removeBlankPages,
+    );
+    final cleanedArchive = ZipDecoder().decodeBytes(cleaned.bytes);
+    final cleanedNames = cleanedArchive.files.map((file) => file.name);
+    expect(cleanedNames, containsAll(['one_cleaned.pdf', 'two_cleaned.pdf']));
   });
 
   test('reads and writes bookmarks', () async {
@@ -1362,6 +1421,157 @@ void main() {
     final encryptedText = utf8.decode(encryptedReport.bytes);
     expect(encryptedText, contains('Encryption: Encrypted'));
     expect(encryptedText, contains('Encryption algorithm:'));
+  });
+
+  test('removes blank pages using ink coverage detection', () async {
+    final blank = img.Image(width: 200, height: 300);
+    img.fill(blank, color: img.ColorRgb8(255, 255, 255));
+    final content = img.Image(width: 200, height: 300);
+    img.fill(content, color: img.ColorRgb8(255, 255, 255));
+    img.fillRect(
+      content,
+      x1: 30,
+      y1: 40,
+      x2: 169,
+      y2: 259,
+      color: img.ColorRgb8(20, 20, 20),
+    );
+    expect(service.pageInkCoverage(blank), 0);
+    expect(service.pageInkCoverage(content), greaterThan(0.3));
+
+    final input = _picked(
+      'scan.pdf',
+      _samplePdf(['Blank', 'Content', 'Blank']),
+    );
+    final rasterService = PdfOperationsService(
+      rasterLoader: (_, _) async => [blank, content, blank],
+    );
+    final result = await rasterService.removeBlankPages(
+      input,
+      thresholdPercent: 96,
+      inkTolerancePercent: 0.5,
+    );
+    expect(result.message, contains('Removed 2 blank page(s); kept 1 page(s)'));
+    final cleaned = _picked('scan.pdf', result.bytes);
+    expect(service.pageCount(cleaned), 1);
+    expect(await service.extractText(cleaned), contains('Content'));
+
+    final allBlank = PdfOperationsService(
+      rasterLoader: (_, _) async => [blank, blank, blank],
+    );
+    await expectLater(allBlank.removeBlankPages(input), throwsArgumentError);
+  });
+
+  test('tiles pages into a poster grid while preserving page scale', () async {
+    final input = _picked('poster.pdf', _samplePdf(['Poster page']));
+    final sourceDoc = sf.PdfDocument(inputBytes: input.bytes);
+    final sourceSize = sourceDoc.pages[0].size;
+    sourceDoc.dispose();
+
+    final tiled = await service.tilePages(input, columns: 2, rows: 2);
+    expect(tiled.message, contains('2x2 grid (4 page(s))'));
+    final doc = sf.PdfDocument(inputBytes: tiled.bytes);
+    expect(doc.pages.count, 4);
+    expect(doc.pages[0].size.width, closeTo(sourceSize.width / 2, 1));
+    expect(doc.pages[0].size.height, closeTo(sourceSize.height / 2, 1));
+    doc.dispose();
+
+    final wide = await service.tilePages(input, columns: 3, rows: 2);
+    expect(service.pageCount(_picked('poster.pdf', wide.bytes)), 6);
+    await expectLater(
+      service.tilePages(input, columns: 1, rows: 1),
+      throwsArgumentError,
+    );
+  });
+
+  test('converts PDF text into Markdown with headings and lists', () async {
+    final result = await service.pdfToMarkdown(
+      _picked('headings.pdf', _headingPdf()),
+    );
+    expect(result.format, PdfOutputFormat.md);
+    expect(result.extension, 'md');
+    final markdown = utf8.decode(result.bytes);
+    expect(markdown, contains('# Annual Report'));
+    expect(markdown, contains('## Introduction'));
+    expect(markdown, contains('## Methods'));
+    expect(markdown, contains('## Results'));
+    expect(markdown, contains('Some body text here.'));
+    expect(markdown, contains('---'));
+
+    final noBreaks = await service.pdfToMarkdown(
+      _picked('headings.pdf', _headingPdf()),
+      pageBreaks: false,
+    );
+    expect(utf8.decode(noBreaks.bytes), isNot(contains('---')));
+
+    final noHeadings = await service.pdfToMarkdown(
+      _picked('headings.pdf', _headingPdf()),
+      includeHeadings: false,
+    );
+    final plain = utf8.decode(noHeadings.bytes);
+    expect(plain, isNot(contains('# Annual Report')));
+    expect(plain, contains('Annual Report'));
+
+    final listResult = await service.pdfToMarkdown(
+      _picked('list.pdf', _samplePdf(['- Bullet item', '1. Numbered item'])),
+    );
+    final listMarkdown = utf8.decode(listResult.bytes);
+    expect(listMarkdown, contains('- Bullet item'));
+    expect(listMarkdown, contains('1. Numbered item'));
+  });
+
+  test('exports and imports form data as JSON and CSV', () async {
+    final input = _picked('form.pdf', _formPdf());
+    final filled = await service.fillForm(
+      file: input,
+      values: const {'full_name': 'Ada, Lovelace'},
+      flattenAfterFill: false,
+    );
+    final filledFile = _picked('form.pdf', filled.bytes);
+
+    final jsonResult = await service.exportFormData(filledFile);
+    expect(jsonResult.format, PdfOutputFormat.json);
+    final payload = json.decode(utf8.decode(jsonResult.bytes)) as List;
+    expect(payload.single['name'], 'full_name');
+    expect(payload.single['type'], 'text');
+    expect(payload.single['value'], 'Ada, Lovelace');
+
+    final csvResult = await service.exportFormData(filledFile, csv: true);
+    expect(csvResult.format, PdfOutputFormat.csv);
+    final csv = utf8.decode(csvResult.bytes);
+    expect(csv, contains('name,type,value,options'));
+    expect(csv, contains('"Ada, Lovelace"'));
+
+    final imported = await service.importFormData(
+      input,
+      jsonText: '{"full_name": "Grace Hopper"}',
+    );
+    expect(imported.message, contains('Imported 1 form field value'));
+    final importedFile = _picked('form.pdf', imported.bytes);
+    expect(service.listFormFields(importedFile).single.value, 'Grace Hopper');
+
+    final listImported = await service.importFormData(
+      input,
+      jsonText: jsonEncode([
+        {'name': 'full_name', 'value': 'Alan Turing'},
+      ]),
+    );
+    expect(
+      service
+          .listFormFields(_picked('form.pdf', listImported.bytes))
+          .single
+          .value,
+      'Alan Turing',
+    );
+
+    await expectLater(
+      service.importFormData(input, jsonText: 'not json'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.importFormData(input, jsonText: '{}'),
+      throwsArgumentError,
+    );
   });
 
   test(

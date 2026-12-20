@@ -136,6 +136,9 @@ class PdfFileService {
       PdfOutputFormat.txt => MimeType.text,
       PdfOutputFormat.zip => MimeType.zip,
       PdfOutputFormat.docx => MimeType.microsoftWord,
+      PdfOutputFormat.md => MimeType.markdown,
+      PdfOutputFormat.json => MimeType.json,
+      PdfOutputFormat.csv => MimeType.csv,
     };
   }
 }
