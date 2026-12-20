@@ -27,6 +27,11 @@ import 'package:dexor/features/developer_tools/toml_json/toml_json_screen.dart';
 import 'package:dexor/features/developer_tools/css_formatter/css_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
+import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
+import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
+import 'package:dexor/features/image/image_ascii/image_ascii_screen.dart';
+import 'package:dexor/features/datetime/date_calculator/date_calculator_screen.dart';
 import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.dart';
 import 'package:dexor/features/image/image_frame/image_frame_screen.dart';
 import 'package:dexor/features/encoding_tools/cipher/cipher_screen.dart';
@@ -101,6 +106,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PreferencesScreen(),
+      );
+    }
+
+    if (name == '/dev/json-schema') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonSchemaScreen(),
+      );
+    }
+
+    if (name == '/encode/base58') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base58Screen(),
+      );
+    }
+
+    if (name == '/text/markdown-table') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownTableScreen(),
+      );
+    }
+
+    if (name == '/image/ascii') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageAsciiScreen(),
+      );
+    }
+
+    if (name == '/datetime/date-calculator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DateCalculatorScreen(),
       );
     }
 

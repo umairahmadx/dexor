@@ -32,6 +32,11 @@ import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.da
 import 'package:dexor/features/image/image_frame/image_frame_screen.dart';
 import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
+import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
+import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
+import 'package:dexor/features/image/image_ascii/image_ascii_screen.dart';
+import 'package:dexor/features/datetime/date_calculator/date_calculator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -488,6 +493,37 @@ void main() {
     expect(find.text('JSONPath expression'), findsOneWidget);
     expect(find.text('JSON input'), findsOneWidget);
   });
+
+  testWidgets(
+    'JSON schema, Base58, Markdown table, ASCII, date calculator render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonSchemaScreen()));
+      expect(find.text('JSON Schema Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('Schema (JSON)'), findsOneWidget);
+      expect(find.text('Instance (JSON)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Base58Screen()));
+      expect(find.text('Base58 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownTableScreen()));
+      expect(find.text('Markdown Table Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Table input'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageAsciiScreen()));
+      expect(find.text('Image ASCII Art'), findsAtLeastNWidgets(1));
+      expect(find.text('Character set'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DateCalculatorScreen()));
+      expect(find.text('Date Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Date Difference'), findsOneWidget);
+      expect(find.text('Start date'), findsOneWidget);
+    },
+  );
 
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

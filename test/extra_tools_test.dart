@@ -26,6 +26,11 @@ import 'package:dexor/features/text_data/data_extractor/data_extractor_screen.da
 import 'package:dexor/features/image/core/tools/image_frame.dart';
 import 'package:dexor/features/developer_tools/html_formatter/html_formatter_screen.dart';
 import 'package:dexor/features/developer_tools/jsonpath/jsonpath_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema/json_schema_screen.dart';
+import 'package:dexor/features/encoding_tools/base58/base58_screen.dart';
+import 'package:dexor/features/text_data/markdown_table/markdown_table_screen.dart';
+import 'package:dexor/features/image/core/tools/image_ascii.dart';
+import 'package:dexor/features/datetime/date_calculator/date_calculator_screen.dart';
 import 'package:dexor/features/image/core/tools/favicon_generator.dart';
 import 'package:dexor/features/image/core/tools/image_effects.dart';
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
@@ -1722,6 +1727,533 @@ Colors: #fff, #3B82F6, #1234567.
         () => jsonPathQuery(root, r'$.store.book[0,abc]'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('JSON Schema Validator', () {
+    final schema = {
+      'type': 'object',
+      'required': ['name', 'age'],
+      'additionalProperties': false,
+      'properties': {
+        'name': {'type': 'string', 'minLength': 2, 'pattern': '^[A-Z]'},
+        'age': {'type': 'integer', 'minimum': 0, 'maximum': 150},
+        'role': {
+          'enum': ['admin', 'user'],
+        },
+        'tags': {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'uniqueItems': true,
+          'minItems': 1,
+        },
+        'address': {
+          'type': 'object',
+          'properties': {
+            'city': {'type': 'string'},
+          },
+        },
+      },
+    };
+
+    bool hasMessage(List<SchemaValidationError> errors, String text) =>
+        errors.any((error) => error.message.contains(text));
+
+    test('accepts valid instances and reports detailed errors', () {
+      final valid = {
+        'name': 'Ada',
+        'age': 36,
+        'role': 'admin',
+        'tags': ['a', 'b'],
+        'address': {'city': 'London'},
+      };
+      expect(validateJsonSchema(valid, schema), isEmpty);
+
+      final missing = validateJsonSchema({'role': 'admin'}, schema);
+      expect(hasMessage(missing, 'missing required property "name"'), isTrue);
+      expect(hasMessage(missing, 'missing required property "age"'), isTrue);
+
+      final badName = validateJsonSchema({'name': 'a', 'age': 36}, schema);
+      expect(hasMessage(badName, 'at least 2 characters'), isTrue);
+      expect(hasMessage(badName, 'must match pattern'), isTrue);
+      expect(badName.every((error) => error.path == r'$.name'), isTrue);
+
+      final badAge = validateJsonSchema({'name': 'Ada', 'age': 1.5}, schema);
+      expect(hasMessage(badAge, 'expected type integer'), isTrue);
+      final negativeAge = validateJsonSchema({
+        'name': 'Ada',
+        'age': -5,
+      }, schema);
+      expect(hasMessage(negativeAge, 'must be >= 0'), isTrue);
+      expect(negativeAge.first.path, r'$.age');
+
+      final extra = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'nickname': 'x',
+      }, schema);
+      expect(hasMessage(extra, 'additional property is not allowed'), isTrue);
+      expect(extra.first.path, r'$.nickname');
+
+      final badRole = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'role': 'owner',
+      }, schema);
+      expect(hasMessage(badRole, 'enum'), isTrue);
+
+      final badTags = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'tags': ['x', 'x'],
+      }, schema);
+      expect(hasMessage(badTags, 'unique'), isTrue);
+      final emptyTags = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'tags': [],
+      }, schema);
+      expect(hasMessage(emptyTags, 'at least 1 items'), isTrue);
+      final wrongItem = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'tags': [1],
+      }, schema);
+      expect(wrongItem.any((error) => error.path == r'$.tags[0]'), isTrue);
+      expect(hasMessage(wrongItem, 'expected type string'), isTrue);
+
+      final nested = validateJsonSchema({
+        'name': 'Ada',
+        'age': 36,
+        'address': {'city': 42},
+      }, schema);
+      expect(nested.single.path, r'$.address.city');
+      expect(hasMessage(nested, 'expected type string'), isTrue);
+    });
+
+    test('supports refs, combinators, conditions, and boolean schemas', () {
+      final refSchema = {
+        'definitions': {
+          'positive': {'type': 'number', 'exclusiveMinimum': 0},
+        },
+        'type': 'object',
+        'properties': {
+          'value': {r'$ref': '#/definitions/positive'},
+        },
+      };
+      expect(validateJsonSchema({'value': 2}, refSchema), isEmpty);
+      final refErrors = validateJsonSchema({'value': 0}, refSchema);
+      expect(refErrors.single.path, r'$.value');
+      expect(refErrors.single.message, contains('> 0'));
+      expect(
+        () => validateJsonSchema(1, {r'$ref': '#/missing'}),
+        throwsFormatException,
+      );
+
+      final anyOf = {
+        'anyOf': [
+          {'type': 'string'},
+          {'type': 'integer'},
+        ],
+      };
+      expect(validateJsonSchema('a', anyOf), isEmpty);
+      expect(validateJsonSchema(2, anyOf), isEmpty);
+      expect(hasMessage(validateJsonSchema(true, anyOf), 'anyOf'), isTrue);
+
+      final oneOf = {
+        'oneOf': [
+          {'type': 'number'},
+          {'type': 'integer'},
+        ],
+      };
+      expect(validateJsonSchema(1.5, oneOf), isEmpty);
+      expect(hasMessage(validateJsonSchema(1, oneOf), 'matched 2'), isTrue);
+
+      final allOf = {
+        'allOf': [
+          {'type': 'integer'},
+          {'minimum': 5},
+        ],
+      };
+      expect(validateJsonSchema(6, allOf), isEmpty);
+      expect(hasMessage(validateJsonSchema(3, allOf), '>= 5'), isTrue);
+
+      final notSchema = {
+        'not': {'type': 'string'},
+      };
+      expect(validateJsonSchema(5, notSchema), isEmpty);
+      expect(hasMessage(validateJsonSchema('x', notSchema), 'not'), isTrue);
+
+      final conditional = {
+        'type': 'object',
+        'if': {
+          'properties': {
+            'kind': {'const': 'a'},
+          },
+          'required': ['kind'],
+        },
+        'then': {
+          'required': ['aVal'],
+        },
+        'else': {
+          'required': ['bVal'],
+        },
+      };
+      expect(
+        validateJsonSchema({'kind': 'a', 'aVal': 1}, conditional),
+        isEmpty,
+      );
+      expect(
+        validateJsonSchema({'kind': 'b', 'bVal': 2}, conditional),
+        isEmpty,
+      );
+      expect(
+        hasMessage(
+          validateJsonSchema({'kind': 'a'}, conditional),
+          'missing required property "aVal"',
+        ),
+        isTrue,
+      );
+      expect(
+        hasMessage(
+          validateJsonSchema({'kind': 'b'}, conditional),
+          'missing required property "bVal"',
+        ),
+        isTrue,
+      );
+
+      expect(validateJsonSchema(42, true), isEmpty);
+      final booleanSchemaErrors = validateJsonSchema(42, false);
+      expect(booleanSchemaErrors, hasLength(1));
+      expect(booleanSchemaErrors.single.message, contains('does not allow'));
+    });
+
+    test('supports array, object, and numeric constraints', () {
+      final arraySchema = {
+        'type': 'array',
+        'items': [
+          {'type': 'string'},
+          {'type': 'integer'},
+        ],
+        'additionalItems': false,
+        'contains': {'type': 'integer'},
+      };
+      expect(validateJsonSchema(['a', 1], arraySchema), isEmpty);
+      final extraItem = validateJsonSchema(['a', 1, true], arraySchema);
+      expect(extraItem.any((error) => error.path == r'$[2]'), isTrue);
+      expect(hasMessage(extraItem, 'additional items'), isTrue);
+      final noContains = validateJsonSchema(['a', 2.5], arraySchema);
+      expect(hasMessage(noContains, 'contains'), isTrue);
+      expect(hasMessage(noContains, 'expected type integer'), isTrue);
+
+      final objectSchema = {
+        'type': 'object',
+        'patternProperties': {
+          '^x-': {'type': 'string'},
+        },
+        'additionalProperties': false,
+        'minProperties': 1,
+      };
+      expect(validateJsonSchema({'x-a': 'ok'}, objectSchema), isEmpty);
+      expect(
+        validateJsonSchema({}, objectSchema).single.message,
+        contains('at least 1 properties'),
+      );
+      expect(validateJsonSchema({'y': 1}, objectSchema).single.path, r'$.y');
+      expect(
+        validateJsonSchema({'x-a': 1}, objectSchema).single.message,
+        contains('expected type string'),
+      );
+
+      final typedAdditional = {
+        'type': 'object',
+        'properties': {
+          'a': {'type': 'string'},
+        },
+        'additionalProperties': {'type': 'integer'},
+      };
+      expect(validateJsonSchema({'a': 'x', 'b': 2}, typedAdditional), isEmpty);
+      expect(
+        validateJsonSchema({'a': 'x', 'b': 'y'}, typedAdditional).single.path,
+        r'$.b',
+      );
+
+      expect(validateJsonSchema(9, {'multipleOf': 3}), isEmpty);
+      expect(
+        hasMessage(validateJsonSchema(10, {'multipleOf': 3}), 'multiple'),
+        isTrue,
+      );
+      expect(
+        hasMessage(validateJsonSchema(5, {'exclusiveMaximum': 5}), '< 5'),
+        isTrue,
+      );
+      expect(hasMessage(validateJsonSchema(5, {'maximum': 4}), '<= 4'), isTrue);
+    });
+
+    test('rejects invalid schema definitions', () {
+      expect(() => validateJsonSchema(1, {'type': 5}), throwsFormatException);
+      expect(
+        () => validateJsonSchema('a', {'pattern': '['}),
+        throwsFormatException,
+      );
+      expect(() => validateJsonSchema([], {'items': 5}), throwsFormatException);
+      expect(
+        () => validateJsonSchema({}, {'required': 'name'}),
+        throwsFormatException,
+      );
+      expect(
+        () => validateJsonSchema(1, 'not a schema'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Base58', () {
+    test('encodes and decodes Bitcoin Base58 values', () {
+      expect(base58Encode([]), '');
+      expect(base58Encode([0]), '1');
+      expect(base58Encode([0, 0]), '11');
+      expect(base58Encode([0, 0, 1]), '112');
+      expect(base58Encode(utf8.encode('hello world')), 'StV1DL6CwTryKyV');
+      expect(base58Decode(''), isEmpty);
+      expect(base58Decode('1'), [0]);
+      expect(base58Decode('11'), [0, 0]);
+      expect(base58Decode('112'), [0, 0, 1]);
+      expect(utf8.decode(base58Decode('StV1DL6CwTryKyV')), 'hello world');
+      expect(base58Decode(' StV1DL6CwTryKy V '), utf8.encode('hello world'));
+      final bytes = List<int>.generate(40, (index) => (index * 37) & 255);
+      expect(base58Decode(base58Encode(bytes)), bytes);
+    });
+
+    test('rejects invalid Base58 characters', () {
+      expect(() => base58Decode('0'), throwsFormatException);
+      expect(() => base58Decode('O'), throwsFormatException);
+      expect(() => base58Decode('I'), throwsFormatException);
+      expect(() => base58Decode('l'), throwsFormatException);
+      expect(() => base58Decode('abc+'), throwsFormatException);
+    });
+  });
+
+  group('Markdown Table Generator', () {
+    test('generates aligned Markdown tables with escaping', () {
+      expect(
+        generateMarkdownTable([
+          ['Name', 'Age'],
+          ['Alice', '30'],
+        ]),
+        '| Name  | Age |\n'
+        '| :---- | :-- |\n'
+        '| Alice | 30  |',
+      );
+      expect(
+        generateMarkdownTable([
+          ['A', 'B'],
+          ['1', '2'],
+        ], alignment: 'right'),
+        '| A   | B   |\n'
+        '| --: | --: |\n'
+        '| 1   | 2   |',
+      );
+      expect(
+        generateMarkdownTable([
+          ['A', 'B'],
+          ['1', '2'],
+        ], alignment: 'center'),
+        '| A   | B   |\n'
+        '| :-: | :-: |\n'
+        '| 1   | 2   |',
+      );
+      final escaped = generateMarkdownTable([
+        ['Field', 'Value'],
+        ['a', 'b|c\nd'],
+      ]);
+      expect(escaped, contains(r'b\|c<br>d'));
+      expect(
+        generateMarkdownTable([
+          ['Only'],
+          ['a', 'extra'],
+        ]),
+        contains('| a    | extra |'),
+      );
+      expect(generateMarkdownTable([]), '');
+      expect(generateMarkdownTable([[]]), '');
+      expect(
+        () => generateMarkdownTable([
+          ['A'],
+        ], alignment: 'invalid'),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses CSV, TSV, and semicolon tables', () {
+      final csv = textToMarkdownTable(
+        'Name,Note\nAda,"a,b | c"\nGrace,"line1\nline2"',
+      );
+      expect(csv.split('\n').length, 4);
+      expect(csv, contains(r'a,b \| c'));
+      expect(csv, contains('line1<br>line2'));
+      final tsv = textToMarkdownTable('Name\tAge\nAda\t30', delimiter: '\t');
+      expect(tsv, contains('| Ada  | 30  |'));
+      final semicolon = textToMarkdownTable('A;B\n1;2', delimiter: ';');
+      expect(semicolon, contains('| 1   | 2   |'));
+      expect(textToMarkdownTable('   '), '');
+      expect(
+        () => textToMarkdownTable('a,"unterminated'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image ASCII Art', () {
+    img.Image solidImage(
+      int r,
+      int g,
+      int b, {
+      int width = 10,
+      int height = 10,
+    }) {
+      final image = img.Image(width: width, height: height);
+      img.fill(image, color: img.ColorRgb8(r, g, b));
+      return image;
+    }
+
+    test('maps brightness to ramps and respects width and invert', () {
+      final black = solidImage(0, 0, 0);
+      final blackAscii = imageToAscii(black, width: 10);
+      expect(blackAscii.split('\n').length, 5);
+      expect(blackAscii, List.filled(5, '@' * 10).join('\n'));
+      final blackLines = blackAscii.split('\n');
+      expect(blackLines.every((line) => line.length == 10), isTrue);
+
+      final white = solidImage(255, 255, 255);
+      final whiteAscii = imageToAscii(white, width: 10);
+      expect(whiteAscii, List.filled(5, ' ' * 10).join('\n'));
+      expect(
+        imageToAscii(white, width: 10, invert: true),
+        List.filled(5, '@' * 10).join('\n'),
+      );
+      expect(
+        imageToAscii(black, width: 10, ramp: '10 '),
+        List.filled(5, '1' * 10).join('\n'),
+      );
+
+      final split = img.Image(width: 10, height: 10);
+      for (var y = 0; y < 10; y++) {
+        for (var x = 0; x < 10; x++) {
+          final value = x < 5 ? 0 : 255;
+          split.setPixelRgb(x, y, value, value, value);
+        }
+      }
+      final mixed = imageToAscii(split, width: 10);
+      final firstLine = mixed.split('\n').first;
+      expect(firstLine.length, 10);
+      expect(firstLine.startsWith('@'), isTrue);
+      expect(firstLine.endsWith(' '), isTrue);
+    });
+
+    test('processes image bytes and validates input', () {
+      final bytes = Uint8List.fromList(
+        img.encodePng(solidImage(0, 0, 0, width: 4, height: 4)),
+      );
+      final output = imageBytesToAscii(bytes, width: 4);
+      expect(output.split('\n').length, 2);
+      expect(output, List.filled(2, '@@@@').join('\n'));
+      expect(() => imageBytesToAscii(bytes, width: 0), throwsArgumentError);
+      expect(
+        () => imageToAscii(solidImage(0, 0, 0), ramp: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => imageBytesToAscii(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Date Calculator', () {
+    test('adds days, months, and years with calendar clamping', () {
+      expect(addDays(DateTime.utc(2024, 2, 28), 1), DateTime.utc(2024, 2, 29));
+      expect(addDays(DateTime.utc(2023, 12, 31), 1), DateTime.utc(2024, 1, 1));
+      expect(addDays(DateTime.utc(2024, 3, 1), -1), DateTime.utc(2024, 2, 29));
+      expect(
+        addMonths(DateTime.utc(2023, 1, 31), 1),
+        DateTime.utc(2023, 2, 28),
+      );
+      expect(
+        addMonths(DateTime.utc(2024, 1, 31), 1),
+        DateTime.utc(2024, 2, 29),
+      );
+      expect(
+        addMonths(DateTime.utc(2024, 3, 31), -1),
+        DateTime.utc(2024, 2, 29),
+      );
+      expect(
+        addMonths(DateTime.utc(2024, 12, 15), 1),
+        DateTime.utc(2025, 1, 15),
+      );
+      expect(addYears(DateTime.utc(2024, 2, 29), 1), DateTime.utc(2025, 2, 28));
+      expect(addYears(DateTime.utc(2024, 2, 29), 4), DateTime.utc(2028, 2, 29));
+      expect(daysInMonth(2024, 2), 29);
+      expect(daysInMonth(2023, 2), 28);
+      expect(daysInMonth(2024, 12), 31);
+    });
+
+    test('adds business days and counts weekdays', () {
+      expect(
+        addBusinessDays(DateTime.utc(2024, 1, 5), 1),
+        DateTime.utc(2024, 1, 8),
+      );
+      expect(
+        addBusinessDays(DateTime.utc(2024, 1, 6), 1),
+        DateTime.utc(2024, 1, 8),
+      );
+      expect(
+        addBusinessDays(DateTime.utc(2024, 1, 8), -1),
+        DateTime.utc(2024, 1, 5),
+      );
+      expect(
+        addBusinessDays(DateTime.utc(2024, 1, 5), 5),
+        DateTime.utc(2024, 1, 12),
+      );
+      expect(
+        addBusinessDays(DateTime.utc(2024, 1, 8), 0),
+        DateTime.utc(2024, 1, 8),
+      );
+
+      expect(
+        daysBetween(DateTime.utc(2024, 2, 28), DateTime.utc(2024, 3, 1)),
+        2,
+      );
+      expect(
+        daysBetween(DateTime.utc(2024, 3, 1), DateTime.utc(2024, 2, 28)),
+        2,
+      );
+      expect(
+        daysBetween(DateTime.utc(2024, 1, 1), DateTime.utc(2024, 1, 1)),
+        0,
+      );
+      expect(
+        weekdaysBetween(DateTime.utc(2024, 1, 1), DateTime.utc(2024, 1, 5)),
+        5,
+      );
+      expect(
+        weekdaysBetween(DateTime.utc(2024, 1, 5), DateTime.utc(2024, 1, 8)),
+        2,
+      );
+      expect(
+        weekdaysBetween(DateTime.utc(2024, 1, 6), DateTime.utc(2024, 1, 7)),
+        0,
+      );
+      expect(
+        weekdaysBetween(DateTime.utc(2024, 1, 8), DateTime.utc(2024, 1, 8)),
+        1,
+      );
+      expect(
+        weekdaysBetween(DateTime.utc(2024, 1, 8), DateTime.utc(2024, 1, 5)),
+        2,
+      );
+      expect(formatDate(DateTime.utc(2024, 1, 5)), '2024-01-05');
+      expect(weekdayName(DateTime.utc(2024, 1, 5)), 'Friday');
     });
   });
 }

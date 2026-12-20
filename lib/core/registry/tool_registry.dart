@@ -83,6 +83,15 @@ class ToolRegistry {
       ['jsonpath', 'json', 'query', 'filter', 'extract'],
     ),
     _tool(
+      'json-schema',
+      'JSON Schema Validator',
+      'Validate JSON instances against JSON Schema rules with detailed error paths.',
+      Icons.fact_check_outlined,
+      'Dev Tools',
+      '/dev/json-schema',
+      ['json', 'schema', 'validate', 'draft', 'validation'],
+    ),
+    _tool(
       'base64',
       'Base64 Encoder/Decoder',
       'Encode or decode Base64 text and files.',
@@ -263,6 +272,15 @@ class ToolRegistry {
       'Text / Data',
       '/text/lines',
       ['lines', 'sort', 'dedupe', 'unique', 'text'],
+    ),
+    _tool(
+      'markdown-table',
+      'Markdown Table Generator',
+      'Convert CSV, TSV, or semicolon-delimited rows into aligned Markdown tables.',
+      Icons.table_rows_outlined,
+      'Text / Data',
+      '/text/markdown-table',
+      ['markdown', 'table', 'csv', 'tsv', 'convert'],
     ),
     _tool(
       'data-extractor',
@@ -524,6 +542,16 @@ class ToolRegistry {
       'Image',
       '/image/border',
       ['image', 'border', 'frame', 'rounded', 'corners', 'padding'],
+    ),
+
+    _tool(
+      'image-ascii',
+      'Image ASCII Art',
+      'Convert images into customizable ASCII art and save as text.',
+      Icons.text_snippet_outlined,
+      'Image',
+      '/image/ascii',
+      ['image', 'ascii', 'art', 'text', 'convert'],
     ),
 
     // PDF tools.
@@ -826,6 +854,15 @@ class ToolRegistry {
     ),
 
     _tool(
+      'base58',
+      'Base58 Encoder/Decoder',
+      'Encode text to Bitcoin Base58 or decode Base58 back to text.',
+      Icons.code,
+      'Encoding',
+      '/encode/base58',
+      ['base58', 'bitcoin', 'encode', 'decode'],
+    ),
+    _tool(
       'cipher',
       'Text Cipher',
       'Encode or decode text with ROT13, ROT47, Caesar shift, and Atbash ciphers.',
@@ -909,6 +946,15 @@ class ToolRegistry {
       'Date / Time',
       '/datetime/duration',
       ['duration', 'interval', 'elapsed'],
+    ),
+    _tool(
+      'date-calculator',
+      'Date Calculator',
+      'Find date differences, weekdays, and add or subtract days, business days, weeks, months, or years.',
+      Icons.date_range_outlined,
+      'Date / Time',
+      '/datetime/date-calculator',
+      ['date', 'calculator', 'difference', 'add', 'subtract', 'business days'],
     ),
   ];
 
