@@ -60,9 +60,9 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **202 tools across 10 categories**.
+Dexor currently ships **207 tools across 10 categories**.
 
-### Dev Tools (45)
+### Dev Tools (46)
 
 | Tool | What it does |
 | --- | --- |
@@ -111,8 +111,9 @@ Dexor currently ships **202 tools across 10 categories**.
 | MIME Type Lookup | Search 90+ common MIME types by media type, file extension, or description. |
 | INI ↔ JSON | Convert INI configuration files to JSON objects and back, with comments, dotted sections, quoted values, and typed values. |
 | JSON5 to JSON | Convert JSON5 configs with comments, unquoted keys, single quotes, trailing commas, and hex numbers into strict JSON. |
+| CRC32 Calculator | Compute IEEE 802.3 CRC-32 checksums for UTF-8 text or hex bytes with hex, decimal, little-endian, and byte-count output. |
 
-### Text / Data (29)
+### Text / Data (30)
 
 | Tool | What it does |
 | --- | --- |
@@ -145,8 +146,9 @@ Dexor currently ships **202 tools across 10 categories**.
 | Text Redactor | Redact emails, URLs, IPv4 addresses, phone numbers, Luhn-valid credit cards, and UUIDs with labeled, generic, or asterisk-masked placeholders. |
 | Fake Data Generator | Generate deterministic fake names, emails, phones, addresses, companies, usernames, websites, and UUIDs as JSON or CSV. |
 | CSV Filter & Sort | Filter CSV rows by column, sort by one or more columns, and keep selected columns with custom delimiters. |
+| CSV Group & Aggregate | Group CSV rows by a column and compute count, sum, average, minimum, or maximum values. |
 
-### Image (38)
+### Image (39)
 
 | Tool | What it does |
 | --- | --- |
@@ -188,6 +190,7 @@ Dexor currently ships **202 tools across 10 categories**.
 | Image Duotone | Map image luminance between custom shadow and highlight colors to create duotone images with PNG/JPEG output. |
 | Image Meme Generator | Add classic outlined top and bottom captions with automatic wrapping, sizing, color styles, and PNG/JPEG output. |
 | Image Vignette | Apply a smooth radial vignette to images with adjustable strength, inner radius, tint color, and PNG/JPEG output. |
+| Image Posterize | Reduce tones per RGB channel to create flat posterized images with PNG/JPEG output while preserving alpha. |
 
 ### PDF (10 routes, full offline toolkit)
 
@@ -206,7 +209,7 @@ PDF** scanner:
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
 | **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text/convert to Word/grayscale/trim margins/remove blank pages into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
 
-### Audio (26)
+### Audio (27)
 
 | Tool | What it does |
 | --- | --- |
@@ -236,6 +239,7 @@ PDF** scanner:
 | WAV DC Offset Remover | Measure and remove per-channel DC offset from PCM and IEEE float WAV recordings while preserving format. |
 | WAV Waveform Visualizer | Render PCM or IEEE float WAV audio waveforms as styled PNG images with configurable dimensions. |
 | WAV Echo | Add a feedback echo effect to PCM or IEEE float WAV audio with configurable delay, feedback, and wet mix. |
+| WAV Speed Changer | Speed up or slow down PCM or IEEE float WAV audio from 0.25x to 4x with linear resampling. |
 
 ### Security (10)
 
@@ -252,7 +256,7 @@ PDF** scanner:
 | PBKDF2 Key Derivation | Derive keys from passwords and salts with PBKDF2-HMAC SHA-1/256/512, configurable iterations, key length, and hex/Base64 output. |
 | Passphrase Generator | Generate memorable multi-word passphrases with configurable separators, capitalization, numbers, and entropy estimate. |
 
-### Encoding (17)
+### Encoding (18)
 
 | Tool | What it does |
 | --- | --- |
@@ -273,6 +277,7 @@ PDF** scanner:
 | Data URI Codec | Encode text or bytes as RFC 2397 data URIs and decode Base64 or percent-encoded data URIs. |
 | Vigenère Cipher | Encrypt and decrypt letters with a keyword-based Vigenère cipher while preserving case and symbols. |
 | Rail Fence Cipher | Encrypt and decrypt ASCII letters with a rail fence transposition cipher while preserving spaces, punctuation, and non-letter positions. |
+| Playfair Cipher | Encrypt and decrypt letters with the Playfair digraph cipher using a customizable 5×5 key square. |
 
 ### Colors (9)
 
@@ -415,7 +420,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, text-page extraction, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, MP3 frame parsing/inspection/cutting/merging/splitting/looping/tag stripping/timestamp handling, ID3v2.2/2.3/2.4 tag reading/writing, APIC cover art extraction/embedding/removal, WAV parsing/inspection/cutting/splitting/reversing/normalizing/fading/bit-depth conversion/merging/channel conversion/silence trimming/resampling/looping, Base45, Base91, dotenv/JSON conversion, SQL INSERT extraction, NanoID generation, HTTP header parsing, date pattern formatting, YAML formatting, IPv6 subnet calculations, HTML table/CSV conversion, NATO phonetic alphabet, readability metrics, color format conversion, GraphQL formatting/minifying, User-Agent parsing, scientific notation conversion, image Base64 encoding/MIME detection, Chmod mode parsing/conversion, CSV profiling/column statistics, business day calculations/holiday parsing, WAV info formatting/looping/mixing, PKCE generation, CSS unit conversion, bionic reading conversion, Base64 image decoding, .gitignore generation, aspect ratio calculations, color mixing, WAV tone generation, rail fence encryption, plist/JSON conversion, download time calculations, image metadata stripping, WAV gain adjustment, CSV deduplication, text redaction, color temperature conversion, INI/JSON conversion, WAV DC offset removal/measurement, image duotone processing, image meme rendering, WAV waveform visualization, PBKDF2 key derivation, fake data generation, work hours calculations, JSON5 conversion, CSV filtering/sorting, color difference metrics, WAV echo effects, image vignette processing, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, MP3 frame parsing/inspection/cutting/merging/splitting/looping/tag stripping/timestamp handling, ID3v2.2/2.3/2.4 tag reading/writing, APIC cover art extraction/embedding/removal, WAV parsing/inspection/cutting/splitting/reversing/normalizing/fading/bit-depth conversion/merging/channel conversion/silence trimming/resampling/looping, Base45, Base91, dotenv/JSON conversion, SQL INSERT extraction, NanoID generation, HTTP header parsing, date pattern formatting, YAML formatting, IPv6 subnet calculations, HTML table/CSV conversion, NATO phonetic alphabet, readability metrics, color format conversion, GraphQL formatting/minifying, User-Agent parsing, scientific notation conversion, image Base64 encoding/MIME detection, Chmod mode parsing/conversion, CSV profiling/column statistics, business day calculations/holiday parsing, WAV info formatting/looping/mixing, PKCE generation, CSS unit conversion, bionic reading conversion, Base64 image decoding, .gitignore generation, aspect ratio calculations, color mixing, WAV tone generation, rail fence encryption, plist/JSON conversion, download time calculations, image metadata stripping, WAV gain adjustment, CSV deduplication, text redaction, color temperature conversion, INI/JSON conversion, WAV DC offset removal/measurement, image duotone processing, image meme rendering, WAV waveform visualization, PBKDF2 key derivation, fake data generation, work hours calculations, JSON5 conversion, CSV filtering/sorting, color difference metrics, WAV echo effects, image vignette processing, CRC32 checksums, CSV grouping/aggregation, Playfair cipher, WAV speed changes, image posterization, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -436,7 +441,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (202 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (207 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings

@@ -148,6 +148,11 @@ import 'package:dexor/features/text_data/csv_filter_sort/csv_filter_sort_screen.
 import 'package:dexor/features/colors/color_difference/color_difference_screen.dart';
 import 'package:dexor/features/audio/wav_echo/wav_echo_screen.dart';
 import 'package:dexor/features/image/image_vignette/image_vignette_screen.dart';
+import 'package:dexor/features/developer_tools/crc32/crc32_screen.dart';
+import 'package:dexor/features/text_data/csv_group_aggregate/csv_group_aggregate_screen.dart';
+import 'package:dexor/features/encoding_tools/playfair/playfair_screen.dart';
+import 'package:dexor/features/audio/wav_speed/wav_speed_screen.dart';
+import 'package:dexor/features/image/image_posterize/image_posterize_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1671,6 +1676,57 @@ void main() {
       expect(find.text('Vignette color'), findsOneWidget);
       expect(find.text('Output format'), findsOneWidget);
       expect(find.text('Apply Vignette'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CRC32, CSV group aggregate, Playfair, WAV speed, and image posterize render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Crc32Screen()));
+      expect(find.text('CRC32 Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Input format'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '123456789');
+      await tester.pump();
+      expect(find.text('CBF43926'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CsvGroupAggregateScreen()),
+      );
+      expect(find.text('CSV Group & Aggregate'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Has header'), findsOneWidget);
+      expect(find.text('Group column'), findsOneWidget);
+      expect(find.text('Value column'), findsOneWidget);
+      expect(find.text('Aggregate'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PlayfairScreen()));
+      expect(find.text('Playfair Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Key'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      expect(find.text('Encrypt'), findsAtLeastNWidgets(1));
+      expect(find.text('Decrypt'), findsAtLeastNWidgets(1));
+      expect(find.text('Output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavSpeedScreen()));
+      expect(find.text('WAV Speed Changer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('0.5x'), findsOneWidget);
+      expect(find.text('2x'), findsOneWidget);
+      expect(find.text('Speed (x)'), findsOneWidget);
+      expect(find.text('Change Speed'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImagePosterizeScreen()));
+      expect(find.text('Image Posterize'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Levels'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Posterize'), findsOneWidget);
     },
   );
 

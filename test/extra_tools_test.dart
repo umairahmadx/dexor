@@ -127,6 +127,10 @@ import 'package:dexor/features/developer_tools/json5_converter/json5_converter_s
 import 'package:dexor/features/text_data/csv_filter_sort/csv_filter_sort_screen.dart';
 import 'package:dexor/features/colors/color_difference/color_difference_screen.dart';
 import 'package:dexor/features/image/core/tools/image_vignette.dart';
+import 'package:dexor/features/developer_tools/crc32/crc32_screen.dart';
+import 'package:dexor/features/text_data/csv_group_aggregate/csv_group_aggregate_screen.dart';
+import 'package:dexor/features/encoding_tools/playfair/playfair_screen.dart';
+import 'package:dexor/features/image/core/tools/image_posterize.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7446,6 +7450,114 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('changes WAV playback speed by linear resampling', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final mono = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [1000, 2000, 3000, 4000]),
+      );
+      final faster = changeWavSpeed(mono, speed: 2);
+      expect(inspectWav(faster).frameCount, 2);
+      expect(decode16(faster), [1000, 3000]);
+
+      final slower = changeWavSpeed(mono, speed: 0.5);
+      expect(inspectWav(slower).frameCount, 8);
+      expect(decode16(slower), [
+        1000,
+        1500,
+        2000,
+        2500,
+        3000,
+        3500,
+        4000,
+        4000,
+      ]);
+      expect(changeWavSpeed(mono, speed: 1), mono);
+
+      final stereo = buildWav(
+        channels: 2,
+        sampleRate: 1000,
+        data: encode16(const [
+          1000,
+          -1000,
+          2000,
+          -2000,
+          3000,
+          -3000,
+          4000,
+          -4000,
+        ]),
+      );
+      expect(decode16(changeWavSpeed(stereo, speed: 2)), [
+        1000,
+        -1000,
+        3000,
+        -3000,
+      ]);
+
+      final floatData = ByteData(16);
+      floatData.setFloat32(0, 0.2, Endian.little);
+      floatData.setFloat32(4, 0.4, Endian.little);
+      floatData.setFloat32(8, 0.6, Endian.little);
+      floatData.setFloat32(12, 0.8, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 1000,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatFast = changeWavSpeed(floatWav, speed: 2);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatFast.sublist(44)),
+      );
+      expect(floatView.lengthInBytes, 8);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.2, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.6, 1e-6));
+
+      expect(() => changeWavSpeed(mono, speed: 0.2), throwsArgumentError);
+      expect(() => changeWavSpeed(mono, speed: 4.1), throwsArgumentError);
+      expect(
+        () => changeWavSpeed(mono, speed: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => changeWavSpeed(mono, speed: double.infinity),
+        throwsArgumentError,
+      );
+      expect(
+        () => changeWavSpeed(buildWav(data: const []), speed: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => changeWavSpeed(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          speed: 2,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => changeWavSpeed(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+          speed: 2,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => changeWavSpeed(Uint8List.fromList([1, 2, 3]), speed: 2),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -11412,6 +11524,360 @@ nested.value = raw key
       );
       expect(
         () => ImageVignette.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('CRC32 Calculator', () {
+    test('computes standard CRC-32 checksums', () {
+      expect(crc32(const []), 0);
+      expect(crc32Hex(0), '00000000');
+      expect(crc32Hex(0xA), '0000000A');
+      expect(crc32(utf8.encode('123456789')), 0xCBF43926);
+      expect(crc32Hex(crc32(utf8.encode('123456789'))), 'CBF43926');
+      expect(crc32(utf8.encode('hello')), 0x3610A686);
+      expect(crc32(const [0, 1, 2, 255]), 0x3FB23824);
+      expect(crc32(List<int>.generate(256, (index) => index)), 0x29058C73);
+    });
+  });
+
+  group('CSV Group & Aggregate', () {
+    const csv =
+        'region,amount,note\n'
+        'East,10,a\n'
+        'West,5,b\n'
+        'East,20,c\n'
+        'West,15,d\n'
+        'North,0.1,e\n'
+        'North,0.2,f\n';
+
+    test('groups rows and computes aggregates', () {
+      final sum = groupAndAggregateCsv(
+        csv,
+        groupColumn: 0,
+        aggregate: CsvAggregate.sum,
+        valueColumn: 1,
+      );
+      expect(sum.headers, ['region', 'Sum of amount']);
+      expect(sum.inputRowCount, 6);
+      expect(sum.groupCount, 3);
+      expect(sum.rows, [
+        ['East', '30'],
+        ['West', '20'],
+        ['North', '0.3'],
+      ]);
+      expect(sum.csv, 'region,Sum of amount\nEast,30\nWest,20\nNorth,0.3');
+
+      final average = groupAndAggregateCsv(
+        csv,
+        groupColumn: 0,
+        aggregate: CsvAggregate.average,
+        valueColumn: 1,
+      );
+      expect(average.rows, [
+        ['East', '15'],
+        ['West', '10'],
+        ['North', '0.15'],
+      ]);
+
+      final minimum = groupAndAggregateCsv(
+        csv,
+        groupColumn: 0,
+        aggregate: CsvAggregate.min,
+        valueColumn: 1,
+      );
+      expect(minimum.rows, [
+        ['East', '10'],
+        ['West', '5'],
+        ['North', '0.1'],
+      ]);
+
+      final maximum = groupAndAggregateCsv(
+        csv,
+        groupColumn: 0,
+        aggregate: CsvAggregate.max,
+        valueColumn: 1,
+      );
+      expect(maximum.rows, [
+        ['East', '20'],
+        ['West', '15'],
+        ['North', '0.2'],
+      ]);
+
+      final count = groupAndAggregateCsv(
+        csv,
+        groupColumn: 0,
+        aggregate: CsvAggregate.count,
+      );
+      expect(count.headers, ['region', 'Count']);
+      expect(count.rows, [
+        ['East', '2'],
+        ['West', '2'],
+        ['North', '2'],
+      ]);
+    });
+
+    test('handles non-numeric values, delimiters, and headerless CSV', () {
+      const mixed =
+          'group,value\n'
+          'A,10\n'
+          'A,n/a\n'
+          'A,20\n'
+          'B,5\n';
+      final sum = groupAndAggregateCsv(
+        mixed,
+        groupColumn: 0,
+        aggregate: CsvAggregate.sum,
+        valueColumn: 1,
+      );
+      expect(sum.rows, [
+        ['A', '30'],
+        ['B', '5'],
+      ]);
+      final count = groupAndAggregateCsv(
+        mixed,
+        groupColumn: 0,
+        aggregate: CsvAggregate.count,
+      );
+      expect(count.rows, [
+        ['A', '3'],
+        ['B', '1'],
+      ]);
+      final average = groupAndAggregateCsv(
+        mixed,
+        groupColumn: 0,
+        aggregate: CsvAggregate.average,
+        valueColumn: 1,
+      );
+      expect(average.rows, [
+        ['A', '15'],
+        ['B', '5'],
+      ]);
+      final onlyNonNumeric = groupAndAggregateCsv(
+        'g,v\nA,x\nB,1',
+        groupColumn: 0,
+        aggregate: CsvAggregate.average,
+        valueColumn: 1,
+      );
+      expect(onlyNonNumeric.rows, [
+        ['A', ''],
+        ['B', '1'],
+      ]);
+      final noNumbersSum = groupAndAggregateCsv(
+        'g,v\nA,x\nB,1',
+        groupColumn: 0,
+        aggregate: CsvAggregate.sum,
+        valueColumn: 1,
+      );
+      expect(noNumbersSum.rows, [
+        ['A', '0'],
+        ['B', '1'],
+      ]);
+      final noNumbersMin = groupAndAggregateCsv(
+        'g,v\nA,x',
+        groupColumn: 0,
+        aggregate: CsvAggregate.min,
+        valueColumn: 1,
+      );
+      expect(noNumbersMin.rows, [
+        ['A', ''],
+      ]);
+
+      final semicolon = groupAndAggregateCsv(
+        'region;amount\nEast;10\nWest;5\nEast;5',
+        delimiter: ';',
+        groupColumn: 0,
+        aggregate: CsvAggregate.sum,
+        valueColumn: 1,
+      );
+      expect(semicolon.csv, 'region;Sum of amount\nEast;15\nWest;5');
+
+      final headerless = groupAndAggregateCsv(
+        'A,10\nB,5\nA,20',
+        hasHeader: false,
+        groupColumn: 0,
+        aggregate: CsvAggregate.sum,
+        valueColumn: 1,
+      );
+      expect(headerless.headers, ['Group', 'Sum of Column 2']);
+      expect(headerless.csv, 'Group,Sum of Column 2\nA,30\nB,5');
+    });
+
+    test('rejects invalid grouping options', () {
+      expect(
+        () => groupAndAggregateCsv('', groupColumn: 0),
+        throwsFormatException,
+      );
+      expect(
+        () => groupAndAggregateCsv(csv, delimiter: 'ab', groupColumn: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv(csv, groupColumn: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv(csv, groupColumn: 9),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv(csv, groupColumn: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv(
+          csv,
+          groupColumn: 0,
+          aggregate: CsvAggregate.sum,
+          valueColumn: 9,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv(
+          csv,
+          groupColumn: 0,
+          aggregate: CsvAggregate.count,
+          valueColumn: 9,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => groupAndAggregateCsv('a,b\n"unterminated', groupColumn: 0),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Playfair Cipher', () {
+    test('builds key squares and matches reference vectors', () {
+      final square = buildPlayfairSquare('PLAYFAIR EXAMPLE');
+      expect(square.length, 25);
+      expect(square.join(), 'PLAYFIREXMBCDGHKNOQSTUVWZ');
+      expect(square.contains('J'), isFalse);
+      expect(square.toSet().length, 25);
+
+      const cipher = 'BMODZBXDNABEKUDMUIXMMOUVIF';
+      expect(
+        playfairEncrypt(
+          'Hide the gold in the tree stump',
+          key: 'PLAYFAIR EXAMPLE',
+        ),
+        cipher,
+      );
+      expect(
+        playfairDecrypt(cipher, key: 'PLAYFAIR EXAMPLE'),
+        'HIDETHEGOLDINTHETREESTUMP',
+      );
+      expect(playfairEncrypt('instruments', key: 'MONARCHY'), 'GATLMZCLRQXA');
+      expect(playfairDecrypt('GATLMZCLRQXA', key: 'MONARCHY'), 'INSTRUMENTS');
+      expect(playfairEncrypt('HELLO WORLD', key: 'KEYWORD'), 'GYIZSCOKCFBU');
+      expect(playfairDecrypt('GYIZSCOKCFBU', key: 'KEYWORD'), 'HELLOWORLD');
+    });
+
+    test('handles fillers, J merging, and validation', () {
+      expect(
+        playfairDecrypt(
+          playfairEncrypt('BOOK', key: 'KEYWORD'),
+          key: 'KEYWORD',
+        ),
+        'BOOK',
+      );
+      expect(
+        playfairDecrypt(playfairEncrypt('A', key: 'KEYWORD'), key: 'KEYWORD'),
+        'A',
+      );
+      expect(
+        playfairDecrypt(
+          playfairEncrypt('BALLOON', key: 'MONARCHY'),
+          key: 'MONARCHY',
+        ),
+        'BALOON'.replaceFirst('LO', 'LLO'),
+      );
+      expect(playfairEncrypt('123 !!!', key: 'KEYWORD'), '');
+      expect(playfairDecrypt('', key: 'KEYWORD'), '');
+      expect(
+        () => playfairDecrypt('ABC', key: 'KEYWORD'),
+        throwsFormatException,
+      );
+      expect(buildPlayfairSquare('').join(), 'ABCDEFGHIKLMNOPQRSTUVWXYZ');
+      expect(buildPlayfairSquare('JJJ').first, 'I');
+    });
+  });
+
+  group('Image Posterize', () {
+    img.Image sampleImage() {
+      final image = img.Image(width: 2, height: 1, numChannels: 4);
+      image.setPixelRgba(0, 0, 100, 200, 50, 77);
+      image.setPixelRgba(1, 0, 0, 255, 255, 255);
+      return image;
+    }
+
+    test('quantizes channels to the requested number of levels', () {
+      final two = ImagePosterize.apply(sampleImage(), levels: 2);
+      final first = two.getPixel(0, 0);
+      expect([first.r, first.g, first.b, first.a], [0, 255, 0, 77]);
+      final second = two.getPixel(1, 0);
+      expect([second.r, second.g, second.b, second.a], [0, 255, 255, 255]);
+
+      final four = ImagePosterize.apply(sampleImage(), levels: 4);
+      final quantized = four.getPixel(0, 0);
+      expect(
+        [quantized.r, quantized.g, quantized.b, quantized.a],
+        [85, 170, 85, 77],
+      );
+
+      final gray = img.Image(width: 1, height: 1, numChannels: 4);
+      gray.setPixelRgba(0, 0, 128, 128, 128, 255);
+      final eight = ImagePosterize.apply(gray, levels: 8);
+      expect(eight.getPixel(0, 0).r, 146);
+
+      final sourcePixel = sampleImage().getPixel(0, 0);
+      expect([sourcePixel.r, sourcePixel.g, sourcePixel.b], [100, 200, 50]);
+    });
+
+    test('encodes posterized bytes and validates parameters', () {
+      final source = Uint8List.fromList(img.encodePng(sampleImage()));
+      final png = ImagePosterize.applyBytes(source, levels: 3);
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 2);
+
+      final jpg = ImagePosterize.applyBytes(
+        source,
+        levels: 3,
+        outputFormat: 'jpg',
+        jpegQuality: 88,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImagePosterize.apply(sampleImage(), levels: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePosterize.apply(sampleImage(), levels: 65),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePosterize.applyBytes(source, levels: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePosterize.applyBytes(source, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePosterize.applyBytes(
+          source,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePosterize.applyBytes(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });

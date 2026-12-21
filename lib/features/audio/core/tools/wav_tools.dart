@@ -1578,3 +1578,72 @@ Uint8List applyWavEcho(
   );
   return _buildWav(echoed, output);
 }
+
+/// Changes playback speed of a PCM or IEEE float WAV file by resampling.
+/// Speed values above 1 shorten duration and raise pitch; below 1 lengthen it.
+Uint8List changeWavSpeed(Uint8List bytes, {double speed = 1.0}) {
+  if (!speed.isFinite || speed < 0.25 || speed > 4) {
+    throw ArgumentError('Speed must be between 0.25x and 4x.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Speed change supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if ((speed - 1).abs() < 1e-12) return Uint8List.fromList(bytes);
+  final outputFrameCount = math.max(1, (parsed.frameCount / speed).round());
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(outputFrameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var outputFrame = 0; outputFrame < outputFrameCount; outputFrame++) {
+    final sourcePosition = outputFrame * speed;
+    var firstFrame = sourcePosition.floor();
+    if (firstFrame >= parsed.frameCount) firstFrame = parsed.frameCount - 1;
+    final nextFrame = math.min(firstFrame + 1, parsed.frameCount - 1);
+    final fraction = sourcePosition - firstFrame;
+    final outputOffset = outputFrame * parsed.blockAlign;
+    final firstOffset = firstFrame * parsed.blockAlign;
+    final nextOffset = nextFrame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final firstSample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        firstOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final nextSample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        nextOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final sample = firstSample + (nextSample - firstSample) * fraction;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final adjusted = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(adjusted, output);
+}
