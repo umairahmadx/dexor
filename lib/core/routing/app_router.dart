@@ -86,6 +86,11 @@ import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart'
 import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
 import 'package:dexor/features/audio/wav_tone_generator/wav_tone_generator_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
+import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
+import 'package:dexor/features/converters/download_time/download_time_screen.dart';
+import 'package:dexor/features/image/image_metadata_remover/image_metadata_remover_screen.dart';
+import 'package:dexor/features/audio/wav_volume/wav_volume_screen.dart';
+import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1439,6 +1444,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const RailFenceScreen(),
+      );
+    }
+
+    if (name == '/dev/plist-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PlistJsonScreen(),
+      );
+    }
+
+    if (name == '/converters/download-time') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DownloadTimeScreen(),
+      );
+    }
+
+    if (name == '/image/metadata-remover') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageMetadataRemoverScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-volume') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavVolumeScreen(),
+      );
+    }
+
+    if (name == '/text/csv-deduplicator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvDeduplicatorScreen(),
       );
     }
 

@@ -109,6 +109,12 @@ import 'package:dexor/features/developer_tools/gitignore_generator/gitignore_gen
 import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart';
 import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
+import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
+import 'package:dexor/features/converters/download_time/download_time_screen.dart';
+import 'package:dexor/features/image/core/tools/image_metadata.dart';
+import 'package:dexor/features/image/exif_viewer/exif_viewer_screen.dart'
+    show parseImageMetadata;
+import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6819,6 +6825,102 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('applies decibel gain to PCM and float WAV files', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final doubleDb = 20 * math.log(2) / math.log(10);
+      expect(gainFromDecibels(0), 1);
+      expect(gainFromDecibels(doubleDb), closeTo(2.0, 1e-9));
+      expect(gainFromDecibels(-doubleDb), closeTo(0.5, 1e-9));
+
+      final source = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [1000, -2000, 16000, -16000]),
+      );
+      expect(amplifyWav(source, gainDb: 0), source);
+
+      final doubled = decode16(amplifyWav(source, gainDb: doubleDb));
+      expect(doubled[0], closeTo(2000, 2));
+      expect(doubled[1], closeTo(-4000, 2));
+      expect(doubled[2], closeTo(32000, 2));
+      expect(doubled[3], closeTo(-32000, 2));
+
+      final halved = decode16(amplifyWav(source, gainDb: -doubleDb));
+      expect(halved[0], closeTo(500, 2));
+      expect(halved[1], closeTo(-1000, 2));
+      expect(halved[2], closeTo(8000, 2));
+      expect(halved[3], closeTo(-8000, 2));
+
+      final loud = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [30000, -30000]),
+      );
+      expect(decode16(amplifyWav(loud, gainDb: doubleDb)), [32767, -32767]);
+
+      final stereo = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [1000, -1000, 2000, -2000]),
+      );
+      final stereoOut = amplifyWav(stereo, gainDb: doubleDb);
+      final stereoInfo = inspectWav(stereoOut);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 2);
+      final stereoValues = decode16(stereoOut);
+      expect(stereoValues[0], closeTo(2000, 2));
+      expect(stereoValues[1], closeTo(-2000, 2));
+      expect(stereoValues[2], closeTo(4000, 2));
+      expect(stereoValues[3], closeTo(-4000, 2));
+
+      final floatBytes = ByteData(8)
+        ..setFloat32(0, 0.25, Endian.little)
+        ..setFloat32(4, -0.5, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatBytes.buffer.asUint8List(),
+      );
+      final floatOut = amplifyWav(floatWav, gainDb: doubleDb);
+      expect(inspectWav(floatOut).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatOut.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.5, 1e-5));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-1.0, 1e-5));
+
+      expect(() => amplifyWav(source, gainDb: -61), throwsArgumentError);
+      expect(() => amplifyWav(source, gainDb: 25), throwsArgumentError);
+      expect(() => amplifyWav(source, gainDb: double.nan), throwsArgumentError);
+      expect(
+        () => amplifyWav(buildWav(data: const []), gainDb: 3),
+        throwsArgumentError,
+      );
+      expect(
+        () => amplifyWav(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+          gainDb: 3,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => amplifyWav(Uint8List.fromList([1, 2, 3]), gainDb: 3),
+        throwsFormatException,
+      );
+      expect(() => gainFromDecibels(-61), throwsArgumentError);
+      expect(() => gainFromDecibels(25), throwsArgumentError);
+      expect(() => gainFromDecibels(double.nan), throwsArgumentError);
+    });
+
     test('generates sine, square, triangle, and sawtooth WAV tones', () {
       final sine = generateToneWav(
         frequency: 440,
@@ -9259,6 +9361,420 @@ fragment UserFields on User { name email }
           reason: 'decrypt $rails',
         );
       }
+    });
+  });
+  group('Plist ↔ JSON', () {
+    const samplePlist = '''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- build settings -->
+<dict>
+  <key>CFBundleName</key>
+  <string>My &amp; App</string>
+  <key>Version</key>
+  <integer>42</integer>
+  <key>Ratio</key>
+  <real>1.5</real>
+  <key>Enabled</key>
+  <true/>
+  <key>Disabled</key>
+  <false/>
+  <key>EmptyString</key>
+  <string/>
+  <key>Escaped</key>
+  <string>&lt;tag&gt; &#65;&#x42;</string>
+  <key>Items</key>
+  <array>
+    <string>A</string>
+    <dict>
+      <key>nested</key>
+      <string>value</string>
+    </dict>
+  </array>
+  <key>Empty</key>
+  <array/>
+  <key>Blob</key>
+  <data>
+    SGVsbG8=
+  </data>
+  <key>Created</key>
+  <date>2024-01-02T03:04:05Z</date>
+</dict>
+</plist>''';
+
+    test('parses plist XML into JSON-compatible values', () {
+      final parsed = parsePlist(samplePlist) as Map;
+      expect(parsed['CFBundleName'], 'My & App');
+      expect(parsed['Version'], 42);
+      expect(parsed['Ratio'], 1.5);
+      expect(parsed['Enabled'], true);
+      expect(parsed['Disabled'], false);
+      expect(parsed['EmptyString'], '');
+      expect(parsed['Escaped'], '<tag> AB');
+      expect(parsed['Items'], [
+        'A',
+        {'nested': 'value'},
+      ]);
+      expect(parsed['Empty'], isEmpty);
+      expect(parsed['Blob'], 'SGVsbG8=');
+      expect(utf8.decode(base64Decode(parsed['Blob'] as String)), 'Hello');
+      expect(parsed['Created'], '2024-01-02T03:04:05Z');
+
+      final jsonText = plistToJsonText(samplePlist);
+      expect(jsonText, contains('"CFBundleName": "My & App"'));
+      expect(jsonDecode(jsonText), parsed);
+    });
+
+    test('converts JSON to plist XML and round-trips', () {
+      const json =
+          '{"name":"Ada & Bob","count":3,"ratio":1.5,"active":true,'
+          '"disabled":false,"tags":["x","y"],"nested":{"ok":false},'
+          '"empty":[],"emptyDict":{}}';
+      final xml = jsonToPlistText(json);
+      expect(xml, startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'));
+      expect(xml, contains('<!DOCTYPE plist PUBLIC'));
+      expect(xml, contains('<plist version="1.0">'));
+      expect(xml, contains('<key>name</key>'));
+      expect(xml, contains('<string>Ada &amp; Bob</string>'));
+      expect(xml, contains('<integer>3</integer>'));
+      expect(xml, contains('<real>1.5</real>'));
+      expect(xml, contains('<true/>'));
+      expect(xml, contains('<false/>'));
+      expect(xml, contains('<array/>'));
+      expect(xml, contains('<dict/>'));
+      expect(xml, endsWith('</plist>\n'));
+      expect(parsePlist(xml), jsonDecode(json));
+
+      final arrayXml = toPlistXml(['a', 1, true]);
+      expect(parsePlist(arrayXml), ['a', 1, true]);
+
+      expect(() => toPlistXml(null), throwsFormatException);
+      expect(() => toPlistXml({1: 'x'}), throwsFormatException);
+      expect(() => toPlistXml(Object()), throwsFormatException);
+      expect(() => toPlistXml(double.nan), throwsFormatException);
+      expect(() => jsonToPlistText('{bad'), throwsFormatException);
+    });
+
+    test('rejects malformed plist XML', () {
+      const invalid = [
+        '',
+        '<foo/>',
+        '<plist></plist>',
+        '<plist><string>a</string><string>b</string></plist>',
+        '<plist><dict><key>a</key></dict></plist>',
+        '<plist><dict><string>x</string></dict></plist>',
+        '<plist><dict><key>a</key><key>b</key></dict></plist>',
+        '<plist><string><foo/></string></plist>',
+        '<plist><integer>abc</integer></plist>',
+        '<plist><real>NaN</real></plist>',
+        '<plist><data>!!!!</data></plist>',
+        '<plist><unknown/></plist>',
+        '<plist><dict><key>a</key><string>x</dict></plist>',
+        '<plist><dict><key>a</key><string>x</string></dict>',
+        '<plist><string>unterminated',
+      ];
+      for (final xml in invalid) {
+        expect(() => parsePlist(xml), throwsFormatException, reason: xml);
+      }
+    });
+  });
+
+  group('Download Time Calculator', () {
+    test('converts units and calculates transfer time labels', () {
+      expect(fileSizeToBytes(1, 'B'), 1);
+      expect(fileSizeToBytes(1, 'KB'), 1024);
+      expect(fileSizeToBytes(1, 'MB'), 1048576);
+      expect(fileSizeToBytes(1, 'GB'), 1073741824);
+      expect(fileSizeToBytes(1, 'TB'), 1099511627776);
+      expect(fileSizeToBytes(0, 'GB'), 0);
+
+      expect(transferSpeedToBitsPerSecond(1, 'bps'), 1);
+      expect(transferSpeedToBitsPerSecond(1, 'Kbps'), 1000);
+      expect(transferSpeedToBitsPerSecond(1, 'Mbps'), 1000000);
+      expect(transferSpeedToBitsPerSecond(1, 'Gbps'), 1000000000);
+      expect(transferSpeedToBitsPerSecond(1, 'B/s'), 8);
+      expect(transferSpeedToBitsPerSecond(1, 'KB/s'), 8192);
+      expect(transferSpeedToBitsPerSecond(1, 'MB/s'), 8388608);
+
+      final minute = calculateTransferTime(
+        fileSize: 1,
+        sizeUnit: 'MB',
+        speed: 8,
+        speedUnit: 'Mbps',
+      );
+      expect(minute.sizeBytes, 1048576);
+      expect(minute.speedBitsPerSecond, 8000000);
+      expect(minute.seconds, closeTo(1.048576, 1e-12));
+      expect(minute.timeLabel, '1.05 sec');
+      expect(minute.report, contains('Estimated time: 1.05 sec'));
+
+      final gb = calculateTransferTime(
+        fileSize: 1,
+        sizeUnit: 'GB',
+        speed: 100,
+        speedUnit: 'Mbps',
+      );
+      expect(gb.seconds, closeTo(85.89934592, 1e-9));
+      expect(gb.timeLabel, '1m 26s');
+
+      final bytesPerSec = calculateTransferTime(
+        fileSize: 1,
+        sizeUnit: 'GB',
+        speed: 100,
+        speedUnit: 'MB/s',
+      );
+      expect(bytesPerSec.seconds, closeTo(10.24, 1e-12));
+      expect(bytesPerSec.timeLabel, '10.24 sec');
+
+      final tb = calculateTransferTime(
+        fileSize: 1,
+        sizeUnit: 'TB',
+        speed: 1,
+        speedUnit: 'Gbps',
+      );
+      expect(tb.timeLabel, '2h 26m 36s');
+
+      final zero = calculateTransferTime(
+        fileSize: 0,
+        sizeUnit: 'GB',
+        speed: 1,
+        speedUnit: 'Mbps',
+      );
+      expect(zero.seconds, 0);
+      expect(zero.timeLabel, '0 sec');
+
+      expect(formatTransferDuration(0), '0 sec');
+      expect(formatTransferDuration(0.0005), '< 1 ms');
+      expect(formatTransferDuration(0.0123), '12.3 ms');
+      expect(formatTransferDuration(5.5), '5.5 sec');
+      expect(formatTransferDuration(12.5), '12.5 sec');
+      expect(formatTransferDuration(60), '1m');
+      expect(formatTransferDuration(90), '1m 30s');
+      expect(formatTransferDuration(3600), '1h');
+      expect(formatTransferDuration(3661), '1h 1m 1s');
+      expect(formatTransferDuration(90061), '1d 1h 1m 1s');
+    });
+
+    test('rejects invalid sizes, speeds, units, and durations', () {
+      expect(() => fileSizeToBytes(-1, 'MB'), throwsArgumentError);
+      expect(() => fileSizeToBytes(double.nan, 'MB'), throwsArgumentError);
+      expect(() => fileSizeToBytes(1, 'PB'), throwsArgumentError);
+      expect(
+        () => transferSpeedToBitsPerSecond(0, 'Mbps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => transferSpeedToBitsPerSecond(-1, 'Mbps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => transferSpeedToBitsPerSecond(double.nan, 'Mbps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => transferSpeedToBitsPerSecond(1, 'Tbps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateTransferTime(
+          fileSize: 1,
+          sizeUnit: 'PB',
+          speed: 1,
+          speedUnit: 'Mbps',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateTransferTime(
+          fileSize: 1,
+          sizeUnit: 'MB',
+          speed: 0,
+          speedUnit: 'Mbps',
+        ),
+        throwsArgumentError,
+      );
+      expect(() => formatTransferDuration(-1), throwsArgumentError);
+      expect(() => formatTransferDuration(double.nan), throwsArgumentError);
+    });
+  });
+
+  group('Image Metadata Remover', () {
+    test('strips EXIF metadata and preserves image dimensions', () {
+      final source = img.Image(width: 4, height: 3);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgb(x, y, 12, 34, 56);
+        }
+      }
+      source.exif.imageIfd[0x010F] = 'TestCam';
+      source.exif.imageIfd[0x0110] = 'TestModel';
+      final withMetadata = Uint8List.fromList(
+        img.encodeJpg(source, quality: 100),
+      );
+      final entries = parseImageMetadata(withMetadata);
+      expect(
+        entries.any(
+          (entry) => entry.label == 'Camera make' && entry.value == 'TestCam',
+        ),
+        isTrue,
+      );
+
+      final strippedJpeg = ImageMetadataRemover.stripBytes(
+        withMetadata,
+        outputFormat: 'jpg',
+        jpegQuality: 95,
+      );
+      expect(parseImageMetadata(strippedJpeg), isEmpty);
+      final decodedJpeg = img.decodeImage(strippedJpeg);
+      expect(decodedJpeg, isNotNull);
+      expect(decodedJpeg!.width, 4);
+      expect(decodedJpeg.height, 3);
+
+      final strippedPng = ImageMetadataRemover.stripBytes(
+        withMetadata,
+        outputFormat: 'png',
+      );
+      expect(parseImageMetadata(strippedPng), isEmpty);
+      final decodedPng = img.decodeImage(strippedPng);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 4);
+      expect(decodedPng.height, 3);
+
+      expect(
+        ImageMetadataRemover.stripBytes(
+          withMetadata,
+          outputFormat: 'JPEG',
+          jpegQuality: 1,
+        ),
+        isNotEmpty,
+      );
+      expect(
+        ImageMetadataRemover.stripBytes(withMetadata, outputFormat: 'PNG'),
+        isNotEmpty,
+      );
+
+      expect(
+        () => ImageMetadataRemover.stripBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            ImageMetadataRemover.stripBytes(withMetadata, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMetadataRemover.stripBytes(withMetadata, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMetadataRemover.stripBytes(withMetadata, jpegQuality: 101),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSV Deduplicator', () {
+    test('removes duplicate rows and preserves header and quoting', () {
+      const csv =
+          'name,city,note\n'
+          'Alice,Paris,first\n'
+          'Bob,London,"likes, tea"\n'
+          'Alice,Paris,first\n'
+          'Cara,Paris,first\n'
+          'Bob,London,"likes, tea"\n';
+      final result = deduplicateCsv(csv);
+      expect(result.header, ['name', 'city', 'note']);
+      expect(result.inputRowCount, 5);
+      expect(result.outputRowCount, 3);
+      expect(result.duplicateRowCount, 2);
+      expect(result.rows[0], ['Alice', 'Paris', 'first']);
+      expect(result.rows[1], ['Bob', 'London', 'likes, tea']);
+      expect(result.rows[2], ['Cara', 'Paris', 'first']);
+      expect(
+        result.csv,
+        'name,city,note\n'
+        'Alice,Paris,first\n'
+        'Bob,London,"likes, tea"\n'
+        'Cara,Paris,first',
+      );
+      expect(result.report, contains('Duplicates removed: 2'));
+      expect(parseCsvRows(result.csv), [result.header!, ...result.rows]);
+    });
+
+    test('supports headerless input, delimiters, case, and trim options', () {
+      final noHeader = deduplicateCsv('a,b\n1,2\n1,2\n3,4', hasHeader: false);
+      expect(noHeader.header, isNull);
+      expect(noHeader.inputRowCount, 4);
+      expect(noHeader.outputRowCount, 3);
+      expect(noHeader.rows, [
+        ['a', 'b'],
+        ['1', '2'],
+        ['3', '4'],
+      ]);
+      expect(noHeader.csv, 'a,b\n1,2\n3,4');
+
+      const mixed =
+          ' Name , City \n'
+          ' Alice , Paris \n'
+          'alice,paris\n'
+          'ALICE,PARIS\n'
+          'Bob,Rome\n';
+      final trimmed = deduplicateCsv(mixed, ignoreCase: true, trimFields: true);
+      expect(trimmed.header, ['Name', 'City']);
+      expect(trimmed.inputRowCount, 4);
+      expect(trimmed.outputRowCount, 2);
+      expect(trimmed.duplicateRowCount, 2);
+      expect(trimmed.rows, [
+        ['Alice', 'Paris'],
+        ['Bob', 'Rome'],
+      ]);
+      expect(trimmed.csv, 'Name,City\nAlice,Paris\nBob,Rome');
+
+      final semicolon = deduplicateCsv('a;b\n1;2\n1;2\n3;4', delimiter: ';');
+      expect(semicolon.csv, 'a;b\n1;2\n3;4');
+
+      const multiline =
+          'id,text\n'
+          '1,"line1\nline2"\n'
+          '1,"line1\nline2"\n'
+          '2,"say ""hi"""\n';
+      final multilineResult = deduplicateCsv(multiline);
+      expect(multilineResult.outputRowCount, 2);
+      expect(multilineResult.csv, 'id,text\n1,"line1\nline2"\n2,"say ""hi"""');
+      expect(parseCsvRows(multilineResult.csv), [
+        ['id', 'text'],
+        ['1', 'line1\nline2'],
+        ['2', 'say "hi"'],
+      ]);
+
+      final headerOnly = deduplicateCsv('a,b');
+      expect(headerOnly.inputRowCount, 0);
+      expect(headerOnly.outputRowCount, 0);
+      expect(headerOnly.csv, 'a,b');
+
+      expect(
+        encodeCsvRows([
+          ['a', 'b,c'],
+          ['d"e', 'f'],
+        ]),
+        'a,"b,c"\n"d""e",f',
+      );
+    });
+
+    test('rejects empty and malformed CSV input', () {
+      expect(() => deduplicateCsv(''), throwsFormatException);
+      expect(() => deduplicateCsv('   '), throwsFormatException);
+      expect(() => deduplicateCsv('a,b\n"unterminated'), throwsFormatException);
+      expect(
+        () => deduplicateCsv('a,b\n1,2', delimiter: 'ab'),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeCsvRows([
+          ['a'],
+        ], delimiter: ''),
+        throwsArgumentError,
+      );
     });
   });
 }

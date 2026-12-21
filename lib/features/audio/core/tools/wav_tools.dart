@@ -1191,3 +1191,60 @@ Uint8List generateToneWav({
   );
   return _buildWav(tone, data);
 }
+
+double gainFromDecibels(double gainDb) {
+  if (!gainDb.isFinite || gainDb < -60 || gainDb > 24) {
+    throw ArgumentError('Gain must be between -60 and +24 dB.');
+  }
+  return math.pow(10, gainDb / 20).toDouble();
+}
+
+/// Applies a linear gain derived from [gainDb] to a PCM or IEEE float WAV file.
+Uint8List amplifyWav(Uint8List bytes, {double gainDb = 0}) {
+  final gain = gainFromDecibels(gainDb);
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Volume adjustment supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (gainDb == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  final adjusted = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(adjusted, output);
+}

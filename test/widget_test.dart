@@ -128,6 +128,11 @@ import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart'
 import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
 import 'package:dexor/features/audio/wav_tone_generator/wav_tone_generator_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
+import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
+import 'package:dexor/features/converters/download_time/download_time_screen.dart';
+import 'package:dexor/features/image/image_metadata_remover/image_metadata_remover_screen.dart';
+import 'package:dexor/features/audio/wav_volume/wav_volume_screen.dart';
+import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1462,6 +1467,50 @@ void main() {
       expect(find.text('Decrypt'), findsOneWidget);
       expect(find.text('Plaintext'), findsOneWidget);
       expect(find.text('Ciphertext'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Plist JSON, download time, metadata remover, WAV volume, and CSV dedup render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: PlistJsonScreen()));
+      expect(find.text('Plist ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('Plist XML'), findsOneWidget);
+      expect(find.text('JSON'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DownloadTimeScreen()));
+      expect(find.text('Download Time Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('File size'), findsOneWidget);
+      expect(find.text('Size unit'), findsOneWidget);
+      expect(find.text('Speed'), findsOneWidget);
+      expect(find.text('Speed unit'), findsOneWidget);
+      expect(find.text('Estimated time'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageMetadataRemoverScreen()),
+      );
+      expect(find.text('Image Metadata Remover'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Remove metadata'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavVolumeScreen()));
+      expect(find.text('WAV Volume Changer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Gain (dB)'), findsOneWidget);
+      expect(find.text('Apply Gain'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvDeduplicatorScreen()));
+      expect(find.text('CSV Deduplicator'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Has header'), findsOneWidget);
+      expect(find.text('Ignore case'), findsOneWidget);
+      expect(find.text('Trim whitespace'), findsOneWidget);
     },
   );
 
