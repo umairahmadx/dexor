@@ -105,6 +105,10 @@ import 'package:dexor/features/security/pkce_generator/pkce_generator_screen.dar
 import 'package:dexor/features/converters/css_units/css_unit_converter_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
+import 'package:dexor/features/developer_tools/gitignore_generator/gitignore_generator_screen.dart';
+import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart';
+import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
+import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6815,6 +6819,146 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('generates sine, square, triangle, and sawtooth WAV tones', () {
+      final sine = generateToneWav(
+        frequency: 440,
+        durationSeconds: 1.0,
+        sampleRate: 8000,
+        channels: 1,
+        bitsPerSample: 16,
+        waveform: WavToneWaveform.sine,
+        amplitude: 0.5,
+      );
+      final sineInfo = inspectWav(sine);
+      expect(sineInfo.sampleRate, 8000);
+      expect(sineInfo.channels, 1);
+      expect(sineInfo.bitsPerSample, 16);
+      expect(sineInfo.frameCount, 8000);
+      expect(sineInfo.durationSeconds, closeTo(1.0, 1e-12));
+      expect(sineInfo.formatName, 'PCM');
+      expect(sineInfo.formatLabel, '16-bit PCM');
+      expect(sineInfo.dataSizeBytes, 16000);
+      expect(sineInfo.byteRate, 16000);
+      final sineView = ByteData.sublistView(
+        Uint8List.fromList(sine.sublist(44)),
+      );
+      expect(sineView.getInt16(0, Endian.little), 0);
+      final expected100 =
+          (0.5 * math.sin(2 * math.pi * 440 * 100 / 8000) * 32767).round();
+      expect(
+        sineView.getInt16(100 * 2, Endian.little),
+        closeTo(expected100, 1),
+      );
+
+      final square = generateToneWav(
+        frequency: 200,
+        durationSeconds: 1.0,
+        sampleRate: 8000,
+        waveform: WavToneWaveform.square,
+        amplitude: 0.5,
+      );
+      final squareView = ByteData.sublistView(
+        Uint8List.fromList(square.sublist(44)),
+      );
+      expect(squareView.getInt16(1 * 2, Endian.little), 16384);
+      expect(squareView.getInt16(30 * 2, Endian.little), -16384);
+
+      final triangle = generateToneWav(
+        frequency: 1000,
+        durationSeconds: 0.001,
+        sampleRate: 8000,
+        waveform: WavToneWaveform.triangle,
+        amplitude: 1.0,
+      );
+      expect(inspectWav(triangle).frameCount, 8);
+      final triangleView = ByteData.sublistView(
+        Uint8List.fromList(triangle.sublist(44)),
+      );
+      expect(triangleView.getInt16(0, Endian.little), 0);
+      expect(triangleView.getInt16(2 * 2, Endian.little), 32767);
+      expect(triangleView.getInt16(6 * 2, Endian.little), -32767);
+
+      final sawtooth = generateToneWav(
+        frequency: 1000,
+        durationSeconds: 0.001,
+        sampleRate: 8000,
+        waveform: WavToneWaveform.sawtooth,
+        amplitude: 1.0,
+      );
+      final sawtoothView = ByteData.sublistView(
+        Uint8List.fromList(sawtooth.sublist(44)),
+      );
+      expect(sawtoothView.getInt16(0, Endian.little), -32767);
+      expect(sawtoothView.getInt16(4 * 2, Endian.little), 0);
+
+      final stereo = generateToneWav(
+        frequency: 500,
+        durationSeconds: 0.002,
+        sampleRate: 8000,
+        channels: 2,
+        waveform: WavToneWaveform.sine,
+        amplitude: 0.5,
+      );
+      final stereoInfo = inspectWav(stereo);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.blockAlign, 4);
+      expect(stereoInfo.frameCount, 16);
+      expect(stereoInfo.dataSizeBytes, 64);
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereo.sublist(44)),
+      );
+      expect(
+        stereoView.getInt16(2 * 4, Endian.little),
+        stereoView.getInt16(2 * 4 + 2, Endian.little),
+      );
+
+      final eightBit = generateToneWav(
+        frequency: 250,
+        durationSeconds: 0.002,
+        sampleRate: 1000,
+        bitsPerSample: 8,
+        waveform: WavToneWaveform.sine,
+        amplitude: 0.5,
+      );
+      final eightInfo = inspectWav(eightBit);
+      expect(eightInfo.bitsPerSample, 8);
+      expect(eightInfo.frameCount, 2);
+      expect(eightInfo.formatLabel, '8-bit PCM');
+      expect(eightBit.sublist(44, 46), [128, 192]);
+
+      expect(WavToneWaveform.sine.label, 'Sine');
+      expect(WavToneWaveform.square.label, 'Square');
+      expect(WavToneWaveform.triangle.label, 'Triangle');
+      expect(WavToneWaveform.sawtooth.label, 'Sawtooth');
+
+      expect(() => generateToneWav(frequency: 0), throwsArgumentError);
+      expect(() => generateToneWav(frequency: -10), throwsArgumentError);
+      expect(
+        () => generateToneWav(frequency: 500, sampleRate: 800),
+        throwsArgumentError,
+      );
+      expect(() => generateToneWav(durationSeconds: 0), throwsArgumentError);
+      expect(() => generateToneWav(durationSeconds: -1), throwsArgumentError);
+      expect(() => generateToneWav(durationSeconds: 301), throwsArgumentError);
+      expect(
+        () => generateToneWav(durationSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => generateToneWav(sampleRate: 0), throwsArgumentError);
+      expect(() => generateToneWav(sampleRate: 2000000), throwsArgumentError);
+      expect(() => generateToneWav(channels: 3), throwsArgumentError);
+      expect(() => generateToneWav(bitsPerSample: 12), throwsArgumentError);
+      expect(() => generateToneWav(bitsPerSample: 64), throwsArgumentError);
+      expect(() => generateToneWav(amplitude: -0.1), throwsArgumentError);
+      expect(() => generateToneWav(amplitude: 1.1), throwsArgumentError);
+      expect(
+        () => generateToneWav(durationSeconds: 0.0001, sampleRate: 1000),
+        throwsArgumentError,
+      );
+      expect(() => generateToneWav(frequency: double.nan), throwsArgumentError);
+      expect(() => generateToneWav(amplitude: double.nan), throwsArgumentError);
+    });
+
     test('loops WAV frames and preserves format and header details', () {
       final data = [for (var index = 0; index < 8; index++) index];
       final source = buildWav(sampleRate: 8000, data: data);
@@ -8906,6 +9050,213 @@ fragment UserFields on User { name email }
           () => decodeBase64Image(invalid),
           throwsFormatException,
           reason: invalid,
+        );
+      }
+    });
+  });
+  group('Gitignore Generator', () {
+    test('combines templates and deduplicates shared patterns', () {
+      final output = generateGitignore(['flutter', 'ide']);
+      expect(output, contains('# Flutter / Dart'));
+      expect(output, contains('.dart_tool/'));
+      expect(output, contains('# IDEs and editors'));
+      expect(output, contains('.vscode/'));
+      expect(output, endsWith('\n'));
+      expect(output, isNot(contains('.DS_Store')));
+      final lines = output
+          .split('\n')
+          .where((line) => line.isNotEmpty)
+          .toList();
+      expect(lines.where((line) => line == '.idea/').length, 1);
+
+      final combined = generateGitignore(['flutter', 'ios']);
+      final combinedLines = combined
+          .split('\n')
+          .where((line) => line == 'build/')
+          .toList();
+      expect(combinedLines.length, 1);
+      expect(combined, contains('# iOS / macOS'));
+
+      final reversed = generateGitignore(['ide', 'flutter']);
+      expect(
+        reversed.indexOf('# Flutter / Dart') <
+            reversed.indexOf('# IDEs and editors'),
+        isTrue,
+      );
+      expect(generateGitignore([]), '');
+      expect(
+        generateGitignore([
+          'flutter',
+          'flutter',
+        ]).split('\n').where((line) => line == '.dart_tool/').length,
+        1,
+      );
+      expect(
+        gitignoreTemplates.map((template) => template.id).toSet().length,
+        gitignoreTemplates.length,
+      );
+    });
+
+    test(
+      'appends custom patterns, skips duplicates, validates template ids',
+      () {
+        final output = generateGitignore([
+          'node',
+        ], extraPatterns: '*.log\n  secrets/  \n# note\nbuild/\n\n.env\n');
+        expect(output, contains('# Custom'));
+        expect(output, contains('*.log'));
+        expect(output, contains('secrets/'));
+        expect(output, contains('# note'));
+        expect(output, contains('build/'));
+        expect(output.split('\n').where((line) => line == '.env').length, 1);
+
+        expect(
+          generateGitignore([], extraPatterns: '*.tmp'),
+          '# Custom\n*.tmp\n',
+        );
+        expect(generateGitignore(['go', 'rust']), contains('target/'));
+        expect(generateGitignore([], extraPatterns: '   \n '), '');
+        expect(() => generateGitignore(['unknown']), throwsArgumentError);
+      },
+    );
+  });
+
+  group('Aspect Ratio Calculator', () {
+    test('simplifies dimensions and formats ratios', () {
+      final wide = normalizeAspectRatio(1920, 1080);
+      expect(wide.width, 16);
+      expect(wide.height, 9);
+      expect(wide.decimal, closeTo(16 / 9, 1e-12));
+      expect(wide.label, '16:9');
+      expect(normalizeAspectRatio(800, 600).label, '4:3');
+      expect(normalizeAspectRatio(1000, 1000).label, '1:1');
+      expect(normalizeAspectRatio(2560, 1080).label, '64:27');
+      expect(normalizeAspectRatio(1200, 800).label, '3:2');
+      final decimal = normalizeAspectRatio(1.85, 1);
+      expect(decimal.label, '1.85:1');
+      expect(decimal.decimal, 1.85);
+
+      expect(formatAspectNumber(2.0), '2');
+      expect(formatAspectNumber(1.777777), '1.7778');
+      expect(formatAspectNumber(0.75), '0.75');
+      expect(formatAspectNumber(2.39), '2.39');
+      expect(formatAspectNumber(0), '0');
+      expect(formatAspectNumber(-0.00001), '0');
+    });
+
+    test('computes missing dimensions and validates input', () {
+      expect(aspectHeightForWidth(1920, 16, 9), 1080);
+      expect(aspectWidthForHeight(1080, 16, 9), 1920);
+      expect(aspectHeightForWidth(1080, 9, 16), 1920);
+      expect(aspectWidthForHeight(1920, 9, 16), 1080);
+      expect(aspectHeightForWidth(100, 1.85, 1), closeTo(54.054054, 1e-6));
+      expect(aspectWidthForHeight(54.054054, 1.85, 1), closeTo(100, 1e-5));
+
+      expect(() => normalizeAspectRatio(0, 10), throwsArgumentError);
+      expect(() => normalizeAspectRatio(10, 0), throwsArgumentError);
+      expect(() => normalizeAspectRatio(-1, 10), throwsArgumentError);
+      expect(() => normalizeAspectRatio(double.nan, 10), throwsArgumentError);
+      expect(() => aspectHeightForWidth(0, 16, 9), throwsArgumentError);
+      expect(() => aspectHeightForWidth(100, 0, 9), throwsArgumentError);
+      expect(() => aspectHeightForWidth(100, 16, 0), throwsArgumentError);
+      expect(() => aspectWidthForHeight(-1, 16, 9), throwsArgumentError);
+      expect(() => aspectWidthForHeight(100, 16, -9), throwsArgumentError);
+      expect(
+        () => aspectWidthForHeight(100, double.infinity, 9),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Color Mixer', () {
+    test('mixes colors by weight and builds tints and shades', () {
+      final gray = mixColors(
+        const ColorValue(0, 0, 0),
+        const ColorValue(255, 255, 255),
+      );
+      expect(gray.color.r, 128);
+      expect(gray.color.g, 128);
+      expect(gray.color.b, 128);
+      expect(gray.hex, '#808080');
+      expect(gray.rgb, 'rgb(128, 128, 128)');
+      expect(gray.hsl, 'hsl(0, 0%, 50%)');
+
+      const red = ColorValue(255, 0, 0);
+      const blue = ColorValue(0, 0, 255);
+      expect(mixColors(red, blue, weight: 0).hex, '#FF0000');
+      expect(mixColors(red, blue, weight: 1).hex, '#0000FF');
+      final quarter = mixColors(red, blue, weight: 0.25);
+      expect(quarter.color.r, 191);
+      expect(quarter.color.g, 0);
+      expect(quarter.color.b, 64);
+      expect(quarter.hex, '#BF0040');
+      expect(quarter.rgb, 'rgb(191, 0, 64)');
+
+      final pureRed = mixColors(red, red);
+      expect(pureRed.tints, hasLength(4));
+      expect(pureRed.shades, hasLength(4));
+      expect(pureRed.tints.first.r, 255);
+      expect(pureRed.tints.first.g, 51);
+      expect(pureRed.tints.first.b, 51);
+      expect(pureRed.tints.last.g, 204);
+      expect(pureRed.shades.first.r, 204);
+      expect(pureRed.shades.last.r, 51);
+      expect(pureRed.report, contains('Mixed hex: #FF0000'));
+      expect(pureRed.report, contains('Tints: #FF3333'));
+
+      expect(() => mixColors(red, red, weight: -0.1), throwsArgumentError);
+      expect(() => mixColors(red, red, weight: 1.1), throwsArgumentError);
+      expect(
+        () => mixColors(red, red, weight: double.nan),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Rail Fence Cipher', () {
+    test('encrypts and decrypts standard rail fence patterns', () {
+      expect(railFenceEncrypt('HELLO WORLD', rails: 3), 'HOLEL WRDLO');
+      expect(railFenceDecrypt('HOLEL WRDLO', rails: 3), 'HELLO WORLD');
+      expect(railFenceEncrypt('HELLO', rails: 2), 'HLOEL');
+      expect(railFenceDecrypt('HLOEL', rails: 2), 'HELLO');
+      expect(railFenceEncrypt('ABC', rails: 2), 'ACB');
+      expect(railFenceDecrypt('ACB', rails: 2), 'ABC');
+      expect(railFenceEncrypt('AB', rails: 5), 'AB');
+      expect(railFenceDecrypt('AB', rails: 5), 'AB');
+      expect(railFenceEncrypt('', rails: 3), '');
+      expect(railFenceDecrypt('', rails: 3), '');
+      expect(railFenceEncrypt('123 !?', rails: 4), '123 !?');
+      expect(railFenceDecrypt('123 !?', rails: 4), '123 !?');
+      expect(railFenceEncrypt('A1B2C', rails: 2), 'A1C2B');
+      expect(railFenceDecrypt('A1C2B', rails: 2), 'A1B2C');
+
+      const mixed = 'Attack at Dawn! 42';
+      final encrypted = railFenceEncrypt(mixed, rails: 4);
+      expect(encrypted.length, mixed.length);
+      for (var index = 0; index < mixed.length; index++) {
+        if (!RegExp(r'[A-Za-z]').hasMatch(mixed[index])) {
+          expect(encrypted[index], mixed[index]);
+        }
+      }
+      expect(railFenceDecrypt(encrypted, rails: 4), mixed);
+
+      const unicode = 'Café 123';
+      final encryptedUnicode = railFenceEncrypt(unicode, rails: 2);
+      expect(encryptedUnicode, 'Cfaé 123');
+      expect(railFenceDecrypt(encryptedUnicode, rails: 2), unicode);
+    });
+
+    test('rejects invalid rail counts', () {
+      for (final rails in [1, 0, -1, 101]) {
+        expect(
+          () => railFenceEncrypt('HELLO', rails: rails),
+          throwsArgumentError,
+          reason: 'encrypt $rails',
+        );
+        expect(
+          () => railFenceDecrypt('HELLO', rails: rails),
+          throwsArgumentError,
+          reason: 'decrypt $rails',
         );
       }
     });

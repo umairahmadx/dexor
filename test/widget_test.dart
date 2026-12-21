@@ -123,6 +123,11 @@ import 'package:dexor/features/converters/css_units/css_unit_converter_screen.da
 import 'package:dexor/features/audio/wav_mixer/wav_mixer_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
+import 'package:dexor/features/developer_tools/gitignore_generator/gitignore_generator_screen.dart';
+import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart';
+import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
+import 'package:dexor/features/audio/wav_tone_generator/wav_tone_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1407,6 +1412,56 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: Base64ToImageScreen()));
       expect(find.text('Base64 to Image'), findsAtLeastNWidgets(1));
       expect(find.text('Base64 or data URI'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Gitignore, aspect ratio, color mixer, WAV tone, and rail fence render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: GitignoreGeneratorScreen()),
+      );
+      expect(find.text('Gitignore Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Flutter'), findsOneWidget);
+      expect(find.text('Custom patterns'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AspectRatioScreen()));
+      expect(find.text('Aspect Ratio Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Presets'), findsOneWidget);
+      expect(find.text('16:9'), findsAtLeastNWidgets(1));
+      expect(find.text('Width'), findsOneWidget);
+      expect(find.text('Height'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ColorMixerScreen()));
+      expect(find.text('Color Mixer'), findsAtLeastNWidgets(1));
+      expect(find.text('First color'), findsOneWidget);
+      expect(find.text('Second color'), findsOneWidget);
+      expect(find.text('Mix weight (%)'), findsOneWidget);
+      expect(find.text('Mixed hex'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavToneGeneratorScreen()),
+      );
+      expect(find.text('WAV Tone Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Frequency (Hz)'), findsOneWidget);
+      expect(find.text('Duration (seconds)'), findsOneWidget);
+      expect(find.text('Sample rate (Hz)'), findsOneWidget);
+      expect(find.text('Amplitude (0–1)'), findsOneWidget);
+      expect(find.text('Waveform'), findsOneWidget);
+      expect(find.text('Generate tone'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RailFenceScreen()));
+      expect(find.text('Rail Fence Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Rails'), findsOneWidget);
+      expect(find.text('Decrypt'), findsOneWidget);
+      expect(find.text('Plaintext'), findsOneWidget);
+      expect(find.text('Ciphertext'), findsOneWidget);
     },
   );
 

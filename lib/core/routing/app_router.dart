@@ -81,6 +81,11 @@ import 'package:dexor/features/audio/wav_looper/wav_looper_screen.dart';
 import 'package:dexor/features/security/pkce_generator/pkce_generator_screen.dart';
 import 'package:dexor/features/converters/css_units/css_unit_converter_screen.dart';
 import 'package:dexor/features/audio/wav_mixer/wav_mixer_screen.dart';
+import 'package:dexor/features/developer_tools/gitignore_generator/gitignore_generator_screen.dart';
+import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart';
+import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
+import 'package:dexor/features/audio/wav_tone_generator/wav_tone_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1399,6 +1404,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const Base64ToImageScreen(),
+      );
+    }
+
+    if (name == '/dev/gitignore') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GitignoreGeneratorScreen(),
+      );
+    }
+
+    if (name == '/converters/aspect-ratio') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AspectRatioScreen(),
+      );
+    }
+
+    if (name == '/colors/color-mixer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorMixerScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-tone-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavToneGeneratorScreen(),
+      );
+    }
+
+    if (name == '/encoding/rail-fence') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RailFenceScreen(),
       );
     }
 

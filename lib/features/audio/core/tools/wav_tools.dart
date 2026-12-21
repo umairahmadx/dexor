@@ -1090,3 +1090,104 @@ Uint8List mixWavs(
   );
   return _buildWav(mixed, output);
 }
+
+enum WavToneWaveform { sine, square, triangle, sawtooth }
+
+extension WavToneWaveformLabel on WavToneWaveform {
+  String get label => switch (this) {
+    WavToneWaveform.sine => 'Sine',
+    WavToneWaveform.square => 'Square',
+    WavToneWaveform.triangle => 'Triangle',
+    WavToneWaveform.sawtooth => 'Sawtooth',
+  };
+}
+
+double _waveformSample(WavToneWaveform waveform, double cycles) {
+  final phase = 2 * math.pi * cycles;
+  return switch (waveform) {
+    WavToneWaveform.sine => math.sin(phase),
+    WavToneWaveform.square => math.sin(phase) >= 0 ? 1.0 : -1.0,
+    WavToneWaveform.triangle => 2 / math.pi * math.asin(math.sin(phase)),
+    WavToneWaveform.sawtooth => 2 * (cycles % 1.0) - 1.0,
+  };
+}
+
+/// Generates a PCM WAV file containing a simple periodic test tone.
+Uint8List generateToneWav({
+  double frequency = 440,
+  double durationSeconds = 1.0,
+  int sampleRate = 44100,
+  int channels = 1,
+  int bitsPerSample = 16,
+  WavToneWaveform waveform = WavToneWaveform.sine,
+  double amplitude = 0.5,
+}) {
+  if (!frequency.isFinite || frequency <= 0) {
+    throw ArgumentError('Frequency must be greater than 0 Hz.');
+  }
+  if (sampleRate <= 0 || sampleRate > 1000000) {
+    throw ArgumentError('Sample rate must be between 1 and 1000000 Hz.');
+  }
+  if (frequency >= sampleRate / 2) {
+    throw ArgumentError('Frequency must be below half the sample rate.');
+  }
+  if (!durationSeconds.isFinite ||
+      durationSeconds <= 0 ||
+      durationSeconds > 300) {
+    throw ArgumentError('Duration must be between 0 and 300 seconds.');
+  }
+  if (channels != 1 && channels != 2) {
+    throw ArgumentError('Channels must be 1 (mono) or 2 (stereo).');
+  }
+  if (bitsPerSample != 8 &&
+      bitsPerSample != 16 &&
+      bitsPerSample != 24 &&
+      bitsPerSample != 32) {
+    throw ArgumentError('Bit depth must be 8, 16, 24, or 32-bit PCM.');
+  }
+  if (!amplitude.isFinite || amplitude < 0 || amplitude > 1) {
+    throw ArgumentError('Amplitude must be between 0 and 1.');
+  }
+  final frameCount = (durationSeconds * sampleRate).round();
+  if (frameCount < 1) {
+    throw ArgumentError(
+      'Duration is too short to produce a sample at this sample rate.',
+    );
+  }
+  final bytesPerSample = bitsPerSample ~/ 8;
+  final blockAlign = channels * bytesPerSample;
+  final data = Uint8List(frameCount * blockAlign);
+  final view = ByteData.sublistView(data);
+  for (var frame = 0; frame < frameCount; frame++) {
+    final seconds = frame / sampleRate;
+    final sample = amplitude * _waveformSample(waveform, frequency * seconds);
+    final frameOffset = frame * blockAlign;
+    for (var channel = 0; channel < channels; channel++) {
+      _writeNormalizedSample(
+        data,
+        view,
+        frameOffset + channel * bytesPerSample,
+        1,
+        bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final fmtPayload = _buildPcmFmtPayload(
+    1,
+    channels,
+    sampleRate,
+    bitsPerSample,
+  );
+  final tone = _ParsedWav(
+    audioFormat: 1,
+    channels: channels,
+    sampleRate: sampleRate,
+    bitsPerSample: bitsPerSample,
+    blockAlign: blockAlign,
+    byteRate: sampleRate * blockAlign,
+    fmtPayload: fmtPayload,
+    dataBytes: data,
+  );
+  return _buildWav(tone, data);
+}
