@@ -1248,3 +1248,84 @@ Uint8List amplifyWav(Uint8List bytes, {double gainDb = 0}) {
   );
   return _buildWav(adjusted, output);
 }
+
+void _validateDcOffsetInput(_ParsedWav parsed) {
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'DC offset removal supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+}
+
+/// Measures the average normalized sample value (DC offset) per channel.
+List<double> measureWavDcOffsets(Uint8List bytes) {
+  final parsed = _parseWav(bytes);
+  _validateDcOffsetInput(parsed);
+  final offsets = List<double>.filled(parsed.channels, 0);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      offsets[channel] += _readNormalizedSample(
+        parsed.dataBytes,
+        view,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+    }
+  }
+  for (var channel = 0; channel < parsed.channels; channel++) {
+    offsets[channel] /= parsed.frameCount;
+  }
+  return offsets;
+}
+
+/// Removes the per-channel DC offset from a PCM or IEEE float WAV file.
+Uint8List removeWavDcOffset(Uint8List bytes) {
+  final parsed = _parseWav(bytes);
+  _validateDcOffsetInput(parsed);
+  final offsets = measureWavDcOffsets(bytes);
+  if (offsets.every((offset) => offset.abs() < 1e-12)) {
+    return Uint8List.fromList(bytes);
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample - offsets[channel],
+      );
+    }
+  }
+  final corrected = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(corrected, output);
+}

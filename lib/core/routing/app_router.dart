@@ -91,6 +91,11 @@ import 'package:dexor/features/converters/download_time/download_time_screen.dar
 import 'package:dexor/features/image/image_metadata_remover/image_metadata_remover_screen.dart';
 import 'package:dexor/features/audio/wav_volume/wav_volume_screen.dart';
 import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
+import 'package:dexor/features/text_data/text_redactor/text_redactor_screen.dart';
+import 'package:dexor/features/colors/color_temperature/color_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
+import 'package:dexor/features/audio/wav_dc_offset/wav_dc_offset_screen.dart';
+import 'package:dexor/features/image/image_duotone/image_duotone_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1479,6 +1484,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CsvDeduplicatorScreen(),
+      );
+    }
+
+    if (name == '/text/redactor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextRedactorScreen(),
+      );
+    }
+
+    if (name == '/colors/color-temperature') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorTemperatureScreen(),
+      );
+    }
+
+    if (name == '/dev/ini-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IniJsonScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-dc-offset') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavDcOffsetScreen(),
+      );
+    }
+
+    if (name == '/image/duotone') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageDuotoneScreen(),
       );
     }
 

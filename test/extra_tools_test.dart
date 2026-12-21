@@ -115,6 +115,10 @@ import 'package:dexor/features/image/core/tools/image_metadata.dart';
 import 'package:dexor/features/image/exif_viewer/exif_viewer_screen.dart'
     show parseImageMetadata;
 import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
+import 'package:dexor/features/text_data/text_redactor/text_redactor_screen.dart';
+import 'package:dexor/features/colors/color_temperature/color_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
+import 'package:dexor/features/image/core/tools/image_duotone.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7147,6 +7151,95 @@ Colors: #fff, #3B82F6, #1234567.
       final isAdpcm = buildWav(formatTag: 2, data: const [1, 2, 3, 4]);
       expect(() => inspectWav(isAdpcm), throwsFormatException);
     });
+
+    test('measures and removes per-channel WAV DC offset', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final mono8 = buildWav(bits: 8, data: const [160, 160, 160]);
+      expect(measureWavDcOffsets(mono8).single, closeTo(0.25, 1e-12));
+      final fixed8 = removeWavDcOffset(mono8);
+      expect(inspectWav(fixed8).frameCount, 3);
+      expect(fixed8.sublist(44, 47), [128, 128, 128]);
+
+      final mono16 = buildWav(data: encode16(const [1000, 2000, 3000, 4000]));
+      expect(measureWavDcOffsets(mono16).single, closeTo(2500 / 32768, 1e-9));
+      final fixed16 = removeWavDcOffset(mono16);
+      final view16 = ByteData.sublistView(
+        Uint8List.fromList(fixed16.sublist(44)),
+      );
+      final samples16 = [
+        for (var offset = 0; offset < view16.lengthInBytes; offset += 2)
+          view16.getInt16(offset, Endian.little),
+      ];
+      expect(samples16, [-1500, -500, 500, 1500]);
+
+      final stereo = buildWav(
+        channels: 2,
+        data: encode16(const [1000, -2000, 3000, -1000]),
+      );
+      final stereoOffsets = measureWavDcOffsets(stereo);
+      expect(stereoOffsets[0], closeTo(2000 / 32768, 1e-9));
+      expect(stereoOffsets[1], closeTo(-1500 / 32768, 1e-9));
+      final fixedStereo = removeWavDcOffset(stereo);
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(fixedStereo.sublist(44)),
+      );
+      expect(
+        [
+          for (var offset = 0; offset < stereoView.lengthInBytes; offset += 2)
+            stereoView.getInt16(offset, Endian.little),
+        ],
+        [-1000, -500, 1000, 500],
+      );
+
+      final floatData = ByteData(16);
+      floatData.setFloat32(0, 0.2, Endian.little);
+      floatData.setFloat32(4, 0.4, Endian.little);
+      floatData.setFloat32(8, -0.2, Endian.little);
+      floatData.setFloat32(12, 0.0, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      expect(measureWavDcOffsets(floatWav).single, closeTo(0.1, 1e-6));
+      final fixedFloat = removeWavDcOffset(floatWav);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(fixedFloat.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.1, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.3, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(-0.3, 1e-6));
+      expect(floatView.getFloat32(12, Endian.little), closeTo(-0.1, 1e-6));
+
+      final zeroData = ByteData(16);
+      zeroData.setFloat32(0, 0.0, Endian.little);
+      zeroData.setFloat32(4, -0.5, Endian.little);
+      zeroData.setFloat32(8, 0.5, Endian.little);
+      zeroData.setFloat32(12, 0.0, Endian.little);
+      final zeroWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        data: zeroData.buffer.asUint8List(),
+      );
+      expect(removeWavDcOffset(zeroWav), zeroWav);
+    });
+
+    test('rejects invalid and unsupported WAV files for DC removal', () {
+      final empty = buildWav(data: const []);
+      expect(() => measureWavDcOffsets(empty), throwsArgumentError);
+      expect(() => removeWavDcOffset(empty), throwsArgumentError);
+      final adpcm = buildWav(formatTag: 2, data: const [1, 2, 3, 4]);
+      expect(() => measureWavDcOffsets(adpcm), throwsFormatException);
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(() => removeWavDcOffset(pcm64), throwsArgumentError);
+      expect(
+        () => measureWavDcOffsets(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -9774,6 +9867,427 @@ fragment UserFields on User { name email }
           ['a'],
         ], delimiter: ''),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Redactor', () {
+    test('redacts emails, URLs, IPv4s, phones, cards, and UUIDs', () {
+      const input =
+          'Email ADA@example.com, visit https://example.com/a?b=1. '
+          'or www.example.org, server 192.168.1.10 (bad 999.1.1.1), '
+          'call +1 (555) 123-4567 or (555) 987-6543 or 555-321-9876, '
+          'card 4111 1111 1111 1111 and bad card 4111 1111 1111 1112, '
+          'id 123e4567-e89b-12d3-a456-426614174000.';
+      final result = redactText(input);
+      expect(result.countFor(TextRedactionCategory.email), 1);
+      expect(result.countFor(TextRedactionCategory.url), 2);
+      expect(result.countFor(TextRedactionCategory.ipv4), 1);
+      expect(result.countFor(TextRedactionCategory.phone), 3);
+      expect(result.countFor(TextRedactionCategory.creditCard), 1);
+      expect(result.countFor(TextRedactionCategory.uuid), 1);
+      expect(result.totalRedactions, 9);
+      expect(result.output, contains('[EMAIL]'));
+      expect(result.output, contains('[URL]'));
+      expect(result.output, contains('[IP]'));
+      expect(result.output, contains('[PHONE]'));
+      expect(result.output, contains('[CARD]'));
+      expect(result.output, contains('[UUID]'));
+      expect(result.output, isNot(contains('ADA@example.com')));
+      expect(result.output, isNot(contains('example.com/a')));
+      expect(result.output, contains('999.1.1.1'));
+      expect(result.output, contains('4111 1111 1111 1112'));
+      expect(result.output, endsWith('.'));
+      expect(result.output, contains('[UUID].'));
+      expect(result.report, contains('Total redactions: 9'));
+      expect(result.report, contains('Emails: 1'));
+      expect(result.report, contains('Phone numbers: 3'));
+    });
+
+    test('supports generic and masked styles plus category toggles', () {
+      final generic = redactText(
+        'Mail ada@example.com',
+        options: const TextRedactorOptions(style: TextRedactionStyle.generic),
+      );
+      expect(generic.output, 'Mail [REDACTED]');
+
+      final masked = redactText(
+        'ada@example.com',
+        options: const TextRedactorOptions(style: TextRedactionStyle.masked),
+      );
+      expect(masked.output, '*' * 'ada@example.com'.length);
+
+      final disabled = redactText(
+        'ada@example.com',
+        options: const TextRedactorOptions(redactEmails: false),
+      );
+      expect(disabled.output, 'ada@example.com');
+      expect(disabled.totalRedactions, 0);
+
+      final overlap = redactText('https://user@example.com/profile');
+      expect(overlap.output, '[URL]');
+      expect(overlap.countFor(TextRedactionCategory.url), 1);
+      expect(overlap.countFor(TextRedactionCategory.email), 0);
+
+      final empty = redactText('');
+      expect(empty.output, '');
+      expect(empty.totalRedactions, 0);
+    });
+  });
+
+  group('Color Temperature Converter', () {
+    test('converts Kelvin temperatures to RGB colors', () {
+      final warm = colorFromKelvin(1000);
+      expect(warm.r, 255);
+      expect(warm.g, closeTo(68, 2));
+      expect(warm.b, 0);
+
+      final tungsten = colorFromKelvin(2700);
+      expect(tungsten.r, 255);
+      expect(tungsten.g, closeTo(167, 2));
+      expect(tungsten.b, closeTo(87, 2));
+
+      final daylight = colorFromKelvin(6500);
+      expect(daylight.r, greaterThanOrEqualTo(250));
+      expect(daylight.g, greaterThanOrEqualTo(245));
+      expect(daylight.b, greaterThanOrEqualTo(240));
+
+      final cool = colorFromKelvin(10000);
+      expect(cool.b, greaterThan(cool.g));
+      expect(cool.g, greaterThan(cool.r));
+
+      final veryCool = colorFromKelvin(20000);
+      expect(veryCool.b, 255);
+      expect(veryCool.g, greaterThan(veryCool.r));
+
+      expect(() => colorFromKelvin(999), throwsArgumentError);
+      expect(() => colorFromKelvin(40001), throwsArgumentError);
+      expect(() => colorFromKelvin(double.nan), throwsArgumentError);
+      expect(() => colorFromKelvin(double.infinity), throwsArgumentError);
+    });
+
+    test('approximates Kelvin from RGB colors', () {
+      for (final kelvin in [2700, 6500, 10000]) {
+        final estimate = approximateKelvinFromColor(
+          colorFromKelvin(kelvin.toDouble()),
+        );
+        const tolerance = [100, 250, 600];
+        final index = kelvin == 2700 ? 0 : (kelvin == 6500 ? 1 : 2);
+        expect(estimate, closeTo(kelvin, tolerance[index]));
+      }
+      expect(
+        () => approximateKelvinFromColor(const ColorValue(256, 0, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => approximateKelvinFromColor(const ColorValue(0, -1, 0)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('INI JSON converter', () {
+    test('parses sections, comments, quoted values, escapes, and types', () {
+      const input = r'''
+; top comment
+# another comment
+title = Demo App
+enabled = TRUE
+port = 8080
+ratio = 1.5
+scientific = 1e3
+leading = 007
+url = https://example.com/#frag
+note = hello world ; inline comment
+empty = # comment
+quoted = "  spaced # not comment  "
+single = 'it\'s ok'
+multiline = "line1\nline2\tend"
+
+[server]
+host = localhost
+port = 9000
+
+[server.options]
+debug = false
+nested.value = raw key
+
+[empty_section]
+''';
+      final parsed = parseIni(input);
+      expect(parsed['title'], 'Demo App');
+      expect(parsed['enabled'], true);
+      expect(parsed['port'], 8080);
+      expect(parsed['ratio'], 1.5);
+      expect(parsed['scientific'], 1000.0);
+      expect(parsed['leading'], '007');
+      expect(parsed['url'], 'https://example.com/#frag');
+      expect(parsed['note'], 'hello world');
+      expect(parsed['empty'], '');
+      expect(parsed['quoted'], '  spaced # not comment  ');
+      expect(parsed['single'], "it's ok");
+      expect(parsed['multiline'], 'line1\nline2\tend');
+      final server = parsed['server'] as Map<String, Object?>;
+      expect(server['host'], 'localhost');
+      expect(server['port'], 9000);
+      final options = server['options'] as Map<String, Object?>;
+      expect(options['debug'], false);
+      expect(options['nested.value'], 'raw key');
+      expect(parsed['empty_section'], <String, Object?>{});
+
+      final duplicate = parseIni('[a]\nx=1\nx=2\n[a.b]\ny=hello\n[a]\nz=3');
+      final section = duplicate['a'] as Map<String, Object?>;
+      expect(section['x'], 2);
+      expect(section['z'], 3);
+      expect((section['b'] as Map<String, Object?>)['y'], 'hello');
+
+      expect(parseIni(''), isEmpty);
+      final jsonText = iniToJsonText('a=1\n[server]\nport=80');
+      expect(jsonDecode(jsonText), {
+        'a': 1,
+        'server': {'port': 80},
+      });
+    });
+
+    test('serializes JSON objects to INI and round-trips', () {
+      final expected = <String, dynamic>{
+        'title': 'Demo App',
+        'empty': '',
+        'numberText': '123',
+        'boolText': 'true',
+        'spaced': ' padded ',
+        'hash': 'a;b#c',
+        'quote': 'say "hi"\\end\nnext\tline',
+        'enabled': true,
+        'count': 42,
+        'ratio': 1.5,
+        'server': {
+          'host': 'localhost',
+          'port': 9000,
+          'options': {'debug': false, 'label': 'a, b'},
+        },
+        'emptySection': <String, dynamic>{},
+      };
+      final ini = jsonToIniText(jsonEncode(expected));
+      expect(ini, contains('title = Demo App'));
+      expect(ini, contains('[server]'));
+      expect(ini, contains('[server.options]'));
+      expect(ini, contains('[emptySection]'));
+      expect(ini.indexOf('title ='), lessThan(ini.indexOf('[server]')));
+      final parsed = parseIni(ini);
+      expect(parsed, expected);
+    });
+
+    test('rejects malformed INI and JSON inputs', () {
+      expect(() => parseIni('[unterminated'), throwsFormatException);
+      expect(() => parseIni('[]'), throwsFormatException);
+      expect(() => parseIni('key only'), throwsFormatException);
+      expect(() => parseIni(' = 1'), throwsFormatException);
+      expect(() => parseIni('a = "unterminated'), throwsFormatException);
+      expect(() => parseIni('a = "ok" trailing'), throwsFormatException);
+      expect(() => parseIni('a = 1\n[a]\nb = 2'), throwsFormatException);
+      expect(() => parseIni('[a..b]\nx = 1'), throwsFormatException);
+
+      expect(() => jsonToIniText('[1, 2]'), throwsFormatException);
+      expect(() => jsonToIniText('"text"'), throwsFormatException);
+      expect(() => jsonToIniText('null'), throwsFormatException);
+      expect(() => jsonToIniText('{"a": null}'), throwsFormatException);
+      expect(() => jsonToIniText('{"a": [1]}'), throwsFormatException);
+      expect(() => jsonToIniText('{"a=b": 1}'), throwsFormatException);
+      expect(() => jsonToIniText('{"": 1}'), throwsFormatException);
+      expect(() => jsonToIniText('{" a": 1}'), throwsFormatException);
+      expect(
+        () => jsonToIniText('{"a": {"b.c": {"x": 1}}}'),
+        throwsFormatException,
+      );
+      expect(() => jsonToIniText('{invalid'), throwsFormatException);
+    });
+  });
+
+  group('Image Duotone', () {
+    img.Image makeImage(int r, int g, int b, {int a = 255}) {
+      final image = img.Image(width: 2, height: 1, numChannels: 4);
+      image.setPixelRgba(0, 0, r, g, b, a);
+      image.setPixelRgba(1, 0, r, g, b, a);
+      return image;
+    }
+
+    test('maps weighted luminance between custom shadow and highlight', () {
+      final red = ImageDuotone.apply(
+        makeImage(255, 0, 0),
+        shadowR: 0,
+        shadowG: 0,
+        shadowB: 0,
+        highlightR: 255,
+        highlightG: 255,
+        highlightB: 255,
+      );
+      final redPixel = red.getPixel(0, 0);
+      expect(redPixel.r, 76);
+      expect(redPixel.g, 76);
+      expect(redPixel.b, 76);
+
+      final green = ImageDuotone.apply(
+        makeImage(0, 255, 0),
+        shadowR: 0,
+        shadowG: 0,
+        shadowB: 0,
+        highlightR: 255,
+        highlightG: 255,
+        highlightB: 255,
+      );
+      expect(green.getPixel(0, 0).r, 150);
+
+      final blue = ImageDuotone.apply(
+        makeImage(0, 0, 255),
+        shadowR: 0,
+        shadowG: 0,
+        shadowB: 0,
+        highlightR: 255,
+        highlightG: 255,
+        highlightB: 255,
+      );
+      expect(blue.getPixel(0, 0).r, 29);
+
+      final black = ImageDuotone.apply(
+        makeImage(0, 0, 0),
+        shadowR: 10,
+        shadowG: 20,
+        shadowB: 30,
+        highlightR: 210,
+        highlightG: 120,
+        highlightB: 60,
+      ).getPixel(0, 0);
+      expect([black.r, black.g, black.b, black.a], [10, 20, 30, 255]);
+
+      final white = ImageDuotone.apply(
+        makeImage(255, 255, 255),
+        shadowR: 10,
+        shadowG: 20,
+        shadowB: 30,
+        highlightR: 210,
+        highlightG: 120,
+        highlightB: 60,
+      ).getPixel(0, 0);
+      expect([white.r, white.g, white.b], [210, 120, 60]);
+
+      final mid = ImageDuotone.apply(
+        makeImage(128, 128, 128, a: 77),
+        shadowR: 10,
+        shadowG: 20,
+        shadowB: 30,
+        highlightR: 210,
+        highlightG: 120,
+        highlightB: 60,
+      ).getPixel(0, 0);
+      expect([mid.r, mid.g, mid.b, mid.a], [110, 70, 45, 77]);
+    });
+
+    test('encodes duotone bytes as PNG or JPEG and validates inputs', () {
+      final source = img.encodePng(makeImage(0, 0, 0));
+      final png = ImageDuotone.applyBytes(
+        Uint8List.fromList(source),
+        shadowR: 10,
+        shadowG: 20,
+        shadowB: 30,
+        highlightR: 210,
+        highlightG: 120,
+        highlightB: 60,
+      );
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      final pngPixel = decodedPng!.getPixel(0, 0);
+      expect([pngPixel.r, pngPixel.g, pngPixel.b], [10, 20, 30]);
+
+      final jpg = ImageDuotone.applyBytes(
+        Uint8List.fromList(source),
+        shadowR: 10,
+        shadowG: 20,
+        shadowB: 30,
+        highlightR: 210,
+        highlightG: 120,
+        highlightB: 60,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeImage(jpg);
+      expect(decodedJpg, isNotNull);
+      expect(jpg.length, greaterThan(0));
+
+      expect(
+        () => ImageDuotone.apply(
+          makeImage(0, 0, 0),
+          shadowR: -1,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 255,
+          highlightB: 255,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDuotone.applyBytes(
+          Uint8List.fromList(source),
+          shadowR: 0,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 256,
+          highlightB: 255,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDuotone.applyBytes(
+          Uint8List.fromList(source),
+          shadowR: 0,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 255,
+          highlightB: 255,
+          outputFormat: 'gif',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDuotone.applyBytes(
+          Uint8List.fromList(source),
+          shadowR: 0,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 255,
+          highlightB: 255,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDuotone.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          shadowR: 0,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 255,
+          highlightB: 255,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageDuotone.applyBytes(
+          Uint8List(0),
+          shadowR: 0,
+          shadowG: 0,
+          shadowB: 0,
+          highlightR: 255,
+          highlightG: 255,
+          highlightB: 255,
+        ),
+        throwsFormatException,
       );
     });
   });

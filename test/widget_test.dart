@@ -133,6 +133,11 @@ import 'package:dexor/features/converters/download_time/download_time_screen.dar
 import 'package:dexor/features/image/image_metadata_remover/image_metadata_remover_screen.dart';
 import 'package:dexor/features/audio/wav_volume/wav_volume_screen.dart';
 import 'package:dexor/features/text_data/csv_deduplicator/csv_deduplicator_screen.dart';
+import 'package:dexor/features/text_data/text_redactor/text_redactor_screen.dart';
+import 'package:dexor/features/colors/color_temperature/color_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
+import 'package:dexor/features/audio/wav_dc_offset/wav_dc_offset_screen.dart';
+import 'package:dexor/features/image/image_duotone/image_duotone_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1511,6 +1516,51 @@ void main() {
       expect(find.text('Has header'), findsOneWidget);
       expect(find.text('Ignore case'), findsOneWidget);
       expect(find.text('Trim whitespace'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Text redactor, color temperature, INI JSON, WAV DC offset, and image duotone render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: TextRedactorScreen()));
+      expect(find.text('Text Redactor'), findsAtLeastNWidgets(1));
+      expect(find.text('Replacement style'), findsOneWidget);
+      expect(find.text('Emails'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Redacted output'), findsOneWidget);
+      expect(find.text('0 redactions'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ColorTemperatureScreen()),
+      );
+      expect(find.text('Color Temperature Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Kelvin'), findsAtLeastNWidgets(1));
+      expect(find.text('2700K'), findsOneWidget);
+      expect(find.text('HEX'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IniJsonScreen()));
+      expect(find.text('INI ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('INI'), findsOneWidget);
+      expect(find.text('JSON'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavDcOffsetScreen()));
+      expect(find.text('WAV DC Offset Remover'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Remove DC Offset'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageDuotoneScreen()));
+      expect(find.text('Image Duotone'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Shadow color'), findsOneWidget);
+      expect(find.text('Highlight color'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Duotone'), findsOneWidget);
     },
   );
 
