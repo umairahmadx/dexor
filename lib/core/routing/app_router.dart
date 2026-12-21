@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
+import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
+import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
+import 'package:dexor/features/audio/wav_filter/wav_filter_screen.dart';
+import 'package:dexor/features/text_data/csv_join/csv_join_screen.dart';
 import 'package:dexor/features/developer_tools/json_pointer/json_pointer_screen.dart';
 import 'package:dexor/features/encoding_tools/a1z26/a1z26_screen.dart';
 import 'package:dexor/features/image/image_color_replacer/image_color_replacer_screen.dart';
@@ -2093,6 +2098,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TorqueScreen(),
+      );
+    }
+
+    if (name == '/dev/robots-txt') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RobotsGeneratorScreen(),
+      );
+    }
+
+    if (name == '/datetime/meeting-planner') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MeetingPlannerScreen(),
+      );
+    }
+
+    if (name == '/image/channel-mixer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageChannelMixerScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-filter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavFilterScreen(),
+      );
+    }
+
+    if (name == '/text/csv-join') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvJoinScreen(),
       );
     }
 

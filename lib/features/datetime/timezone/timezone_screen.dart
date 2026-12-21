@@ -137,6 +137,20 @@ String _offsetLabel(int minutes) {
   return 'UTC$sign$hours:$mins';
 }
 
+/// Returns all supported IANA-style time zone names in sorted order.
+List<String> timezoneZoneNames() => _zoneOffsets.keys.toList()..sort();
+
+/// Returns the UTC offset in minutes for [zone] at the given [utc] instant.
+int timezoneOffsetFor(String zone, DateTime utc) {
+  if (!_zoneOffsets.containsKey(zone)) {
+    throw ArgumentError('Unknown timezone "$zone".');
+  }
+  return _offsetFor(zone, utc);
+}
+
+/// Formats a UTC offset in minutes as `UTC+HH:MM` or `UTC-HH:MM`.
+String timezoneOffsetLabel(int minutes) => _offsetLabel(minutes);
+
 class TimezoneScreen extends StatefulWidget {
   const TimezoneScreen({super.key});
 

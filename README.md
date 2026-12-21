@@ -60,9 +60,9 @@ stays on your device.
 
 ## Tool Catalog
 
-Dexor currently ships **262 tools across 10 categories**.
+Dexor currently ships **267 tools across 10 categories**.
 
-### Dev Tools (55)
+### Dev Tools (56)
 
 | Tool | What it does |
 | --- | --- |
@@ -121,8 +121,9 @@ Dexor currently ships **262 tools across 10 categories**.
 | HTML Meta Tag Generator | Generate HTML SEO meta tags, Open Graph tags, and Twitter card tags with attribute escaping. |
 | Glob Pattern Tester | Test glob patterns with `*`, `**`, `?`, and character classes against a list of paths. |
 | JSON Pointer Evaluator | Resolve RFC 6901 JSON Pointer paths with object keys, array indexes, and `~0`/`~1` escapes. |
+| Robots.txt Generator | Build robots.txt files with user-agent rules, allow/disallow paths, crawl-delay, sitemap, and host directives. |
 
-### Text / Data (35)
+### Text / Data (36)
 
 | Tool | What it does |
 | --- | --- |
@@ -161,8 +162,9 @@ Dexor currently ships **262 tools across 10 categories**.
 | Text Wrapper | Wrap text to a fixed column width with paragraph reflow and long-word breaking options. |
 | Text Cleaner | Trim lines, collapse repeated spaces/tabs, collapse blank lines, and remove empty lines. |
 | CSV Merger | Merge two CSV tables vertically, matching columns by unioned headers or concatenating and padding headerless rows. |
+| CSV Join | Join two CSV tables horizontally on a key column with inner or left joins. |
 
-### Image (50)
+### Image (51)
 
 | Tool | What it does |
 | --- | --- |
@@ -216,6 +218,7 @@ Dexor currently ships **262 tools across 10 categories**.
 | Image Oil Paint | Apply a Kuwahara oil-paint filter using lowest-variance quadrants with adjustable radius. |
 | Image Swirl | Twist image pixels around the center with radial falloff and bilinear sampling. |
 | Image Color Replacer | Replace a target color within an RGB tolerance while preserving transparency and other pixels. |
+| Image Channel Mixer | Convert images to grayscale using custom red, green, and blue channel weights. |
 
 ### PDF (10 routes, full offline toolkit)
 
@@ -234,7 +237,7 @@ PDF** scanner:
 | **Archival export** | **PDF/A-1b / PDF/A-2b / PDF/A-3b** export as fully self-contained flattened archival PDFs with embedded sRGB output intent. |
 | **Batch, attachments & viewer** | Batch compress/rotate/watermark/protect/unlock/extract text/convert to Word/grayscale/trim margins/remove blank pages into a ZIP, **PDF attachments** (list/add/extract embedded files), built-in PDF viewer, OCR, **PDF Inspector report** (pages, sizes, encryption, permissions, metadata, annotations, bookmarks, attachments, forms, text stats), **direct system printing**, save/share/open. |
 
-### Audio (38)
+### Audio (39)
 
 | Tool | What it does |
 | --- | --- |
@@ -276,6 +279,7 @@ PDF** scanner:
 | WAV Stereo Widener | Widen or narrow stereo WAV audio with mid/side width control from mono to 200%. |
 | WAV Limiter | Peak-limit WAV audio below a dB ceiling with instant attack and configurable release. |
 | WAV Flanger | Apply a modulated-delay feedback flanger to WAV audio with rate, depth, delay, feedback, and mix controls. |
+| WAV Filter | Apply one-pole low-pass or high-pass filters to WAV audio with a configurable cutoff frequency. |
 
 ### Security (14)
 
@@ -357,7 +361,7 @@ PDF** scanner:
 | Power Converter | Convert watts, kilowatts, megawatts, gigawatts, mechanical/metric horsepower, BTU/h, and ft·lb/s. |
 | Torque Converter | Convert N·m, kN·m, kgf·m, lbf·ft, lbf·in, and dyn·cm. |
 
-### Date / Time (14)
+### Date / Time (15)
 
 | Tool | What it does |
 | --- | --- |
@@ -375,6 +379,7 @@ PDF** scanner:
 | Moon Phase Calculator | Estimate lunar phase, illumination percentage, moon age, and next new and full moons for any date. |
 | Sleep Cycle Calculator | Plan recommended bedtimes or wake times using 90-minute sleep cycles and a fall-asleep buffer. |
 | Julian Date Converter | Convert proleptic Gregorian dates and times to fractional Julian Day (JD) and Modified Julian Day (MJD) and back. |
+| Timezone Meeting Planner | Compare a meeting time across participant timezones with business-hour indicators. |
 
 ## Platform Support
 
@@ -475,7 +480,7 @@ The test suite covers:
   contents generation, PDF sanitization, inspection reports, blank page removal,
   poster tiling, PDF-to-Markdown conversion, text-page extraction, form data export/import, flatten forms
   only, annotation JSON/CSV export, and expanded batch processing)
-- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, MP3 frame parsing/inspection/cutting/merging/splitting/looping/tag stripping/timestamp handling, ID3v2.2/2.3/2.4 tag reading/writing, APIC cover art extraction/embedding/removal, WAV parsing/inspection/cutting/splitting/reversing/normalizing/fading/bit-depth conversion/merging/channel conversion/silence trimming/resampling/looping, Base45, Base91, dotenv/JSON conversion, SQL INSERT extraction, NanoID generation, HTTP header parsing, date pattern formatting, YAML formatting, IPv6 subnet calculations, HTML table/CSV conversion, NATO phonetic alphabet, readability metrics, color format conversion, GraphQL formatting/minifying, User-Agent parsing, scientific notation conversion, image Base64 encoding/MIME detection, Chmod mode parsing/conversion, CSV profiling/column statistics, business day calculations/holiday parsing, WAV info formatting/looping/mixing, PKCE generation, CSS unit conversion, bionic reading conversion, Base64 image decoding, .gitignore generation, aspect ratio calculations, color mixing, WAV tone generation, rail fence encryption, plist/JSON conversion, download time calculations, image metadata stripping, WAV gain adjustment, CSV deduplication, text redaction, color temperature conversion, INI/JSON conversion, WAV DC offset removal/measurement, image duotone processing, image meme rendering, WAV waveform visualization, PBKDF2 key derivation, fake data generation, work hours calculations, JSON5 conversion, CSV filtering/sorting, color difference metrics, WAV echo effects, image vignette processing, CRC32 checksums, CSV grouping/aggregation, Playfair cipher, WAV speed changes, image posterization, JSON flatten/unflatten, HOTP generation, moon phase calculation, image edge detection, WAV tremolo modulation, JSON deep merging, Markdown table formatting, image hue shifting, WAV noise gating, PPI/print-size calculations, CSV transposition, image thresholding, WAV compression, HMAC calculation, JSON Patch application, sleep cycle planning, cooking measurement conversion, image embossing, WAV colored noise generation, line ending conversion, fuel economy conversion, Bacon cipher encoding, image dithering, WAV bitcrushing, text wrapping, text cleaning, APCA contrast calculation, Julian date conversion, image noise generation, WAV ring modulation, Shamir secret sharing, Gray code conversion, image bloom, WAV distortion, query string/JSON conversion, shell quoting/splitting, Polybius square encoding, chromatic aberration, WAV chorus, frequency conversion, Braille conversion, image oil paint filtering, WAV stereo widening, HTML meta tag generation, glob pattern testing, image swirling, WAV limiting, power conversion, secure random byte generation, JSON Pointer evaluation, A1Z26 encoding, image color replacement, WAV flanging, CSV merging, torque conversion, and annotation export
+- Utility unit tests for YAML parsing/serialization, SVG optimization, EXIF parsing, CSV ↔ JSON (quoted fields, delimiters, types), line sorting/deduplication, JSON-to-TypeScript/Dart model generation, image effects, favicon ZIP generation, XML formatting/validation, number base conversion, image collage composition, blur/pixelate processing, file checksum verification, Markdown-to-HTML conversion, SQL formatting, color vision simulation, find & replace, XML ↔ JSON conversion, image watermarking, Base32 encoding/decoding, TOTP generation, TOML ↔ JSON conversion, CSS formatting/minification, image comparison, barcode generation, data extraction, text ciphers, image framing, HTML formatting/minification, JSONPath queries, JSON Schema validation, Base58 encoding/decoding, Markdown tables, image ASCII art, date calculations, JSON diffing, JWT building, image placeholders, Markdown TOC generation, word frequency analysis, URL encoding/decoding, IPv4 subnet calculations, HTML-to-Markdown conversion, image palette extraction, PDF text-page removal, JSON Lines conversion, string escaping, image stitching, passphrase generation, Markdown-to-PDF creation, Base85/Ascii85/Z85, HTTP status lookup/filtering, cron building/descriptions, image histograms, JSON Schema inference, Punycode/IDN conversion, slug generation, SSH public key parsing/fingerprints, CSV-to-SQL conversion, Markdown linting, Quoted-Printable encoding/decoding, CSS color name matching, unit conversions, Roman numerals, text chunking, MIME type lookup, number-to-words, age calculations, Base62, ULID generation/inspection, image levels, Markdown table parsing, data URIs, semantic version parsing/comparison, cURL parsing/code generation, image sharpening, ISO week calculations, Vigenère cipher, MP3 frame parsing/inspection/cutting/merging/splitting/looping/tag stripping/timestamp handling, ID3v2.2/2.3/2.4 tag reading/writing, APIC cover art extraction/embedding/removal, WAV parsing/inspection/cutting/splitting/reversing/normalizing/fading/bit-depth conversion/merging/channel conversion/silence trimming/resampling/looping, Base45, Base91, dotenv/JSON conversion, SQL INSERT extraction, NanoID generation, HTTP header parsing, date pattern formatting, YAML formatting, IPv6 subnet calculations, HTML table/CSV conversion, NATO phonetic alphabet, readability metrics, color format conversion, GraphQL formatting/minifying, User-Agent parsing, scientific notation conversion, image Base64 encoding/MIME detection, Chmod mode parsing/conversion, CSV profiling/column statistics, business day calculations/holiday parsing, WAV info formatting/looping/mixing, PKCE generation, CSS unit conversion, bionic reading conversion, Base64 image decoding, .gitignore generation, aspect ratio calculations, color mixing, WAV tone generation, rail fence encryption, plist/JSON conversion, download time calculations, image metadata stripping, WAV gain adjustment, CSV deduplication, text redaction, color temperature conversion, INI/JSON conversion, WAV DC offset removal/measurement, image duotone processing, image meme rendering, WAV waveform visualization, PBKDF2 key derivation, fake data generation, work hours calculations, JSON5 conversion, CSV filtering/sorting, color difference metrics, WAV echo effects, image vignette processing, CRC32 checksums, CSV grouping/aggregation, Playfair cipher, WAV speed changes, image posterization, JSON flatten/unflatten, HOTP generation, moon phase calculation, image edge detection, WAV tremolo modulation, JSON deep merging, Markdown table formatting, image hue shifting, WAV noise gating, PPI/print-size calculations, CSV transposition, image thresholding, WAV compression, HMAC calculation, JSON Patch application, sleep cycle planning, cooking measurement conversion, image embossing, WAV colored noise generation, line ending conversion, fuel economy conversion, Bacon cipher encoding, image dithering, WAV bitcrushing, text wrapping, text cleaning, APCA contrast calculation, Julian date conversion, image noise generation, WAV ring modulation, Shamir secret sharing, Gray code conversion, image bloom, WAV distortion, query string/JSON conversion, shell quoting/splitting, Polybius square encoding, chromatic aberration, WAV chorus, frequency conversion, Braille conversion, image oil paint filtering, WAV stereo widening, HTML meta tag generation, glob pattern testing, image swirling, WAV limiting, power conversion, secure random byte generation, JSON Pointer evaluation, A1Z26 encoding, image color replacement, WAV flanging, robots.txt generation, timezone meeting planning, image channel mixing, WAV filtering, CSV joins, torque conversion, and annotation export
 - App smoke test, PDF Toolkit sections/tools, and route/title consistency across all
   registered tools including Scan to PDF
 
@@ -496,7 +501,7 @@ dexor/
 │   ├── main.dart                   # Entry point; loads persisted settings
 │   ├── core/
 │   │   ├── models/                 # Tool metadata model
-│   │   ├── registry/               # ToolRegistry (262 tools, search, lookup)
+│   │   ├── registry/               # ToolRegistry (267 tools, search, lookup)
 │   │   ├── routing/                # Named route generation
 │   │   ├── services/               # File pick/share/open helpers
 │   │   ├── settings/               # Persistent AppSettings

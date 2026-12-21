@@ -2607,3 +2607,80 @@ Uint8List applyWavFlanger(
   );
   return _buildWav(flangedWav, output);
 }
+
+enum WavFilterMode { lowPass, highPass }
+
+extension WavFilterModeLabel on WavFilterMode {
+  String get label => switch (this) {
+    WavFilterMode.lowPass => 'Low-pass',
+    WavFilterMode.highPass => 'High-pass',
+  };
+}
+
+/// Applies a one-pole low-pass or high-pass filter to PCM or float WAV audio.
+Uint8List applyWavFilter(
+  Uint8List bytes, {
+  WavFilterMode mode = WavFilterMode.lowPass,
+  double cutoffHz = 1000,
+}) {
+  if (!cutoffHz.isFinite || cutoffHz <= 0) {
+    throw ArgumentError('Cutoff frequency must be greater than 0 Hz.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Filtering supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (cutoffHz >= parsed.sampleRate / 2) {
+    throw ArgumentError('Cutoff frequency must be below half the sample rate.');
+  }
+  final rc = 1 / (2 * math.pi * cutoffHz);
+  final dt = 1 / parsed.sampleRate;
+  final alpha = dt / (rc + dt);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final lowPassState = List<double>.filled(parsed.channels, 0);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final filtered =
+          lowPassState[channel] + alpha * (sample - lowPassState[channel]);
+      lowPassState[channel] = filtered;
+      final outputSample = mode == WavFilterMode.lowPass
+          ? filtered
+          : sample - filtered;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        outputSample,
+      );
+    }
+  }
+  final filteredWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(filteredWav, output);
+}

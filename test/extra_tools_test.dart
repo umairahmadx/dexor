@@ -80,6 +80,12 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
+import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
+import 'package:dexor/features/image/core/tools/image_channel_mixer.dart';
+import 'package:dexor/features/text_data/csv_join/csv_join_screen.dart';
+import 'package:dexor/features/datetime/timezone/timezone_screen.dart'
+    show timezoneOffsetFor, timezoneOffsetLabel, timezoneZoneNames;
 import 'package:dexor/features/developer_tools/json_pointer/json_pointer_screen.dart';
 import 'package:dexor/features/encoding_tools/a1z26/a1z26_screen.dart';
 import 'package:dexor/features/image/core/tools/image_color_replacer.dart';
@@ -9055,6 +9061,109 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('filters WAV audio with low-pass and high-pass modes', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final dc = buildWav(
+        sampleRate: 8000,
+        data: encode16(List<int>.filled(30, 16384)),
+      );
+      final lowPass = applyWavFilter(dc, cutoffHz: 1000);
+      final lpSamples = decode16(lowPass);
+      expect(inspectWav(lowPass).frameCount, 30);
+      expect(lpSamples.first, closeTo(7207, 3));
+      expect(lpSamples.last, closeTo(16384, 5));
+
+      final highPass = applyWavFilter(
+        dc,
+        mode: WavFilterMode.highPass,
+        cutoffHz: 1000,
+      );
+      final hpSamples = decode16(highPass);
+      expect(hpSamples.first, closeTo(9176, 3));
+      expect(hpSamples.last, closeTo(0, 5));
+
+      final alternating = buildWav(
+        sampleRate: 8000,
+        data: encode16([
+          for (var i = 0; i < 30; i++) i.isEven ? 16384 : -16384,
+        ]),
+      );
+      final lowPassAlt = decode16(applyWavFilter(alternating, cutoffHz: 200));
+      expect(lowPassAlt.every((sample) => sample.abs() < 3000), isTrue);
+      final highPassAlt = decode16(
+        applyWavFilter(
+          alternating,
+          mode: WavFilterMode.highPass,
+          cutoffHz: 200,
+        ),
+      );
+      expect(highPassAlt.last.abs(), greaterThan(12000));
+
+      final stereoFrames = <int>[];
+      for (var i = 0; i < 30; i++) {
+        stereoFrames
+          ..add(16384)
+          ..add(-16384);
+      }
+      final stereo = applyWavFilter(
+        buildWav(sampleRate: 8000, channels: 2, data: encode16(stereoFrames)),
+        cutoffHz: 1000,
+      );
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[58], closeTo(16384, 5));
+      expect(stereoSamples[59], closeTo(-16384, 5));
+
+      final floatData = ByteData(30 * 4);
+      for (var i = 0; i < 30; i++) {
+        floatData.setFloat32(i * 4, 0.5, Endian.little);
+      }
+      final floatInput = buildWav(
+        sampleRate: 1000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavFilter(floatInput, cutoffHz: 400);
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(29 * 4, Endian.little), closeTo(0.5, 1e-4));
+
+      expect(() => applyWavFilter(dc, cutoffHz: 0), throwsArgumentError);
+      expect(() => applyWavFilter(dc, cutoffHz: -1), throwsArgumentError);
+      expect(
+        () => applyWavFilter(dc, cutoffHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavFilter(dc, cutoffHz: 4000), throwsArgumentError);
+      expect(() => applyWavFilter(dc, cutoffHz: 5000), throwsArgumentError);
+      expect(
+        () => applyWavFilter(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFilter(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavFilter(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFilter(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -17056,6 +17165,375 @@ nested.value = raw key
       expect(
         () => convertTorque(value: 1, fromUnitId: 'nm', toUnitId: 'bogus'),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Robots.txt Generator', () {
+    test('generates robots.txt with rules, crawl-delay, sitemap, and host', () {
+      expect(generateRobotsTxt(), 'User-agent: *\n');
+      expect(
+        generateRobotsTxt(
+          userAgents: [' Googlebot ', 'Bingbot'],
+          disallow: ['admin', ' /private/ ', ''],
+          allow: ['/public/', 'assets'],
+          crawlDelay: '5',
+          sitemap: ' https://example.com/sitemap.xml ',
+          host: ' example.com ',
+        ),
+        'User-agent: Googlebot\n'
+        'User-agent: Bingbot\n'
+        'Disallow: /admin\n'
+        'Disallow: /private/\n'
+        'Allow: /public/\n'
+        'Allow: /assets\n'
+        'Crawl-delay: 5\n'
+        '\n'
+        'Sitemap: https://example.com/sitemap.xml\n'
+        'Host: example.com\n',
+      );
+      expect(
+        generateRobotsTxt(
+          userAgents: ['*'],
+          crawlDelay: '0',
+          sitemap: '   ',
+          host: '',
+        ),
+        'User-agent: *\nCrawl-delay: 0\n',
+      );
+      expect(
+        generateRobotsTxt(userAgents: ['ExampleBot'], disallow: ['/']),
+        'User-agent: ExampleBot\nDisallow: /\n',
+      );
+
+      expect(() => generateRobotsTxt(userAgents: []), throwsArgumentError);
+      expect(
+        () => generateRobotsTxt(userAgents: ['', '  ']),
+        throwsArgumentError,
+      );
+      expect(() => generateRobotsTxt(crawlDelay: '-1'), throwsArgumentError);
+      expect(() => generateRobotsTxt(crawlDelay: 'abc'), throwsArgumentError);
+      expect(() => generateRobotsTxt(crawlDelay: 'nan'), throwsArgumentError);
+      expect(
+        () => generateRobotsTxt(crawlDelay: 'infinity'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Channel Mixer', () {
+    test('converts images to grayscale with custom channel weights', () {
+      final source = img.Image(width: 4, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 255, 0, 0, 200);
+      source.setPixelRgba(1, 0, 0, 255, 0, 210);
+      source.setPixelRgba(2, 0, 0, 0, 255, 220);
+      source.setPixelRgba(3, 0, 255, 255, 255, 230);
+
+      final mixed = ImageChannelMixer.apply(source);
+      expect(mixed.getPixel(0, 0).r, 76);
+      expect(mixed.getPixel(0, 0).g, 76);
+      expect(mixed.getPixel(0, 0).b, 76);
+      expect(mixed.getPixel(0, 0).a, 200);
+      expect(mixed.getPixel(1, 0).r, 150);
+      expect(mixed.getPixel(1, 0).a, 210);
+      expect(mixed.getPixel(2, 0).r, 29);
+      expect(mixed.getPixel(2, 0).a, 220);
+      expect(mixed.getPixel(3, 0).r, 255);
+      expect(mixed.getPixel(3, 0).a, 230);
+      expect(source.getPixel(0, 0).r, 255);
+
+      final single = img.Image(width: 1, height: 1, numChannels: 4);
+      single.setPixelRgba(0, 0, 100, 150, 200, 180);
+      final redOnly = ImageChannelMixer.apply(
+        single,
+        redWeight: 1,
+        greenWeight: 0,
+        blueWeight: 0,
+      );
+      expect(redOnly.getPixel(0, 0).r, 100);
+      expect(redOnly.getPixel(0, 0).a, 180);
+      final half = ImageChannelMixer.apply(
+        single,
+        redWeight: 0.5,
+        greenWeight: 0.5,
+        blueWeight: 0,
+      );
+      expect(half.getPixel(0, 0).r, 125);
+      final zero = ImageChannelMixer.apply(
+        single,
+        redWeight: 0,
+        greenWeight: 0,
+        blueWeight: 0,
+      );
+      expect(zero.getPixel(0, 0).r, 0);
+      final blown = ImageChannelMixer.apply(
+        single,
+        redWeight: 2,
+        greenWeight: 2,
+        blueWeight: 2,
+      );
+      expect(blown.getPixel(0, 0).r, 255);
+
+      expect(
+        () => ImageChannelMixer.apply(single, redWeight: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelMixer.apply(single, greenWeight: 2.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelMixer.apply(single, blueWeight: double.nan),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageChannelMixer.applyBytes(pngBytes);
+      expect(img.decodePng(png)!.width, 4);
+      final jpg = ImageChannelMixer.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 4);
+      expect(
+        () => ImageChannelMixer.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelMixer.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelMixer.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelMixer.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageChannelMixer.applyBytes(Uint8List(0)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Timezone Meeting Planner', () {
+    test('computes participant local times and business-hour flags', () {
+      final names = timezoneZoneNames();
+      expect(names, contains('UTC'));
+      expect(names.length, greaterThan(20));
+      expect(names, orderedEquals([...names]..sort()));
+      expect(timezoneOffsetFor('UTC', DateTime.utc(2026, 1, 15)), 0);
+      expect(timezoneOffsetFor('Asia/Karachi', DateTime.utc(2026, 1, 15)), 300);
+      expect(
+        timezoneOffsetFor('America/New_York', DateTime.utc(2026, 1, 15)),
+        -300,
+      );
+      expect(
+        timezoneOffsetFor('America/New_York', DateTime.utc(2026, 7, 15)),
+        -240,
+      );
+      expect(timezoneOffsetFor('Europe/London', DateTime.utc(2026, 1, 15)), 0);
+      expect(timezoneOffsetFor('Europe/London', DateTime.utc(2026, 7, 15)), 60);
+      expect(timezoneOffsetLabel(-300), 'UTC-05:00');
+      expect(timezoneOffsetLabel(330), 'UTC+05:30');
+      expect(
+        () => timezoneOffsetFor('Mars/Base', DateTime.utc(2026, 1, 15)),
+        throwsArgumentError,
+      );
+
+      final utcFromKolkata = baseWallTimeToUtc(
+        DateTime.utc(2026, 1, 15, 9, 0),
+        'Asia/Kolkata',
+      );
+      expect(utcFromKolkata.year, 2026);
+      expect(utcFromKolkata.month, 1);
+      expect(utcFromKolkata.day, 15);
+      expect(utcFromKolkata.hour, 3);
+      expect(utcFromKolkata.minute, 30);
+      final utcFromNySummer = baseWallTimeToUtc(
+        DateTime.utc(2026, 7, 15, 9, 0),
+        'America/New_York',
+      );
+      expect(utcFromNySummer.hour, 13);
+      final utcFromUtc = baseWallTimeToUtc(
+        DateTime.utc(2026, 1, 15, 14, 0),
+        'UTC',
+      );
+      expect(utcFromUtc.hour, 14);
+      expect(
+        () => baseWallTimeToUtc(DateTime.utc(2026, 1, 15), 'Mars/Base'),
+        throwsArgumentError,
+      );
+
+      final times = participantTimes(
+        baseWallTime: DateTime.utc(2026, 1, 15, 14, 0),
+        baseZone: 'UTC',
+        zones: const [
+          'UTC',
+          'Europe/London',
+          'Asia/Kolkata',
+          'America/New_York',
+          'Asia/Tokyo',
+        ],
+      );
+      expect(times, hasLength(5));
+      final byZone = {for (final time in times) time.zone: time};
+      expect(byZone['UTC']!.localTime.hour, 14);
+      expect(byZone['UTC']!.isBusinessHours, isTrue);
+      expect(byZone['Europe/London']!.offsetMinutes, 0);
+      expect(byZone['Europe/London']!.isBusinessHours, isTrue);
+      expect(byZone['Asia/Kolkata']!.localTime.hour, 19);
+      expect(byZone['Asia/Kolkata']!.localTime.minute, 30);
+      expect(byZone['Asia/Kolkata']!.offsetMinutes, 330);
+      expect(byZone['Asia/Kolkata']!.isBusinessHours, isFalse);
+      expect(byZone['America/New_York']!.localTime.hour, 9);
+      expect(byZone['America/New_York']!.offsetMinutes, -300);
+      expect(byZone['America/New_York']!.offsetLabel, 'UTC-05:00');
+      expect(byZone['America/New_York']!.isBusinessHours, isTrue);
+      expect(byZone['Asia/Tokyo']!.localTime.hour, 23);
+      expect(byZone['Asia/Tokyo']!.isBusinessHours, isFalse);
+      expect(businessHoursCount(times), 3);
+      expect(
+        formatMeetingDateTime(byZone['America/New_York']!.localTime),
+        '2026-01-15 09:00',
+      );
+
+      final fromKolkata = participantTimes(
+        baseWallTime: DateTime.utc(2026, 1, 15, 9, 0),
+        baseZone: 'Asia/Kolkata',
+        zones: const ['America/New_York', 'Asia/Tokyo', 'Europe/London'],
+      );
+      final kolkataByZone = {for (final time in fromKolkata) time.zone: time};
+      expect(kolkataByZone['America/New_York']!.localTime.day, 14);
+      expect(kolkataByZone['America/New_York']!.localTime.hour, 22);
+      expect(kolkataByZone['America/New_York']!.localTime.minute, 30);
+      expect(kolkataByZone['America/New_York']!.isBusinessHours, isFalse);
+      expect(kolkataByZone['Asia/Tokyo']!.localTime.hour, 12);
+      expect(kolkataByZone['Asia/Tokyo']!.localTime.minute, 30);
+      expect(kolkataByZone['Asia/Tokyo']!.isBusinessHours, isTrue);
+      expect(kolkataByZone['Europe/London']!.localTime.hour, 3);
+      expect(kolkataByZone['Europe/London']!.isBusinessHours, isFalse);
+
+      final weekend = participantTimes(
+        baseWallTime: DateTime.utc(2026, 1, 17, 14, 0),
+        baseZone: 'UTC',
+        zones: const ['UTC', 'America/New_York', 'Asia/Kolkata'],
+      );
+      expect(weekend.every((time) => !time.isBusinessHours), isTrue);
+      expect(businessHoursCount(weekend), 0);
+
+      for (final entry in {
+        DateTime.utc(2026, 1, 15, 8, 59): false,
+        DateTime.utc(2026, 1, 15, 9, 0): true,
+        DateTime.utc(2026, 1, 15, 16, 59): true,
+        DateTime.utc(2026, 1, 15, 17, 0): false,
+      }.entries) {
+        final single = participantTimes(
+          baseWallTime: entry.key,
+          baseZone: 'UTC',
+          zones: const ['UTC'],
+        );
+        expect(single.single.isBusinessHours, entry.value);
+      }
+
+      expect(
+        participantTimes(
+          baseWallTime: DateTime.utc(2026, 1, 15),
+          baseZone: 'UTC',
+          zones: const [],
+        ),
+        isEmpty,
+      );
+      expect(
+        () => participantTimes(
+          baseWallTime: DateTime.utc(2026, 1, 15),
+          baseZone: 'UTC',
+          zones: const ['Mars/Base'],
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSV Join', () {
+    test('joins CSV tables with inner and left joins on a key column', () {
+      const left = 'id,name\n1,Alice\n2,Bob';
+      const right = 'id,city\n2,Paris\n3,Rome';
+      expect(
+        joinCsvTables(left, right, key: 'id'),
+        'id,name,city\n2,Bob,Paris',
+      );
+      expect(
+        joinCsvTables(left, right, key: 'id', joinType: 'left'),
+        'id,name,city\n1,Alice,\n2,Bob,Paris',
+      );
+      expect(
+        joinCsvTables(left, 'id,tag\n1,a\n1,b', key: 'id'),
+        'id,name,tag\n1,Alice,a\n1,Alice,b',
+      );
+      expect(
+        joinCsvTables(left, 'city,id\nParis,2', key: 'id'),
+        'id,name,city\n2,Bob,Paris',
+      );
+      expect(
+        joinCsvTables('id,name\n1,Alice', 'id,name\n1,AliceRight', key: 'id'),
+        'id,name,name_right\n1,Alice,AliceRight',
+      );
+      expect(
+        joinCsvTables(
+          'id,note\n1,"hello, world"',
+          'id,city\n1,Paris',
+          key: 'id',
+        ),
+        'id,note,city\n1,"hello, world",Paris',
+      );
+      expect(
+        joinCsvTables(
+          'id;name\n1;Alice\n2;Bob',
+          'id;city\n2;Paris',
+          key: 'id',
+          delimiter: ';',
+        ),
+        'id;name;city\n2;Bob;Paris',
+      );
+      expect(
+        joinCsvTables(
+          'id,name\n\n1,Alice\n2,Bob',
+          'id,city\n2,Paris',
+          key: 'id',
+        ),
+        'id,name,city\n2,Bob,Paris',
+      );
+
+      expect(() => joinCsvTables('', right, key: 'id'), throwsFormatException);
+      expect(() => joinCsvTables(left, '', key: 'id'), throwsFormatException);
+      expect(
+        () => joinCsvTables(left, right, key: 'missing'),
+        throwsFormatException,
+      );
+      expect(
+        () => joinCsvTables(left, right, key: 'id', joinType: 'outer'),
+        throwsArgumentError,
+      );
+      expect(
+        () => joinCsvTables(left, right, key: 'id', delimiter: ''),
+        throwsArgumentError,
+      );
+      expect(() => joinCsvTables(left, right, key: '  '), throwsArgumentError);
+      expect(
+        () => joinCsvTables('id,name\n"x,1', right, key: 'id'),
+        throwsFormatException,
       );
     });
   });

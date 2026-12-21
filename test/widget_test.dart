@@ -167,6 +167,11 @@ import 'package:dexor/features/encoding_tools/a1z26/a1z26_screen.dart';
 import 'package:dexor/features/image/image_color_replacer/image_color_replacer_screen.dart';
 import 'package:dexor/features/audio/wav_flanger/wav_flanger_screen.dart';
 import 'package:dexor/features/converters/torque/torque_screen.dart';
+import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
+import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
+import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
+import 'package:dexor/features/audio/wav_filter/wav_filter_screen.dart';
+import 'package:dexor/features/text_data/csv_join/csv_join_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -2453,6 +2458,83 @@ void main() {
       expect(find.text('Value'), findsOneWidget);
       expect(find.text('From unit'), findsOneWidget);
       expect(find.text('Equivalent torque'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Robots generator, meeting planner, channel mixer, WAV filter, and CSV join render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: RobotsGeneratorScreen()));
+      expect(find.text('Robots.txt Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('User agents'), findsOneWidget);
+      expect(find.text('Disallow paths'), findsOneWidget);
+      expect(find.text('Allow paths'), findsOneWidget);
+      expect(find.text('Crawl-delay (seconds)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generated robots.txt'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generated robots.txt'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MeetingPlannerScreen()));
+      expect(find.text('Timezone Meeting Planner'), findsAtLeastNWidgets(1));
+      expect(find.text('Date'), findsOneWidget);
+      expect(find.text('Time'), findsOneWidget);
+      expect(find.text('Base timezone'), findsOneWidget);
+      expect(find.text('Participant timezones'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Participant times'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Participant times'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageChannelMixerScreen()),
+      );
+      expect(find.text('Image Channel Mixer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Red:'), findsOneWidget);
+      expect(find.textContaining('Green:'), findsOneWidget);
+      expect(find.textContaining('Blue:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Channel Mixer'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Channel Mixer'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavFilterScreen()));
+      expect(find.text('WAV Filter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Filter mode'), findsOneWidget);
+      expect(find.text('Cutoff (Hz)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Filter'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Filter'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvJoinScreen()));
+      expect(find.text('CSV Join'), findsAtLeastNWidgets(1));
+      expect(find.text('First CSV'), findsOneWidget);
+      expect(find.text('Second CSV'), findsOneWidget);
+      expect(find.text('Join key'), findsOneWidget);
+      expect(find.text('Join type'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Joined CSV'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Joined CSV'), findsOneWidget);
     },
   );
 
