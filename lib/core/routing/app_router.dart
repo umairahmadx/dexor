@@ -111,6 +111,11 @@ import 'package:dexor/features/text_data/csv_group_aggregate/csv_group_aggregate
 import 'package:dexor/features/encoding_tools/playfair/playfair_screen.dart';
 import 'package:dexor/features/audio/wav_speed/wav_speed_screen.dart';
 import 'package:dexor/features/image/image_posterize/image_posterize_screen.dart';
+import 'package:dexor/features/developer_tools/json_flatten/json_flatten_screen.dart';
+import 'package:dexor/features/security/hotp/hotp_screen.dart';
+import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
+import 'package:dexor/features/image/image_edge_detector/image_edge_detector_screen.dart';
+import 'package:dexor/features/audio/wav_tremolo/wav_tremolo_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1639,6 +1644,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImagePosterizeScreen(),
+      );
+    }
+
+    if (name == '/dev/json-flatten') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonFlattenScreen(),
+      );
+    }
+
+    if (name == '/security/hotp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HotpScreen(),
+      );
+    }
+
+    if (name == '/datetime/moon-phase') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MoonPhaseScreen(),
+      );
+    }
+
+    if (name == '/image/edge-detector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageEdgeDetectorScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-tremolo') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavTremoloScreen(),
       );
     }
 

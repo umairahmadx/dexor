@@ -131,6 +131,10 @@ import 'package:dexor/features/developer_tools/crc32/crc32_screen.dart';
 import 'package:dexor/features/text_data/csv_group_aggregate/csv_group_aggregate_screen.dart';
 import 'package:dexor/features/encoding_tools/playfair/playfair_screen.dart';
 import 'package:dexor/features/image/core/tools/image_posterize.dart';
+import 'package:dexor/features/developer_tools/json_flatten/json_flatten_screen.dart';
+import 'package:dexor/features/security/hotp/hotp_screen.dart';
+import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
+import 'package:dexor/features/image/core/tools/image_edge_detector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7558,6 +7562,113 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('applies tremolo modulation to PCM and float WAV files', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final mono = buildWav(
+        sampleRate: 4,
+        data: encode16(const [10000, 10000, 10000, 10000]),
+      );
+      final modulated = applyWavTremolo(
+        mono,
+        rateHz: 1,
+        depth: 1,
+        waveform: WavTremoloWaveform.sine,
+      );
+      expect(decode16(modulated), [5000, 0, 5000, 10000]);
+      expect(applyWavTremolo(mono, rateHz: 1, depth: 0), mono);
+      final square = applyWavTremolo(
+        mono,
+        rateHz: 1,
+        depth: 1,
+        waveform: WavTremoloWaveform.square,
+      );
+      expect(decode16(square), [0, 0, 0, 10000]);
+
+      final stereo = buildWav(
+        channels: 2,
+        sampleRate: 4,
+        data: encode16(const [
+          10000,
+          -10000,
+          10000,
+          -10000,
+          10000,
+          -10000,
+          10000,
+          -10000,
+        ]),
+      );
+      expect(decode16(applyWavTremolo(stereo, rateHz: 1, depth: 1)), [
+        5000,
+        -5000,
+        0,
+        0,
+        5000,
+        -5000,
+        10000,
+        -10000,
+      ]);
+
+      final floatData = ByteData(16);
+      for (var index = 0; index < 4; index++) {
+        floatData.setFloat32(index * 4, 0.5, Endian.little);
+      }
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 4,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatMod = applyWavTremolo(floatWav, rateHz: 1, depth: 1);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatMod.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.25, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(0.25, 1e-6));
+      expect(floatView.getFloat32(12, Endian.little), closeTo(0.5, 1e-6));
+      expect(WavTremoloWaveform.values.map((value) => value.label).toList(), [
+        'Sine',
+        'Triangle',
+        'Square',
+      ]);
+
+      expect(() => applyWavTremolo(mono, rateHz: 0), throwsArgumentError);
+      expect(() => applyWavTremolo(mono, rateHz: 50.1), throwsArgumentError);
+      expect(
+        () => applyWavTremolo(mono, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavTremolo(mono, depth: -0.1), throwsArgumentError);
+      expect(() => applyWavTremolo(mono, depth: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavTremolo(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavTremolo(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavTremolo(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavTremolo(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -11878,6 +11989,260 @@ nested.value = raw key
       );
       expect(
         () => ImagePosterize.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('JSON Flatten & Unflatten', () {
+    test('flattens and unflattens nested JSON objects and arrays', () {
+      const source =
+          '{"user":{"name":"Ada","roles":["admin","dev"],'
+          '"meta":{"active":true,"score":null}},'
+          '"empty":{},"list":[]}';
+      final decoded = jsonDecode(source);
+      final flat = flattenJson(decoded);
+      expect(flat, {
+        'user.name': 'Ada',
+        'user.roles.0': 'admin',
+        'user.roles.1': 'dev',
+        'user.meta.active': true,
+        'user.meta.score': null,
+        'empty': <String, dynamic>{},
+        'list': <dynamic>[],
+      });
+      expect(unflattenJson(flat), decoded);
+      expect(jsonDecode(flattenJsonText(source)), flat);
+      expect(jsonDecode(unflattenJsonText(flattenJsonText(source))), decoded);
+
+      final custom = flattenJson({
+        'a': {'b': 1},
+        'c': [10, 20],
+      }, separator: '/');
+      expect(custom, {'a/b': 1, 'c/0': 10, 'c/1': 20});
+      expect(unflattenJson(custom, separator: '/'), {
+        'a': {'b': 1},
+        'c': [10, 20],
+      });
+
+      final doubleColon = flattenJson({
+        'a': {'b': 1},
+      }, separator: '::');
+      expect(doubleColon, {'a::b': 1});
+      expect(unflattenJson(doubleColon, separator: '::'), {
+        'a': {'b': 1},
+      });
+
+      expect(flattenJson([1, 2]), {'0': 1, '1': 2});
+      expect(unflattenJson({'0': 1, '1': 2}), [1, 2]);
+      expect(flattenJson('x'), {'': 'x'});
+      expect(unflattenJson({'': 'x'}), 'x');
+      expect(flattenJson(<String, dynamic>{}), {'': <String, dynamic>{}});
+      expect(unflattenJson({'': <String, dynamic>{}}), <String, dynamic>{});
+      expect(unflattenJson({'2': 'b', '0': 'a'}), {'2': 'b', '0': 'a'});
+    });
+
+    test('rejects invalid flatten and unflatten input', () {
+      expect(() => flattenJson({}, separator: ''), throwsArgumentError);
+      expect(() => unflattenJson({}, separator: ''), throwsArgumentError);
+      expect(() => unflattenJson({'a..b': 1}), throwsFormatException);
+      expect(() => unflattenJson({'.a': 1}), throwsFormatException);
+      expect(() => unflattenJson({'': 1, 'a': 2}), throwsFormatException);
+      expect(() => unflattenJson({'a': 1, 'a.b': 2}), throwsFormatException);
+      expect(() => unflattenJson({'a.b': 2, 'a': 1}), throwsFormatException);
+      expect(() => unflattenJsonText('[1,2]'), throwsFormatException);
+      expect(() => flattenJsonText('{invalid'), throwsFormatException);
+    });
+  });
+
+  group('HOTP Generator', () {
+    test('matches RFC 4226 SHA-1 test vectors', () {
+      const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+      const expected = [
+        '755224',
+        '287082',
+        '359152',
+        '969429',
+        '338314',
+        '254676',
+        '287922',
+        '162583',
+        '399871',
+        '520489',
+      ];
+      for (var counter = 0; counter < expected.length; counter++) {
+        expect(
+          generateHotp(secret: secret, counter: counter),
+          expected[counter],
+        );
+      }
+      final eightDigits = generateHotp(secret: secret, counter: 0, digits: 8);
+      expect(eightDigits.length, 8);
+      expect(eightDigits, '84755224');
+      final sha256Code = generateHotp(
+        secret: secret,
+        counter: 0,
+        digits: 6,
+        algorithm: HotpAlgorithm.sha256,
+      );
+      expect(sha256Code.length, 6);
+      expect(sha256Code, isNot(expected.first));
+      expect(HotpAlgorithm.values.map((value) => value.label).toList(), [
+        'SHA-1',
+        'SHA-256',
+        'SHA-512',
+      ]);
+
+      expect(
+        () => generateHotp(secret: secret, counter: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateHotp(secret: secret, counter: 0, digits: 5),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateHotp(secret: secret, counter: 0, digits: 11),
+        throwsArgumentError,
+      );
+      expect(() => generateHotp(secret: '', counter: 0), throwsFormatException);
+      expect(
+        () => generateHotp(secret: '!!!!', counter: 0),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Moon Phase Calculator', () {
+    test('estimates phases and illumination for known dates', () {
+      final reference = calculateMoonPhase(DateTime.utc(2000, 1, 6, 18, 14));
+      expect(reference.phaseName, 'New Moon');
+      expect(reference.illuminationPercent, closeTo(0, 0.01));
+      expect(reference.ageDays, closeTo(0, 1e-6));
+      expect(reference.daysUntilNewMoon, closeTo(0, 1e-6));
+      expect(reference.daysUntilFullMoon, closeTo(synodicMonthDays / 2, 0.05));
+      expect(reference.waxing, isTrue);
+      expect(
+        reference.nextNewMoon.millisecondsSinceEpoch,
+        DateTime.utc(2000, 1, 6, 18, 14).millisecondsSinceEpoch,
+      );
+
+      final newMoon = calculateMoonPhase(DateTime.utc(2024, 4, 8, 18, 21));
+      expect(newMoon.phaseName, 'New Moon');
+      expect(newMoon.illuminationPercent, lessThan(1));
+      expect(newMoon.daysUntilNewMoon, lessThan(1));
+
+      final firstQuarter = calculateMoonPhase(
+        DateTime.utc(2024, 4, 15, 19, 13),
+      );
+      expect(firstQuarter.phaseName, 'First Quarter');
+      expect(firstQuarter.illuminationPercent, inInclusiveRange(35, 65));
+      expect(firstQuarter.waxing, isTrue);
+      expect(firstQuarter.daysUntilFullMoon, inInclusiveRange(0, 12));
+
+      final fullMoon = calculateMoonPhase(DateTime.utc(2024, 4, 23, 23, 49));
+      expect(fullMoon.phaseName, 'Full Moon');
+      expect(fullMoon.illuminationPercent, greaterThan(99));
+      expect(fullMoon.waxing, isFalse);
+      expect(fullMoon.ageDays, inInclusiveRange(13, 17));
+      expect(fullMoon.daysUntilFullMoon, inInclusiveRange(0, synodicMonthDays));
+      expect(
+        fullMoon.nextFullMoon.isAfter(DateTime.utc(2024, 4, 23, 23, 49)),
+        isTrue,
+      );
+      expect(
+        fullMoon.nextNewMoon.isAfter(DateTime.utc(2024, 4, 23, 23, 49)),
+        isTrue,
+      );
+    });
+  });
+
+  group('Image Edge Detector', () {
+    img.Image edgeTestImage() {
+      final image = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          final value = x < 2 ? 0 : 255;
+          final alpha = x == 0 && y == 0 ? 128 : 255;
+          image.setPixelRgba(x, y, value, value, value, alpha);
+        }
+      }
+      return image;
+    }
+
+    test('detects edges with Sobel and preserves alpha', () {
+      final image = edgeTestImage();
+      final outline = ImageEdgeDetector.apply(
+        image,
+        style: ImageEdgeStyle.darkOutline,
+        threshold: 0,
+      );
+      expect(outline.getPixel(0, 2).r, 0);
+      expect(outline.getPixel(4, 2).r, 0);
+      expect(outline.getPixel(2, 2).r, greaterThan(200));
+      expect(outline.getPixel(0, 0).r, 0);
+      expect(outline.getPixel(0, 0).a, 128);
+      expect(outline.getPixel(2, 0).a, 255);
+
+      final sketch = ImageEdgeDetector.apply(
+        image,
+        style: ImageEdgeStyle.sketch,
+        threshold: 0,
+      );
+      expect(sketch.getPixel(0, 2).r, 255);
+      expect(sketch.getPixel(4, 2).r, 255);
+      expect(sketch.getPixel(2, 2).r, lessThan(55));
+
+      final uniform = img.Image(width: 3, height: 3, numChannels: 4);
+      img.fill(uniform, color: img.ColorRgba8(100, 100, 100, 255));
+      final uniformOutline = ImageEdgeDetector.apply(
+        uniform,
+        style: ImageEdgeStyle.darkOutline,
+      );
+      expect(uniformOutline.getPixel(1, 1).r, 0);
+      final uniformSketch = ImageEdgeDetector.apply(
+        uniform,
+        style: ImageEdgeStyle.sketch,
+      );
+      expect(uniformSketch.getPixel(1, 1).r, 255);
+    });
+
+    test('encodes edge bytes and validates options', () {
+      final source = Uint8List.fromList(img.encodePng(edgeTestImage()));
+      final png = ImageEdgeDetector.applyBytes(source);
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 5);
+      final jpg = ImageEdgeDetector.applyBytes(
+        source,
+        style: ImageEdgeStyle.darkOutline,
+        outputFormat: 'jpg',
+        jpegQuality: 85,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImageEdgeDetector.apply(edgeTestImage(), threshold: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEdgeDetector.apply(edgeTestImage(), threshold: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEdgeDetector.applyBytes(source, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEdgeDetector.applyBytes(
+          source,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEdgeDetector.applyBytes(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });

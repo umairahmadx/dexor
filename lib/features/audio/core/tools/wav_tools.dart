@@ -1647,3 +1647,87 @@ Uint8List changeWavSpeed(Uint8List bytes, {double speed = 1.0}) {
   );
   return _buildWav(adjusted, output);
 }
+
+enum WavTremoloWaveform { sine, triangle, square }
+
+extension WavTremoloWaveformInfo on WavTremoloWaveform {
+  String get label => switch (this) {
+    WavTremoloWaveform.sine => 'Sine',
+    WavTremoloWaveform.triangle => 'Triangle',
+    WavTremoloWaveform.square => 'Square',
+  };
+}
+
+double _tremoloWaveValue(WavTremoloWaveform waveform, double cycles) {
+  final phase = 2 * math.pi * cycles;
+  return switch (waveform) {
+    WavTremoloWaveform.sine => math.sin(phase),
+    WavTremoloWaveform.triangle => 2 / math.pi * math.asin(math.sin(phase)),
+    WavTremoloWaveform.square => math.sin(phase) >= 0 ? 1.0 : -1.0,
+  };
+}
+
+/// Applies amplitude-modulating tremolo to a PCM or IEEE float WAV file.
+Uint8List applyWavTremolo(
+  Uint8List bytes, {
+  double rateHz = 5,
+  double depth = 0.5,
+  WavTremoloWaveform waveform = WavTremoloWaveform.sine,
+}) {
+  if (!rateHz.isFinite || rateHz <= 0 || rateHz > 50) {
+    throw ArgumentError(
+      'Tremolo rate must be greater than 0 and at most 50 Hz.',
+    );
+  }
+  if (!depth.isFinite || depth < 0 || depth > 1) {
+    throw ArgumentError('Tremolo depth must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Tremolo supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (depth == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final seconds = frame / parsed.sampleRate;
+    final lfo = _tremoloWaveValue(waveform, rateHz * seconds);
+    final gain = 1 - depth * (0.5 + 0.5 * lfo);
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  final modulated = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(modulated, output);
+}

@@ -153,6 +153,11 @@ import 'package:dexor/features/text_data/csv_group_aggregate/csv_group_aggregate
 import 'package:dexor/features/encoding_tools/playfair/playfair_screen.dart';
 import 'package:dexor/features/audio/wav_speed/wav_speed_screen.dart';
 import 'package:dexor/features/image/image_posterize/image_posterize_screen.dart';
+import 'package:dexor/features/developer_tools/json_flatten/json_flatten_screen.dart';
+import 'package:dexor/features/security/hotp/hotp_screen.dart';
+import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
+import 'package:dexor/features/image/image_edge_detector/image_edge_detector_screen.dart';
+import 'package:dexor/features/audio/wav_tremolo/wav_tremolo_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1727,6 +1732,56 @@ void main() {
       expect(find.textContaining('Levels'), findsOneWidget);
       expect(find.text('Output format'), findsOneWidget);
       expect(find.text('Apply Posterize'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON flatten, HOTP, moon phase, image edges, and WAV tremolo render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonFlattenScreen()));
+      expect(find.text('JSON Flatten & Unflatten'), findsAtLeastNWidgets(1));
+      expect(find.text('Key separator'), findsOneWidget);
+      expect(find.text('Nested JSON'), findsOneWidget);
+      expect(find.text('Flat JSON'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HotpScreen()));
+      expect(find.text('HOTP Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Base32 secret'), findsOneWidget);
+      expect(find.text('Counter'), findsOneWidget);
+      expect(find.text('Digits'), findsOneWidget);
+      expect(find.text('Algorithm'), findsOneWidget);
+      expect(find.text('HOTP code'), findsOneWidget);
+      expect(find.text('755224'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MoonPhaseScreen()));
+      expect(find.text('Moon Phase Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Date'), findsOneWidget);
+      expect(find.text('Time'), findsOneWidget);
+      expect(find.text('Moon phase'), findsOneWidget);
+      expect(find.text('Illumination'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageEdgeDetectorScreen()),
+      );
+      expect(find.text('Image Edge Detector'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Style'), findsOneWidget);
+      expect(find.textContaining('Threshold'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Detect Edges'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavTremoloScreen()));
+      expect(find.text('WAV Tremolo'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Rate (Hz)'), findsOneWidget);
+      expect(find.text('Depth'), findsOneWidget);
+      expect(find.text('Waveform'), findsOneWidget);
+      expect(find.text('Apply Tremolo'), findsOneWidget);
     },
   );
 
