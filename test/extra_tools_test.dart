@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/json_pointer/json_pointer_screen.dart';
+import 'package:dexor/features/encoding_tools/a1z26/a1z26_screen.dart';
+import 'package:dexor/features/image/core/tools/image_color_replacer.dart';
+import 'package:dexor/features/converters/torque/torque_screen.dart';
 import 'package:dexor/features/developer_tools/glob_tester/glob_tester_screen.dart';
 import 'package:dexor/features/image/core/tools/image_swirl.dart';
 import 'package:dexor/features/converters/power/power_screen.dart';
@@ -8870,6 +8874,187 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('applies feedback flanging to PCM and float WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final impulse = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [16384, 0, 0, 0, 0, 0, 0, 0]),
+      );
+      final delayed = applyWavFlanger(
+        impulse,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 2,
+        feedback: 0,
+        mix: 1,
+      );
+      final info = inspectWav(delayed);
+      expect(info.audioFormat, 1);
+      expect(info.sampleRate, 1000);
+      expect(info.frameCount, 8);
+      expect(decode16(delayed), [0, 0, 16384, 0, 0, 0, 0, 0]);
+
+      final echoed = applyWavFlanger(
+        impulse,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 2,
+        feedback: 0.5,
+        mix: 1,
+      );
+      final echoedSamples = decode16(echoed);
+      expect(echoedSamples[2], closeTo(16384, 2));
+      expect(echoedSamples[4], closeTo(8192, 2));
+      expect(echoedSamples[6], closeTo(4096, 2));
+      expect(echoedSamples[1], 0);
+
+      final dry = applyWavFlanger(impulse, delayMs: 5, mix: 0);
+      expect(dry, impulse);
+      expect(identical(dry, impulse), isFalse);
+
+      final ramp = buildWav(
+        sampleRate: 1000,
+        data: encode16([for (var i = 0; i < 64; i++) (i * 300) - 9000]),
+      );
+      final modulated = applyWavFlanger(
+        ramp,
+        rateHz: 0.5,
+        depthMs: 2,
+        delayMs: 3,
+        feedback: 0.3,
+        mix: 1,
+      );
+      final modulatedAgain = applyWavFlanger(
+        ramp,
+        rateHz: 0.5,
+        depthMs: 2,
+        delayMs: 3,
+        feedback: 0.3,
+        mix: 1,
+      );
+      expect(modulatedAgain, modulated);
+      final modulatedSamples = decode16(modulated);
+      expect(modulatedSamples.length, 64);
+      expect(modulatedSamples[0], 0);
+      expect(modulated, isNot(ramp));
+
+      final stereoFrames = <int>[];
+      for (var i = 0; i < 8; i++) {
+        stereoFrames
+          ..add(i == 0 ? 16384 : 0)
+          ..add(i == 0 ? -16384 : 0);
+      }
+      final stereoInput = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16(stereoFrames),
+      );
+      final stereo = applyWavFlanger(
+        stereoInput,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 2,
+        feedback: 0,
+        mix: 1,
+      );
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[4], closeTo(16384, 2));
+      expect(stereoSamples[5], closeTo(-16384, 2));
+
+      final floatData = ByteData(16);
+      for (var i = 0; i < 4; i++) {
+        floatData.setFloat32(i * 4, i == 0 ? 0.5 : 0.0, Endian.little);
+      }
+      final floatInput = buildWav(
+        sampleRate: 1000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavFlanger(
+        floatInput,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 1,
+        feedback: 0,
+        mix: 1,
+      );
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.5, 1e-6));
+
+      expect(() => applyWavFlanger(impulse, rateHz: 0), throwsArgumentError);
+      expect(() => applyWavFlanger(impulse, rateHz: -1), throwsArgumentError);
+      expect(() => applyWavFlanger(impulse, rateHz: 20.1), throwsArgumentError);
+      expect(
+        () => applyWavFlanger(impulse, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavFlanger(impulse, depthMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavFlanger(impulse, depthMs: 20.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(impulse, depthMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavFlanger(impulse, delayMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavFlanger(impulse, delayMs: 50.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(impulse, delayMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(impulse, feedback: -0.96),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(impulse, feedback: 0.96),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(impulse, feedback: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavFlanger(impulse, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavFlanger(impulse, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavFlanger(impulse, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavFlanger(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavFlanger(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -16469,6 +16654,407 @@ nested.value = raw key
       expect(() => generateSecureRandomBytes(4097), throwsArgumentError);
       expect(
         () => formatRandomBytes(bytes, format: 'raw'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON Pointer Evaluator', () {
+    test('resolves RFC 6901 JSON Pointer paths and escapes', () {
+      final document = <String, dynamic>{
+        'foo': ['bar', 'baz'],
+        '': 0,
+        'a/b': 1,
+        'c%d': 2,
+        'e^f': 3,
+        'g|h': 4,
+        'i\\j': 5,
+        'k"l': 6,
+        ' ': 7,
+        'm~n': 8,
+        'm~1n': 'tilt-one',
+        'nullValue': null,
+        'falseValue': false,
+        'zero': 0,
+      };
+      expect(resolveJsonPointer(document, ''), same(document));
+      expect(resolveJsonPointer(document, '/foo'), ['bar', 'baz']);
+      expect(resolveJsonPointer(document, '/foo/0'), 'bar');
+      expect(resolveJsonPointer(document, '/foo/1'), 'baz');
+      expect(resolveJsonPointer(document, '/'), 0);
+      expect(resolveJsonPointer(document, '/a~1b'), 1);
+      expect(resolveJsonPointer(document, '/c%d'), 2);
+      expect(resolveJsonPointer(document, '/e^f'), 3);
+      expect(resolveJsonPointer(document, '/g|h'), 4);
+      expect(resolveJsonPointer(document, '/i\\j'), 5);
+      expect(resolveJsonPointer(document, '/k"l'), 6);
+      expect(resolveJsonPointer(document, '/ '), 7);
+      expect(resolveJsonPointer(document, '/m~0n'), 8);
+      expect(resolveJsonPointer(document, '/m~01n'), 'tilt-one');
+      expect(resolveJsonPointer(document, '/nullValue'), isNull);
+      expect(resolveJsonPointer(document, '/falseValue'), false);
+      expect(resolveJsonPointer(document, '/zero'), 0);
+
+      final nested = <String, dynamic>{
+        '': {'': 'nested'},
+      };
+      expect(resolveJsonPointer(nested, '//'), 'nested');
+
+      expect(formatJsonPointerResult(document, '/foo/0'), '"bar"');
+      expect(
+        formatJsonPointerResult(document, '/foo'),
+        '[\n  "bar",\n  "baz"\n]',
+      );
+      expect(formatJsonPointerResult(document, '/nullValue'), 'null');
+
+      expect(() => resolveJsonPointer(document, 'foo'), throwsFormatException);
+      expect(
+        () => resolveJsonPointer(document, '/missing'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/foo/2'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/foo/-'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/foo/01'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/foo/x'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/foo/0/x'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveJsonPointer(document, '/m~2n'),
+        throwsFormatException,
+      );
+      expect(() => resolveJsonPointer(document, '/m~'), throwsFormatException);
+    });
+  });
+
+  group('A1Z26 Converter', () {
+    test('encodes and decodes letters and alphabet numbers', () {
+      expect(encodeA1Z26('ABC'), '1 2 3');
+      expect(encodeA1Z26('hello'), '8 5 12 12 15');
+      expect(decodeA1Z26('8 5 12 12 15'), 'HELLO');
+      expect(decodeA1Z26('8-5,12/12|15'), 'HELLO');
+      expect(decodeA1Z26('1 26'), 'AZ');
+      expect(decodeA1Z26('01 02'), 'AB');
+      expect(encodeA1Z26('Hi, 123!'), '8 9');
+      expect(encodeA1Z26('AB', separator: '-'), '1-2');
+      expect(decodeA1Z26('1-2-3'), 'ABC');
+      expect(encodeA1Z26(''), '');
+      expect(decodeA1Z26(''), '');
+      expect(decodeA1Z26('   '), '');
+      expect(decodeA1Z26('1 2-'), 'AB');
+      expect(encodeA1Z26('A#B'), '1 2');
+
+      expect(() => decodeA1Z26('0'), throwsFormatException);
+      expect(() => decodeA1Z26('27'), throwsFormatException);
+      expect(() => decodeA1Z26('1 0'), throwsFormatException);
+      expect(() => decodeA1Z26('abc'), throwsFormatException);
+      expect(() => decodeA1Z26('1a 2'), throwsFormatException);
+      expect(() => decodeA1Z26('1 100'), throwsFormatException);
+    });
+  });
+
+  group('Image Color Replacer', () {
+    test('replaces target colors within tolerance and preserves alpha', () {
+      final source = img.Image(width: 3, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 255, 0, 0, 200);
+      source.setPixelRgba(1, 0, 250, 5, 5, 255);
+      source.setPixelRgba(2, 0, 0, 0, 255, 180);
+
+      final exact = ImageColorReplacer.apply(
+        source,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        replacementR: 0,
+        replacementG: 255,
+        replacementB: 0,
+        tolerance: 0,
+      );
+      final p0 = exact.getPixel(0, 0);
+      expect(p0.r, 0);
+      expect(p0.g, 255);
+      expect(p0.b, 0);
+      expect(p0.a, 200);
+      final p1 = exact.getPixel(1, 0);
+      expect(p1.r, 250);
+      expect(p1.g, 5);
+      expect(p1.b, 5);
+      expect(p1.a, 255);
+      final p2 = exact.getPixel(2, 0);
+      expect(p2.r, 0);
+      expect(p2.b, 255);
+      expect(source.getPixel(0, 0).r, 255);
+
+      final near = ImageColorReplacer.apply(
+        source,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        replacementR: 10,
+        replacementG: 20,
+        replacementB: 30,
+        tolerance: 0.05,
+      );
+      expect(near.getPixel(0, 0).r, 10);
+      expect(near.getPixel(0, 0).a, 200);
+      expect(near.getPixel(1, 0).g, 20);
+      expect(near.getPixel(1, 0).a, 255);
+      expect(near.getPixel(2, 0).b, 255);
+      expect(near.getPixel(2, 0).a, 180);
+
+      final all = ImageColorReplacer.apply(
+        source,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        replacementR: 1,
+        replacementG: 2,
+        replacementB: 3,
+        tolerance: 1,
+      );
+      for (var x = 0; x < 3; x++) {
+        expect(all.getPixel(x, 0).r, 1);
+        expect(all.getPixel(x, 0).g, 2);
+        expect(all.getPixel(x, 0).b, 3);
+      }
+      expect(all.getPixel(0, 0).a, 200);
+      expect(all.getPixel(2, 0).a, 180);
+
+      expect(
+        () => ImageColorReplacer.apply(
+          source,
+          targetR: -1,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.apply(
+          source,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 256,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.apply(
+          source,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          tolerance: -0.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.apply(
+          source,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          tolerance: 1.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.apply(
+          source,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          tolerance: double.nan,
+        ),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageColorReplacer.applyBytes(
+        pngBytes,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        replacementR: 0,
+        replacementG: 255,
+        replacementB: 0,
+        tolerance: 0,
+      );
+      final decodedPng = img.decodePng(png)!;
+      expect(decodedPng.getPixel(0, 0).g, 255);
+      final jpg = ImageColorReplacer.applyBytes(
+        pngBytes,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        replacementR: 0,
+        replacementG: 255,
+        replacementB: 0,
+        tolerance: 0,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      expect(img.decodeJpg(jpg)!.width, 3);
+      expect(
+        () => ImageColorReplacer.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          outputFormat: 'webp',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorReplacer.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageColorReplacer.applyBytes(
+          Uint8List(0),
+          targetR: 0,
+          targetG: 0,
+          targetB: 0,
+          replacementR: 0,
+          replacementG: 0,
+          replacementB: 0,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Torque Converter', () {
+    test('converts between metric and imperial torque units', () {
+      expect(
+        convertTorque(value: 1, fromUnitId: 'knm', toUnitId: 'nm'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'kgfm', toUnitId: 'nm'),
+        closeTo(9.80665, 1e-9),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'lbf-ft', toUnitId: 'nm'),
+        closeTo(1.355817948, 1e-9),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'lbf-in', toUnitId: 'nm'),
+        closeTo(0.112984829, 1e-9),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'dyn-cm', toUnitId: 'nm'),
+        closeTo(0.0000001, 1e-15),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'lbf-ft', toUnitId: 'lbf-in'),
+        closeTo(12, 1e-9),
+      );
+      expect(
+        convertTorque(value: 1, fromUnitId: 'kgfm', toUnitId: 'lbf-ft'),
+        closeTo(7.233013851, 1e-6),
+      );
+      expect(convertTorque(value: 0, fromUnitId: 'nm', toUnitId: 'lbf-ft'), 0);
+
+      expect(formatTorque(1000), '1000');
+      expect(formatTorque(9.80665), '9.80665');
+      expect(formatTorque(0.000001), '0.000001');
+      expect(formatTorque(0.0000001), '0');
+      expect(formatTorque(-0.0000000000000001), '0');
+      expect(formatTorque(double.nan), '');
+      expect(formatTorque(double.infinity), '');
+      expect(torqueUnits, hasLength(6));
+
+      expect(
+        () => convertTorque(value: -1, fromUnitId: 'nm', toUnitId: 'knm'),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            convertTorque(value: double.nan, fromUnitId: 'nm', toUnitId: 'knm'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTorque(
+          value: double.infinity,
+          fromUnitId: 'nm',
+          toUnitId: 'knm',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTorque(value: 1, fromUnitId: 'bogus', toUnitId: 'nm'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTorque(value: 1, fromUnitId: 'nm', toUnitId: 'bogus'),
         throwsArgumentError,
       );
     });

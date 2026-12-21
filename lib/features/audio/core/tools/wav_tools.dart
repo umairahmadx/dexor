@@ -2499,3 +2499,111 @@ Uint8List applyWavLimiter(
   );
   return _buildWav(limitedWav, output);
 }
+
+/// Applies a feedback flanger effect to PCM or IEEE float WAV audio.
+Uint8List applyWavFlanger(
+  Uint8List bytes, {
+  double rateHz = 0.5,
+  double depthMs = 2.0,
+  double delayMs = 3.0,
+  double feedback = 0.5,
+  double mix = 0.5,
+}) {
+  if (!rateHz.isFinite || rateHz <= 0 || rateHz > 20) {
+    throw ArgumentError(
+      'Flanger rate must be greater than 0 and at most 20 Hz.',
+    );
+  }
+  if (!depthMs.isFinite || depthMs < 0 || depthMs > 20) {
+    throw ArgumentError('Flanger depth must be between 0 and 20 ms.');
+  }
+  if (!delayMs.isFinite || delayMs < 0 || delayMs > 50) {
+    throw ArgumentError('Flanger delay must be between 0 and 50 ms.');
+  }
+  if (!feedback.isFinite || feedback < -0.95 || feedback > 0.95) {
+    throw ArgumentError('Flanger feedback must be between -0.95 and 0.95.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Flanger supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final inputChannels = <List<double>>[
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(parsed.frameCount, 0),
+  ];
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      inputChannels[channel][frame] = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+    }
+  }
+  double sampleAt(List<double> samples, double position) {
+    if (position < 0) return 0;
+    final index0 = position.floor();
+    if (index0 >= samples.length) return 0;
+    final fraction = position - index0;
+    final sample0 = samples[index0];
+    if (fraction == 0) return sample0;
+    final sample1 = index0 + 1 < samples.length ? samples[index0 + 1] : 0.0;
+    return sample0 + (sample1 - sample0) * fraction;
+  }
+
+  final lines = <List<double>>[
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(parsed.frameCount, 0),
+  ];
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final seconds = frame / parsed.sampleRate;
+    final lfo = math.sin(2 * math.pi * rateHz * seconds);
+    final delaySeconds = delayMs / 1000 + depthMs / 1000 * lfo;
+    final delaySamples = math.max(0.0, delaySeconds * parsed.sampleRate);
+    final readPosition = frame - delaySamples;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final dry = inputChannels[channel][frame];
+      final delayed = delaySamples <= 0
+          ? dry
+          : sampleAt(lines[channel], readPosition);
+      lines[channel][frame] = dry + feedback * delayed;
+      final blended = dry * (1 - mix) + delayed * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        blended,
+      );
+    }
+  }
+  final flangedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(flangedWav, output);
+}
