@@ -170,6 +170,11 @@ import 'package:dexor/features/converters/torque/torque_screen.dart';
 import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
 import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
 import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
+import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
+import 'package:dexor/features/image/image_halftone/image_halftone_screen.dart';
+import 'package:dexor/features/audio/wav_reverb/wav_reverb_screen.dart';
+import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
+import 'package:dexor/features/text_data/markdown_plain/markdown_plain_screen.dart';
 import 'package:dexor/features/audio/wav_filter/wav_filter_screen.dart';
 import 'package:dexor/features/text_data/csv_join/csv_join_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
@@ -2535,6 +2540,72 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Joined CSV'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Basic auth, halftone, reverb, data rate, and markdown screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: BasicAuthScreen()));
+      expect(find.text('Basic Auth Header Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Username'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Authorization header'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Authorization header'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageHalftoneScreen()));
+      expect(find.text('Image Halftone'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Cell size:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Halftone'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Halftone'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavReverbScreen()));
+      expect(find.text('WAV Reverb'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Room size:'), findsOneWidget);
+      expect(find.textContaining('Damping:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Reverb'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Reverb'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DataRateScreen()));
+      expect(find.text('Data Rate Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent data rate'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent data rate'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownPlainScreen()));
+      expect(find.text('Markdown to Plain Text'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Plain text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Plain text'), findsOneWidget);
     },
   );
 

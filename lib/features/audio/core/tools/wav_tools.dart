@@ -2684,3 +2684,117 @@ Uint8List applyWavFilter(
   );
   return _buildWav(filteredWav, output);
 }
+
+/// Applies a compact Schroeder-style reverb to PCM or IEEE float WAV audio.
+Uint8List applyWavReverb(
+  Uint8List bytes, {
+  double roomSize = 0.7,
+  double damping = 0.5,
+  double mix = 0.25,
+}) {
+  if (!roomSize.isFinite || roomSize < 0 || roomSize > 0.95) {
+    throw ArgumentError('Room size must be between 0 and 0.95.');
+  }
+  if (!damping.isFinite || damping < 0 || damping > 1) {
+    throw ArgumentError('Damping must be between 0 and 1.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Reverb supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  const combDelays = [1116, 1188, 1277, 1356];
+  const allpassDelays = [556, 441, 341, 225];
+  final scale = parsed.sampleRate / 44100.0;
+  int scaledDelay(int delay) => math.max(1, (delay * scale).round());
+  final combLengths = [for (final delay in combDelays) scaledDelay(delay)];
+  final allpassLengths = [
+    for (final delay in allpassDelays) scaledDelay(delay),
+  ];
+  final combBuffers = <List<List<double>>>[
+    for (var channel = 0; channel < parsed.channels; channel++)
+      [for (final length in combLengths) List<double>.filled(length, 0)],
+  ];
+  final allpassBuffers = <List<List<double>>>[
+    for (var channel = 0; channel < parsed.channels; channel++)
+      [for (final length in allpassLengths) List<double>.filled(length, 0)],
+  ];
+  final combIndexes = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<int>.filled(combDelays.length, 0),
+  ];
+  final combFilterStores = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(combDelays.length, 0),
+  ];
+  final allpassIndexes = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<int>.filled(allpassDelays.length, 0),
+  ];
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final input = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      var wet = 0.0;
+      for (var c = 0; c < combDelays.length; c++) {
+        final buffer = combBuffers[channel][c];
+        final index = combIndexes[channel][c];
+        final delayed = buffer[index];
+        final filterStore =
+            delayed * (1 - damping) + combFilterStores[channel][c] * damping;
+        combFilterStores[channel][c] = filterStore;
+        buffer[index] = input + filterStore * roomSize;
+        combIndexes[channel][c] = (index + 1) % buffer.length;
+        wet += delayed;
+      }
+      wet *= 0.25;
+      for (var a = 0; a < allpassDelays.length; a++) {
+        final buffer = allpassBuffers[channel][a];
+        final index = allpassIndexes[channel][a];
+        final buffered = buffer[index];
+        final stageOutput = -wet + buffered;
+        buffer[index] = wet + buffered * 0.5;
+        allpassIndexes[channel][a] = (index + 1) % buffer.length;
+        wet = stageOutput;
+      }
+      final blended = input * (1 - mix) + wet * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        blended,
+      );
+    }
+  }
+  final reverberatedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(reverberatedWav, output);
+}

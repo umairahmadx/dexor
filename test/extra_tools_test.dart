@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
+import 'package:dexor/features/image/core/tools/image_halftone.dart';
+import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
+import 'package:dexor/features/text_data/markdown_plain/markdown_plain_screen.dart';
 import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
 import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
 import 'package:dexor/features/image/core/tools/image_channel_mixer.dart';
@@ -9164,6 +9168,114 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('applies room reverb to WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final impulse = List<int>.filled(2000, 0)..[0] = 20000;
+      final dry = buildWav(sampleRate: 44100, data: encode16(impulse));
+      final dryCopy = applyWavReverb(dry, mix: 0);
+      expect(dryCopy, orderedEquals(dry));
+      expect(identical(dryCopy, dry), isFalse);
+
+      final wet = applyWavReverb(dry, roomSize: 0.7, damping: 0.5, mix: 0.5);
+      final samples = decode16(wet);
+      expect(samples.length, 2000);
+      expect(samples[0], closeTo(10000, 2));
+      expect(samples.sublist(1, 1116).every((sample) => sample == 0), isTrue);
+      expect(samples.sublist(1116).any((sample) => sample != 0), isTrue);
+
+      final stereoData = <int>[];
+      for (var frame = 0; frame < 2000; frame++) {
+        final left = frame == 0 ? 20000 : 0;
+        stereoData.addAll([left & 0xFF, (left >> 8) & 0xFF, 0, 0]);
+      }
+      final stereoWet = applyWavReverb(
+        buildWav(sampleRate: 44100, channels: 2, data: stereoData),
+        mix: 0.5,
+      );
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoWet.sublist(44)),
+      );
+      var leftTail = false;
+      for (var frame = 0; frame < 2000; frame++) {
+        final offset = frame * 4;
+        expect(stereoView.getInt16(offset + 2, Endian.little), 0);
+        if (frame >= 1116 && stereoView.getInt16(offset, Endian.little) != 0) {
+          leftTail = true;
+        }
+      }
+      expect(leftTail, isTrue);
+
+      List<int> encodeFloat32(List<double> samples) {
+        final data = ByteData(samples.length * 4);
+        for (var i = 0; i < samples.length; i++) {
+          data.setFloat32(i * 4, samples[i], Endian.little);
+        }
+        return data.buffer.asUint8List();
+      }
+
+      final floatImpulse = List<double>.filled(300, 0)..[0] = 0.8;
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: encodeFloat32(floatImpulse),
+      );
+      final floatWet = applyWavReverb(floatWav, mix: 0.5);
+      expect(inspectWav(floatWet).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatWet.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.4, 1e-4));
+      var floatTail = false;
+      for (var frame = 202; frame < 300; frame++) {
+        if (floatView.getFloat32(frame * 4, Endian.little).abs() > 1e-6) {
+          floatTail = true;
+        }
+      }
+      expect(floatTail, isTrue);
+
+      expect(() => applyWavReverb(dry, roomSize: -0.1), throwsArgumentError);
+      expect(() => applyWavReverb(dry, roomSize: 0.96), throwsArgumentError);
+      expect(
+        () => applyWavReverb(dry, roomSize: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavReverb(dry, damping: -0.1), throwsArgumentError);
+      expect(() => applyWavReverb(dry, damping: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavReverb(dry, damping: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavReverb(dry, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavReverb(dry, mix: 1.1), throwsArgumentError);
+      expect(() => applyWavReverb(dry, mix: double.nan), throwsArgumentError);
+      expect(
+        () => applyWavReverb(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverb(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavReverb(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverb(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -17535,6 +17647,279 @@ nested.value = raw key
         () => joinCsvTables('id,name\n"x,1', right, key: 'id'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('Basic Auth Header Generator', () {
+    test('builds RFC 7617 headers and validates credentials', () {
+      expect(basicAuthHeader('user', 'pass'), 'Basic dXNlcjpwYXNz');
+      expect(
+        basicAuthHeader('Aladdin', 'open sesame'),
+        'Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==',
+      );
+      expect(basicAuthHeader('user', ''), 'Basic dXNlcjo=');
+      expect(
+        basicAuthHeader('user', 'päss'),
+        'Basic ${base64Encode(utf8.encode('user:päss'))}',
+      );
+      expect(() => basicAuthHeader('', 'pass'), throwsArgumentError);
+      expect(() => basicAuthHeader('us:er', 'pass'), throwsArgumentError);
+    });
+  });
+
+  group('Image Halftone', () {
+    test('renders halftone dots and preserves alpha', () {
+      img.Image solid(int r, int g, int b, {int alpha = 255}) {
+        final image = img.Image(width: 8, height: 8, numChannels: 4);
+        for (var y = 0; y < 8; y++) {
+          for (var x = 0; x < 8; x++) {
+            image.setPixelRgba(x, y, r, g, b, alpha);
+          }
+        }
+        return image;
+      }
+
+      final white = ImageHalftone.apply(solid(255, 255, 255), cellSize: 2);
+      expect(white.getPixel(0, 0).r, 255);
+      expect(white.getPixel(7, 7).g, 255);
+      final black = ImageHalftone.apply(solid(0, 0, 0), cellSize: 2);
+      expect(black.getPixel(0, 0).r, 0);
+      expect(black.getPixel(7, 7).b, 0);
+
+      final split = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          final value = x < 4 ? 255 : 0;
+          split.setPixelRgba(x, y, value, value, value, 200);
+        }
+      }
+      final splitOut = ImageHalftone.apply(split, cellSize: 2);
+      expect(splitOut.getPixel(0, 0).r, 255);
+      expect(splitOut.getPixel(3, 7).r, 255);
+      expect(splitOut.getPixel(4, 0).r, 0);
+      expect(splitOut.getPixel(7, 7).r, 0);
+      expect(splitOut.getPixel(0, 0).a, 200);
+      expect(splitOut.getPixel(7, 7).a, 200);
+      expect(split.getPixel(4, 0).r, 0);
+
+      final grayCell = img.Image(width: 10, height: 10, numChannels: 4);
+      for (var y = 0; y < 10; y++) {
+        for (var x = 0; x < 10; x++) {
+          grayCell.setPixelRgba(x, y, 128, 128, 128, 255);
+        }
+      }
+      final dotted = ImageHalftone.apply(grayCell, cellSize: 10);
+      expect(dotted.getPixel(4, 4).r, 0);
+      expect(dotted.getPixel(0, 0).r, 255);
+
+      expect(
+        () => ImageHalftone.apply(grayCell, cellSize: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHalftone.apply(grayCell, cellSize: 21),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes halftone output and validates options', () {
+      final source = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          source.setPixelRgba(x, y, 255, 255, 255, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImageHalftone.applyBytes(pngSource, cellSize: 4);
+      final decodedPng = img.decodePng(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 8);
+      expect(decodedPng.getPixel(0, 0).r, 255);
+      final jpgOutput = ImageHalftone.applyBytes(
+        pngSource,
+        cellSize: 4,
+        outputFormat: 'jpeg',
+        jpegQuality: 85,
+      );
+      expect(img.decodeJpg(jpgOutput), isNotNull);
+      expect(
+        () => ImageHalftone.applyBytes(pngSource, cellSize: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHalftone.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHalftone.applyBytes(pngSource, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHalftone.applyBytes(pngSource, jpegQuality: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHalftone.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Data Rate Converter', () {
+    test('converts decimal and binary data rate units', () {
+      expect(dataRateUnits.length, 11);
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'mb-s', toUnitId: 'mbps'),
+        closeTo(8, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'mib-s', toUnitId: 'mbps'),
+        closeTo(8.388608, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 100, fromUnitId: 'mbps', toUnitId: 'mb-s'),
+        closeTo(12.5, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'gbps', toUnitId: 'mb-s'),
+        closeTo(125, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'gb-s', toUnitId: 'gbps'),
+        closeTo(8, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'kb-s', toUnitId: 'bps'),
+        closeTo(8000, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'b-s', toUnitId: 'bps'),
+        closeTo(8, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'kib-s', toUnitId: 'bps'),
+        closeTo(8192, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'gib-s', toUnitId: 'mib-s'),
+        closeTo(1024, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 1, fromUnitId: 'mib-s', toUnitId: 'kib-s'),
+        closeTo(1024, 1e-12),
+      );
+      expect(
+        convertDataRate(value: 0, fromUnitId: 'mbps', toUnitId: 'gbps'),
+        0,
+      );
+      expect(
+        () => convertDataRate(value: -1, fromUnitId: 'mbps', toUnitId: 'bps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataRate(
+          value: double.nan,
+          fromUnitId: 'mbps',
+          toUnitId: 'bps',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataRate(
+          value: double.infinity,
+          fromUnitId: 'mbps',
+          toUnitId: 'bps',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataRate(value: 1, fromUnitId: 'nope', toUnitId: 'bps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataRate(value: 1, fromUnitId: 'mbps', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats data rate values', () {
+      expect(formatDataRate(0), '0');
+      expect(formatDataRate(1), '1');
+      expect(formatDataRate(1.5), '1.5');
+      expect(formatDataRate(123.456789), '123.4568');
+      expect(formatDataRate(1e-5), '1e-5');
+      expect(formatDataRate(1 / 1e9), '1e-9');
+      expect(formatDataRate(1e12), '1e+12');
+      expect(formatDataRate(double.nan), '');
+      expect(formatDataRate(double.infinity), '');
+    });
+  });
+
+  group('Markdown to Plain Text', () {
+    test('strips Markdown syntax while preserving content', () {
+      final input = [
+        '# Heading',
+        '',
+        'This is **bold**, *italic*, ~~old~~, and `inline *code*`.',
+        '',
+        '- First item',
+        '- [x] Done task',
+        '',
+        '> Quoted line',
+        '',
+        '---',
+        '',
+        '[Link](https://example.com) and ![Alt](img.png)',
+        '',
+        '| A | B |',
+        '| --- | --- |',
+        '| 1 | 2 |',
+        '',
+        '```dart',
+        'final x = **not bold**;',
+        '```',
+        '',
+        r'snake_case and \*literal\*',
+        '',
+        '<https://dexor.app>',
+        '',
+        '[ref][1]',
+        '',
+        '[1]: https://example.com',
+        '',
+      ].join('\n');
+      final expected = [
+        'Heading',
+        '',
+        'This is bold, italic, old, and inline *code*.',
+        '',
+        'First item',
+        'Done task',
+        '',
+        'Quoted line',
+        '',
+        'Link and Alt',
+        '',
+        'A B',
+        '1 2',
+        '',
+        'final x = **not bold**;',
+        '',
+        'snake_case and *literal*',
+        '',
+        'https://dexor.app',
+        '',
+        'ref',
+      ].join('\n');
+      expect(markdownToPlainText(input), expected);
+      expect(markdownToPlainText(''), '');
+      expect(markdownToPlainText('   \n\n  '), '');
+      expect(
+        markdownToPlainText('1. Ordered\r\n2. Another'),
+        'Ordered\nAnother',
+      );
+      expect(markdownToPlainText('## Sub **title**'), 'Sub title');
+      expect(markdownToPlainText('__strong__ and _em_'), 'strong and em');
     });
   });
 }

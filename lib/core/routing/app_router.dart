@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
+import 'package:dexor/features/image/image_halftone/image_halftone_screen.dart';
+import 'package:dexor/features/audio/wav_reverb/wav_reverb_screen.dart';
+import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
+import 'package:dexor/features/text_data/markdown_plain/markdown_plain_screen.dart';
 import 'package:dexor/features/developer_tools/robots_generator/robots_generator_screen.dart';
 import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
 import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
@@ -2133,6 +2138,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CsvJoinScreen(),
+      );
+    }
+
+    if (name == '/security/basic-auth') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BasicAuthScreen(),
+      );
+    }
+
+    if (name == '/image/halftone') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageHalftoneScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-reverb') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavReverbScreen(),
+      );
+    }
+
+    if (name == '/converters/data-rate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DataRateScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-plain') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownPlainScreen(),
       );
     }
 
