@@ -101,6 +101,11 @@ import 'package:dexor/features/audio/wav_waveform/wav_waveform_screen.dart';
 import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
 import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
 import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
+import 'package:dexor/features/developer_tools/json5_converter/json5_converter_screen.dart';
+import 'package:dexor/features/text_data/csv_filter_sort/csv_filter_sort_screen.dart';
+import 'package:dexor/features/colors/color_difference/color_difference_screen.dart';
+import 'package:dexor/features/audio/wav_echo/wav_echo_screen.dart';
+import 'package:dexor/features/image/image_vignette/image_vignette_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1559,6 +1564,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WorkHoursScreen(),
+      );
+    }
+
+    if (name == '/dev/json5') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Json5ConverterScreen(),
+      );
+    }
+
+    if (name == '/text/csv-filter-sort') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvFilterSortScreen(),
+      );
+    }
+
+    if (name == '/colors/color-difference') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorDifferenceScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-echo') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavEchoScreen(),
+      );
+    }
+
+    if (name == '/image/vignette') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageVignetteScreen(),
       );
     }
 

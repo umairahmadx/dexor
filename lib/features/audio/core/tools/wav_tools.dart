@@ -1500,3 +1500,81 @@ Uint8List generateWavWaveformPng(
   }
   return Uint8List.fromList(img.encodePng(image));
 }
+
+/// Applies a feedback echo/delay effect to a PCM or IEEE float WAV file.
+Uint8List applyWavEcho(
+  Uint8List bytes, {
+  double delayMs = 250,
+  double feedback = 0.35,
+  double mix = 0.4,
+}) {
+  if (!delayMs.isFinite || delayMs <= 0 || delayMs > 5000) {
+    throw ArgumentError(
+      'Echo delay must be greater than 0 and at most 5000 ms.',
+    );
+  }
+  if (!feedback.isFinite || feedback < 0 || feedback > 0.95) {
+    throw ArgumentError('Echo feedback must be between 0 and 0.95.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Echo wet mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Echo supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final delayFrames = math.max(1, (delayMs * parsed.sampleRate / 1000).round());
+  if (delayFrames > 2000000) {
+    throw ArgumentError('Echo delay is too long for this sample rate.');
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  final delayLines = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(delayFrames, 0),
+  ];
+  var writeIndex = 0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final dry = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final delayed = delayLines[channel][writeIndex];
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        dry + mix * delayed,
+      );
+      delayLines[channel][writeIndex] = dry + feedback * delayed;
+    }
+    writeIndex++;
+    if (writeIndex == delayFrames) writeIndex = 0;
+  }
+  final echoed = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(echoed, output);
+}

@@ -123,6 +123,10 @@ import 'package:dexor/features/image/core/tools/image_meme.dart';
 import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
 import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
 import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
+import 'package:dexor/features/developer_tools/json5_converter/json5_converter_screen.dart';
+import 'package:dexor/features/text_data/csv_filter_sort/csv_filter_sort_screen.dart';
+import 'package:dexor/features/colors/color_difference/color_difference_screen.dart';
+import 'package:dexor/features/image/core/tools/image_vignette.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7337,6 +7341,111 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('applies feedback echo to PCM and float WAV files', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final mono = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [1000, 0, 0, 0, 0, 0, 0, 0]),
+      );
+      final echoed = applyWavEcho(mono, delayMs: 2, feedback: 0.5, mix: 0.5);
+      expect(inspectWav(echoed).frameCount, 8);
+      expect(decode16(echoed), [1000, 0, 500, 0, 250, 0, 125, 0]);
+      expect(applyWavEcho(mono, delayMs: 2, feedback: 0.5, mix: 0), mono);
+
+      final stereo = buildWav(
+        channels: 2,
+        sampleRate: 1000,
+        data: encode16(const [1000, -2000, 0, 0, 0, 0, 0, 0]),
+      );
+      final stereoEcho = applyWavEcho(
+        stereo,
+        delayMs: 1,
+        feedback: 0.5,
+        mix: 0.5,
+      );
+      expect(decode16(stereoEcho), [
+        1000,
+        -2000,
+        500,
+        -1000,
+        250,
+        -500,
+        125,
+        -250,
+      ]);
+
+      final floatData = ByteData(12);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, 0.0, Endian.little);
+      floatData.setFloat32(8, 0.0, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 1000,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatEcho = applyWavEcho(floatWav, delayMs: 1, feedback: 0, mix: 1);
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatEcho.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.5, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.5, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(0, 1e-6));
+
+      final shortClip = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [1000, -1000]),
+      );
+      final longerDelay = applyWavEcho(
+        shortClip,
+        delayMs: 50,
+        feedback: 0.5,
+        mix: 0.5,
+      );
+      expect(decode16(longerDelay), [1000, -1000]);
+
+      final loud = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [20000, 0, 0, 0]),
+      );
+      expect(
+        inspectWav(
+          applyWavEcho(loud, delayMs: 1, feedback: 0.9, mix: 1),
+        ).frameCount,
+        4,
+      );
+
+      expect(() => applyWavEcho(mono, delayMs: 0), throwsArgumentError);
+      expect(() => applyWavEcho(mono, delayMs: 5001), throwsArgumentError);
+      expect(() => applyWavEcho(mono, feedback: -0.1), throwsArgumentError);
+      expect(() => applyWavEcho(mono, feedback: 0.96), throwsArgumentError);
+      expect(() => applyWavEcho(mono, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavEcho(mono, mix: 1.1), throwsArgumentError);
+      expect(() => applyWavEcho(buildWav(data: const [])), throwsArgumentError);
+      expect(
+        () => applyWavEcho(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavEcho(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEcho(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -10886,6 +10995,424 @@ nested.value = raw key
           overtimeMultiplier: 6,
         ),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON5 to JSON converter', () {
+    test('parses JSON5 comments, keys, strings, numbers, and commas', () {
+      const input = r'''
+{
+  // single-line comment
+  unquoted: 'single quoted',
+  "double": "line\nbreak",
+  trailing: [1, 2, 3,],
+  hex: 0xFF,
+  negativeHex: -0x10,
+  plus: +5,
+  decimal: .5,
+  trailingDot: 5.,
+  exponent: 1e3,
+  nested: { a: true, b: false, c: null, },
+  escaped: 'it\'s \x41 \u0042',
+  $valid_1: 7,
+  /* block comment */
+}
+''';
+      final parsed = parseJson5(input) as Map<String, dynamic>;
+      expect(parsed['unquoted'], 'single quoted');
+      expect(parsed['double'], 'line\nbreak');
+      expect(parsed['trailing'], [1, 2, 3]);
+      expect(parsed['hex'], 255);
+      expect(parsed['negativeHex'], -16);
+      expect(parsed['plus'], 5);
+      expect(parsed['decimal'], 0.5);
+      expect(parsed['trailingDot'], 5.0);
+      expect(parsed['exponent'], 1000.0);
+      expect(parsed['escaped'], "it's A B");
+      expect(parsed[r'$valid_1'], 7);
+      expect(parsed['nested'], {'a': true, 'b': false, 'c': null});
+      expect(jsonDecode(json5ToJsonText(input)), parsed);
+
+      final escaped =
+          parseJson5(r"{ a: 'tab\tend', b: '\u0041\x42', c: 'quote\'slash\\' }")
+              as Map<String, dynamic>;
+      expect(escaped['a'], 'tab\tend');
+      expect(escaped['b'], 'AB');
+      expect(escaped['c'], "quote'slash\\");
+
+      final continued = parseJson5("'hello \\\nworld'") as String;
+      expect(continued, 'hello world');
+      expect(parseJson5('[true, // ok\n false,]'), [true, false]);
+      expect(parseJson5('42'), 42);
+      expect(parseJson5('"hi"'), 'hi');
+      expect(parseJson5('null'), isNull);
+      expect((parseJson5('{a:1,a:2}') as Map<String, dynamic>)['a'], 2);
+      expect(parseJson5('\uFEFF{ a: 1 }'), {'a': 1});
+    });
+
+    test('rejects malformed JSON5 input', () {
+      const invalidInputs = [
+        '',
+        '   ',
+        '{',
+        '[1, 2',
+        '{a:1',
+        '{a 1}',
+        '{a:1,,}',
+        '{"a":1 "b":2}',
+        '[1 2]',
+        '"unterminated',
+        "'unterminated",
+        r'"bad\x1G"',
+        r'"bad\u12"',
+        '/* unterminated',
+        '// only comment',
+        '+Infinity',
+        '-NaN',
+        '1e999',
+        '0x',
+        '0xG',
+        '.',
+        '{a:1} trailing',
+        'truex',
+        '{a: }',
+      ];
+      for (final input in invalidInputs) {
+        expect(
+          () => parseJson5(input),
+          throwsFormatException,
+          reason: 'Expected JSON5 error for: $input',
+        );
+      }
+    });
+  });
+
+  group('CSV Filter & Sort', () {
+    const csv =
+        'name,city,score\n'
+        'Alice,Paris,92\n'
+        'Bob,London,78\n'
+        'Charlie,Paris,85\n'
+        'Dana,London,88\n';
+
+    test('filters, sorts, and projects CSV rows', () {
+      final filtered = filterAndSortCsv(
+        csv,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.equals,
+        filterValue: 'paris',
+      );
+      expect(filtered.header, ['name', 'city', 'score']);
+      expect(filtered.inputRowCount, 4);
+      expect(filtered.outputRowCount, 2);
+      expect(filtered.removedRowCount, 2);
+      expect(filtered.rows, [
+        ['Alice', 'Paris', '92'],
+        ['Charlie', 'Paris', '85'],
+      ]);
+      expect(filtered.csv, 'name,city,score\nAlice,Paris,92\nCharlie,Paris,85');
+
+      final sorted = filterAndSortCsv(csv, sortColumn: 2, sortDescending: true);
+      expect(sorted.rows.map((row) => row[0]).toList(), [
+        'Alice',
+        'Dana',
+        'Charlie',
+        'Bob',
+      ]);
+
+      final high = filterAndSortCsv(
+        csv,
+        filterColumn: 2,
+        filterOperator: CsvFilterOperator.greaterOrEqual,
+        filterValue: '85',
+        sortColumn: 0,
+      );
+      expect(high.rows.map((row) => row[0]).toList(), [
+        'Alice',
+        'Charlie',
+        'Dana',
+      ]);
+
+      final insensitive = filterAndSortCsv(
+        csv,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.contains,
+        filterValue: 'PAR',
+      );
+      expect(insensitive.outputRowCount, 2);
+      final sensitive = filterAndSortCsv(
+        csv,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.contains,
+        filterValue: 'PAR',
+        caseSensitive: true,
+      );
+      expect(sensitive.outputRowCount, 0);
+
+      final projected = filterAndSortCsv(
+        csv,
+        sortColumn: 2,
+        sortDescending: true,
+        selectedColumns: [0, 2],
+      );
+      expect(projected.header, ['name', 'score']);
+      expect(
+        projected.csv,
+        'name,score\nAlice,92\nDana,88\nCharlie,85\nBob,78',
+      );
+
+      const emptyCells = 'id,note\n1,hello\n2,\n3,   \n';
+      final empty = filterAndSortCsv(
+        emptyCells,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.isEmpty,
+      );
+      expect(empty.rows.map((row) => row[0]).toList(), ['2', '3']);
+      final nonEmpty = filterAndSortCsv(
+        emptyCells,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.isNotEmpty,
+      );
+      expect(nonEmpty.rows.map((row) => row[0]).toList(), ['1']);
+      final notEquals = filterAndSortCsv(
+        emptyCells,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.notEquals,
+        filterValue: 'hello',
+      );
+      expect(notEquals.outputRowCount, 2);
+      final starts = filterAndSortCsv(
+        emptyCells,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.startsWith,
+        filterValue: 'he',
+      );
+      expect(starts.rows.single[0], '1');
+      final ends = filterAndSortCsv(
+        emptyCells,
+        filterColumn: 1,
+        filterOperator: CsvFilterOperator.endsWith,
+        filterValue: 'lo',
+      );
+      expect(ends.rows.single[0], '1');
+      final less = filterAndSortCsv(
+        csv,
+        filterColumn: 2,
+        filterOperator: CsvFilterOperator.lessThan,
+        filterValue: '86',
+      );
+      expect(less.rows.map((row) => row[0]).toList(), ['Bob', 'Charlie']);
+      final greater = filterAndSortCsv(
+        csv,
+        filterColumn: 2,
+        filterOperator: CsvFilterOperator.greaterThan,
+        filterValue: '88',
+      );
+      expect(greater.rows.map((row) => row[0]).toList(), ['Alice']);
+      final lessEqual = filterAndSortCsv(
+        csv,
+        filterColumn: 2,
+        filterOperator: CsvFilterOperator.lessOrEqual,
+        filterValue: '85',
+      );
+      expect(lessEqual.rows.map((row) => row[0]).toList(), ['Bob', 'Charlie']);
+      final nonNumeric = filterAndSortCsv(
+        csv,
+        filterColumn: 0,
+        filterOperator: CsvFilterOperator.greaterThan,
+        filterValue: '10',
+      );
+      expect(nonNumeric.outputRowCount, 0);
+
+      final headerless = filterAndSortCsv(
+        'a,2\nb,1\nc,3',
+        hasHeader: false,
+        sortColumn: 1,
+      );
+      expect(headerless.header, isNull);
+      expect(headerless.rows, [
+        ['b', '1'],
+        ['a', '2'],
+        ['c', '3'],
+      ]);
+      expect(headerless.csv, 'b,1\na,2\nc,3');
+
+      final semicolon = filterAndSortCsv(
+        'name;score\na;10\nb;20',
+        delimiter: ';',
+        sortColumn: 1,
+        sortDescending: true,
+      );
+      expect(semicolon.csv, 'name;score\nb;20\na;10');
+
+      final headerOnly = filterAndSortCsv('name,score\n');
+      expect(headerOnly.inputRowCount, 0);
+      expect(headerOnly.csv, 'name,score');
+    });
+
+    test('rejects invalid CSV filter options', () {
+      expect(() => filterAndSortCsv(''), throwsFormatException);
+      expect(() => filterAndSortCsv(csv, delimiter: 'ab'), throwsArgumentError);
+      expect(() => filterAndSortCsv(csv, filterColumn: 9), throwsArgumentError);
+      expect(() => filterAndSortCsv(csv, sortColumn: -1), throwsArgumentError);
+      expect(
+        () => filterAndSortCsv(csv, selectedColumns: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => filterAndSortCsv(csv, selectedColumns: [5]),
+        throwsArgumentError,
+      );
+      expect(
+        () => filterAndSortCsv('a,b\n"unterminated'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Color Difference Calculator', () {
+    test('converts sRGB to Lab and computes Delta E metrics', () {
+      final white = colorToLab(const ColorValue(255, 255, 255));
+      expect(white.l, closeTo(100, 0.01));
+      expect(white.a, closeTo(0, 0.01));
+      expect(white.b, closeTo(0, 0.01));
+
+      final black = colorToLab(const ColorValue(0, 0, 0));
+      expect(black.l, closeTo(0, 1e-9));
+      expect(black.a, closeTo(0, 1e-9));
+      expect(black.b, closeTo(0, 1e-9));
+
+      final red = colorToLab(const ColorValue(255, 0, 0));
+      expect(red.l, closeTo(53.24, 0.1));
+      expect(red.a, closeTo(80.09, 0.1));
+      expect(red.b, closeTo(67.20, 0.1));
+
+      final gray = colorToLab(const ColorValue(128, 128, 128));
+      expect(gray.l, closeTo(53.585, 0.05));
+      expect(gray.a.abs(), lessThan(0.01));
+      expect(gray.b.abs(), lessThan(0.01));
+
+      expect(deltaE76(black, white), closeTo(100, 0.01));
+      expect(deltaE76(red, red), 0);
+      expect(deltaE2000(red, red), closeTo(0, 1e-9));
+
+      const sharmaPairs = [
+        (ColorLab(50, 2.6772, -79.7751), ColorLab(50, 0, -82.7485), 2.0425),
+        (ColorLab(50, 3.1571, -77.2803), ColorLab(50, 0, -82.7485), 2.8615),
+        (ColorLab(50, 2.8361, -74.02), ColorLab(50, 0, -82.7485), 3.4412),
+        (ColorLab(50, -1.3802, -84.2814), ColorLab(50, 0, -82.7485), 1.0),
+        (ColorLab(50, -1.1848, -84.8006), ColorLab(50, 0, -82.7485), 1.0),
+        (ColorLab(50, -0.9009, -85.5211), ColorLab(50, 0, -82.7485), 1.0),
+      ];
+      for (final (first, second, expected) in sharmaPairs) {
+        expect(deltaE2000(first, second), closeTo(expected, 1e-4));
+        expect(deltaE2000(second, first), closeTo(expected, 1e-4));
+      }
+
+      final blue = colorToLab(const ColorValue(0, 0, 255));
+      expect(deltaE2000(red, blue), closeTo(deltaE2000(blue, red), 1e-9));
+      expect(describeDeltaE(0.5), 'Imperceptible difference');
+      expect(describeDeltaE(1.5), 'Very close colors');
+      expect(describeDeltaE(5), 'Noticeable difference');
+      expect(describeDeltaE(25), 'Clearly different colors');
+    });
+  });
+
+  group('Image Vignette', () {
+    img.Image solidImage(int width, int height, int value, {int alpha = 255}) {
+      final image = img.Image(width: width, height: height, numChannels: 4);
+      img.fill(image, color: img.ColorRgba8(value, value, value, alpha));
+      return image;
+    }
+
+    test('blends edges toward the vignette color and preserves alpha', () {
+      final source = solidImage(5, 5, 255, alpha: 128);
+      final result = ImageVignette.apply(source, strength: 0.8, radius: 0);
+      final center = result.getPixel(2, 2);
+      expect([center.r, center.g, center.b, center.a], [255, 255, 255, 128]);
+      final corner = result.getPixel(0, 0);
+      expect([corner.r, corner.g, corner.b, corner.a], [51, 51, 51, 128]);
+      final sourcePixel = source.getPixel(0, 0);
+      expect([sourcePixel.r, sourcePixel.g, sourcePixel.b], [255, 255, 255]);
+
+      final inverted = ImageVignette.apply(
+        solidImage(5, 5, 0),
+        strength: 1,
+        radius: 0,
+        colorR: 255,
+        colorG: 255,
+        colorB: 255,
+      );
+      expect(inverted.getPixel(2, 2).r, 0);
+      expect(inverted.getPixel(0, 0).r, 255);
+
+      final wideRadius = ImageVignette.apply(
+        solidImage(7, 7, 255),
+        strength: 1,
+        radius: 1,
+      );
+      expect(wideRadius.getPixel(0, 3).r, 255);
+      expect(wideRadius.getPixel(0, 0).r, lessThan(255));
+
+      final unchanged = ImageVignette.apply(source, strength: 0, radius: 0.4);
+      final unchangedPixel = unchanged.getPixel(0, 0);
+      expect(
+        [unchangedPixel.r, unchangedPixel.g, unchangedPixel.b],
+        [255, 255, 255],
+      );
+    });
+
+    test('encodes vignette bytes and validates options', () {
+      final source = Uint8List.fromList(img.encodePng(solidImage(6, 6, 200)));
+      final png = ImageVignette.applyBytes(source, strength: 0.5, radius: 0.2);
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 6);
+      expect(decodedPng.height, 6);
+
+      final jpg = ImageVignette.applyBytes(
+        source,
+        outputFormat: 'jpg',
+        jpegQuality: 85,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImageVignette.apply(solidImage(4, 4, 255), strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.apply(solidImage(4, 4, 255), strength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.apply(solidImage(4, 4, 255), radius: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.apply(solidImage(4, 4, 255), radius: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.apply(solidImage(4, 4, 255), colorR: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.applyBytes(source, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.applyBytes(
+          source,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageVignette.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });

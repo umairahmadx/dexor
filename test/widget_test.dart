@@ -143,6 +143,11 @@ import 'package:dexor/features/audio/wav_waveform/wav_waveform_screen.dart';
 import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
 import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
 import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
+import 'package:dexor/features/developer_tools/json5_converter/json5_converter_screen.dart';
+import 'package:dexor/features/text_data/csv_filter_sort/csv_filter_sort_screen.dart';
+import 'package:dexor/features/colors/color_difference/color_difference_screen.dart';
+import 'package:dexor/features/audio/wav_echo/wav_echo_screen.dart';
+import 'package:dexor/features/image/image_vignette/image_vignette_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1618,6 +1623,54 @@ void main() {
       expect(find.text('Break (minutes)'), findsOneWidget);
       expect(find.text('Hourly rate'), findsOneWidget);
       expect(find.text('Worked time'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON5 converter, CSV filter sort, color difference, WAV echo, and image vignette render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Json5ConverterScreen()));
+      expect(find.text('JSON5 to JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON5'), findsOneWidget);
+      expect(find.text('JSON'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvFilterSortScreen()));
+      expect(find.text('CSV Filter & Sort'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Has header'), findsOneWidget);
+      expect(find.text('Case sensitive'), findsOneWidget);
+      expect(find.text('Filter column'), findsOneWidget);
+      expect(find.text('Filter operator'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ColorDifferenceScreen()));
+      expect(find.text('Color Difference Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('First color'), findsOneWidget);
+      expect(find.text('Second color'), findsOneWidget);
+      expect(find.text('Delta E (CIE76)'), findsOneWidget);
+      expect(find.text('Delta E (CIEDE2000)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavEchoScreen()));
+      expect(find.text('WAV Echo'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Delay (ms)'), findsOneWidget);
+      expect(find.text('Feedback'), findsOneWidget);
+      expect(find.text('Wet mix'), findsOneWidget);
+      expect(find.text('Apply Echo'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageVignetteScreen()));
+      expect(find.text('Image Vignette'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Strength'), findsOneWidget);
+      expect(find.textContaining('Radius'), findsOneWidget);
+      expect(find.text('Vignette color'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Vignette'), findsOneWidget);
     },
   );
 
