@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
+
 import 'audio_time.dart';
 
 class WavInfo {
@@ -1328,4 +1330,173 @@ Uint8List removeWavDcOffset(Uint8List bytes) {
     dataBytes: output,
   );
   return _buildWav(corrected, output);
+}
+
+enum WavWaveformStyle { ocean, neon, monochrome, sunset }
+
+extension WavWaveformStyleInfo on WavWaveformStyle {
+  String get label => switch (this) {
+    WavWaveformStyle.ocean => 'Ocean',
+    WavWaveformStyle.neon => 'Neon',
+    WavWaveformStyle.monochrome => 'Monochrome',
+    WavWaveformStyle.sunset => 'Sunset',
+  };
+
+  int get backgroundR => switch (this) {
+    WavWaveformStyle.ocean => 15,
+    WavWaveformStyle.neon => 10,
+    WavWaveformStyle.monochrome => 255,
+    WavWaveformStyle.sunset => 43,
+  };
+
+  int get backgroundG => switch (this) {
+    WavWaveformStyle.ocean => 23,
+    WavWaveformStyle.neon => 10,
+    WavWaveformStyle.monochrome => 255,
+    WavWaveformStyle.sunset => 17,
+  };
+
+  int get backgroundB => switch (this) {
+    WavWaveformStyle.ocean => 42,
+    WavWaveformStyle.neon => 20,
+    WavWaveformStyle.monochrome => 255,
+    WavWaveformStyle.sunset => 38,
+  };
+
+  int get waveR => switch (this) {
+    WavWaveformStyle.ocean => 56,
+    WavWaveformStyle.neon => 244,
+    WavWaveformStyle.monochrome => 17,
+    WavWaveformStyle.sunset => 251,
+  };
+
+  int get waveG => switch (this) {
+    WavWaveformStyle.ocean => 189,
+    WavWaveformStyle.neon => 63,
+    WavWaveformStyle.monochrome => 24,
+    WavWaveformStyle.sunset => 146,
+  };
+
+  int get waveB => switch (this) {
+    WavWaveformStyle.ocean => 248,
+    WavWaveformStyle.neon => 94,
+    WavWaveformStyle.monochrome => 39,
+    WavWaveformStyle.sunset => 60,
+  };
+
+  int get centerR => switch (this) {
+    WavWaveformStyle.ocean => 51,
+    WavWaveformStyle.neon => 63,
+    WavWaveformStyle.monochrome => 203,
+    WavWaveformStyle.sunset => 88,
+  };
+
+  int get centerG => switch (this) {
+    WavWaveformStyle.ocean => 65,
+    WavWaveformStyle.neon => 63,
+    WavWaveformStyle.monochrome => 213,
+    WavWaveformStyle.sunset => 28,
+  };
+
+  int get centerB => switch (this) {
+    WavWaveformStyle.ocean => 85,
+    WavWaveformStyle.neon => 80,
+    WavWaveformStyle.monochrome => 225,
+    WavWaveformStyle.sunset => 135,
+  };
+}
+
+/// Renders a WAV file's waveform as a PNG image with a centered zero axis.
+Uint8List generateWavWaveformPng(
+  Uint8List bytes, {
+  int width = 800,
+  int height = 200,
+  WavWaveformStyle style = WavWaveformStyle.ocean,
+}) {
+  if (width < 16 || width > 4096) {
+    throw ArgumentError('Waveform width must be between 16 and 4096 pixels.');
+  }
+  if (height < 16 || height > 2048) {
+    throw ArgumentError('Waveform height must be between 16 and 2048 pixels.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Waveform rendering supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final minValues = List<double>.filled(width, 0);
+  final maxValues = List<double>.filled(width, 0);
+  for (var column = 0; column < width; column++) {
+    var start = (column * parsed.frameCount) ~/ width;
+    if (start >= parsed.frameCount) start = parsed.frameCount - 1;
+    var end = ((column + 1) * parsed.frameCount) ~/ width;
+    if (end <= start) end = start + 1;
+    if (end > parsed.frameCount) end = parsed.frameCount;
+    var minimum = double.infinity;
+    var maximum = double.negativeInfinity;
+    for (var frame = start; frame < end; frame++) {
+      final frameOffset = frame * parsed.blockAlign;
+      for (var channel = 0; channel < parsed.channels; channel++) {
+        final sample = _readNormalizedSample(
+          parsed.dataBytes,
+          view,
+          frameOffset + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+        if (!sample.isFinite) continue;
+        if (sample < minimum) minimum = sample;
+        if (sample > maximum) maximum = sample;
+      }
+    }
+    if (!minimum.isFinite || !maximum.isFinite) {
+      minValues[column] = 0;
+      maxValues[column] = 0;
+    } else {
+      minValues[column] = minimum.clamp(-1.0, 1.0);
+      maxValues[column] = maximum.clamp(-1.0, 1.0);
+    }
+  }
+  final image = img.Image(width: width, height: height, numChannels: 4);
+  img.fill(
+    image,
+    color: img.ColorRgba8(
+      style.backgroundR,
+      style.backgroundG,
+      style.backgroundB,
+      255,
+    ),
+  );
+  final centerY = height / 2.0;
+  final padding = math.max(2, height ~/ 12);
+  final halfHeight = math.max(1.0, height / 2.0 - padding);
+  int mapY(double sample) =>
+      (centerY - sample * halfHeight).round().clamp(0, height - 1);
+  final centerColor = img.ColorRgba8(
+    style.centerR,
+    style.centerG,
+    style.centerB,
+    255,
+  );
+  final waveColor = img.ColorRgba8(style.waveR, style.waveG, style.waveB, 255);
+  final axisY = mapY(0);
+  for (var x = 0; x < width; x++) {
+    image.setPixel(x, axisY, centerColor);
+  }
+  for (var x = 0; x < width; x++) {
+    final topY = mapY(maxValues[x]);
+    final bottomY = mapY(minValues[x]);
+    final from = math.min(topY, bottomY);
+    final to = math.max(topY, bottomY);
+    for (var y = from; y <= to; y++) {
+      image.setPixel(x, y, waveColor);
+    }
+  }
+  return Uint8List.fromList(img.encodePng(image));
 }

@@ -138,6 +138,11 @@ import 'package:dexor/features/colors/color_temperature/color_temperature_screen
 import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
 import 'package:dexor/features/audio/wav_dc_offset/wav_dc_offset_screen.dart';
 import 'package:dexor/features/image/image_duotone/image_duotone_screen.dart';
+import 'package:dexor/features/image/image_meme/image_meme_screen.dart';
+import 'package:dexor/features/audio/wav_waveform/wav_waveform_screen.dart';
+import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
+import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
+import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1561,6 +1566,58 @@ void main() {
       expect(find.text('Highlight color'), findsOneWidget);
       expect(find.text('Output format'), findsOneWidget);
       expect(find.text('Apply Duotone'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Meme generator, WAV waveform, PBKDF2, fake data, and work hours render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ImageMemeScreen()));
+      expect(find.text('Image Meme Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Top text'), findsOneWidget);
+      expect(find.text('Bottom text'), findsOneWidget);
+      expect(find.text('Text size'), findsOneWidget);
+      expect(find.text('Uppercase'), findsOneWidget);
+      expect(find.text('Generate Meme'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavWaveformScreen()));
+      expect(find.text('WAV Waveform Visualizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Width (pixels)'), findsOneWidget);
+      expect(find.text('Height (pixels)'), findsOneWidget);
+      expect(find.text('Style'), findsOneWidget);
+      expect(find.text('Generate Waveform'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Pbkdf2Screen()));
+      expect(find.text('PBKDF2 Key Derivation'), findsAtLeastNWidgets(1));
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Salt'), findsOneWidget);
+      expect(find.text('Hash algorithm'), findsOneWidget);
+      expect(find.text('Salt encoding'), findsOneWidget);
+      expect(find.text('Iterations'), findsOneWidget);
+      expect(find.text('Key length (bytes)'), findsOneWidget);
+      expect(find.text('Derive Key'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: FakeDataScreen()));
+      expect(find.text('Fake Data Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Count'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      expect(find.text('Fields'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Generate Data'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WorkHoursScreen()));
+      expect(find.text('Work Hours Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('End'), findsOneWidget);
+      expect(find.text('Break (minutes)'), findsOneWidget);
+      expect(find.text('Hourly rate'), findsOneWidget);
+      expect(find.text('Worked time'), findsOneWidget);
     },
   );
 

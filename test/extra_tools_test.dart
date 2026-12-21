@@ -119,6 +119,10 @@ import 'package:dexor/features/text_data/text_redactor/text_redactor_screen.dart
 import 'package:dexor/features/colors/color_temperature/color_temperature_screen.dart';
 import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
 import 'package:dexor/features/image/core/tools/image_duotone.dart';
+import 'package:dexor/features/image/core/tools/image_meme.dart';
+import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
+import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
+import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7240,6 +7244,99 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('renders styled WAV waveform PNG images', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final tone = buildWav(
+        data: encode16(const [16384, -16384, 16384, -16384]),
+      );
+      final png = generateWavWaveformPng(
+        tone,
+        width: 20,
+        height: 20,
+        style: WavWaveformStyle.monochrome,
+      );
+      final decoded = img.decodeImage(png);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, 20);
+      expect(decoded.height, 20);
+      final corner = decoded.getPixel(0, 0);
+      expect([corner.r, corner.g, corner.b], [255, 255, 255]);
+      var wavePixels = 0;
+      for (var y = 0; y < decoded.height; y++) {
+        for (var x = 0; x < decoded.width; x++) {
+          final pixel = decoded.getPixel(x, y);
+          if (pixel.r == 17 && pixel.g == 24 && pixel.b == 39) wavePixels++;
+        }
+      }
+      expect(wavePixels, greaterThan(0));
+
+      final silence = buildWav(data: encode16(const [0, 0, 0, 0]));
+      final silencePng = generateWavWaveformPng(
+        silence,
+        width: 20,
+        height: 20,
+        style: WavWaveformStyle.ocean,
+      );
+      final silenceDecoded = img.decodeImage(silencePng)!;
+      final centerPixel = silenceDecoded.getPixel(0, 10);
+      expect([centerPixel.r, centerPixel.g, centerPixel.b], [56, 189, 248]);
+      final backgroundPixel = silenceDecoded.getPixel(0, 0);
+      expect(
+        [backgroundPixel.r, backgroundPixel.g, backgroundPixel.b],
+        [15, 23, 42],
+      );
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, -0.8, Endian.little);
+      floatData.setFloat32(4, 0.8, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      expect(
+        img.decodeImage(
+          generateWavWaveformPng(floatWav, width: 16, height: 16),
+        ),
+        isNotNull,
+      );
+      expect(WavWaveformStyle.values.map((style) => style.label).toList(), [
+        'Ocean',
+        'Neon',
+        'Monochrome',
+        'Sunset',
+      ]);
+
+      expect(() => generateWavWaveformPng(tone, width: 8), throwsArgumentError);
+      expect(
+        () => generateWavWaveformPng(tone, width: 5000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateWavWaveformPng(tone, height: 8),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateWavWaveformPng(tone, height: 3000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateWavWaveformPng(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      final adpcm = buildWav(formatTag: 2, data: const [1, 2, 3, 4]);
+      expect(() => generateWavWaveformPng(adpcm), throwsFormatException);
+      final pcm64 = buildWav(bits: 64, data: List<int>.filled(8, 0));
+      expect(() => generateWavWaveformPng(pcm64), throwsArgumentError);
+      expect(
+        () => generateWavWaveformPng(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -10288,6 +10385,507 @@ nested.value = raw key
           highlightB: 255,
         ),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Meme Generator', () {
+    img.Image whiteImage(int width, int height) {
+      final image = img.Image(width: width, height: height, numChannels: 4);
+      img.fill(image, color: img.ColorRgba8(255, 255, 255, 255));
+      return image;
+    }
+
+    int darkPixelCount(img.Image image, int startY, int endY) {
+      var count = 0;
+      for (var y = startY; y < endY; y++) {
+        for (var x = 0; x < image.width; x++) {
+          final pixel = image.getPixel(x, y);
+          if (pixel.r < 60 && pixel.g < 60 && pixel.b < 60) count++;
+        }
+      }
+      return count;
+    }
+
+    test('draws outlined captions and preserves source image', () {
+      final source = whiteImage(320, 240);
+      final result = ImageMeme.apply(
+        source,
+        topText: 'top text',
+        bottomText: 'bottom text',
+        size: MemeTextSize.large,
+      );
+      expect(result.width, 320);
+      expect(result.height, 240);
+      final sourcePixel = source.getPixel(0, 0);
+      expect([sourcePixel.r, sourcePixel.g, sourcePixel.b], [255, 255, 255]);
+      expect(darkPixelCount(result, 0, 120), greaterThan(0));
+      expect(darkPixelCount(result, 120, 240), greaterThan(0));
+
+      final topOnly = ImageMeme.apply(whiteImage(320, 240), topText: 'hello');
+      expect(darkPixelCount(topOnly, 0, 120), greaterThan(0));
+      expect(darkPixelCount(topOnly, 160, 240), 0);
+
+      final bottomOnly = ImageMeme.apply(
+        whiteImage(320, 240),
+        topText: '',
+        bottomText: 'world',
+      );
+      expect(darkPixelCount(bottomOnly, 0, 80), 0);
+      expect(darkPixelCount(bottomOnly, 120, 240), greaterThan(0));
+
+      final styled = ImageMeme.apply(
+        whiteImage(200, 160),
+        topText: 'yellow',
+        size: MemeTextSize.small,
+        textR: 255,
+        textG: 221,
+        textB: 0,
+        uppercase: false,
+      );
+      var yellowPixels = 0;
+      for (var y = 0; y < styled.height; y++) {
+        for (var x = 0; x < styled.width; x++) {
+          final pixel = styled.getPixel(x, y);
+          if (pixel.r == 255 && pixel.g == 221 && pixel.b == 0) {
+            yellowPixels++;
+          }
+        }
+      }
+      expect(yellowPixels, greaterThan(0));
+    });
+
+    test('encodes meme bytes and validates parameters', () {
+      final source = Uint8List.fromList(img.encodePng(whiteImage(160, 120)));
+      final png = ImageMeme.applyBytes(
+        source,
+        topText: 'TOP',
+        bottomText: 'BOTTOM',
+        size: MemeTextSize.medium,
+      );
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 160);
+      expect(decodedPng.height, 120);
+
+      final jpg = ImageMeme.applyBytes(
+        source,
+        topText: 'TOP',
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+      expect(jpg.length, greaterThan(0));
+
+      expect(
+        () =>
+            ImageMeme.apply(whiteImage(10, 10), topText: '  ', bottomText: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.apply(whiteImage(10, 10), topText: 'x', textR: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.apply(whiteImage(10, 10), topText: 'x', outlineG: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.apply(whiteImage(10, 10), topText: 'x', margin: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.applyBytes(source, topText: 'x', outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.applyBytes(
+          source,
+          topText: 'x',
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMeme.applyBytes(Uint8List.fromList([1, 2, 3]), topText: 'x'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('PBKDF2 Key Derivation', () {
+    String toHex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches PBKDF2-HMAC reference vectors', () {
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 1,
+            keyLengthBytes: 20,
+            algorithm: Pbkdf2Algorithm.sha1,
+          ),
+        ),
+        '0c60c80f961f0e71f3a9b524af6012062fe037a6',
+      );
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 2,
+            keyLengthBytes: 20,
+            algorithm: Pbkdf2Algorithm.sha1,
+          ),
+        ),
+        'ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957',
+      );
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 4096,
+            keyLengthBytes: 20,
+            algorithm: Pbkdf2Algorithm.sha1,
+          ),
+        ),
+        '4b007901b765489abead49d926f721d065a429c1',
+      );
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 1,
+            keyLengthBytes: 32,
+            algorithm: Pbkdf2Algorithm.sha256,
+          ),
+        ),
+        '120fb6cffcf8b32c43e7225256c4f837'
+        'a86548c92ccc35480805987cb70be17b',
+      );
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 2,
+            keyLengthBytes: 32,
+            algorithm: Pbkdf2Algorithm.sha256,
+          ),
+        ),
+        'ae4d0c95af6b46d32d0adff928f06dd0'
+        '2a303f8ef3c251dfd6e2d85a95474c43',
+      );
+      expect(
+        toHex(
+          derivePbkdf2Key(
+            password: 'password',
+            salt: 'salt',
+            iterations: 1,
+            keyLengthBytes: 64,
+            algorithm: Pbkdf2Algorithm.sha512,
+          ),
+        ),
+        '867f70cf1ade02cff3752599a3a53dc4'
+        'af34c7a669815ae5d513554e1c8cf252'
+        'c02d470a285a0501bad999bfe943c08f'
+        '050235d7d68b1da55e63f73b60a57fce',
+      );
+
+      final bytesKey = derivePbkdf2KeyBytes(
+        password: utf8.encode('password'),
+        salt: utf8.encode('salt'),
+        iterations: 2,
+        keyLengthBytes: 48,
+        algorithm: Pbkdf2Algorithm.sha256,
+      );
+      expect(bytesKey.length, 48);
+      expect(
+        toHex(bytesKey.sublist(0, 32)),
+        'ae4d0c95af6b46d32d0adff928f06dd0'
+        '2a303f8ef3c251dfd6e2d85a95474c43',
+      );
+      expect(Pbkdf2Algorithm.values.map((value) => value.label).toList(), [
+        'SHA-1',
+        'SHA-256',
+        'SHA-512',
+      ]);
+    });
+
+    test('rejects invalid PBKDF2 parameters', () {
+      expect(
+        () => derivePbkdf2Key(password: '', salt: 'salt', iterations: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => derivePbkdf2Key(password: 'pw', salt: '', iterations: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => derivePbkdf2Key(password: 'pw', salt: 'salt', iterations: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            derivePbkdf2Key(password: 'pw', salt: 'salt', iterations: 10000001),
+        throwsArgumentError,
+      );
+      expect(
+        () => derivePbkdf2Key(password: 'pw', salt: 'salt', keyLengthBytes: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            derivePbkdf2Key(password: 'pw', salt: 'salt', keyLengthBytes: 1025),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Fake Data Generator', () {
+    test('generates deterministic records in JSON and CSV', () {
+      const fields = [
+        FakeDataField.fullName,
+        FakeDataField.email,
+        FakeDataField.phone,
+        FakeDataField.address,
+        FakeDataField.company,
+        FakeDataField.jobTitle,
+        FakeDataField.username,
+        FakeDataField.website,
+        FakeDataField.uuid,
+      ];
+      final records = FakeDataGenerator.generate(
+        count: 5,
+        seed: 7,
+        fields: fields,
+      );
+      expect(records.length, 5);
+      expect(records.first.keys.toList(), [
+        for (final field in fields) field.label,
+      ]);
+      expect(
+        FakeDataGenerator.generate(count: 5, seed: 7, fields: fields),
+        records,
+      );
+      final emails = <String>{};
+      for (final record in records) {
+        expect(record['Full name'], contains(' '));
+        expect(record['Email'], matches(r'^[a-z0-9.]+@[a-z.]+$'));
+        expect(emails.add(record['Email']!), isTrue);
+        expect(record['Phone'], startsWith('+1 (555) '));
+        expect(record['Address'], contains(', '));
+        expect(record['Company'], isNotEmpty);
+        expect(record['Job title'], isNotEmpty);
+        expect(record['Username'], contains('_'));
+        expect(record['Website'], startsWith('https://'));
+        expect(
+          record['UUID'],
+          matches(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-'
+            r'[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        );
+      }
+      final otherSeed = FakeDataGenerator.generate(
+        count: 5,
+        seed: 8,
+        fields: fields,
+      );
+      expect(otherSeed.first['Email'], isNot(records.first['Email']));
+
+      final subset = FakeDataGenerator.generate(
+        count: 2,
+        seed: 1,
+        fields: [FakeDataField.email, FakeDataField.country],
+      );
+      expect(subset.first.keys.toList(), ['Email', 'Country']);
+
+      final jsonDecoded = jsonDecode(FakeDataGenerator.formatJson(records));
+      expect(jsonDecoded, isA<List<dynamic>>());
+      expect((jsonDecoded as List<dynamic>).length, 5);
+      expect(
+        (jsonDecoded.first as Map<String, dynamic>)['Email'],
+        records.first['Email'],
+      );
+
+      final csv = FakeDataGenerator.formatCsv(records);
+      final lines = csv.split('\n');
+      expect(lines.length, 6);
+      expect(lines.first, fields.map((field) => field.label).join(','));
+      expect(
+        FakeDataGenerator.formatCsv([
+          {'Name': 'Doe, Jane', 'Note': 'say "hi"'},
+        ]),
+        'Name,Note\n"Doe, Jane","say ""hi"""',
+      );
+      expect(FakeDataGenerator.formatCsv(const []), '');
+    });
+
+    test('validates fake data options', () {
+      expect(() => FakeDataGenerator.generate(count: 0), throwsArgumentError);
+      expect(
+        () => FakeDataGenerator.generate(count: 1001),
+        throwsArgumentError,
+      );
+      expect(
+        () => FakeDataGenerator.generate(fields: const []),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Work Hours Calculator', () {
+    test('calculates worked time, overtime, and estimated pay', () {
+      final standard = calculateWorkHours(
+        start: DateTime(2026, 1, 1, 9),
+        end: DateTime(2026, 1, 1, 17),
+        breakMinutes: 30,
+        hourlyRate: 20,
+      );
+      expect(standard.elapsedMinutes, 480);
+      expect(standard.breakMinutes, 30);
+      expect(standard.workedMinutes, 450);
+      expect(standard.workedHours, closeTo(7.5, 1e-12));
+      expect(standard.regularHours, closeTo(7.5, 1e-12));
+      expect(standard.overtimeHours, 0);
+      expect(standard.regularPay, closeTo(150, 1e-12));
+      expect(standard.overtimePay, 0);
+      expect(standard.totalPay, closeTo(150, 1e-12));
+
+      final longShift = calculateWorkHours(
+        start: DateTime(2026, 1, 1, 9),
+        end: DateTime(2026, 1, 1, 19),
+        breakMinutes: 60,
+        hourlyRate: 20,
+        overtimeAfterHours: 8,
+        overtimeMultiplier: 1.5,
+      );
+      expect(longShift.elapsedMinutes, 600);
+      expect(longShift.workedMinutes, 540);
+      expect(longShift.regularMinutes, 480);
+      expect(longShift.overtimeMinutes, 60);
+      expect(longShift.regularHours, closeTo(8, 1e-12));
+      expect(longShift.overtimeHours, closeTo(1, 1e-12));
+      expect(longShift.regularPay, closeTo(160, 1e-12));
+      expect(longShift.overtimePay, closeTo(30, 1e-12));
+      expect(longShift.totalPay, closeTo(190, 1e-12));
+
+      final custom = calculateWorkHours(
+        start: DateTime(2026, 1, 1, 9),
+        end: DateTime(2026, 1, 1, 15),
+        hourlyRate: 10,
+        overtimeAfterHours: 4,
+        overtimeMultiplier: 2,
+      );
+      expect(custom.regularMinutes, 240);
+      expect(custom.overtimeMinutes, 120);
+      expect(custom.totalPay, closeTo(80, 1e-12));
+
+      final overnight = calculateWorkHours(
+        start: DateTime(2026, 1, 1, 22),
+        end: DateTime(2026, 1, 2, 6),
+        breakMinutes: 30,
+      );
+      expect(overnight.elapsedMinutes, 480);
+      expect(overnight.workedMinutes, 450);
+
+      expect(formatWorkDuration(0), '0m');
+      expect(formatWorkDuration(-10), '0m');
+      expect(formatWorkDuration(59), '59m');
+      expect(formatWorkDuration(60), '1h');
+      expect(formatWorkDuration(90), '1h 30m');
+      expect(formatWorkDuration(1500), '25h');
+    });
+
+    test('rejects invalid work hours parameters', () {
+      final start = DateTime(2026, 1, 1, 9);
+      expect(
+        () => calculateWorkHours(start: start, end: start),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.subtract(const Duration(minutes: 30)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(seconds: 30)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          breakMinutes: -1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          breakMinutes: 480,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          hourlyRate: -1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          hourlyRate: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          overtimeAfterHours: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          overtimeAfterHours: 25,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          overtimeMultiplier: 0.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateWorkHours(
+          start: start,
+          end: start.add(const Duration(hours: 8)),
+          overtimeMultiplier: 6,
+        ),
+        throwsArgumentError,
       );
     });
   });

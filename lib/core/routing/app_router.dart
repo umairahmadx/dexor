@@ -96,6 +96,11 @@ import 'package:dexor/features/colors/color_temperature/color_temperature_screen
 import 'package:dexor/features/developer_tools/ini_json/ini_json_screen.dart';
 import 'package:dexor/features/audio/wav_dc_offset/wav_dc_offset_screen.dart';
 import 'package:dexor/features/image/image_duotone/image_duotone_screen.dart';
+import 'package:dexor/features/image/image_meme/image_meme_screen.dart';
+import 'package:dexor/features/audio/wav_waveform/wav_waveform_screen.dart';
+import 'package:dexor/features/security/pbkdf2/pbkdf2_screen.dart';
+import 'package:dexor/features/text_data/fake_data/fake_data_screen.dart';
+import 'package:dexor/features/datetime/work_hours/work_hours_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1519,6 +1524,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageDuotoneScreen(),
+      );
+    }
+
+    if (name == '/image/meme-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageMemeScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-waveform') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavWaveformScreen(),
+      );
+    }
+
+    if (name == '/security/pbkdf2') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Pbkdf2Screen(),
+      );
+    }
+
+    if (name == '/text/fake-data') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FakeDataScreen(),
+      );
+    }
+
+    if (name == '/datetime/work-hours') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WorkHoursScreen(),
       );
     }
 
