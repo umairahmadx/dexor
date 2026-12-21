@@ -152,6 +152,11 @@ import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
 import 'package:dexor/features/image/image_chromatic_aberration/image_chromatic_aberration_screen.dart';
 import 'package:dexor/features/audio/wav_chorus/wav_chorus_screen.dart';
 import 'package:dexor/features/converters/frequency/frequency_screen.dart';
+import 'package:dexor/features/encoding_tools/braille/braille_screen.dart';
+import 'package:dexor/features/image/image_oil_paint/image_oil_paint_screen.dart';
+import 'package:dexor/features/audio/wav_stereo_widener/wav_stereo_widener_screen.dart';
+import 'package:dexor/features/developer_tools/meta_tags/meta_tags_screen.dart';
+import 'package:dexor/features/text_data/csv_merger/csv_merger_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -2241,6 +2246,72 @@ void main() {
       expect(find.text('Mode'), findsOneWidget);
       expect(find.text('Input'), findsOneWidget);
       expect(find.text('Output'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Braille, oil paint, stereo widener, meta tags, and CSV merger render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: BrailleScreen()));
+      expect(find.text('Braille Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageOilPaintScreen()));
+      expect(find.text('Image Oil Paint'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Radius:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Oil Paint'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Oil Paint'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavStereoWidenerScreen()),
+      );
+      expect(find.text('WAV Stereo Widener'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Width:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Stereo Widener'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Stereo Widener'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MetaTagsScreen()));
+      expect(find.text('HTML Meta Tag Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Page title'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
+      expect(find.text('Canonical URL'), findsOneWidget);
+      expect(find.text('Theme color'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generated meta tags'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generated meta tags'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvMergerScreen()));
+      expect(find.text('CSV Merger'), findsAtLeastNWidgets(1));
+      expect(find.text('First CSV'), findsOneWidget);
+      expect(find.text('Second CSV'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Has headers'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Merged CSV'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Merged CSV'), findsOneWidget);
     },
   );
 

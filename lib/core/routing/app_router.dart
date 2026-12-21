@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/braille/braille_screen.dart';
+import 'package:dexor/features/image/image_oil_paint/image_oil_paint_screen.dart';
+import 'package:dexor/features/audio/wav_stereo_widener/wav_stereo_widener_screen.dart';
+import 'package:dexor/features/developer_tools/meta_tags/meta_tags_screen.dart';
+import 'package:dexor/features/text_data/csv_merger/csv_merger_screen.dart';
 import 'package:dexor/features/developer_tools/shell_quote/shell_quote_screen.dart';
 import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
 import 'package:dexor/features/image/image_chromatic_aberration/image_chromatic_aberration_screen.dart';
@@ -1973,6 +1978,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FrequencyScreen(),
+      );
+    }
+
+    if (name == '/encoding/braille') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BrailleScreen(),
+      );
+    }
+
+    if (name == '/image/oil-paint') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageOilPaintScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-stereo-widener') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavStereoWidenerScreen(),
+      );
+    }
+
+    if (name == '/dev/meta-tags') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MetaTagsScreen(),
+      );
+    }
+
+    if (name == '/text/csv-merge') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvMergerScreen(),
       );
     }
 

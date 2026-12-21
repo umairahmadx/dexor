@@ -2348,3 +2348,73 @@ Uint8List applyWavChorus(
   );
   return _buildWav(chorusedWav, output);
 }
+
+/// Widens or narrows the stereo image of a 2-channel WAV using mid/side gain.
+Uint8List applyWavStereoWidener(Uint8List bytes, {double width = 1.5}) {
+  if (!width.isFinite || width < 0 || width > 2) {
+    throw ArgumentError('Stereo width must be between 0 and 2.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Stereo widening requires a 2-channel WAV file.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Stereo widening supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (width == 1) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset + bytesPerSample,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final mid = (left + right) / 2;
+    final side = (left - right) / 2 * width;
+    _writeNormalizedSample(
+      output,
+      outputView,
+      frameOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      mid + side,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      frameOffset + bytesPerSample,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      mid - side,
+    );
+  }
+  final widenedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(widenedWav, output);
+}

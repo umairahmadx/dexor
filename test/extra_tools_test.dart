@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/encoding_tools/braille/braille_screen.dart';
+import 'package:dexor/features/image/core/tools/image_oil_paint.dart';
+import 'package:dexor/features/developer_tools/meta_tags/meta_tags_screen.dart';
+import 'package:dexor/features/text_data/csv_merger/csv_merger_screen.dart';
 import 'package:dexor/features/converters/frequency/frequency_screen.dart';
 import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
 import 'package:dexor/features/image/core/tools/image_chromatic_aberration.dart';
@@ -8640,6 +8644,105 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('widens and narrows stereo WAV audio with mid/side processing', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final input = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [16384, -16384]),
+      );
+      final wide = applyWavStereoWidener(input, width: 2);
+      final info = inspectWav(wide);
+      expect(info.audioFormat, 1);
+      expect(info.channels, 2);
+      expect(info.frameCount, 1);
+      expect(decode16(wide), [32767, -32767]);
+
+      final asymmetric = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [16384, 8192]),
+      );
+      final mono = applyWavStereoWidener(asymmetric, width: 0);
+      final monoSamples = decode16(mono);
+      expect(monoSamples[0], closeTo(12288, 2));
+      expect(monoSamples[1], closeTo(12288, 2));
+      expect(monoSamples[0], monoSamples[1]);
+
+      final half = applyWavStereoWidener(asymmetric, width: 0.5);
+      final halfSamples = decode16(half);
+      expect(halfSamples[0], closeTo(14336, 2));
+      expect(halfSamples[1], closeTo(10240, 2));
+
+      final unchanged = applyWavStereoWidener(asymmetric, width: 1);
+      expect(unchanged, asymmetric);
+      expect(identical(unchanged, asymmetric), isFalse);
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.5, Endian.little);
+      final floatInput = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavStereoWidener(floatInput, width: 2);
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(1.0, 1e-5));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-1.0, 1e-5));
+
+      expect(
+        () => applyWavStereoWidener(input, width: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(input, width: 2.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(input, width: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(
+          buildWav(sampleRate: 8000, data: encode16(const [1000, 2000])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavStereoWidener(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavStereoWidener(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -15645,6 +15748,317 @@ nested.value = raw key
       expect(() => shellSplit('"unterminated'), throwsFormatException);
       expect(() => shellSplit('trailing\\'), throwsFormatException);
       expect(() => shellSplit('"trailing\\'), throwsFormatException);
+    });
+  });
+
+  group('Braille Converter', () {
+    test('encodes and decodes Grade 1 Unicode Braille', () {
+      String cells(List<int> bits) =>
+          String.fromCharCodes([for (final bit in bits) 0x2800 + bit]);
+
+      expect(encodeBraille('abc'), cells([1, 3, 9]));
+      expect(encodeBraille('w'), cells([58]));
+      expect(encodeBraille(''), '');
+      expect(decodeBraille(''), '');
+      expect(encodeBraille(' '), cells([0]));
+      expect(encodeBraille('\n'), '\n');
+      expect(encodeBraille(','), cells([2]));
+      expect(encodeBraille('.'), cells([50]));
+      expect(encodeBraille('?'), cells([38]));
+      expect(encodeBraille('!'), cells([22]));
+      expect(encodeBraille("'"), cells([4]));
+      expect(encodeBraille('-'), cells([36]));
+
+      expect(encodeBraille('A'), cells([32, 1]));
+      expect(encodeBraille('123'), cells([60, 1, 3, 9]));
+      expect(encodeBraille('0'), cells([60, 26]));
+      expect(encodeBraille('A1b'), cells([32, 1, 60, 1, 48, 3]));
+      expect(encodeBraille('a#b'), cells([1, 3]));
+      expect(encodeBraille('AéB'), cells([32, 1, 32, 3]));
+
+      const sample = 'Hello, world! 0123456789\nNext?';
+      expect(decodeBraille(encodeBraille(sample)), sample);
+      expect(decodeBraille(encodeBraille('A1b 12a 9Z')), 'A1b 12a 9Z');
+      expect(
+        decodeBraille(
+          encodeBraille('The quick brown fox jumps over the lazy dog.'),
+        ),
+        'The quick brown fox jumps over the lazy dog.',
+      );
+      expect(decodeBraille('${cells([1])} ${cells([3])}'), 'a b');
+
+      final alphabet = encodeBraille(
+        'abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789',
+      );
+      expect(
+        decodeBraille(alphabet),
+        'abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789',
+      );
+
+      expect(() => decodeBraille('hello'), throwsFormatException);
+      expect(
+        () => decodeBraille(String.fromCharCode(0x2800 + 63)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Oil Paint', () {
+    test('applies Kuwahara filtering with radius and alpha preservation', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          source.setPixelRgba(x, y, 0, 0, 0, 200);
+        }
+      }
+      source.setPixelRgba(2, 2, 255, 255, 255, 180);
+
+      final filtered = ImageOilPaint.apply(source, radius: 1);
+      expect(filtered.getPixel(2, 2).r, 64);
+      expect(filtered.getPixel(2, 2).g, 64);
+      expect(filtered.getPixel(2, 2).b, 64);
+      expect(filtered.getPixel(2, 2).a, 180);
+      expect(filtered.getPixel(2, 1).r, 0);
+      expect(filtered.getPixel(2, 1).a, 200);
+      expect(source.getPixel(2, 2).r, 255);
+      expect(source.getPixel(2, 2).a, 180);
+
+      final radiusZero = ImageOilPaint.apply(source, radius: 0);
+      expect(radiusZero.getPixel(2, 2).r, 255);
+      expect(radiusZero.getPixel(2, 1).r, 0);
+      expect(radiusZero.getPixel(2, 2).a, 180);
+      expect(ImageOilPaint.apply(source, radius: 1), isNot(null));
+
+      final uniform = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          uniform.setPixelRgba(x, y, 12, 34, 56, 255);
+        }
+      }
+      final uniformResult = ImageOilPaint.apply(uniform, radius: 2);
+      expect(uniformResult.getPixel(1, 1).r, 12);
+      expect(uniformResult.getPixel(1, 1).g, 34);
+      expect(uniformResult.getPixel(1, 1).b, 56);
+      expect(uniformResult.getPixel(1, 1).a, 255);
+
+      expect(
+        () => ImageOilPaint.apply(source, radius: -1),
+        throwsArgumentError,
+      );
+      expect(() => ImageOilPaint.apply(source, radius: 6), throwsArgumentError);
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageOilPaint.applyBytes(pngBytes, radius: 1);
+      expect(img.decodePng(png)!.width, 5);
+      final jpg = ImageOilPaint.applyBytes(
+        pngBytes,
+        radius: 1,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 5);
+      expect(
+        () => ImageOilPaint.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageOilPaint.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageOilPaint.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageOilPaint.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageOilPaint.applyBytes(Uint8List(0)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('HTML Meta Tag Generator', () {
+    test('generates escaped SEO, Open Graph, and Twitter tags', () {
+      expect(
+        escapeMetaHtml('a & b < c > d "e" \'f\''),
+        'a &amp; b &lt; c &gt; d &quot;e&quot; &#39;f&#39;',
+      );
+      expect(
+        generateMetaTags(),
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="robots" content="index, follow">\n'
+        '<meta property="og:type" content="website">\n'
+        '<meta name="twitter:card" content="summary_large_image">',
+      );
+      expect(
+        generateMetaTags(
+          title: 'Only',
+          robots: '',
+          twitterCard: '',
+          pageType: '',
+        ),
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<title>Only</title>\n'
+        '<meta property="og:title" content="Only">',
+      );
+      expect(generateMetaTags(title: '   '), isNot(contains('<title>')));
+
+      final tags = generateMetaTags(
+        title: '  Hello & "World"  ',
+        description: 'A <b>test</b>',
+        url: 'https://example.com/?a=1&b=2',
+        imageUrl: 'https://example.com/img.png',
+        siteName: "O'Reilly",
+        author: 'Ada',
+        robots: 'noindex, nofollow',
+        twitterCard: 'summary',
+        themeColor: '#fff',
+        pageType: 'article',
+      );
+      expect(tags, contains('<title>Hello &amp; &quot;World&quot;</title>'));
+      expect(
+        tags,
+        contains(
+          '<meta name="description" content="A &lt;b&gt;test&lt;/b&gt;">',
+        ),
+      );
+      expect(tags, contains('<meta name="author" content="Ada">'));
+      expect(
+        tags,
+        contains('<meta name="robots" content="noindex, nofollow">'),
+      );
+      expect(
+        tags,
+        contains(
+          '<link rel="canonical" href="https://example.com/?a=1&amp;b=2">',
+        ),
+      );
+      expect(tags, contains('<meta name="theme-color" content="#fff">'));
+      expect(
+        tags,
+        contains(
+          '<meta property="og:title" content="Hello &amp; &quot;World&quot;">',
+        ),
+      );
+      expect(
+        tags,
+        contains(
+          '<meta property="og:description" content="A &lt;b&gt;test&lt;/b&gt;">',
+        ),
+      );
+      expect(
+        tags,
+        contains(
+          '<meta property="og:url" content="https://example.com/?a=1&amp;b=2">',
+        ),
+      );
+      expect(
+        tags,
+        contains(
+          '<meta property="og:image" content="https://example.com/img.png">',
+        ),
+      );
+      expect(
+        tags,
+        contains('<meta property="og:site_name" content="O&#39;Reilly">'),
+      );
+      expect(tags, contains('<meta property="og:type" content="article">'));
+      expect(tags, contains('<meta name="twitter:card" content="summary">'));
+      expect(
+        tags,
+        contains(
+          '<meta name="twitter:title" content="Hello &amp; &quot;World&quot;">',
+        ),
+      );
+      expect(
+        tags,
+        contains(
+          '<meta name="twitter:description" content="A &lt;b&gt;test&lt;/b&gt;">',
+        ),
+      );
+      expect(
+        tags,
+        contains(
+          '<meta name="twitter:image" content="https://example.com/img.png">',
+        ),
+      );
+      expect(tags.split('\n').length, 18);
+    });
+  });
+
+  group('CSV Merger', () {
+    test('merges CSV tables with unioned or positional headers', () {
+      expect(
+        mergeCsvTables(['name,age\nAlice,30\n', 'name,city\nBob,Paris\n']),
+        'name,age,city\nAlice,30,\nBob,,Paris',
+      );
+      expect(mergeCsvTables(['a,b\n1,2', 'b,a\n4,3']), 'a,b\n1,2\n3,4');
+      expect(mergeCsvTables(['a,b\n1,2\n3,4,5', 'a\n6']), 'a,b\n1,2\n3,4\n6,');
+      expect(mergeCsvTables(['', 'a,b\n1,2']), 'a,b\n1,2');
+      expect(mergeCsvTables(['', '   ']), '');
+      expect(
+        mergeCsvTables(['1,2\n3,4', '5,6'], hasHeaders: false),
+        '1,2\n3,4\n5,6',
+      );
+      expect(
+        mergeCsvTables(['1\n2,3', '4,5,6'], hasHeaders: false),
+        '1,,\n2,3,\n4,5,6',
+      );
+      expect(
+        mergeCsvTables(['1,2\n\n\n3,4', ''], hasHeaders: false),
+        '1,2\n3,4',
+      );
+      expect(
+        mergeCsvTables(
+          ['1,2\n\n\n3,4', ''],
+          hasHeaders: false,
+          ignoreEmptyRows: false,
+        ),
+        '1,2\n,\n,\n3,4',
+      );
+      expect(
+        mergeCsvTables([
+          ' name , age \n Alice , 30 ',
+          'name, age\n Bob , 25 ',
+        ], trimValues: true),
+        'name,age\nAlice,30\nBob,25',
+      );
+      expect(mergeCsvTables(['a,b\n1,2\n , ', 'a,b\n3,4']), 'a,b\n1,2\n3,4');
+      expect(
+        mergeCsvTables(['a;b\n1;2', 'a;b\n3;4'], delimiter: ';'),
+        'a;b\n1;2\n3;4',
+      );
+      final quoted = mergeCsvTables([
+        'name,note\nAlice,"hello, world"',
+        'name,note\nBob,"a ""quote"""',
+      ]);
+      final parsed = parseCsvRows(quoted);
+      expect(parsed[0], ['name', 'note']);
+      expect(parsed[1], ['Alice', 'hello, world']);
+      expect(parsed[2], ['Bob', 'a "quote"']);
+
+      expect(
+        () => mergeCsvTables(['a,b\n1,2'], delimiter: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => mergeCsvTables(['a,b\n1,2'], delimiter: ',,', hasHeaders: false),
+        throwsArgumentError,
+      );
+      expect(() => mergeCsvTables(['a,b\n"x,1']), throwsFormatException);
     });
   });
 }
