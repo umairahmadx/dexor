@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/datetime/sleep_cycle/sleep_cycle_screen.dart';
+import 'package:dexor/features/converters/cooking_converter/cooking_converter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_emboss.dart';
+import 'package:dexor/features/developer_tools/line_endings/line_endings_screen.dart';
 import 'package:dexor/features/encoding_tools/base45/base45_screen.dart';
 import 'package:dexor/features/developer_tools/env_json/env_json_screen.dart';
 import 'package:dexor/features/developer_tools/sql_insert_extractor/sql_insert_extractor_screen.dart';
@@ -7964,6 +7968,131 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('generates deterministic colored noise WAV files', () {
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(wav, 44);
+        return [
+          for (var i = 0; i < view.lengthInBytes ~/ 2; i++)
+            view.getInt16(i * 2, Endian.little),
+        ];
+      }
+
+      final white = generateNoiseWav(
+        durationSeconds: 0.01,
+        sampleRate: 44100,
+        seed: 7,
+      );
+      final info = inspectWav(white);
+      expect(info.audioFormat, 1);
+      expect(info.channels, 2);
+      expect(info.sampleRate, 44100);
+      expect(info.bitsPerSample, 16);
+      expect(info.frameCount, 441);
+      expect(
+        generateNoiseWav(durationSeconds: 0.01, sampleRate: 44100, seed: 7),
+        white,
+      );
+      expect(
+        generateNoiseWav(durationSeconds: 0.01, sampleRate: 44100, seed: 8),
+        isNot(white),
+      );
+
+      final samples = decode16(white);
+      expect(samples.where((sample) => sample != 0), isNotEmpty);
+      expect(samples.every((sample) => sample.abs() <= 16384), isTrue);
+
+      for (final color in WavNoiseColor.values) {
+        final bytes = generateNoiseWav(
+          durationSeconds: 0.02,
+          sampleRate: 8000,
+          channels: 1,
+          color: color,
+          amplitude: 0.8,
+          seed: 42,
+        );
+        final decoded = decode16(bytes);
+        expect(decoded.where((sample) => sample != 0), isNotEmpty);
+        expect(decoded.every((sample) => sample.abs() <= 26214), isTrue);
+      }
+      expect(
+        generateNoiseWav(
+          durationSeconds: 0.02,
+          sampleRate: 8000,
+          channels: 1,
+          color: WavNoiseColor.white,
+          seed: 3,
+        ),
+        isNot(
+          generateNoiseWav(
+            durationSeconds: 0.02,
+            sampleRate: 8000,
+            channels: 1,
+            color: WavNoiseColor.pink,
+            seed: 3,
+          ),
+        ),
+      );
+      expect(
+        generateNoiseWav(
+          durationSeconds: 0.02,
+          sampleRate: 8000,
+          channels: 1,
+          color: WavNoiseColor.pink,
+          seed: 3,
+        ),
+        isNot(
+          generateNoiseWav(
+            durationSeconds: 0.02,
+            sampleRate: 8000,
+            channels: 1,
+            color: WavNoiseColor.brown,
+            seed: 3,
+          ),
+        ),
+      );
+
+      final silent = generateNoiseWav(
+        durationSeconds: 0.01,
+        sampleRate: 8000,
+        amplitude: 0,
+        seed: 5,
+      );
+      expect(decode16(silent).every((sample) => sample == 0), isTrue);
+
+      final eightBit = generateNoiseWav(
+        durationSeconds: 0.01,
+        sampleRate: 8000,
+        channels: 1,
+        bitsPerSample: 8,
+        amplitude: 0.5,
+        seed: 11,
+      );
+      expect(inspectWav(eightBit).bitsPerSample, 8);
+      expect(eightBit.length, 44 + 80);
+      expect(eightBit.sublist(44).every((b) => b >= 64 && b <= 192), isTrue);
+
+      expect(() => generateNoiseWav(durationSeconds: 0), throwsArgumentError);
+      expect(() => generateNoiseWav(durationSeconds: 301), throwsArgumentError);
+      expect(
+        () => generateNoiseWav(durationSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => generateNoiseWav(sampleRate: 0), throwsArgumentError);
+      expect(() => generateNoiseWav(sampleRate: 1000001), throwsArgumentError);
+      expect(() => generateNoiseWav(channels: 0), throwsArgumentError);
+      expect(() => generateNoiseWav(channels: 3), throwsArgumentError);
+      expect(() => generateNoiseWav(bitsPerSample: 12), throwsArgumentError);
+      expect(() => generateNoiseWav(amplitude: -0.1), throwsArgumentError);
+      expect(() => generateNoiseWav(amplitude: 1.1), throwsArgumentError);
+      expect(
+        () => generateNoiseWav(amplitude: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateNoiseWav(durationSeconds: 0.0001, sampleRate: 1),
+        throwsArgumentError,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -13466,6 +13595,318 @@ nested.value = raw key
         ),
         throwsFormatException,
       );
+    });
+  });
+
+  group('Sleep Cycle Calculator', () {
+    test('computes bedtimes and wake times around cycles', () {
+      final wake = DateTime(2026, 1, 2, 7, 0);
+      final bedtimes = bedtimesForWakeTime(wake, cycles: const [6, 5, 1]);
+      expect(bedtimes, hasLength(3));
+      expect(bedtimes[0].time, DateTime(2026, 1, 1, 21, 45));
+      expect(bedtimes[0].sleepMinutes, 540);
+      expect(bedtimes[0].sleepLabel, '9h');
+      expect(bedtimes[1].time, DateTime(2026, 1, 1, 23, 15));
+      expect(bedtimes[1].sleepLabel, '7.5h');
+      expect(bedtimes[2].time, DateTime(2026, 1, 2, 5, 15));
+      expect(bedtimes[2].sleepLabel, '1.5h');
+
+      final bedtime = DateTime(2026, 1, 2, 23, 0);
+      final wakes = wakeTimesForBedtime(bedtime, cycles: const [6, 5, 1]);
+      expect(wakes[0].time, DateTime(2026, 1, 3, 8, 15));
+      expect(wakes[1].time, DateTime(2026, 1, 3, 6, 45));
+      expect(wakes[2].time, DateTime(2026, 1, 3, 0, 45));
+
+      final noFallAsleep = bedtimesForWakeTime(
+        DateTime(2026, 1, 2, 7, 0),
+        cycles: const [1],
+        fallAsleepMinutes: 0,
+      );
+      expect(noFallAsleep.single.time, DateTime(2026, 1, 2, 5, 30));
+      expect(defaultSleepCycles, [6, 5, 4, 3, 2, 1]);
+      expect(sleepCycleMinutes, 90);
+
+      expect(
+        () => bedtimesForWakeTime(wake, fallAsleepMinutes: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => wakeTimesForBedtime(bedtime, fallAsleepMinutes: 121),
+        throwsArgumentError,
+      );
+      expect(
+        () => bedtimesForWakeTime(wake, cycles: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => wakeTimesForBedtime(bedtime, cycles: const [0]),
+        throwsArgumentError,
+      );
+      expect(
+        () => bedtimesForWakeTime(wake, cycles: const [13]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Cooking Measurement Converter', () {
+    test('converts ingredient-aware volume and weight units', () {
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'cup',
+          toUnitId: 'g',
+          ingredientId: 'flour',
+        ),
+        closeTo(125.391765345, 1e-6),
+      );
+      expect(
+        convertCookingAmount(
+          value: 100,
+          fromUnitId: 'g',
+          toUnitId: 'ml',
+          ingredientId: 'flour',
+        ),
+        closeTo(188.679245283, 1e-6),
+      );
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'cup',
+          toUnitId: 'ml',
+          ingredientId: 'water',
+        ),
+        closeTo(236.5882365, 1e-6),
+      );
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'cup',
+          toUnitId: 'g',
+          ingredientId: 'milk',
+        ),
+        closeTo(236.5882365 * 1.03, 1e-6),
+      );
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'tbsp',
+          toUnitId: 'tsp',
+          ingredientId: 'water',
+        ),
+        closeTo(3, 1e-9),
+      );
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'lb',
+          toUnitId: 'oz',
+          ingredientId: 'water',
+        ),
+        closeTo(16, 1e-9),
+      );
+      expect(
+        convertCookingAmount(
+          value: 1,
+          fromUnitId: 'kg',
+          toUnitId: 'g',
+          ingredientId: 'water',
+        ),
+        closeTo(1000, 1e-9),
+      );
+
+      expect(formatCookingAmount(0), '0');
+      expect(formatCookingAmount(125.0), '125');
+      expect(formatCookingAmount(125.3918), '125.3918');
+      expect(formatCookingAmount(-0.0000001), '0');
+      expect(formatCookingAmount(0.00001), '0');
+
+      expect(
+        () => convertCookingAmount(
+          value: double.nan,
+          fromUnitId: 'cup',
+          toUnitId: 'g',
+          ingredientId: 'water',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCookingAmount(
+          value: double.infinity,
+          fromUnitId: 'cup',
+          toUnitId: 'g',
+          ingredientId: 'water',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCookingAmount(
+          value: 1,
+          fromUnitId: 'bucket',
+          toUnitId: 'g',
+          ingredientId: 'water',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCookingAmount(
+          value: 1,
+          fromUnitId: 'cup',
+          toUnitId: 'stone',
+          ingredientId: 'water',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCookingAmount(
+          value: 1,
+          fromUnitId: 'cup',
+          toUnitId: 'g',
+          ingredientId: 'unobtainium',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Emboss', () {
+    test('applies zero-sum emboss kernel and preserves alpha', () {
+      final uniform = img.Image(width: 4, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 4; x++) {
+          uniform.setPixelRgba(x, y, 200, 100, 50, 180);
+        }
+      }
+      final uniformResult = ImageEmboss.apply(uniform);
+      expect(uniformResult.width, 4);
+      expect(uniformResult.height, 3);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 4; x++) {
+          final pixel = uniformResult.getPixel(x, y);
+          expect(pixel.r, 128);
+          expect(pixel.g, 128);
+          expect(pixel.b, 128);
+          expect(pixel.a, 180);
+        }
+      }
+      expect(ImageEmboss.apply(uniform, offset: 60).getPixel(0, 0).r, 60);
+      expect(ImageEmboss.apply(uniform, strength: 0).getPixel(1, 1).r, 128);
+      expect(uniform.getPixel(0, 0).r, 200);
+
+      final brightTopLeft = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          brightTopLeft.setPixelRgba(x, y, 0, 0, 0, 255);
+        }
+      }
+      brightTopLeft.setPixelRgba(0, 0, 255, 255, 255, 255);
+      expect(ImageEmboss.apply(brightTopLeft).getPixel(1, 1).r, lessThan(128));
+
+      final brightBottomRight = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          brightBottomRight.setPixelRgba(x, y, 0, 0, 0, 255);
+        }
+      }
+      brightBottomRight.setPixelRgba(2, 2, 255, 255, 255, 255);
+      expect(
+        ImageEmboss.apply(brightBottomRight).getPixel(1, 1).r,
+        greaterThan(128),
+      );
+
+      expect(
+        () => ImageEmboss.apply(uniform, strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEmboss.apply(uniform, strength: 5.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEmboss.apply(uniform, strength: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => ImageEmboss.apply(uniform, offset: -1), throwsArgumentError);
+      expect(
+        () => ImageEmboss.apply(uniform, offset: 256),
+        throwsArgumentError,
+      );
+
+      final png = ImageEmboss.applyBytes(
+        Uint8List.fromList(img.encodePng(uniform)),
+      );
+      expect(img.decodePng(png)!.width, 4);
+      final jpg = ImageEmboss.applyBytes(
+        Uint8List.fromList(img.encodePng(uniform)),
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 4);
+      expect(
+        () => ImageEmboss.applyBytes(
+          Uint8List.fromList(img.encodePng(uniform)),
+          outputFormat: 'webp',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEmboss.applyBytes(
+          Uint8List.fromList(img.encodePng(uniform)),
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEmboss.applyBytes(
+          Uint8List.fromList(img.encodePng(uniform)),
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageEmboss.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageEmboss.applyBytes(Uint8List(0)), throwsFormatException);
+    });
+  });
+
+  group('Line Ending Converter', () {
+    test('detects mixed line endings and converts between styles', () {
+      const mixed = 'a\r\nb\nc\rd';
+      final stats = analyzeLineEndings(mixed);
+      expect(stats.crlfCount, 1);
+      expect(stats.lfCount, 1);
+      expect(stats.crCount, 1);
+      expect(stats.totalLineEndings, 3);
+      expect(stats.isMixed, isTrue);
+      expect(stats.styleLabel, 'Mixed');
+
+      expect(convertLineEndings(mixed, LineEndingStyle.lf), 'a\nb\nc\nd');
+      expect(
+        convertLineEndings(mixed, LineEndingStyle.crlf),
+        'a\r\nb\r\nc\r\nd',
+      );
+      expect(convertLineEndings(mixed, LineEndingStyle.cr), 'a\rb\rc\rd');
+      expect(
+        convertLineEndings(mixed, LineEndingStyle.lf),
+        convertLineEndings(
+          convertLineEndings(mixed, LineEndingStyle.lf),
+          LineEndingStyle.lf,
+        ),
+      );
+
+      expect(
+        convertLineEndings('no breaks', LineEndingStyle.crlf),
+        'no breaks',
+      );
+      expect(analyzeLineEndings('').styleLabel, 'None');
+      expect(analyzeLineEndings('a\r\nb\r\n').styleLabel, 'CRLF');
+      expect(analyzeLineEndings('a\nb\n').styleLabel, 'LF');
+      expect(analyzeLineEndings('a\rb\r').styleLabel, 'CR');
+      expect(analyzeLineEndings('a\r\nb\r\n').isMixed, isFalse);
     });
   });
 }

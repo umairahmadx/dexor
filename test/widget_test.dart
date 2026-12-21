@@ -127,6 +127,11 @@ import 'package:dexor/features/developer_tools/gitignore_generator/gitignore_gen
 import 'package:dexor/features/converters/aspect_ratio/aspect_ratio_screen.dart';
 import 'package:dexor/features/colors/color_mixer/color_mixer_screen.dart';
 import 'package:dexor/features/audio/wav_tone_generator/wav_tone_generator_screen.dart';
+import 'package:dexor/features/datetime/sleep_cycle/sleep_cycle_screen.dart';
+import 'package:dexor/features/converters/cooking_converter/cooking_converter_screen.dart';
+import 'package:dexor/features/image/image_emboss/image_emboss_screen.dart';
+import 'package:dexor/features/audio/wav_noise_generator/wav_noise_generator_screen.dart';
+import 'package:dexor/features/developer_tools/line_endings/line_endings_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -1885,6 +1890,73 @@ void main() {
       expect(find.text('JSON Patch Applier'), findsAtLeastNWidgets(1));
       expect(find.text('Document JSON'), findsOneWidget);
       expect(find.text('Patch JSON'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Sleep cycle, cooking converter, emboss, noise generator, and line endings render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SleepCycleScreen()));
+      expect(find.text('Sleep Cycle Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Fall asleep (minutes)'), findsOneWidget);
+      expect(find.text('Recommended bedtimes'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CookingConverterScreen()),
+      );
+      expect(
+        find.text('Cooking Measurement Converter'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Ingredient'), findsOneWidget);
+      expect(find.text('Amount'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      expect(find.text('To unit'), findsOneWidget);
+      expect(find.text('Converted amount'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageEmbossScreen()));
+      expect(find.text('Image Emboss'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Strength:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Emboss'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavNoiseGeneratorScreen()),
+      );
+      expect(find.text('WAV Noise Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Duration (seconds)'), findsOneWidget);
+      expect(find.text('Sample rate (Hz)'), findsOneWidget);
+      expect(find.text('Bit depth'), findsOneWidget);
+      expect(find.text('Channels'), findsOneWidget);
+      expect(find.text('Noise color'), findsOneWidget);
+      expect(find.text('Amplitude'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Noise'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Noise'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: LineEndingConverterScreen()),
+      );
+      expect(find.text('Line Ending Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Convert to'), findsOneWidget);
+      expect(find.text('Converted text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ready'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Ready'), findsOneWidget);
     },
   );

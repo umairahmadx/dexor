@@ -1915,3 +1915,122 @@ Uint8List applyWavCompressor(
   );
   return _buildWav(compressedWav, output);
 }
+
+enum WavNoiseColor { white, pink, brown }
+
+extension WavNoiseColorLabel on WavNoiseColor {
+  String get label => switch (this) {
+    WavNoiseColor.white => 'White',
+    WavNoiseColor.pink => 'Pink',
+    WavNoiseColor.brown => 'Brown',
+  };
+}
+
+/// Generates a deterministic PCM WAV file containing colored noise.
+Uint8List generateNoiseWav({
+  double durationSeconds = 1.0,
+  int sampleRate = 44100,
+  int channels = 2,
+  int bitsPerSample = 16,
+  WavNoiseColor color = WavNoiseColor.white,
+  double amplitude = 0.5,
+  int seed = 1,
+}) {
+  if (sampleRate <= 0 || sampleRate > 1000000) {
+    throw ArgumentError('Sample rate must be between 1 and 1000000 Hz.');
+  }
+  if (!durationSeconds.isFinite ||
+      durationSeconds <= 0 ||
+      durationSeconds > 300) {
+    throw ArgumentError('Duration must be between 0 and 300 seconds.');
+  }
+  if (channels != 1 && channels != 2) {
+    throw ArgumentError('Channels must be 1 (mono) or 2 (stereo).');
+  }
+  if (bitsPerSample != 8 &&
+      bitsPerSample != 16 &&
+      bitsPerSample != 24 &&
+      bitsPerSample != 32) {
+    throw ArgumentError('Bit depth must be 8, 16, 24, or 32-bit PCM.');
+  }
+  if (!amplitude.isFinite || amplitude < 0 || amplitude > 1) {
+    throw ArgumentError('Amplitude must be between 0 and 1.');
+  }
+  final frameCount = (durationSeconds * sampleRate).round();
+  if (frameCount < 1) {
+    throw ArgumentError(
+      'Duration is too short to produce a sample at this sample rate.',
+    );
+  }
+  final bytesPerSample = bitsPerSample ~/ 8;
+  final blockAlign = channels * bytesPerSample;
+  final data = Uint8List(frameCount * blockAlign);
+  final view = ByteData.sublistView(data);
+  final random = math.Random(seed);
+  final b0 = List<double>.filled(channels, 0);
+  final b1 = List<double>.filled(channels, 0);
+  final b2 = List<double>.filled(channels, 0);
+  final b3 = List<double>.filled(channels, 0);
+  final b4 = List<double>.filled(channels, 0);
+  final b5 = List<double>.filled(channels, 0);
+  final b6 = List<double>.filled(channels, 0);
+  final brownLast = List<double>.filled(channels, 0);
+  for (var frame = 0; frame < frameCount; frame++) {
+    final frameOffset = frame * blockAlign;
+    for (var channel = 0; channel < channels; channel++) {
+      final white = random.nextDouble() * 2 - 1;
+      final double raw;
+      switch (color) {
+        case WavNoiseColor.white:
+          raw = white;
+        case WavNoiseColor.pink:
+          b0[channel] = 0.99886 * b0[channel] + white * 0.0555179;
+          b1[channel] = 0.99332 * b1[channel] + white * 0.0750759;
+          b2[channel] = 0.96900 * b2[channel] + white * 0.1538520;
+          b3[channel] = 0.86650 * b3[channel] + white * 0.3104856;
+          b4[channel] = 0.55000 * b4[channel] + white * 0.5329522;
+          b5[channel] = -0.7616 * b5[channel] - white * 0.0168980;
+          raw =
+              (b0[channel] +
+                  b1[channel] +
+                  b2[channel] +
+                  b3[channel] +
+                  b4[channel] +
+                  b5[channel] +
+                  b6[channel] +
+                  white * 0.5362) *
+              0.11;
+          b6[channel] = white * 0.115926;
+        case WavNoiseColor.brown:
+          brownLast[channel] = (brownLast[channel] + 0.02 * white) / 1.02;
+          raw = brownLast[channel] * 3.5;
+      }
+      final sample = raw.clamp(-1.0, 1.0) * amplitude;
+      _writeNormalizedSample(
+        data,
+        view,
+        frameOffset + channel * bytesPerSample,
+        1,
+        bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final fmtPayload = _buildPcmFmtPayload(
+    1,
+    channels,
+    sampleRate,
+    bitsPerSample,
+  );
+  final noise = _ParsedWav(
+    audioFormat: 1,
+    channels: channels,
+    sampleRate: sampleRate,
+    bitsPerSample: bitsPerSample,
+    blockAlign: blockAlign,
+    byteRate: sampleRate * blockAlign,
+    fmtPayload: fmtPayload,
+    dataBytes: data,
+  );
+  return _buildWav(noise, data);
+}

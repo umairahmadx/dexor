@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/datetime/sleep_cycle/sleep_cycle_screen.dart';
+import 'package:dexor/features/converters/cooking_converter/cooking_converter_screen.dart';
+import 'package:dexor/features/image/image_emboss/image_emboss_screen.dart';
+import 'package:dexor/features/audio/wav_noise_generator/wav_noise_generator_screen.dart';
+import 'package:dexor/features/developer_tools/line_endings/line_endings_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -1773,6 +1778,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FaviconGeneratorScreen(),
+      );
+    }
+
+    if (name == '/datetime/sleep-cycle') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SleepCycleScreen(),
+      );
+    }
+
+    if (name == '/converters/cooking') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CookingConverterScreen(),
+      );
+    }
+
+    if (name == '/image/emboss') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageEmbossScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-noise') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavNoiseGeneratorScreen(),
+      );
+    }
+
+    if (name == '/dev/line-endings') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LineEndingConverterScreen(),
       );
     }
 
