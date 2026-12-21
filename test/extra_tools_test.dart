@@ -101,6 +101,10 @@ import 'package:dexor/features/developer_tools/chmod_calculator/chmod_calculator
 import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
 import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
 import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
+import 'package:dexor/features/security/pkce_generator/pkce_generator_screen.dart';
+import 'package:dexor/features/converters/css_units/css_unit_converter_screen.dart';
+import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
+import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6685,6 +6689,132 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('mixes compatible WAV files with gains, padding, and normalize', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final a = buildWav(sampleRate: 8000, data: encode16(const [1000, 2000]));
+      final b = buildWav(sampleRate: 8000, data: encode16(const [500, -1000]));
+      final mixed = mixWavs(a, b);
+      final mixedInfo = inspectWav(mixed);
+      expect(mixedInfo.sampleRate, 8000);
+      expect(mixedInfo.channels, 1);
+      expect(mixedInfo.bitsPerSample, 16);
+      expect(mixedInfo.frameCount, 2);
+      expect(decode16(mixed), [1500, 1000]);
+
+      final bLong = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [500, -1000, 3000]),
+      );
+      final padded = mixWavs(a, bLong);
+      expect(inspectWav(padded).frameCount, 3);
+      expect(decode16(padded), [1500, 1000, 3000]);
+
+      final gained = mixWavs(a, b, firstGain: 2.0, secondGain: 0.5);
+      expect(decode16(gained), [2250, 3500]);
+
+      final loudA = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [16000, -8000]),
+      );
+      final loudB = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [8000, -4000]),
+      );
+      expect(decode16(mixWavs(loudA, loudB)), [23999, -12000]);
+      expect(decode16(mixWavs(loudA, loudB, normalize: true)), [32767, -16384]);
+
+      final clippedA = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [30000]),
+      );
+      final clippedB = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [30000]),
+      );
+      expect(decode16(mixWavs(clippedA, clippedB)), [32767]);
+
+      final stereoA = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [1000, -1000, 2000, -2000]),
+      );
+      final stereoB = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [500, 1500, -1000, 500]),
+      );
+      final stereoMix = mixWavs(stereoA, stereoB);
+      final stereoInfo = inspectWav(stereoMix);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 2);
+      expect(decode16(stereoMix), [1500, 500, 1000, -1500]);
+
+      final floatA = ByteData(4)..setFloat32(0, 0.25, Endian.little);
+      final floatB = ByteData(4)..setFloat32(0, 0.5, Endian.little);
+      final floatMix = mixWavs(
+        buildWav(
+          sampleRate: 8000,
+          bits: 32,
+          formatTag: 3,
+          data: floatA.buffer.asUint8List(),
+        ),
+        buildWav(
+          sampleRate: 8000,
+          bits: 32,
+          formatTag: 3,
+          data: floatB.buffer.asUint8List(),
+        ),
+      );
+      expect(inspectWav(floatMix).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatMix.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.75, 1e-6));
+
+      expect(
+        () => mixWavs(
+          a,
+          buildWav(sampleRate: 16000, data: encode16(const [1, 2])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => mixWavs(
+          a,
+          buildWav(channels: 2, data: encode16(const [1, 2, 3, 4])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => mixWavs(a, buildWav(bits: 8, data: const [1, 2])),
+        throwsArgumentError,
+      );
+      expect(() => mixWavs(a, b, firstGain: -1), throwsArgumentError);
+      expect(() => mixWavs(a, b, secondGain: 11), throwsArgumentError);
+      expect(() => mixWavs(a, b, firstGain: double.nan), throwsArgumentError);
+      expect(
+        () => mixWavs(buildWav(sampleRate: 8000, data: const []), b),
+        throwsArgumentError,
+      );
+      expect(
+        () => mixWavs(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('loops WAV frames and preserves format and header details', () {
       final data = [for (var index = 0; index < 8; index++) index];
       final source = buildWav(sampleRate: 8000, data: data);
@@ -8509,6 +8639,275 @@ fragment UserFields on User { name email }
       ]);
       expect(() => parseHolidayDates('2024-13-01'), throwsFormatException);
       expect(() => parseHolidayDates('2024-12-25, bad'), throwsFormatException);
+    });
+  });
+  group('OAuth PKCE Generator', () {
+    test('computes RFC 7636 S256 and plain code challenges', () {
+      const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+      expect(verifier.length, 43);
+      final challenge = pkceChallengeFor(verifier);
+      expect(challenge, 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+      expect(challenge.length, 43);
+      expect(challenge.contains('='), isFalse);
+      expect(pkceChallengeFor(verifier, method: 'plain'), verifier);
+      expect(() => pkceChallengeFor('too-short'), throwsArgumentError);
+      expect(
+        () => pkceChallengeFor('${List.filled(42, 'a').join()}!'),
+        throwsArgumentError,
+      );
+      expect(
+        () => pkceChallengeFor(verifier, method: 'S128'),
+        throwsArgumentError,
+      );
+    });
+
+    test('generates verifiers, state values, and pairs with validation', () {
+      final verifier = generateCodeVerifier(
+        length: 64,
+        random: math.Random(42),
+      );
+      expect(verifier.length, 64);
+      expect(RegExp(r'^[A-Za-z0-9\-._~]+$').hasMatch(verifier), isTrue);
+      expect(
+        generateCodeVerifier(length: 64, random: math.Random(42)),
+        verifier,
+      );
+
+      final pair = generatePkce(verifierLength: 64, random: math.Random(7));
+      expect(pair.verifier.length, 64);
+      expect(pair.challenge, pkceChallengeFor(pair.verifier));
+      expect(pair.method, 'S256');
+      expect(pair.challenge.length, 43);
+      expect(pair.state.length, 43);
+      expect(RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(pair.state), isTrue);
+      expect(pair.report, contains('Code verifier: ${pair.verifier}'));
+      expect(pair.report, contains('Challenge method: S256'));
+
+      final plain = generatePkce(
+        verifierLength: 43,
+        method: 'plain',
+        random: math.Random(9),
+      );
+      expect(plain.method, 'plain');
+      expect(plain.challenge, plain.verifier);
+      expect(plain.verifier.length, 43);
+
+      final state = generatePkceState(byteLength: 32);
+      expect(state.length, 43);
+      expect(RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(state), isTrue);
+
+      expect(() => generateCodeVerifier(length: 42), throwsArgumentError);
+      expect(() => generateCodeVerifier(length: 129), throwsArgumentError);
+      expect(() => generatePkce(verifierLength: 42), throwsArgumentError);
+      expect(() => generatePkce(method: 'S128'), throwsArgumentError);
+      expect(() => generatePkceState(byteLength: 8), throwsArgumentError);
+      expect(() => generatePkceState(byteLength: 129), throwsArgumentError);
+    });
+  });
+
+  group('CSS Unit Converter', () {
+    test('converts CSS units with root and parent font sizes', () {
+      final base = convertCssLength(16, unit: 'px');
+      expect(base.px, 16);
+      expect(base.rem, 1);
+      expect(base.em, 1);
+      expect(base.percent, 100);
+      expect(base.pt, 12);
+      expect(base.pc, 1);
+      expect(base.inches, closeTo(16 / 96, 1e-12));
+      expect(base.cm, closeTo(16 * 2.54 / 96, 1e-12));
+      expect(base.mm, closeTo(16 * 25.4 / 96, 1e-12));
+      expect(base.formattedValueIn('px'), '16px');
+      expect(base.formattedValueIn('pt'), '12pt');
+      expect(base.formattedValueIn('rem'), '1rem');
+      expect(base.formattedValueIn('%'), '100%');
+      expect(base.report, contains('16px ='));
+      expect(base.report, contains('pt: 12pt'));
+
+      expect(formatCssNumber(1.333333), '1.3333');
+      expect(formatCssNumber(2.0), '2');
+      expect(formatCssNumber(-1.5), '-1.5');
+      expect(formatCssNumber(0), '0');
+      expect(formatCssNumber(-0.00001), '0');
+
+      expect(convertCssLength(1, unit: 'rem').px, 16);
+      expect(convertCssLength(1, unit: 'em', parentFontSize: 20).px, 20);
+      expect(convertCssLength(50, unit: '%', parentFontSize: 20).px, 10);
+      expect(convertCssLength(12, unit: 'pt').px, 16);
+      expect(convertCssLength(1, unit: 'pc').px, 16);
+      expect(convertCssLength(1, unit: 'in').px, 96);
+      expect(convertCssLength(2.54, unit: 'cm').px, closeTo(96, 1e-9));
+      expect(convertCssLength(25.4, unit: 'mm').px, closeTo(96, 1e-9));
+
+      final scaled = convertCssLength(
+        2,
+        unit: 'rem',
+        rootFontSize: 20,
+        parentFontSize: 10,
+      );
+      expect(scaled.px, 40);
+      expect(scaled.rem, 2);
+      expect(scaled.em, 4);
+      expect(scaled.percent, 400);
+      expect(scaled.pt, 30);
+      expect(scaled.pc, 2.5);
+      expect(scaled.inches, closeTo(40 / 96, 1e-12));
+      expect(scaled.cm, closeTo(40 * 2.54 / 96, 1e-12));
+      expect(scaled.mm, closeTo(40 * 25.4 / 96, 1e-12));
+      expect(scaled.valueIn('mm'), closeTo(40 * 25.4 / 96, 1e-12));
+    });
+
+    test('rejects invalid CSS values and units', () {
+      expect(
+        () => convertCssLength(double.nan, unit: 'px'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCssLength(double.infinity, unit: 'px'),
+        throwsArgumentError,
+      );
+      expect(() => convertCssLength(1, unit: 'vh'), throwsArgumentError);
+      expect(
+        () => convertCssLength(1, unit: 'px', rootFontSize: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCssLength(1, unit: 'px', rootFontSize: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCssLength(1, unit: 'px', parentFontSize: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCssLength(1, unit: 'px', parentFontSize: double.nan),
+        throwsArgumentError,
+      );
+
+      final zero = convertCssLength(0, unit: 'px');
+      expect(zero.px, 0);
+      expect(zero.formattedValueIn('pt'), '0pt');
+      expect(() => zero.valueIn('vh'), throwsArgumentError);
+    });
+  });
+
+  group('Bionic Reading Converter', () {
+    test('bolds leading fixation letters in Markdown and HTML', () {
+      expect(bionicFixationLength(0), 0);
+      expect(bionicFixationLength(1), 1);
+      expect(bionicFixationLength(3), 1);
+      expect(bionicFixationLength(4), 2);
+      expect(bionicFixationLength(6), 2);
+      expect(bionicFixationLength(7), 3);
+      expect(bionicFixationLength(9), 3);
+      expect(bionicFixationLength(10), 4);
+      expect(bionicFixationLength(12), 4);
+      expect(bionicFixationLength(13), 5);
+      expect(bionicFixationLength(25), 5);
+
+      expect(toBionicReading('Hello world!'), '**He**llo **wo**rld!');
+      expect(
+        toBionicReading('A cat sat.\nReadability matters.'),
+        '**A** **c**at **s**at.\n**Read**ability **mat**ters.',
+      );
+      expect(toBionicReading("don't well-known"), "**do**n't **well**-known");
+      expect(
+        toBionicReading('Hello & <world>', format: BionicOutputFormat.html),
+        '<b>He</b>llo &amp; &lt;<b>wo</b>rld&gt;',
+      );
+      expect(
+        toBionicReading("don't", format: BionicOutputFormat.html),
+        '<b>do</b>n&#39;t',
+      );
+      expect(toBionicReading(''), '');
+      expect(toBionicReading('   \n  '), '   \n  ');
+      expect(BionicOutputFormat.markdown.label, 'Markdown');
+      expect(BionicOutputFormat.html.label, 'HTML');
+    });
+  });
+
+  group('Base64 to Image', () {
+    test('decodes raw Base64 and data URIs with MIME detection', () {
+      final pngBytes = Uint8List.fromList([
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        1,
+        2,
+        3,
+        0xFB,
+        0xFE,
+      ]);
+      final encoded = base64Encode(pngBytes);
+      final raw = decodeBase64Image(encoded);
+      expect(raw.mimeType, 'image/png');
+      expect(raw.extension, 'png');
+      expect(raw.byteLength, pngBytes.length);
+      expect(raw.bytes, pngBytes);
+
+      final uri = decodeBase64Image('data:image/png;base64,$encoded');
+      expect(uri.mimeType, 'image/png');
+      expect(uri.bytes, pngBytes);
+
+      final spaced = decodeBase64Image(
+        '  ${encoded.substring(0, 8)}\n ${encoded.substring(8)}  ',
+      );
+      expect(spaced.bytes, pngBytes);
+
+      final urlSafeEncoded = base64Url.encode(pngBytes).replaceAll('=', '');
+      final urlSafe = decodeBase64Image(urlSafeEncoded);
+      expect(urlSafe.bytes, pngBytes);
+
+      final jpegBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0]);
+      final jpeg = decodeBase64Image(base64Encode(jpegBytes));
+      expect(jpeg.mimeType, 'image/jpeg');
+      expect(jpeg.extension, 'jpg');
+
+      final svgBytes = utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      );
+      final svg = decodeBase64Image(
+        'data:image/svg+xml;base64,${base64Encode(svgBytes)}',
+      );
+      expect(svg.mimeType, 'image/svg+xml');
+      expect(svg.extension, 'svg');
+      expect(svg.byteLength, svgBytes.length);
+
+      expect(imageExtensionForMimeType('image/jpeg'), 'jpg');
+      expect(imageExtensionForMimeType('image/gif'), 'gif');
+      expect(imageExtensionForMimeType('image/webp'), 'webp');
+      expect(imageExtensionForMimeType('image/x-icon'), 'ico');
+      expect(imageExtensionForMimeType('image/tiff'), 'tiff');
+      expect(imageExtensionForMimeType('image/heic'), 'heic');
+      expect(imageExtensionForMimeType('application/octet-stream'), 'bin');
+    });
+
+    test('rejects invalid Base64 and non-image data', () {
+      for (final invalid in [
+        '',
+        '   ',
+        'not base64!',
+        'A',
+        'data:image/png;base64',
+        'data:image/png,abc',
+        'data:image/png;base64,',
+        'data:image/png;base64,!!!!',
+        'data:image/png;base64,aGVsbG8=',
+        'data:text/plain;base64,aGVsbG8=',
+        base64Encode(utf8.encode('hello')),
+        base64Encode(const [0]),
+      ]) {
+        expect(
+          () => decodeBase64Image(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
     });
   });
 }

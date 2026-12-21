@@ -118,6 +118,11 @@ import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
 import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
 import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
 import 'package:dexor/features/audio/wav_looper/wav_looper_screen.dart';
+import 'package:dexor/features/security/pkce_generator/pkce_generator_screen.dart';
+import 'package:dexor/features/converters/css_units/css_unit_converter_screen.dart';
+import 'package:dexor/features/audio/wav_mixer/wav_mixer_screen.dart';
+import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
+import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1356,6 +1361,52 @@ void main() {
       expect(find.text('Pick WAV'), findsOneWidget);
       expect(find.text('Repeat count'), findsOneWidget);
       expect(find.text('Loop WAV'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PKCE, CSS units, WAV mixer, bionic reading, and Base64 image render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: PkceGeneratorScreen()));
+      expect(find.text('OAuth PKCE Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Verifier length'), findsOneWidget);
+      expect(find.text('Challenge method'), findsAtLeastNWidgets(1));
+      expect(find.text('Generate PKCE pair'), findsOneWidget);
+      expect(find.text('Code verifier'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CssUnitConverterScreen()),
+      );
+      expect(find.text('CSS Unit Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('Source unit'), findsOneWidget);
+      expect(find.text('Root font size (px)'), findsOneWidget);
+      expect(find.text('Parent font size (px)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavMixerScreen()));
+      expect(find.text('WAV Mixer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick track A'), findsOneWidget);
+      expect(find.text('Pick track B'), findsOneWidget);
+      expect(find.text('Track A gain'), findsOneWidget);
+      expect(find.text('Track B gain'), findsOneWidget);
+      expect(find.text('Normalize peak'), findsOneWidget);
+      expect(find.text('Mix WAVs'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BionicReadingScreen()));
+      expect(find.text('Bionic Reading Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Output format'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('HTML'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Bionic output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Base64ToImageScreen()));
+      expect(find.text('Base64 to Image'), findsAtLeastNWidgets(1));
+      expect(find.text('Base64 or data URI'), findsOneWidget);
     },
   );
 

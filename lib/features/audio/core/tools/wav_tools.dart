@@ -985,3 +985,108 @@ Uint8List loopWav(Uint8List bytes, {required int repetitions}) {
   );
   return _buildWav(looped, output);
 }
+
+/// Mixes two compatible WAV files sample-by-sample, padding the shorter file.
+Uint8List mixWavs(
+  Uint8List firstBytes,
+  Uint8List secondBytes, {
+  double firstGain = 1.0,
+  double secondGain = 1.0,
+  bool normalize = false,
+}) {
+  void validateGain(double gain, String label) {
+    if (!gain.isFinite || gain < 0 || gain > 10) {
+      throw ArgumentError('$label must be between 0 and 10.');
+    }
+  }
+
+  validateGain(firstGain, 'Track A gain');
+  validateGain(secondGain, 'Track B gain');
+  final first = _parseWav(firstBytes);
+  final second = _parseWav(secondBytes);
+  if (first.audioFormat != second.audioFormat ||
+      first.channels != second.channels ||
+      first.sampleRate != second.sampleRate ||
+      first.bitsPerSample != second.bitsPerSample ||
+      first.blockAlign != second.blockAlign) {
+    throw ArgumentError(
+      'Both WAV files must share the same sample rate, channel count, bit depth, and encoding.',
+    );
+  }
+  if (first.frameCount == 0 || second.frameCount == 0) {
+    throw ArgumentError('One of the WAV files contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(first)) {
+    throw ArgumentError(
+      'Mixing supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final outputFrames = math.max(first.frameCount, second.frameCount);
+  final bytesPerSample = first.bitsPerSample ~/ 8;
+  final output = Uint8List(outputFrames * first.blockAlign);
+  final firstView = ByteData.sublistView(first.dataBytes);
+  final secondView = ByteData.sublistView(second.dataBytes);
+  final outputView = ByteData.sublistView(output);
+
+  double mixedSample(int frame, int channel) {
+    var sample = 0.0;
+    if (frame < first.frameCount) {
+      sample +=
+          _readNormalizedSample(
+            first.dataBytes,
+            firstView,
+            frame * first.blockAlign + channel * bytesPerSample,
+            first.audioFormat,
+            first.bitsPerSample,
+          ) *
+          firstGain;
+    }
+    if (frame < second.frameCount) {
+      sample +=
+          _readNormalizedSample(
+            second.dataBytes,
+            secondView,
+            frame * second.blockAlign + channel * bytesPerSample,
+            second.audioFormat,
+            second.bitsPerSample,
+          ) *
+          secondGain;
+    }
+    return sample;
+  }
+
+  var peak = 0.0;
+  if (normalize) {
+    for (var frame = 0; frame < outputFrames; frame++) {
+      for (var channel = 0; channel < first.channels; channel++) {
+        final magnitude = mixedSample(frame, channel).abs();
+        if (magnitude > peak) peak = magnitude;
+      }
+    }
+  }
+  final scale = normalize ? (peak > 0 ? 1.0 / peak : 0.0) : 1.0;
+  for (var frame = 0; frame < outputFrames; frame++) {
+    final frameOffset = frame * first.blockAlign;
+    for (var channel = 0; channel < first.channels; channel++) {
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        first.audioFormat,
+        first.bitsPerSample,
+        mixedSample(frame, channel) * scale,
+      );
+    }
+  }
+  final mixed = _ParsedWav(
+    audioFormat: first.audioFormat,
+    channels: first.channels,
+    sampleRate: first.sampleRate,
+    bitsPerSample: first.bitsPerSample,
+    blockAlign: first.blockAlign,
+    byteRate: first.byteRate,
+    fmtPayload: first.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(mixed, output);
+}

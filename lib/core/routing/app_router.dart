@@ -78,6 +78,11 @@ import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
 import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
 import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
 import 'package:dexor/features/audio/wav_looper/wav_looper_screen.dart';
+import 'package:dexor/features/security/pkce_generator/pkce_generator_screen.dart';
+import 'package:dexor/features/converters/css_units/css_unit_converter_screen.dart';
+import 'package:dexor/features/audio/wav_mixer/wav_mixer_screen.dart';
+import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
+import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1359,6 +1364,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavLooperScreen(),
+      );
+    }
+
+    if (name == '/security/pkce-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PkceGeneratorScreen(),
+      );
+    }
+
+    if (name == '/converters/css-units') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssUnitConverterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-mixer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavMixerScreen(),
+      );
+    }
+
+    if (name == '/text/bionic-reading') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BionicReadingScreen(),
+      );
+    }
+
+    if (name == '/image/base64-to-image') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base64ToImageScreen(),
       );
     }
 
