@@ -139,6 +139,10 @@ import 'package:dexor/features/developer_tools/json_merge/json_merge_screen.dart
 import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table_formatter_screen.dart';
 import 'package:dexor/features/image/core/tools/image_hue_shift.dart';
 import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_transpose/csv_transpose_screen.dart';
+import 'package:dexor/features/image/core/tools/image_threshold.dart';
+import 'package:dexor/features/security/hmac/hmac_screen.dart';
+import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7804,6 +7808,162 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('compresses PCM and float WAV files above threshold', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      const halfThresholdDb = -6.020599913279624;
+      final floatData = ByteData(12);
+      floatData.setFloat32(0, 0.2, Endian.little);
+      floatData.setFloat32(4, 0.8, Endian.little);
+      floatData.setFloat32(8, 0.2, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 1000,
+        data: floatData.buffer.asUint8List(),
+      );
+      final compressed = applyWavCompressor(
+        floatWav,
+        thresholdDb: halfThresholdDb,
+        ratio: 2,
+        attackMs: 0,
+        releaseMs: 0,
+      );
+      final view = ByteData.sublistView(
+        Uint8List.fromList(compressed.sublist(44)),
+      );
+      expect(view.getFloat32(0, Endian.little), closeTo(0.2, 1e-5));
+      expect(view.getFloat32(4, Endian.little), closeTo(0.632455532, 1e-4));
+      expect(view.getFloat32(8, Endian.little), closeTo(0.2, 1e-5));
+
+      final makeupData = ByteData(8);
+      makeupData.setFloat32(0, 0.1, Endian.little);
+      makeupData.setFloat32(4, 0.1, Endian.little);
+      final makeupWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 1000,
+        data: makeupData.buffer.asUint8List(),
+      );
+      final makeup = applyWavCompressor(
+        makeupWav,
+        thresholdDb: halfThresholdDb,
+        ratio: 2,
+        attackMs: 0,
+        releaseMs: 0,
+        makeupDb: 6.020599913279624,
+      );
+      final makeupView = ByteData.sublistView(
+        Uint8List.fromList(makeup.sublist(44)),
+      );
+      expect(makeupView.getFloat32(0, Endian.little), closeTo(0.2, 1e-5));
+      expect(makeupView.getFloat32(4, Endian.little), closeTo(0.2, 1e-5));
+
+      final stereoData = ByteData(16);
+      stereoData.setFloat32(0, 0.8, Endian.little);
+      stereoData.setFloat32(4, -0.8, Endian.little);
+      stereoData.setFloat32(8, 0.2, Endian.little);
+      stereoData.setFloat32(12, -0.2, Endian.little);
+      final stereoWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        channels: 2,
+        sampleRate: 1000,
+        data: stereoData.buffer.asUint8List(),
+      );
+      final stereoCompressed = applyWavCompressor(
+        stereoWav,
+        thresholdDb: halfThresholdDb,
+        ratio: 2,
+        attackMs: 0,
+        releaseMs: 0,
+      );
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoCompressed.sublist(44)),
+      );
+      expect(
+        stereoView.getFloat32(0, Endian.little),
+        closeTo(0.632455532, 1e-4),
+      );
+      expect(
+        stereoView.getFloat32(4, Endian.little),
+        closeTo(-0.632455532, 1e-4),
+      );
+      expect(stereoView.getFloat32(8, Endian.little), closeTo(0.2, 1e-5));
+      expect(stereoView.getFloat32(12, Endian.little), closeTo(-0.2, 1e-5));
+
+      final pcm = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [6554, 26214]),
+      );
+      final pcmCompressed = applyWavCompressor(
+        pcm,
+        thresholdDb: halfThresholdDb,
+        ratio: 2,
+        attackMs: 0,
+        releaseMs: 0,
+      );
+      final pcmSamples = decode16(pcmCompressed);
+      expect(pcmSamples[0], 6554);
+      expect(pcmSamples[1], inInclusiveRange(20720, 20724));
+      expect(applyWavCompressor(pcm, ratio: 1, makeupDb: 0), pcm);
+
+      expect(
+        () => applyWavCompressor(pcm, thresholdDb: -61),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavCompressor(pcm, thresholdDb: 1),
+        throwsArgumentError,
+      );
+      expect(() => applyWavCompressor(pcm, ratio: 0.5), throwsArgumentError);
+      expect(() => applyWavCompressor(pcm, ratio: 21), throwsArgumentError);
+      expect(() => applyWavCompressor(pcm, attackMs: -1), throwsArgumentError);
+      expect(() => applyWavCompressor(pcm, attackMs: 201), throwsArgumentError);
+      expect(() => applyWavCompressor(pcm, releaseMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavCompressor(pcm, releaseMs: 2001),
+        throwsArgumentError,
+      );
+      expect(() => applyWavCompressor(pcm, makeupDb: -25), throwsArgumentError);
+      expect(() => applyWavCompressor(pcm, makeupDb: 25), throwsArgumentError);
+      expect(
+        () => applyWavCompressor(pcm, thresholdDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavCompressor(buildWav(data: const []), ratio: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavCompressor(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          ratio: 2,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavCompressor(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+          ratio: 2,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavCompressor(Uint8List.fromList([1, 2, 3]), ratio: 2),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -12752,6 +12912,560 @@ nested.value = raw key
         throwsArgumentError,
       );
       expect(() => aspectRatioLabel(0, 10), throwsArgumentError);
+    });
+  });
+
+  group('CSV Transpose', () {
+    test('transposes rows and columns with ragged and quoted fields', () {
+      expect(transposeCsv('a,b,c\n1,2,3'), 'a,1\nb,2\nc,3');
+      expect(transposeCsv('a,b\n1\n2,3,4'), 'a,1,2\nb,,3\n,,4');
+      expect(
+        transposeCsv('name,note\nAlice,"hello, world"'),
+        'name,Alice\nnote,"hello, world"',
+      );
+      expect(transposeCsv('a;"b;c"\n1;2', delimiter: ';'), 'a;1\n"b;c";2');
+      expect(transposeCsv('a,b\n'), 'a\nb');
+      expect(transposeCsv('hello'), 'hello');
+      expect(() => transposeCsv(''), throwsFormatException);
+      expect(() => transposeCsv('   '), throwsFormatException);
+      expect(() => transposeCsv('a,b\n"unterminated'), throwsFormatException);
+      expect(() => transposeCsv('a,b', delimiter: 'ab'), throwsArgumentError);
+    });
+  });
+
+  group('Image Threshold', () {
+    img.Image thresholdSample() {
+      final image = img.Image(width: 2, height: 2, numChannels: 4);
+      image.setPixelRgba(0, 0, 0, 0, 0, 128);
+      image.setPixelRgba(1, 0, 255, 255, 255, 255);
+      image.setPixelRgba(0, 1, 255, 0, 0, 255);
+      image.setPixelRgba(1, 1, 128, 128, 128, 255);
+      return image;
+    }
+
+    test('thresholds luminance and preserves alpha', () {
+      final result = ImageThreshold.apply(thresholdSample(), threshold: 128);
+      final black = result.getPixel(0, 0);
+      expect([black.r, black.g, black.b, black.a], [0, 0, 0, 128]);
+      final white = result.getPixel(1, 0);
+      expect([white.r, white.g, white.b], [255, 255, 255]);
+      final red = result.getPixel(0, 1);
+      expect([red.r, red.g, red.b], [0, 0, 0]);
+      final gray = result.getPixel(1, 1);
+      expect([gray.r, gray.g, gray.b], [255, 255, 255]);
+
+      final lowerRed = ImageThreshold.apply(
+        thresholdSample(),
+        threshold: 76,
+      ).getPixel(0, 1);
+      expect(lowerRed.r, 255);
+      final higherGray = ImageThreshold.apply(
+        thresholdSample(),
+        threshold: 129,
+      ).getPixel(1, 1);
+      expect(higherGray.r, 0);
+
+      final inverted = ImageThreshold.apply(
+        thresholdSample(),
+        threshold: 128,
+        invert: true,
+      );
+      expect(inverted.getPixel(0, 0).r, 255);
+      expect(inverted.getPixel(1, 0).r, 0);
+      expect(inverted.getPixel(0, 1).r, 255);
+      expect(inverted.getPixel(0, 0).a, 128);
+    });
+
+    test('encodes thresholded bytes and validates options', () {
+      final source = Uint8List.fromList(img.encodePng(thresholdSample()));
+      final png = ImageThreshold.applyBytes(source, threshold: 100);
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 2);
+      final jpg = ImageThreshold.applyBytes(
+        source,
+        outputFormat: 'jpg',
+        jpegQuality: 85,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImageThreshold.apply(thresholdSample(), threshold: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageThreshold.apply(thresholdSample(), threshold: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageThreshold.applyBytes(source, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageThreshold.applyBytes(
+          source,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageThreshold.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('HMAC Calculator', () {
+    test('matches RFC 4231 HMAC reference vectors', () {
+      final key = List<int>.filled(20, 0x0b);
+      final message = utf8.encode('Hi There');
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: key,
+            message: message,
+            algorithm: HmacAlgorithm.sha1,
+          ),
+        ),
+        'b617318655057264e28bc0b6fb378c8ef146be00',
+      );
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: key,
+            message: message,
+            algorithm: HmacAlgorithm.sha256,
+          ),
+        ),
+        'b0344c61d8db38535ca8afceaf0bf12b'
+        '881dc200c9833da726e9376c2e32cff7',
+      );
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: key,
+            message: message,
+            algorithm: HmacAlgorithm.sha384,
+          ),
+        ),
+        'afd03944d84895626b0825f4ab46907f'
+        '15f9dadbe4101ec682aa034c7cebc59c'
+        'faea9ea9076ede7f4af152e8b2fa9cb6',
+      );
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: key,
+            message: message,
+            algorithm: HmacAlgorithm.sha512,
+          ),
+        ),
+        '87aa7cdea5ef619d4ff0b4241a1d6cb0'
+        '2379f4e2ce4ec2787ad0b30545e17cde'
+        'daa833b7d6b8a702038b274eaea3f4e4'
+        'be9d914eeb61f1702e696c203a126854',
+      );
+
+      final jefeKey = utf8.encode('Jefe');
+      final jefeMessage = utf8.encode('what do ya want for nothing?');
+      final sha256 = computeHmacBytes(
+        key: jefeKey,
+        message: jefeMessage,
+        algorithm: HmacAlgorithm.sha256,
+      );
+      expect(
+        encodeBytesHex(sha256),
+        '5bdcc146bf60754e6a042426089575c7'
+        '5a003f089d2739839dec58b964ec3843',
+      );
+      expect(
+        base64.encode(sha256),
+        'W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=',
+      );
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: jefeKey,
+            message: jefeMessage,
+            algorithm: HmacAlgorithm.sha1,
+          ),
+        ),
+        'effcdf6ae5eb2fa2d27416d5f184df9c259a7c79',
+      );
+      expect(
+        encodeBytesHex(
+          computeHmacBytes(
+            key: key,
+            message: message,
+            algorithm: HmacAlgorithm.sha384,
+          ),
+        ).length,
+        96,
+      );
+      expect(HmacAlgorithm.values.map((value) => value.label).toList(), [
+        'SHA-1',
+        'SHA-256',
+        'SHA-384',
+        'SHA-512',
+      ]);
+
+      expect(
+        computeHmacBytes(
+          key: key,
+          message: const [],
+          algorithm: HmacAlgorithm.sha1,
+        ).length,
+        20,
+      );
+      expect(
+        computeHmacBytes(
+          key: key,
+          message: const [],
+          algorithm: HmacAlgorithm.sha512,
+        ).length,
+        64,
+      );
+      expect(
+        () => computeHmacBytes(key: const [], message: message),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON Patch Applier', () {
+    test('applies RFC 6902 add, remove, replace, move, copy, and test', () {
+      expect(
+        applyJsonPatch(
+          {'foo': 'bar'},
+          [
+            {'op': 'add', 'path': '/baz', 'value': 'qux'},
+          ],
+        ),
+        {'foo': 'bar', 'baz': 'qux'},
+      );
+      expect(
+        applyJsonPatch(
+          {'foo': 'bar', 'baz': 'qux'},
+          [
+            {'op': 'replace', 'path': '/foo', 'value': 'boo'},
+          ],
+        ),
+        {'foo': 'boo', 'baz': 'qux'},
+      );
+      expect(
+        applyJsonPatch(
+          {'foo': 'bar', 'baz': 'qux'},
+          [
+            {'op': 'remove', 'path': '/baz'},
+          ],
+        ),
+        {'foo': 'bar'},
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo': ['bar', 'baz'],
+          },
+          [
+            {'op': 'add', 'path': '/foo/1', 'value': 'qux'},
+          ],
+        ),
+        {
+          'foo': ['bar', 'qux', 'baz'],
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo': ['bar', 'baz'],
+          },
+          [
+            {'op': 'add', 'path': '/foo/-', 'value': 'end'},
+          ],
+        ),
+        {
+          'foo': ['bar', 'baz', 'end'],
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo': ['bar', 'baz'],
+          },
+          [
+            {'op': 'remove', 'path': '/foo/0'},
+          ],
+        ),
+        {
+          'foo': ['baz'],
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo': {'bar': 'baz', 'waldo': 'fred'},
+            'qux': {'corge': 'grault'},
+          },
+          [
+            {'op': 'move', 'from': '/foo/waldo', 'path': '/qux/thud'},
+          ],
+        ),
+        {
+          'foo': {'bar': 'baz'},
+          'qux': {'corge': 'grault', 'thud': 'fred'},
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo': {'bar': 'baz'},
+          },
+          [
+            {'op': 'copy', 'from': '/foo/bar', 'path': '/baz'},
+          ],
+        ),
+        {
+          'foo': {'bar': 'baz'},
+          'baz': 'baz',
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {'baz': 'qux'},
+          [
+            {'op': 'test', 'path': '/baz', 'value': 'qux'},
+          ],
+        ),
+        {'baz': 'qux'},
+      );
+      expect(
+        applyJsonPatch(
+          {
+            'foo/bar': 'baz',
+            'm~n': 1,
+            'arr': [10, 20],
+          },
+          [
+            {'op': 'replace', 'path': '/foo~1bar', 'value': 'x'},
+            {'op': 'replace', 'path': '/m~0n', 'value': 2},
+            {'op': 'test', 'path': '/arr/1', 'value': 20},
+          ],
+        ),
+        {
+          'foo/bar': 'x',
+          'm~n': 2,
+          'arr': [10, 20],
+        },
+      );
+      expect(
+        applyJsonPatch(
+          {'a': 1, 'b': <String, dynamic>{}},
+          [
+            {
+              'op': 'add',
+              'path': '/b/c',
+              'value': [1, 2],
+            },
+            {'op': 'replace', 'path': '/b/c/0', 'value': 9},
+          ],
+        ),
+        {
+          'a': 1,
+          'b': {
+            'c': [9, 2],
+          },
+        },
+      );
+      expect(
+        applyJsonPatch(1, [
+          {
+            'op': 'replace',
+            'path': '',
+            'value': {'a': 1},
+          },
+        ]),
+        {'a': 1},
+      );
+      expect(
+        applyJsonPatch(
+          {'a': 1},
+          [
+            {
+              'op': 'test',
+              'path': '',
+              'value': {'a': 1},
+            },
+          ],
+        ),
+        {'a': 1},
+      );
+      expect(
+        jsonDecode(
+          applyJsonPatchText(
+            '{"foo":"bar"}',
+            '[{"op":"add","path":"/baz","value":"qux"}]',
+          ),
+        ),
+        {'foo': 'bar', 'baz': 'qux'},
+      );
+    });
+
+    test('rejects invalid patches and failed test operations', () {
+      expect(() => applyJsonPatchText('{}', '{}'), throwsFormatException);
+      expect(() => applyJsonPatchText('{bad', '[]'), throwsFormatException);
+      expect(() => applyJsonPatch({}, [1]), throwsFormatException);
+      expect(
+        () => applyJsonPatch({}, [
+          {'path': '/a'},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'add'},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'add', 'path': '/a'},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'replace', 'path': '/a'},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'move', 'path': '/b'},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'copy', 'path': '/b'},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'upsert', 'path': '/a', 'value': 1},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'add', 'path': 'a', 'value': 1},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch({}, [
+          {'op': 'add', 'path': '/a~2', 'value': 1},
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'replace', 'path': '/b', 'value': 2},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'remove', 'path': '/b'},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {
+            'a': [1],
+          },
+          [
+            {'op': 'add', 'path': '/a/5', 'value': 2},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {
+            'a': [1],
+          },
+          [
+            {'op': 'replace', 'path': '/a/-', 'value': 2},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {
+            'a': [1],
+          },
+          [
+            {'op': 'remove', 'path': '/a/1'},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {
+            'a': [1],
+          },
+          [
+            {'op': 'add', 'path': '/a/x', 'value': 2},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'remove', 'path': ''},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {
+            'a': {'b': 1},
+          },
+          [
+            {'op': 'move', 'from': '/a', 'path': '/a/c'},
+          ],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyJsonPatch(
+          {'a': 1},
+          [
+            {'op': 'test', 'path': '/a', 'value': 2},
+          ],
+        ),
+        throwsFormatException,
+      );
     });
   });
 }

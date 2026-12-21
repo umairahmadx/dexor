@@ -121,6 +121,11 @@ import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table
 import 'package:dexor/features/image/image_hue_shift/image_hue_shift_screen.dart';
 import 'package:dexor/features/audio/wav_noise_gate/wav_noise_gate_screen.dart';
 import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_transpose/csv_transpose_screen.dart';
+import 'package:dexor/features/image/image_threshold/image_threshold_screen.dart';
+import 'package:dexor/features/audio/wav_compressor/wav_compressor_screen.dart';
+import 'package:dexor/features/security/hmac/hmac_screen.dart';
+import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1719,6 +1724,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PpiCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/csv-transpose') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvTransposeScreen(),
+      );
+    }
+
+    if (name == '/image/threshold') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageThresholdScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-compressor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavCompressorScreen(),
+      );
+    }
+
+    if (name == '/security/hmac') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HmacScreen(),
+      );
+    }
+
+    if (name == '/dev/json-patch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonPatchScreen(),
       );
     }
 

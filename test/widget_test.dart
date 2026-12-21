@@ -163,6 +163,11 @@ import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table
 import 'package:dexor/features/image/image_hue_shift/image_hue_shift_screen.dart';
 import 'package:dexor/features/audio/wav_noise_gate/wav_noise_gate_screen.dart';
 import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_transpose/csv_transpose_screen.dart';
+import 'package:dexor/features/image/image_threshold/image_threshold_screen.dart';
+import 'package:dexor/features/audio/wav_compressor/wav_compressor_screen.dart';
+import 'package:dexor/features/security/hmac/hmac_screen.dart';
+import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1834,6 +1839,53 @@ void main() {
       expect(find.text('Height (pixels)'), findsOneWidget);
       expect(find.text('Diagonal (inches)'), findsOneWidget);
       expect(find.text('Pixel density'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CSV transpose, image threshold, WAV compressor, HMAC, and JSON patch render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CsvTransposeScreen()));
+      expect(find.text('CSV Transpose'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageThresholdScreen()));
+      expect(find.text('Image Threshold'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Threshold:'), findsOneWidget);
+      expect(find.text('Invert'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Threshold'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavCompressorScreen()));
+      expect(find.text('WAV Compressor'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Threshold (dB)'), findsOneWidget);
+      expect(find.text('Ratio'), findsOneWidget);
+      expect(find.text('Attack (ms)'), findsOneWidget);
+      expect(find.text('Release (ms)'), findsOneWidget);
+      expect(find.text('Makeup gain (dB)'), findsOneWidget);
+      expect(find.text('Apply Compressor'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HmacScreen()));
+      expect(find.text('HMAC Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Message'), findsOneWidget);
+      expect(find.text('Key'), findsOneWidget);
+      expect(find.text('Algorithm'), findsOneWidget);
+      expect(find.text('Key format'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonPatchScreen()));
+      expect(find.text('JSON Patch Applier'), findsAtLeastNWidgets(1));
+      expect(find.text('Document JSON'), findsOneWidget);
+      expect(find.text('Patch JSON'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
     },
   );
 

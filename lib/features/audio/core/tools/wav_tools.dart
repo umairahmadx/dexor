@@ -1814,3 +1814,104 @@ Uint8List applyWavNoiseGate(
   );
   return _buildWav(gated, output);
 }
+
+/// Applies dynamic-range compression to a PCM or IEEE float WAV file.
+Uint8List applyWavCompressor(
+  Uint8List bytes, {
+  double thresholdDb = -20,
+  double ratio = 3,
+  double attackMs = 10,
+  double releaseMs = 200,
+  double makeupDb = 0,
+}) {
+  if (!thresholdDb.isFinite || thresholdDb < -60 || thresholdDb > 0) {
+    throw ArgumentError(
+      'Compressor threshold must be between -60 dB and 0 dB.',
+    );
+  }
+  if (!ratio.isFinite || ratio < 1 || ratio > 20) {
+    throw ArgumentError('Compression ratio must be between 1 and 20.');
+  }
+  if (!attackMs.isFinite || attackMs < 0 || attackMs > 200) {
+    throw ArgumentError('Compressor attack must be between 0 and 200 ms.');
+  }
+  if (!releaseMs.isFinite || releaseMs < 0 || releaseMs > 2000) {
+    throw ArgumentError('Compressor release must be between 0 and 2000 ms.');
+  }
+  if (!makeupDb.isFinite || makeupDb < -24 || makeupDb > 24) {
+    throw ArgumentError('Makeup gain must be between -24 and 24 dB.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Compression supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if ((ratio - 1).abs() < 1e-12 && makeupDb == 0) {
+    return Uint8List.fromList(bytes);
+  }
+  final thresholdAmplitude = math.pow(10, thresholdDb / 20).toDouble();
+  final makeupGain = math.pow(10, makeupDb / 20).toDouble();
+  final attackCoefficient = attackMs == 0
+      ? 0.0
+      : math.exp(-1 / (parsed.sampleRate * attackMs / 1000));
+  final releaseCoefficient = releaseMs == 0
+      ? 0.0
+      : math.exp(-1 / (parsed.sampleRate * releaseMs / 1000));
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final frameSamples = List<double>.filled(parsed.channels, 0);
+  var envelope = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    var peak = 0.0;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      frameSamples[channel] = sample;
+      if (sample.isFinite && sample.abs() > peak) peak = sample.abs();
+    }
+    final coefficient = peak > envelope
+        ? attackCoefficient
+        : releaseCoefficient;
+    envelope = peak + (envelope - peak) * coefficient;
+    var gain = makeupGain;
+    if (envelope > thresholdAmplitude && envelope > 0) {
+      final compressed =
+          thresholdAmplitude *
+          math.pow(envelope / thresholdAmplitude, 1 / ratio);
+      gain *= compressed / envelope;
+    }
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        frameSamples[channel] * gain,
+      );
+    }
+  }
+  final compressedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(compressedWav, output);
+}
