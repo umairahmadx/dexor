@@ -80,6 +80,11 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
+import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
+import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
+import 'package:dexor/features/developer_tools/conventional_commit/conventional_commit_screen.dart';
+import 'package:dexor/features/converters/pressure/pressure_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
 import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
 import 'package:dexor/features/image/core/tools/image_color_balance.dart';
@@ -18804,6 +18809,474 @@ nested.value = raw key
       expect(formatSpeed(1e12), '1e+12');
       expect(formatSpeed(double.nan), '');
       expect(formatSpeed(double.infinity), '');
+    });
+  });
+
+  group('Sunrise & Sunset Calculator', () {
+    test('calculates sunrise, sunset, solar noon, and day length', () {
+      final equinox = calculateSunriseSunset(
+        date: DateTime(2024, 3, 20),
+        latitude: 0,
+        longitude: 0,
+      );
+      expect(equinox.status, 'normal');
+      expect(equinox.isPolar, isFalse);
+      expect(equinox.sunriseLabel, '06:05');
+      expect(equinox.sunsetLabel, '18:11');
+      expect(equinox.solarNoonLabel, '12:08');
+      expect(equinox.dayLengthLabel, '12h 7m');
+      expect(equinox.dayLengthMinutes, closeTo(726.66, 0.1));
+
+      final nycSummer = calculateSunriseSunset(
+        date: DateTime(2024, 6, 21),
+        latitude: 40.7128,
+        longitude: -74.006,
+        timezoneOffsetHours: -4,
+      );
+      expect(nycSummer.sunriseLabel, '05:25');
+      expect(nycSummer.sunsetLabel, '20:30');
+      expect(nycSummer.solarNoonLabel, '12:58');
+      expect(nycSummer.dayLengthLabel, '15h 6m');
+
+      final shifted = calculateSunriseSunset(
+        date: DateTime(2024, 3, 20),
+        latitude: 0,
+        longitude: 0,
+        timezoneOffsetHours: 2,
+      );
+      expect(shifted.sunriseLabel, '08:05');
+      expect(shifted.sunsetLabel, '20:11');
+      expect(shifted.solarNoonLabel, '14:08');
+      expect(shifted.dayLengthLabel, '12h 7m');
+      expect(formatClockMinutes(-30), '23:30');
+      expect(formatClockMinutes(1445), '00:05');
+      expect(formatClockMinutes(1439.6), '00:00');
+      expect(formatDayLength(0), '0m');
+      expect(formatDayLength(65), '1h 5m');
+      expect(formatDayLength(1440), '24h 0m');
+    });
+
+    test('handles polar day, polar night, poles, and validation', () {
+      final northPolarDay = calculateSunriseSunset(
+        date: DateTime(2024, 6, 21),
+        latitude: 80,
+        longitude: 0,
+      );
+      expect(northPolarDay.status, 'polar-day');
+      expect(northPolarDay.isPolarDay, isTrue);
+      expect(northPolarDay.isPolarNight, isFalse);
+      expect(northPolarDay.sunriseLabel, '—');
+      expect(northPolarDay.sunsetLabel, '—');
+      expect(northPolarDay.dayLengthLabel, '24h 0m');
+      expect(northPolarDay.solarNoonLabel, '12:02');
+
+      final northPolarNight = calculateSunriseSunset(
+        date: DateTime(2024, 1, 1),
+        latitude: 80,
+        longitude: 0,
+      );
+      expect(northPolarNight.status, 'polar-night');
+      expect(northPolarNight.isPolarNight, isTrue);
+      expect(northPolarNight.dayLengthLabel, '0m');
+      expect(northPolarNight.solarNoonLabel, '12:03');
+
+      final southPolarNight = calculateSunriseSunset(
+        date: DateTime(2024, 6, 21),
+        latitude: -80,
+        longitude: 0,
+      );
+      expect(southPolarNight.status, 'polar-night');
+      final southPolarDay = calculateSunriseSunset(
+        date: DateTime(2024, 12, 21),
+        latitude: -80,
+        longitude: 0,
+      );
+      expect(southPolarDay.status, 'polar-day');
+
+      final northPoleJune = calculateSunriseSunset(
+        date: DateTime(2024, 6, 21),
+        latitude: 90,
+        longitude: 0,
+      );
+      expect(northPoleJune.status, 'polar-day');
+      final northPoleJan = calculateSunriseSunset(
+        date: DateTime(2024, 1, 1),
+        latitude: 90,
+        longitude: 0,
+      );
+      expect(northPoleJan.status, 'polar-night');
+      final southPoleJune = calculateSunriseSunset(
+        date: DateTime(2024, 6, 21),
+        latitude: -90,
+        longitude: 0,
+      );
+      expect(southPoleJune.status, 'polar-night');
+      final southPoleDec = calculateSunriseSunset(
+        date: DateTime(2024, 12, 21),
+        latitude: -90,
+        longitude: 0,
+      );
+      expect(southPoleDec.status, 'polar-day');
+
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 90.1,
+          longitude: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: -90.1,
+          longitude: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: double.nan,
+          longitude: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 0,
+          longitude: 180.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 0,
+          longitude: -180.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 0,
+          longitude: 0,
+          timezoneOffsetHours: 14.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 0,
+          longitude: 0,
+          timezoneOffsetHours: -14.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateSunriseSunset(
+          date: DateTime(2024),
+          latitude: 0,
+          longitude: 0,
+          timezoneOffsetHours: double.infinity,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Color Shades Generator', () {
+    test('generates a 50-900 tint and shade scale', () {
+      final shades = generateColorShades('#3366FF');
+      expect(shades.map((shade) => shade.step).toList(), colorShadeSteps);
+      expect(shades.map((shade) => shade.hex).toList(), [
+        '#EFF3FF',
+        '#DAE3FF',
+        '#B6C8FF',
+        '#91ACFF',
+        '#648BFF',
+        '#3366FF',
+        '#2C58DB',
+        '#2549B8',
+        '#1E3B94',
+        '#162D70',
+      ]);
+      expect(generateColorShades(' #3366ff ')[5].hex, '#3366FF');
+      expect(generateColorShades('rgb(51, 102, 255)')[5].hex, '#3366FF');
+      expect(generateColorShades('#abc')[5].hex, '#AABBCC');
+      final black = generateColorShades('#000000');
+      expect(black.first.hex, '#EBEBEB');
+      expect(black.last.hex, '#000000');
+      final white = generateColorShades('#FFFFFF');
+      expect(white.first.hex, '#FFFFFF');
+      expect(white.last.hex, '#707070');
+      expect(() => generateColorShades(''), throwsFormatException);
+      expect(() => generateColorShades('not-a-color'), throwsFormatException);
+      expect(() => generateColorShades('#12345'), throwsFormatException);
+      expect(() => generateColorShades('#GGGGGG'), throwsFormatException);
+    });
+  });
+
+  group('CSP Header Generator', () {
+    test('builds policies, upgrades, and meta tags', () {
+      const directives = {
+        'default-src': "'self'",
+        'script-src': "'self' https://cdn.example.com",
+        'style-src': "'self' 'unsafe-inline'",
+        'img-src': "'self' data:",
+      };
+      const policy =
+          "default-src 'self'; script-src 'self' https://cdn.example.com; "
+          "style-src 'self' 'unsafe-inline'; img-src 'self' data:";
+      expect(buildContentSecurityPolicy(directives), policy);
+      expect(
+        buildContentSecurityPolicy(directives, upgradeInsecureRequests: true),
+        '$policy; upgrade-insecure-requests',
+      );
+      expect(
+        buildContentSecurityPolicy({
+          'default-src': "  'self'  ",
+          'img-src': '   ',
+          'script-src': "'self'",
+        }),
+        "default-src 'self'; script-src 'self'",
+      );
+      expect(buildContentSecurityPolicy(const {}), '');
+      expect(buildContentSecurityPolicy({'default-src': '  '}), '');
+      expect(
+        buildContentSecurityPolicy(const {}, upgradeInsecureRequests: true),
+        'upgrade-insecure-requests',
+      );
+      expect(
+        buildCspMetaTag(policy),
+        '<meta http-equiv="Content-Security-Policy" content="$policy">',
+      );
+      expect(buildCspMetaTag('   '), '');
+      expect(
+        buildCspMetaTag('default-src "self"'),
+        '<meta http-equiv="Content-Security-Policy" '
+        'content="default-src &quot;self&quot;">',
+      );
+      expect(
+        () => buildContentSecurityPolicy({'Bad Name': "'self'"}),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildContentSecurityPolicy({'default_src': "'self'"}),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildContentSecurityPolicy({'': "'self'"}),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildContentSecurityPolicy({
+          'default-src': "'self'\nscript-src 'unsafe-eval'",
+        }),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildContentSecurityPolicy({'default-src': 'a\rb'}),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Conventional Commit Builder', () {
+    test('formats headers, bodies, footers, and breaking changes', () {
+      expect(conventionalCommitTypes.length, 11);
+      expect(
+        buildConventionalCommit(
+          type: 'feat',
+          scope: 'ui',
+          description: 'add button',
+        ),
+        'feat(ui): add button',
+      );
+      expect(
+        buildConventionalCommit(type: 'fix', description: 'crash on start'),
+        'fix: crash on start',
+      );
+      expect(
+        buildConventionalCommit(
+          type: 'feat',
+          scope: 'api',
+          description: 'remove endpoint',
+          body: 'Drop legacy route.',
+          footer: 'Refs: #12',
+          breakingChange: true,
+          breakingDescription: 'Endpoint removed',
+        ),
+        'feat(api)!: remove endpoint\n\n'
+        'Drop legacy route.\n\n'
+        'BREAKING CHANGE: Endpoint removed\n'
+        'Refs: #12',
+      );
+      expect(
+        buildConventionalCommit(
+          type: 'FEAT',
+          scope: '  ui  ',
+          description: '  add  ',
+          body: '  ',
+          footer: '  ',
+        ),
+        'feat(ui): add',
+      );
+      expect(
+        buildConventionalCommit(
+          type: 'refactor',
+          description: 'change internals',
+          breakingChange: true,
+        ),
+        'refactor!: change internals\n\n'
+        'BREAKING CHANGE: change internals',
+      );
+      expect(
+        buildConventionalCommit(
+          type: 'docs',
+          description: 'update guide',
+          footer: 'Refs: #1',
+        ),
+        'docs: update guide\n\nRefs: #1',
+      );
+      expect(
+        () => buildConventionalCommit(type: 'wip', description: 'test'),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildConventionalCommit(type: 'feat', description: '   '),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildConventionalCommit(type: 'feat', description: 'a\nb'),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildConventionalCommit(
+          type: 'feat',
+          scope: 'my scope',
+          description: 'test',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildConventionalCommit(
+          type: 'feat',
+          scope: '(x)',
+          description: 'test',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildConventionalCommit(
+          type: 'feat',
+          scope: 'a\nb',
+          description: 'test',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Pressure Converter', () {
+    test('converts SI, metric, and imperial pressure units', () {
+      expect(pressureConversionUnits.length, 10);
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'pa'),
+        closeTo(101325, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'kpa'),
+        closeTo(101.325, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'bar'),
+        closeTo(1.01325, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'mbar'),
+        closeTo(1013.25, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'psi'),
+        closeTo(14.6959487755, 1e-6),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'torr'),
+        closeTo(760, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'mmhg'),
+        closeTo(759.9998917256, 1e-6),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'inhg'),
+        closeTo(29.9212524019, 1e-6),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'bar', toUnitId: 'kpa'),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'bar', toUnitId: 'psi'),
+        closeTo(14.503773773, 1e-6),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'psi', toUnitId: 'pa'),
+        closeTo(6894.757293168, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'mpa', toUnitId: 'bar'),
+        closeTo(10, 1e-9),
+      );
+      expect(
+        convertPressure(value: 1, fromUnitId: 'torr', toUnitId: 'pa'),
+        closeTo(133.322368421, 1e-6),
+      );
+      expect(convertPressure(value: 0, fromUnitId: 'atm', toUnitId: 'psi'), 0);
+      expect(
+        () => convertPressure(value: -1, fromUnitId: 'atm', toUnitId: 'pa'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPressure(
+          value: double.nan,
+          fromUnitId: 'atm',
+          toUnitId: 'pa',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPressure(
+          value: double.infinity,
+          fromUnitId: 'atm',
+          toUnitId: 'pa',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPressure(value: 1, fromUnitId: 'nope', toUnitId: 'pa'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPressure(value: 1, fromUnitId: 'atm', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats pressure values', () {
+      expect(formatPressure(0), '0');
+      expect(formatPressure(1), '1');
+      expect(formatPressure(1.5), '1.5');
+      expect(formatPressure(123.456789), '123.4568');
+      expect(formatPressure(1e-5), '1e-5');
+      expect(formatPressure(1 / 1e9), '1e-9');
+      expect(formatPressure(1e12), '1e+12');
+      expect(formatPressure(double.nan), '');
+      expect(formatPressure(double.infinity), '');
     });
   });
 }

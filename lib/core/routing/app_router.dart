@@ -222,6 +222,11 @@ import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
+import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
+import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
+import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
+import 'package:dexor/features/developer_tools/conventional_commit/conventional_commit_screen.dart';
+import 'package:dexor/features/converters/pressure/pressure_screen.dart';
 import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
 import 'package:dexor/features/image/image_color_balance/image_color_balance_screen.dart';
 import 'package:dexor/features/audio/wav_phaser/wav_phaser_screen.dart';
@@ -2253,6 +2258,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SpeedScreen(),
+      );
+    }
+
+    if (name == '/datetime/sunrise-sunset') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SunriseSunsetScreen(),
+      );
+    }
+
+    if (name == '/colors/shades') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorShadesScreen(),
+      );
+    }
+
+    if (name == '/security/csp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CspHeaderScreen(),
+      );
+    }
+
+    if (name == '/developer/conventional-commit') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ConventionalCommitScreen(),
+      );
+    }
+
+    if (name == '/converters/pressure') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PressureScreen(),
       );
     }
 

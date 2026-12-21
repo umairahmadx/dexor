@@ -173,6 +173,11 @@ import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_scr
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
+import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
+import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
+import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
+import 'package:dexor/features/developer_tools/conventional_commit/conventional_commit_screen.dart';
+import 'package:dexor/features/converters/pressure/pressure_screen.dart';
 import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
 import 'package:dexor/features/image/image_color_balance/image_color_balance_screen.dart';
 import 'package:dexor/features/audio/wav_phaser/wav_phaser_screen.dart';
@@ -2757,6 +2762,92 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent speed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Sunrise, color shades, CSP, commit builder, and pressure screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SunriseSunsetScreen()));
+      expect(find.text('Sunrise & Sunset Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Latitude'), findsOneWidget);
+      expect(find.text('Longitude'), findsOneWidget);
+      expect(find.text('Timezone offset (hours)'), findsOneWidget);
+      expect(find.text('Change date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Solar times'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Solar times'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ColorShadesScreen()));
+      expect(find.text('Color Shades Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Base color'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shades and tints'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shades and tints'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CspHeaderScreen()));
+      expect(find.text('CSP Header Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('default-src'), findsOneWidget);
+      expect(find.text('script-src'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Upgrade insecure requests'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Upgrade insecure requests'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Content-Security-Policy'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Content-Security-Policy'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Meta tag'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Meta tag'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ConventionalCommitScreen()),
+      );
+      expect(find.text('Conventional Commit Builder'), findsAtLeastNWidgets(1));
+      expect(find.text('Commit type'), findsOneWidget);
+      expect(find.text('Scope (optional)'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Breaking change'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Breaking change'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Commit message'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Commit message'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PressureScreen()));
+      expect(find.text('Pressure Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent pressure'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent pressure'), findsOneWidget);
     },
   );
 
