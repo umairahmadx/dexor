@@ -2877,3 +2877,104 @@ Uint8List applyWavVocalRemover(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies a four-stage modulated allpass phaser effect to WAV audio.
+Uint8List applyWavPhaser(
+  Uint8List bytes, {
+  double rateHz = 0.5,
+  double depth = 0.8,
+  double mix = 0.5,
+  double feedback = 0.4,
+}) {
+  if (!rateHz.isFinite || rateHz < 0.05 || rateHz > 10) {
+    throw ArgumentError('Phaser rate must be between 0.05 and 10 Hz.');
+  }
+  if (!depth.isFinite || depth < 0 || depth > 1) {
+    throw ArgumentError('Phaser depth must be between 0 and 1.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Phaser mix must be between 0 and 1.');
+  }
+  if (!feedback.isFinite || feedback < 0 || feedback > 0.9) {
+    throw ArgumentError('Phaser feedback must be between 0 and 0.9.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Phaser supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  const stageCount = 4;
+  final previousInputs = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(stageCount, 0),
+  ];
+  final previousOutputs = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(stageCount, 0),
+  ];
+  final feedbackState = List<double>.filled(parsed.channels, 0);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final phaseStep = rateHz / parsed.sampleRate;
+  var lfoPhase = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final lfo = 0.5 - 0.5 * math.cos(2 * math.pi * lfoPhase);
+    var frequency = 1000.0 * math.pow(2.5, (lfo - 0.5) * 2 * depth).toDouble();
+    final maxFrequency = parsed.sampleRate * 0.45;
+    if (frequency > maxFrequency) frequency = maxFrequency;
+    if (frequency < 1) frequency = 1;
+    final tangent = math.tan(math.pi * frequency / parsed.sampleRate);
+    final coefficient = (1 - tangent) / (1 + tangent);
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final input = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      var stageInput = input + feedbackState[channel] * feedback;
+      for (var stage = 0; stage < stageCount; stage++) {
+        final stageOutput =
+            coefficient * stageInput +
+            previousInputs[channel][stage] -
+            coefficient * previousOutputs[channel][stage];
+        previousInputs[channel][stage] = stageInput;
+        previousOutputs[channel][stage] = stageOutput;
+        stageInput = stageOutput;
+      }
+      final wet = stageInput;
+      feedbackState[channel] = wet;
+      final blended = input * (1 - mix) + wet * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        blended,
+      );
+    }
+    lfoPhase = (lfoPhase + phaseStep) % 1.0;
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

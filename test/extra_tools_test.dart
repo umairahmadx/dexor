@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
+import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
+import 'package:dexor/features/image/core/tools/image_color_balance.dart';
+import 'package:dexor/features/converters/speed/speed_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
 import 'package:dexor/features/image/core/tools/image_invert.dart';
@@ -9409,6 +9413,150 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('applies modulated allpass phaser to WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final silence = buildWav(
+        sampleRate: 44100,
+        data: encode16(List<int>.filled(2000, 0)),
+      );
+      final silenceCopy = applyWavPhaser(silence, mix: 0);
+      expect(silenceCopy, orderedEquals(silence));
+      expect(identical(silenceCopy, silence), isFalse);
+      final silentOutput = decode16(applyWavPhaser(silence));
+      expect(silentOutput.every((sample) => sample == 0), isTrue);
+
+      final impulse = List<int>.filled(2000, 0)..[0] = 20000;
+      final impulseWav = buildWav(sampleRate: 44100, data: encode16(impulse));
+      final phasedWav = applyWavPhaser(impulseWav);
+      expect(inspectWav(phasedWav).formatLabel, '16-bit PCM');
+      final phased = decode16(phasedWav);
+      expect(phased.length, 2000);
+      expect(phased.any((sample) => sample != 0), isTrue);
+      expect(phased.sublist(1).any((sample) => sample != 0), isTrue);
+      expect(phased.every((sample) => sample.abs() <= 32767), isTrue);
+
+      final fixed = applyWavPhaser(
+        impulseWav,
+        rateHz: 0.5,
+        depth: 0,
+        mix: 1,
+        feedback: 0,
+      );
+      final swept = applyWavPhaser(
+        impulseWav,
+        rateHz: 2,
+        depth: 1,
+        mix: 1,
+        feedback: 0,
+      );
+      expect(decode16(fixed), isNot(equals(decode16(swept))));
+
+      final stereoData = <int>[];
+      for (var frame = 0; frame < 500; frame++) {
+        final left = frame == 0 ? 20000 : 0;
+        stereoData.addAll([left & 0xFF, (left >> 8) & 0xFF, 0, 0]);
+      }
+      final stereoWet = applyWavPhaser(
+        buildWav(sampleRate: 44100, channels: 2, data: stereoData),
+      );
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoWet.sublist(44)),
+      );
+      var leftNonZero = false;
+      for (var frame = 0; frame < 500; frame++) {
+        final offset = frame * 4;
+        expect(stereoView.getInt16(offset + 2, Endian.little), 0);
+        if (stereoView.getInt16(offset, Endian.little) != 0) {
+          leftNonZero = true;
+        }
+      }
+      expect(leftNonZero, isTrue);
+
+      List<int> encodeFloat32(List<double> samples) {
+        final data = ByteData(samples.length * 4);
+        for (var i = 0; i < samples.length; i++) {
+          data.setFloat32(i * 4, samples[i], Endian.little);
+        }
+        return data.buffer.asUint8List();
+      }
+
+      final floatImpulse = List<double>.filled(300, 0)..[0] = 0.8;
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: encodeFloat32(floatImpulse),
+      );
+      final floatWet = applyWavPhaser(floatWav);
+      expect(inspectWav(floatWet).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatWet.sublist(44)),
+      );
+      var floatTail = false;
+      for (var frame = 0; frame < 300; frame++) {
+        final value = floatView.getFloat32(frame * 4, Endian.little);
+        expect(value.isFinite, isTrue);
+        if (frame > 0 && value.abs() > 1e-6) floatTail = true;
+      }
+      expect(floatTail, isTrue);
+
+      expect(() => applyWavPhaser(silence, rateHz: 0.01), throwsArgumentError);
+      expect(() => applyWavPhaser(silence, rateHz: 10.1), throwsArgumentError);
+      expect(
+        () => applyWavPhaser(silence, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavPhaser(silence, depth: -0.1), throwsArgumentError);
+      expect(() => applyWavPhaser(silence, depth: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavPhaser(silence, depth: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavPhaser(silence, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavPhaser(silence, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavPhaser(silence, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(silence, feedback: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(silence, feedback: 0.95),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(silence, feedback: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavPhaser(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaser(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -18390,6 +18538,272 @@ nested.value = raw key
         () => srtToVtt('1\n00:00:01,000 --> 00:00:02,000\nx\n\nplain'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('CSS Box Shadow Generator', () {
+    test('builds box-shadow CSS with inset and formatting options', () {
+      expect(
+        buildBoxShadowCss(const BoxShadowSpec()),
+        '0px 4px 12px 0px rgba(0, 0, 0, 0.25)',
+      );
+      expect(
+        buildBoxShadowCss(
+          const BoxShadowSpec(
+            offsetX: 2,
+            offsetY: -4,
+            blurRadius: 8.5,
+            spreadRadius: 1,
+            color: 'rgba(0, 0, 0, 0.5)',
+            inset: true,
+          ),
+        ),
+        'inset 2px -4px 8.5px 1px rgba(0, 0, 0, 0.5)',
+      );
+      expect(
+        buildBoxShadowCss(
+          const BoxShadowSpec(
+            offsetX: -0.0,
+            offsetY: 0,
+            blurRadius: 0,
+            spreadRadius: -2,
+            color: '  #000  ',
+          ),
+        ),
+        '0px 0px 0px -2px #000',
+      );
+      expect(
+        buildBoxShadowCss(const BoxShadowSpec(offsetX: 1.234, color: '#fff')),
+        '1.23px 4px 12px 0px #fff',
+      );
+      expect(
+        () => buildBoxShadowCss(const BoxShadowSpec(blurRadius: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBoxShadowCss(const BoxShadowSpec(offsetX: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBoxShadowCss(const BoxShadowSpec(offsetY: double.infinity)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBoxShadowCss(const BoxShadowSpec(spreadRadius: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBoxShadowCss(const BoxShadowSpec(color: '   ')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Summarizer', () {
+    test('splits sentences across punctuation, abbreviations, and lines', () {
+      expect(splitTextSentences('Hello world. How are you? Great!\nNew line'), [
+        'Hello world.',
+        'How are you?',
+        'Great!',
+        'New line',
+      ]);
+      expect(splitTextSentences('Dr. Smith went home. He slept.'), [
+        'Dr. Smith went home.',
+        'He slept.',
+      ]);
+      expect(splitTextSentences('  Spaced   out.  '), ['Spaced out.']);
+      expect(splitTextSentences(''), isEmpty);
+    });
+
+    test('selects high-frequency sentences in original order', () {
+      const text =
+          'Cats are popular pets that live in many homes around the world. '
+          'Quantum computing uses qubits for complex calculations. '
+          'Cats chase mice and enjoy sleeping in sunny spots. '
+          'Bananas grow in tropical climates and are a common snack. '
+          'Quantum algorithms use qubits and quantum gates for complex tasks.';
+      const expectedTwo =
+          'Quantum computing uses qubits for complex calculations. '
+          'Quantum algorithms use qubits and quantum gates for complex tasks.';
+      expect(summarizeText(text, maxSentences: 2), expectedTwo);
+      expect(
+        summarizeText(text, maxSentences: 1),
+        'Quantum algorithms use qubits and quantum gates for complex tasks.',
+      );
+      expect(
+        summarizeText('Hello world. This is a test.', maxSentences: 3),
+        'Hello world. This is a test.',
+      );
+      expect(summarizeText('One. Two. Three.', maxSentences: 2), 'One. Two.');
+      expect(
+        summarizeText('The and or. A an the.', maxSentences: 1),
+        'The and or.',
+      );
+      expect(summarizeText(''), '');
+      expect(summarizeText('   '), '');
+      expect(
+        () => summarizeText('Some text.', maxSentences: 0),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Color Balance', () {
+    test('shifts RGB gains and clamps values while preserving alpha', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 100, 100, 100, 128);
+      source.setPixelRgba(1, 0, 200, 200, 200, 255);
+      final balanced = ImageColorBalance.apply(
+        source,
+        red: 50,
+        green: -50,
+        blue: -100,
+      );
+      final first = balanced.getPixel(0, 0);
+      expect(first.r, 150);
+      expect(first.g, 50);
+      expect(first.b, 0);
+      expect(first.a, 128);
+      final second = balanced.getPixel(1, 0);
+      expect(second.r, 255);
+      expect(second.g, 100);
+      expect(second.b, 0);
+      expect(second.a, 255);
+      expect(source.getPixel(0, 0).r, 100);
+
+      final neutral = ImageColorBalance.apply(source);
+      expect(neutral.getPixel(0, 0).r, 100);
+      expect(neutral.getPixel(0, 0).a, 128);
+    });
+
+    test('encodes balanced images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 100, 100, 100, 255);
+        }
+      }
+      final png = Uint8List.fromList(img.encodePng(source));
+      final balancedPng = ImageColorBalance.applyBytes(png, red: 20);
+      final decoded = img.decodePng(balancedPng);
+      expect(decoded, isNotNull);
+      expect(decoded!.getPixel(0, 0).r, 120);
+      expect(decoded.getPixel(0, 0).g, 100);
+      final jpg = ImageColorBalance.applyBytes(
+        png,
+        blue: 10,
+        outputFormat: 'jpeg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageColorBalance.applyBytes(png, red: -101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(png, green: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(png, blue: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(png, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(png, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(png, jpegQuality: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorBalance.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Speed Converter', () {
+    test('converts metric, imperial, nautical, and Mach speeds', () {
+      expect(speedConversionUnits.length, 6);
+      expect(
+        convertSpeed(value: 100, fromUnitId: 'kmh', toUnitId: 'mps'),
+        closeTo(27.7777777778, 1e-6),
+      );
+      expect(
+        convertSpeed(value: 100, fromUnitId: 'kmh', toUnitId: 'mph'),
+        closeTo(62.137119, 1e-4),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mph', toUnitId: 'kmh'),
+        closeTo(1.609344, 1e-6),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mps', toUnitId: 'kmh'),
+        closeTo(3.6, 1e-9),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mps', toUnitId: 'fts'),
+        closeTo(3.280839895, 1e-6),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'knots', toUnitId: 'kmh'),
+        closeTo(1.852, 1e-9),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mps', toUnitId: 'knots'),
+        closeTo(1.943844492, 1e-6),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mach', toUnitId: 'mps'),
+        closeTo(340.29, 1e-9),
+      );
+      expect(
+        convertSpeed(value: 1, fromUnitId: 'mach', toUnitId: 'kmh'),
+        closeTo(1225.044, 1e-6),
+      );
+      expect(convertSpeed(value: 0, fromUnitId: 'mps', toUnitId: 'mach'), 0);
+      expect(
+        () => convertSpeed(value: -1, fromUnitId: 'kmh', toUnitId: 'mps'),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            convertSpeed(value: double.nan, fromUnitId: 'kmh', toUnitId: 'mps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertSpeed(
+          value: double.infinity,
+          fromUnitId: 'kmh',
+          toUnitId: 'mps',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertSpeed(value: 1, fromUnitId: 'nope', toUnitId: 'mps'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertSpeed(value: 1, fromUnitId: 'kmh', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats speed values', () {
+      expect(formatSpeed(0), '0');
+      expect(formatSpeed(1), '1');
+      expect(formatSpeed(1.5), '1.5');
+      expect(formatSpeed(123.456789), '123.4568');
+      expect(formatSpeed(1e-5), '1e-5');
+      expect(formatSpeed(1 / 1e9), '1e-9');
+      expect(formatSpeed(1e12), '1e+12');
+      expect(formatSpeed(double.nan), '');
+      expect(formatSpeed(double.infinity), '');
     });
   });
 }

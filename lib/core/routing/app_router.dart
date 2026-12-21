@@ -221,6 +221,11 @@ import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
+import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
+import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
+import 'package:dexor/features/image/image_color_balance/image_color_balance_screen.dart';
+import 'package:dexor/features/audio/wav_phaser/wav_phaser_screen.dart';
+import 'package:dexor/features/converters/speed/speed_screen.dart';
 import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
 import 'package:dexor/features/image/image_invert/image_invert_screen.dart';
 import 'package:dexor/features/audio/wav_vocal_remover/wav_vocal_remover_screen.dart';
@@ -2213,6 +2218,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const DataSizeScreen(),
+      );
+    }
+
+    if (name == '/developer/box-shadow') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BoxShadowScreen(),
+      );
+    }
+
+    if (name == '/text/summarizer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextSummarizerScreen(),
+      );
+    }
+
+    if (name == '/image/color-balance') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageColorBalanceScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-phaser') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavPhaserScreen(),
+      );
+    }
+
+    if (name == '/converters/speed') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SpeedScreen(),
       );
     }
 

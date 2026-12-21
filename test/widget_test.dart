@@ -172,6 +172,11 @@ import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.d
 import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
+import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
+import 'package:dexor/features/text_data/text_summarizer/text_summarizer_screen.dart';
+import 'package:dexor/features/image/image_color_balance/image_color_balance_screen.dart';
+import 'package:dexor/features/audio/wav_phaser/wav_phaser_screen.dart';
+import 'package:dexor/features/converters/speed/speed_screen.dart';
 import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
 import 'package:dexor/features/image/image_invert/image_invert_screen.dart';
 import 'package:dexor/features/audio/wav_vocal_remover/wav_vocal_remover_screen.dart';
@@ -2678,6 +2683,80 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent data size'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Box shadow, summarizer, color balance, phaser, and speed screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: BoxShadowScreen()));
+      expect(find.text('CSS Box Shadow Generator'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Horizontal offset:'), findsOneWidget);
+      expect(find.textContaining('Blur radius:'), findsOneWidget);
+      expect(find.text('Shadow color'), findsOneWidget);
+      expect(find.text('Inset shadow'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CSS box-shadow'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CSS box-shadow'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextSummarizerScreen()));
+      expect(find.text('Text Summarizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Source text'), findsOneWidget);
+      expect(find.textContaining('Max sentences:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Summary'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Summary'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageColorBalanceScreen()),
+      );
+      expect(find.text('Image Color Balance'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Red:'), findsOneWidget);
+      expect(find.textContaining('Green:'), findsOneWidget);
+      expect(find.textContaining('Blue:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Color Balance'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Color Balance'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavPhaserScreen()));
+      expect(find.text('WAV Phaser'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Rate:'), findsOneWidget);
+      expect(find.textContaining('Depth:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      expect(find.textContaining('Feedback:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Phaser'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Phaser'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SpeedScreen()));
+      expect(find.text('Speed Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent speed'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent speed'), findsOneWidget);
     },
   );
 
