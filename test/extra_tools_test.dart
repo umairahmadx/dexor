@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/text_data/text_cleaner/text_cleaner_screen.dart';
+import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
+import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
+import 'package:dexor/features/image/core/tools/image_noise.dart';
 import 'package:dexor/features/converters/fuel_economy/fuel_economy_screen.dart';
 import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.dart';
 import 'package:dexor/features/image/core/tools/image_dither.dart';
@@ -8229,6 +8233,139 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('applies ring modulation to PCM and float WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final input = buildWav(
+        sampleRate: 800,
+        data: encode16(List<int>.filled(8, 16384)),
+      );
+      final modulated = applyWavRingModulator(input, frequencyHz: 100);
+      final info = inspectWav(modulated);
+      expect(info.audioFormat, 1);
+      expect(info.sampleRate, 800);
+      expect(info.frameCount, 8);
+      expect(decode16(modulated), [
+        0,
+        11585,
+        16384,
+        11585,
+        0,
+        -11585,
+        -16384,
+        -11585,
+      ]);
+
+      final dry = applyWavRingModulator(input, frequencyHz: 100, mix: 0);
+      expect(dry, input);
+      expect(identical(dry, input), isFalse);
+
+      final halfMix = applyWavRingModulator(input, frequencyHz: 100, mix: 0.5);
+      final halfSamples = decode16(halfMix);
+      expect(halfSamples[0], closeTo(8192, 2));
+      expect(halfSamples[2], closeTo(16384, 2));
+      expect(halfSamples[4], closeTo(8192, 2));
+
+      final stereoInput = buildWav(
+        sampleRate: 800,
+        channels: 2,
+        data: encode16(const [
+          16384,
+          -16384,
+          16384,
+          -16384,
+          16384,
+          -16384,
+          16384,
+          -16384,
+        ]),
+      );
+      final stereo = applyWavRingModulator(stereoInput, frequencyHz: 100);
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[0], closeTo(0, 2));
+      expect(stereoSamples[1], closeTo(0, 2));
+      expect(stereoSamples[2], closeTo(11585, 2));
+      expect(stereoSamples[3], closeTo(-11585, 2));
+      expect(stereoSamples[4], closeTo(16384, 2));
+      expect(stereoSamples[5], closeTo(-16384, 2));
+
+      final floatData = ByteData(16);
+      for (var i = 0; i < 4; i++) {
+        floatData.setFloat32(i * 4, 0.5, Endian.little);
+      }
+      final floatInput = buildWav(
+        sampleRate: 800,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavRingModulator(floatInput, frequencyHz: 100);
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0, 1e-5));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.35355339, 1e-5));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(0.5, 1e-5));
+
+      expect(
+        () => applyWavRingModulator(input, frequencyHz: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(input, frequencyHz: -10),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(input, frequencyHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(input, frequencyHz: 400),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(input, frequencyHz: 500),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(input, mix: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => applyWavRingModulator(input, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavRingModulator(input, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavRingModulator(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavRingModulator(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -14341,6 +14478,289 @@ nested.value = raw key
 
       expect(() => wrapText('abc', width: 0), throwsArgumentError);
       expect(() => wrapText('abc', width: 1001), throwsArgumentError);
+    });
+  });
+
+  group('Text Cleaner', () {
+    test('cleans whitespace, blank lines, and line endings', () {
+      expect(cleanText(''), '');
+      expect(
+        cleanText('  Hello   world  \n\n\n  Next\t\tline  \n'),
+        'Hello world\n\nNext line\n',
+      );
+      expect(cleanText('  a   b  ', trimLines: false), ' a b ');
+      expect(cleanText('  a   b  ', collapseSpaces: false), 'a   b');
+      expect(cleanText('a\n\n\nb', removeEmptyLines: true), 'a\nb');
+      expect(cleanText('a\n\n\nb', collapseBlankLines: false), 'a\n\n\nb');
+      expect(cleanText('a\n\nb\n\nc'), 'a\n\nb\n\nc');
+      expect(cleanText('a\n\n\nb\n\n\nc'), 'a\n\nb\n\nc');
+      expect(cleanText('a\r\nb\rc'), 'a\nb\nc');
+      expect(cleanText('a\t\tb'), 'a b');
+      expect(cleanText('  \n\t\n'), '');
+      expect(
+        cleanText('a\r\nb\rc', trimLines: false, collapseSpaces: false),
+        'a\nb\nc',
+      );
+    });
+  });
+
+  group('APCA Contrast Calculator', () {
+    test('computes APCA lightness contrast and guidance', () {
+      const black = ColorValue(0, 0, 0);
+      const white = ColorValue(255, 255, 255);
+      expect(apcaLuminance(white), closeTo(1.0, 1e-6));
+      expect(apcaContrast(black, white), closeTo(106.040673, 1e-5));
+      expect(apcaContrast(white, black), closeTo(-107.884733, 1e-5));
+      expect(
+        apcaContrast(const ColorValue(119, 119, 119), white),
+        closeTo(71.111103, 1e-5),
+      );
+      expect(
+        apcaContrast(const ColorValue(128, 128, 128), white),
+        closeTo(66.896103, 1e-5),
+      );
+      expect(
+        apcaContrast(white, const ColorValue(128, 128, 128)),
+        closeTo(-72.399994, 1e-5),
+      );
+      expect(
+        apcaContrast(const ColorValue(255, 0, 0), white),
+        closeTo(64.126215, 1e-5),
+      );
+      expect(
+        apcaContrast(black, const ColorValue(255, 0, 0)),
+        closeTo(39.95039, 1e-5),
+      );
+      expect(
+        apcaContrast(const ColorValue(238, 238, 238), white),
+        closeTo(7.567425, 1e-5),
+      );
+      expect(apcaContrast(white, white), 0);
+      expect(apcaContrast(black, black), 0);
+
+      expect(describeApca(0), 'Insufficient for readable text');
+      expect(describeApca(-10), 'Insufficient for readable text');
+      expect(describeApca(20), 'Spot-readable / non-text elements');
+      expect(describeApca(40), 'Headline or large bold text');
+      expect(describeApca(50), 'Large text or bold body text');
+      expect(describeApca(65), 'Body text minimum');
+      expect(describeApca(-80), 'Body text preferred');
+      expect(describeApca(95), 'Very high contrast');
+
+      expect(
+        () => apcaLuminance(const ColorValue(-1, 0, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => apcaLuminance(const ColorValue(0, 256, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => apcaContrast(black, const ColorValue(0, 0, 300)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Julian Date Converter', () {
+    test('converts between Gregorian dates and Julian Day numbers', () {
+      expect(gregorianToJulianDayNumber(2000, 1, 1), 2451545);
+      expect(gregorianToJulianDayNumber(1970, 1, 1), 2440588);
+      expect(gregorianToJulianDayNumber(1858, 11, 17), 2400001);
+      expect(julianDayFromDateTime(DateTime.utc(2000, 1, 1, 12)), 2451545.0);
+      expect(julianDayFromDateTime(DateTime.utc(2000, 1, 1)), 2451544.5);
+      expect(julianDayFromDateTime(DateTime.utc(1970, 1, 1)), 2440587.5);
+      expect(julianDayFromDateTime(DateTime.utc(1858, 11, 17)), 2400000.5);
+      expect(
+        modifiedJulianDay(julianDayFromDateTime(DateTime.utc(1858, 11, 17))),
+        closeTo(0, 1e-9),
+      );
+      expect(julianDayFromDateTime(DateTime(2000, 1, 1, 12)), 2451545.0);
+
+      final epoch = julianDayToDateTime(2451545.0);
+      expect(epoch.year, 2000);
+      expect(epoch.month, 1);
+      expect(epoch.day, 1);
+      expect(epoch.hour, 12);
+      expect(epoch.minute, 0);
+      expect(epoch.second, 0);
+      final midnight = julianDayToDateTime(2451544.5);
+      expect(midnight.year, 2000);
+      expect(midnight.month, 1);
+      expect(midnight.day, 1);
+      expect(midnight.hour, 0);
+      final mjdEpoch = julianDayToDateTime(2400000.5);
+      expect(mjdEpoch.year, 1858);
+      expect(mjdEpoch.month, 11);
+      expect(mjdEpoch.day, 17);
+
+      for (final date in [
+        DateTime.utc(2000, 1, 1, 12, 0, 0, 500),
+        DateTime.utc(2024, 2, 29, 15, 30, 45, 250),
+        DateTime.utc(1970, 1, 1),
+        DateTime.utc(1999, 12, 31, 23, 59, 59),
+      ]) {
+        final back = julianDayToDateTime(julianDayFromDateTime(date));
+        expect(back.year, date.year);
+        expect(back.month, date.month);
+        expect(back.day, date.day);
+        expect(back.hour, date.hour);
+        expect(back.minute, date.minute);
+        expect(back.second, date.second);
+        expect(back.millisecond, date.millisecond);
+      }
+
+      expect(() => gregorianToJulianDayNumber(2000, 0, 1), throwsArgumentError);
+      expect(
+        () => gregorianToJulianDayNumber(2000, 13, 1),
+        throwsArgumentError,
+      );
+      expect(() => gregorianToJulianDayNumber(2000, 1, 0), throwsArgumentError);
+      expect(
+        () => gregorianToJulianDayNumber(2000, 2, 30),
+        throwsArgumentError,
+      );
+      expect(
+        () => gregorianToJulianDayNumber(2023, 2, 29),
+        throwsArgumentError,
+      );
+      expect(() => julianDayToDateTime(double.nan), throwsArgumentError);
+      expect(() => julianDayToDateTime(double.infinity), throwsArgumentError);
+      expect(() => julianDayToDateTime(-1), throwsArgumentError);
+      expect(() => julianDayToDateTime(1e9), throwsArgumentError);
+      expect(() => modifiedJulianDay(double.nan), throwsArgumentError);
+    });
+  });
+
+  group('Image Noise', () {
+    test('adds deterministic Gaussian and salt-and-pepper noise', () {
+      final source = img.Image(width: 16, height: 16, numChannels: 4);
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          source.setPixelRgba(x, y, 128, 128, 128, 200);
+        }
+      }
+      final zero = ImageNoise.apply(source, strength: 0);
+      expect(zero.getPixel(0, 0).r, 128);
+      expect(zero.getPixel(15, 15).b, 128);
+      expect(zero.getPixel(5, 5).a, 200);
+      final zeroPepper = ImageNoise.apply(
+        source,
+        mode: NoiseMode.saltPepper,
+        strength: 0,
+      );
+      expect(zeroPepper.getPixel(7, 7).r, 128);
+
+      final first = ImageNoise.apply(source, strength: 0.3, seed: 7);
+      final second = ImageNoise.apply(source, strength: 0.3, seed: 7);
+      final other = ImageNoise.apply(source, strength: 0.3, seed: 8);
+      var differsFromSource = false;
+      var differsAcrossSeeds = false;
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          final a = first.getPixel(x, y);
+          final b = second.getPixel(x, y);
+          final c = other.getPixel(x, y);
+          expect(a.r, b.r);
+          expect(a.g, b.g);
+          expect(a.b, b.b);
+          expect(a.a, 200);
+          expect(a.r, a.g);
+          expect(a.g, a.b);
+          if (a.r != 128) differsFromSource = true;
+          if (a.r != c.r) differsAcrossSeeds = true;
+        }
+      }
+      expect(differsFromSource, isTrue);
+      expect(differsAcrossSeeds, isTrue);
+      expect(source.getPixel(0, 0).r, 128);
+      expect(source.getPixel(0, 0).a, 200);
+
+      final colorNoise = ImageNoise.apply(
+        source,
+        strength: 0.5,
+        monochrome: false,
+        seed: 3,
+      );
+      var hasColorVariation = false;
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          final pixel = colorNoise.getPixel(x, y);
+          if (pixel.r != pixel.g || pixel.g != pixel.b) {
+            hasColorVariation = true;
+          }
+        }
+      }
+      expect(hasColorVariation, isTrue);
+
+      final pepper = ImageNoise.apply(
+        source,
+        mode: NoiseMode.saltPepper,
+        strength: 1,
+        seed: 5,
+      );
+      final values = <int>{};
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          final pixel = pepper.getPixel(x, y);
+          expect(pixel.r, pixel.g);
+          expect(pixel.g, pixel.b);
+          expect(pixel.r == 0 || pixel.r == 255, isTrue);
+          expect(pixel.a, 200);
+          values.add(pixel.r.toInt());
+        }
+      }
+      expect(values, {0, 255});
+
+      expect(
+        () => ImageNoise.apply(source, strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageNoise.apply(source, strength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageNoise.apply(source, strength: double.nan),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageNoise.applyBytes(pngBytes, seed: 2);
+      expect(img.decodePng(png)!.width, 16);
+      final jpg = ImageNoise.applyBytes(
+        pngBytes,
+        mode: NoiseMode.saltPepper,
+        strength: 0.2,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 16);
+      expect(
+        () => ImageNoise.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageNoise.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageNoise.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageNoise.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageNoise.applyBytes(Uint8List(0)), throwsFormatException);
     });
   });
 }

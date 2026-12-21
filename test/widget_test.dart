@@ -137,6 +137,11 @@ import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.d
 import 'package:dexor/features/image/image_dither/image_dither_screen.dart';
 import 'package:dexor/features/audio/wav_bitcrusher/wav_bitcrusher_screen.dart';
 import 'package:dexor/features/text_data/text_wrapper/text_wrapper_screen.dart';
+import 'package:dexor/features/text_data/text_cleaner/text_cleaner_screen.dart';
+import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
+import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
+import 'package:dexor/features/image/image_noise/image_noise_screen.dart';
+import 'package:dexor/features/audio/wav_ring_modulator/wav_ring_modulator_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -2025,6 +2030,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Wrapped text'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Text cleaner, APCA contrast, Julian date, image noise, and WAV ring modulator render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: TextCleanerScreen()));
+      expect(find.text('Text Cleaner'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Trim lines'), findsOneWidget);
+      expect(find.text('Collapse spaces'), findsOneWidget);
+      expect(find.text('Remove empty lines'), findsOneWidget);
+      expect(find.text('Collapse blank lines'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cleaned text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cleaned text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ApcaContrastScreen()));
+      expect(find.text('APCA Contrast Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Text color'), findsOneWidget);
+      expect(find.text('Background color'), findsOneWidget);
+      expect(find.text('APCA Lc'), findsOneWidget);
+      expect(find.text('Usage guidance'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JulianDateScreen()));
+      expect(find.text('Julian Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Date'), findsOneWidget);
+      expect(find.text('Time'), findsOneWidget);
+      expect(find.text('Julian Day values'), findsOneWidget);
+      expect(find.text('Julian Day (JD)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageNoiseScreen()));
+      expect(find.text('Image Noise'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Noise mode'), findsOneWidget);
+      expect(find.textContaining('Strength:'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      expect(find.text('Monochrome'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Noise'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Noise'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavRingModulatorScreen()),
+      );
+      expect(find.text('WAV Ring Modulator'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Frequency (Hz)'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Ring Modulator'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Ring Modulator'), findsOneWidget);
     },
   );
 

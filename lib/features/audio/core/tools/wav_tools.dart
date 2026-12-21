@@ -2108,3 +2108,70 @@ Uint8List applyWavBitcrusher(
   );
   return _buildWav(crushedWav, output);
 }
+
+/// Applies sine-carrier ring modulation to PCM or IEEE float WAV audio.
+Uint8List applyWavRingModulator(
+  Uint8List bytes, {
+  double frequencyHz = 440,
+  double mix = 1.0,
+}) {
+  if (!frequencyHz.isFinite || frequencyHz <= 0) {
+    throw ArgumentError('Carrier frequency must be greater than 0 Hz.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Ring modulation supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (frequencyHz >= parsed.sampleRate / 2) {
+    throw ArgumentError(
+      'Carrier frequency must be below half the sample rate.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final seconds = frame / parsed.sampleRate;
+    final carrier = math.sin(2 * math.pi * frequencyHz * seconds);
+    final gain = (1 - mix) + mix * carrier;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  final modulatedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(modulatedWav, output);
+}

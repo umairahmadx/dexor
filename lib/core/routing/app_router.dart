@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/text_data/text_cleaner/text_cleaner_screen.dart';
+import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
+import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
+import 'package:dexor/features/image/image_noise/image_noise_screen.dart';
+import 'package:dexor/features/audio/wav_ring_modulator/wav_ring_modulator_screen.dart';
 import 'package:dexor/features/converters/fuel_economy/fuel_economy_screen.dart';
 import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.dart';
 import 'package:dexor/features/image/image_dither/image_dither_screen.dart';
@@ -1853,6 +1858,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TextWrapperScreen(),
+      );
+    }
+
+    if (name == '/text/cleaner') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextCleanerScreen(),
+      );
+    }
+
+    if (name == '/colors/apca') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ApcaContrastScreen(),
+      );
+    }
+
+    if (name == '/datetime/julian-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JulianDateScreen(),
+      );
+    }
+
+    if (name == '/image/noise') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageNoiseScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-ring-modulator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavRingModulatorScreen(),
       );
     }
 
