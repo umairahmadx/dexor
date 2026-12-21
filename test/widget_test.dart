@@ -142,6 +142,11 @@ import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
 import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
 import 'package:dexor/features/image/image_noise/image_noise_screen.dart';
 import 'package:dexor/features/audio/wav_ring_modulator/wav_ring_modulator_screen.dart';
+import 'package:dexor/features/security/shamir_secret_sharing/shamir_secret_sharing_screen.dart';
+import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
+import 'package:dexor/features/image/image_bloom/image_bloom_screen.dart';
+import 'package:dexor/features/audio/wav_distortion/wav_distortion_screen.dart';
+import 'package:dexor/features/developer_tools/query_string_json/query_string_json_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -2097,6 +2102,78 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply Ring Modulator'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Shamir sharing, Gray code, image bloom, WAV distortion, and query string render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ShamirSecretSharingScreen()),
+      );
+      expect(find.text('Shamir Secret Sharing'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Secret text'), findsOneWidget);
+      expect(find.text('Shares'), findsOneWidget);
+      expect(find.text('Threshold'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'hello');
+      await tester.scrollUntilVisible(
+        find.text('Split Secret'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Split Secret'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Generated shares'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generated shares'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GrayCodeScreen()));
+      expect(find.text('Gray Code Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Bit string'), findsOneWidget);
+      expect(find.text('Converted value'), findsOneWidget);
+      expect(find.text('Gray code'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageBloomScreen()));
+      expect(find.text('Image Bloom'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Threshold:'), findsOneWidget);
+      expect(find.text('Radius'), findsOneWidget);
+      expect(find.textContaining('Intensity:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Bloom'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Bloom'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavDistortionScreen()));
+      expect(find.text('WAV Distortion'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Distortion mode'), findsOneWidget);
+      expect(find.text('Drive (dB)'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Distortion'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Distortion'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: QueryStringJsonScreen()));
+      expect(find.text('Query String ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      expect(find.text('Output'), findsOneWidget);
     },
   );
 

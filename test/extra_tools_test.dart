@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/security/shamir_secret_sharing/shamir_secret_sharing_screen.dart';
+import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
+import 'package:dexor/features/image/core/tools/image_bloom.dart';
+import 'package:dexor/features/developer_tools/query_string_json/query_string_json_screen.dart';
 import 'package:dexor/features/text_data/text_cleaner/text_cleaner_screen.dart';
 import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
 import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
@@ -8366,6 +8370,122 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('distorts PCM and float WAV audio with soft and hard clipping', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final input = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [16384, -16384, 0, 8192]),
+      );
+      final soft = applyWavDistortion(input, driveDb: 12);
+      expect(inspectWav(soft).audioFormat, 1);
+      expect(inspectWav(soft).frameCount, 4);
+      final softSamples = decode16(soft);
+      expect(softSamples[0], closeTo(21810, 2));
+      expect(softSamples[1], closeTo(-21810, 2));
+      expect(softSamples[2], 0);
+      expect(softSamples[3], closeTo(16345, 2));
+
+      final hard = applyWavDistortion(
+        buildWav(sampleRate: 8000, data: encode16(const [16384, -16384, 0])),
+        driveDb: 12,
+        mode: WavDistortionMode.hardClip,
+      );
+      expect(decode16(hard), [32767, -32767, 0]);
+
+      final driveZero = applyWavDistortion(
+        input,
+        driveDb: 0,
+        mode: WavDistortionMode.softClip,
+      );
+      expect(decode16(driveZero).first, closeTo(10922, 2));
+
+      final halfMix = applyWavDistortion(
+        buildWav(sampleRate: 8000, data: encode16(const [16384])),
+        driveDb: 12,
+        mode: WavDistortionMode.hardClip,
+        mix: 0.5,
+      );
+      expect(decode16(halfMix).single, closeTo(24575, 2));
+
+      final dry = applyWavDistortion(input, driveDb: 24, mix: 0);
+      expect(dry, input);
+      expect(identical(dry, input), isFalse);
+
+      final stereoInput = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [16384, -16384]),
+      );
+      final stereo = applyWavDistortion(
+        stereoInput,
+        driveDb: 12,
+        mode: WavDistortionMode.hardClip,
+      );
+      expect(inspectWav(stereo).channels, 2);
+      expect(decode16(stereo), [32767, -32767]);
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.5, Endian.little);
+      final floatInput = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavDistortion(
+        floatInput,
+        driveDb: 12,
+        mode: WavDistortionMode.hardClip,
+      );
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(1.0, 1e-5));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-1.0, 1e-5));
+
+      expect(() => applyWavDistortion(input, driveDb: -1), throwsArgumentError);
+      expect(() => applyWavDistortion(input, driveDb: 49), throwsArgumentError);
+      expect(
+        () => applyWavDistortion(input, driveDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavDistortion(input, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavDistortion(input, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavDistortion(input, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDistortion(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDistortion(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavDistortion(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDistortion(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -14761,6 +14881,339 @@ nested.value = raw key
         throwsFormatException,
       );
       expect(() => ImageNoise.applyBytes(Uint8List(0)), throwsFormatException);
+    });
+  });
+
+  group('Shamir Secret Sharing', () {
+    test('splits and reconstructs secrets from any threshold subset', () {
+      final shares = splitSecret(
+        'hello',
+        shares: 5,
+        threshold: 3,
+        random: math.Random(42),
+      );
+      expect(shares, hasLength(5));
+      expect([for (final share in shares) share.x], [1, 2, 3, 4, 5]);
+      expect(shares.every((share) => share.bytes.length == 5), isTrue);
+      expect({for (final share in shares) share.encode()}.length, 5);
+      expect(combineShares(shares.sublist(0, 3)), 'hello');
+      expect(combineShares([shares[0], shares[2], shares[4]]), 'hello');
+      expect(combineShares(shares), 'hello');
+
+      final twoOfThree = splitSecret(
+        'héllo 🌍',
+        shares: 3,
+        threshold: 2,
+        random: math.Random(7),
+      );
+      expect(combineShares([twoOfThree[0], twoOfThree[2]]), 'héllo 🌍');
+      expect(combineShares([twoOfThree[1], twoOfThree[2]]), 'héllo 🌍');
+
+      String? recovered;
+      try {
+        recovered = combineShares(shares.sublist(0, 2));
+      } on FormatException {
+        recovered = null;
+      }
+      expect(recovered, isNot('hello'));
+
+      final share = ShamirShare(1, const [0, 15, 255]);
+      expect(share.encode(), '1:000fff');
+      final decoded = ShamirShare.decode(' 1:000FFF ');
+      expect(decoded.x, 1);
+      expect(decoded.bytes, [0, 15, 255]);
+      final parsed = parseShamirShares(
+        '${shares[0].encode()}\n\n${shares[1].encode()}\n',
+      );
+      expect(parsed, hasLength(2));
+      expect(parsed[0].x, 1);
+      expect(parsed[1].x, 2);
+
+      expect(
+        () => splitSecret('', shares: 3, threshold: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitSecret('x', shares: 1, threshold: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitSecret('x', shares: 21, threshold: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitSecret('x', shares: 3, threshold: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitSecret('x', shares: 3, threshold: 4),
+        throwsArgumentError,
+      );
+      expect(() => combineShares([]), throwsArgumentError);
+      expect(() => combineShares([shares[0]]), throwsArgumentError);
+      expect(
+        () => combineShares([shares[0], shares[0], shares[1]]),
+        throwsArgumentError,
+      );
+      expect(
+        () => combineShares([
+          ShamirShare(1, const [1]),
+          ShamirShare(2, const [1, 2]),
+        ]),
+        throwsArgumentError,
+      );
+      expect(() => ShamirShare(0, const [1]), throwsArgumentError);
+      expect(() => ShamirShare(256, const [1]), throwsArgumentError);
+      expect(() => ShamirShare(1, const []), throwsArgumentError);
+      expect(() => ShamirShare(1, const [256]), throwsArgumentError);
+      expect(() => ShamirShare.decode(''), throwsFormatException);
+      expect(() => ShamirShare.decode('abc'), throwsFormatException);
+      expect(() => ShamirShare.decode('0:ff'), throwsFormatException);
+      expect(() => ShamirShare.decode('256:ff'), throwsFormatException);
+      expect(() => ShamirShare.decode('1:'), throwsFormatException);
+      expect(() => ShamirShare.decode('1:abc'), throwsFormatException);
+      expect(() => ShamirShare.decode('1:zz'), throwsFormatException);
+      expect(() => parseShamirShares('\n  \n'), throwsFormatException);
+    });
+  });
+
+  group('Gray Code Converter', () {
+    test('converts binary and Gray code with preserved bit width', () {
+      expect(binaryToGray('1011'), '1110');
+      expect(grayToBinary('1110'), '1011');
+      expect(binaryToGray('001011'), '001110');
+      expect(grayToBinary('001110'), '001011');
+      expect(binaryToGray('0000'), '0000');
+      expect(grayToBinary('0000'), '0000');
+      expect(binaryToGray('1'), '1');
+      expect(grayToBinary('1'), '1');
+      expect(binaryToGray('10000000'), '11000000');
+      expect(grayToBinary('11000000'), '10000000');
+      expect(binaryToGray(' 1011 '), '1110');
+
+      expect(binaryToGrayInt(0), 0);
+      expect(binaryToGrayInt(1), 1);
+      expect(binaryToGrayInt(5), 7);
+      expect(binaryToGrayInt(10), 15);
+      expect(grayToBinaryInt(0), 0);
+      expect(grayToBinaryInt(7), 5);
+      expect(grayToBinaryInt(15), 10);
+      for (var value = 0; value < 256; value++) {
+        expect(grayToBinaryInt(binaryToGrayInt(value)), value);
+      }
+
+      expect(() => binaryToGray(''), throwsFormatException);
+      expect(() => binaryToGray('102'), throwsFormatException);
+      expect(() => binaryToGray('abc'), throwsFormatException);
+      expect(() => grayToBinary('12'), throwsFormatException);
+      expect(() => grayToBinary('  '), throwsFormatException);
+      expect(() => binaryToGrayInt(-1), throwsArgumentError);
+      expect(() => grayToBinaryInt(-1), throwsArgumentError);
+    });
+  });
+
+  group('Image Bloom', () {
+    test('adds a screen-blended glow around bright pixels', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          source.setPixelRgba(x, y, 0, 0, 0, 200);
+        }
+      }
+      source.setPixelRgba(2, 2, 255, 255, 255, 180);
+
+      final zero = ImageBloom.apply(source, intensity: 0);
+      expect(zero.getPixel(2, 2).r, 255);
+      expect(zero.getPixel(2, 1).r, 0);
+      expect(zero.getPixel(2, 2).a, 180);
+      expect(zero.getPixel(2, 1).a, 200);
+
+      final bloomed = ImageBloom.apply(
+        source,
+        threshold: 0.5,
+        radius: 1,
+        intensity: 1,
+      );
+      expect(bloomed.getPixel(2, 2).r, 255);
+      expect(bloomed.getPixel(2, 2).a, 180);
+      expect(bloomed.getPixel(2, 1).r, greaterThan(0));
+      expect(bloomed.getPixel(2, 1).a, 200);
+      expect(bloomed.getPixel(0, 0).r, 0);
+      expect(source.getPixel(2, 1).r, 0);
+      expect(source.getPixel(2, 2).a, 180);
+
+      final softer = ImageBloom.apply(
+        source,
+        threshold: 0.5,
+        radius: 1,
+        intensity: 0.5,
+      );
+      expect(softer.getPixel(2, 1).r, lessThan(bloomed.getPixel(2, 1).r));
+
+      final noRadius = ImageBloom.apply(
+        source,
+        threshold: 0.5,
+        radius: 0,
+        intensity: 1,
+      );
+      expect(noRadius.getPixel(2, 2).r, 255);
+      expect(noRadius.getPixel(2, 1).r, 0);
+
+      final dark = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          dark.setPixelRgba(x, y, 50, 50, 50, 255);
+        }
+      }
+      final below = ImageBloom.apply(
+        dark,
+        threshold: 0.6,
+        radius: 1,
+        intensity: 1,
+      );
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          expect(below.getPixel(x, y).r, 50);
+        }
+      }
+      final above = ImageBloom.apply(
+        dark,
+        threshold: 0.1,
+        radius: 1,
+        intensity: 1,
+      );
+      expect(above.getPixel(1, 1).r, greaterThan(50));
+
+      expect(
+        () => ImageBloom.apply(dark, threshold: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => ImageBloom.apply(dark, threshold: 1.1), throwsArgumentError);
+      expect(
+        () => ImageBloom.apply(dark, threshold: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => ImageBloom.apply(dark, radius: -1), throwsArgumentError);
+      expect(() => ImageBloom.apply(dark, radius: 51), throwsArgumentError);
+      expect(
+        () => ImageBloom.apply(dark, intensity: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => ImageBloom.apply(dark, intensity: 2.1), throwsArgumentError);
+      expect(
+        () => ImageBloom.apply(dark, intensity: double.nan),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(dark));
+      final png = ImageBloom.applyBytes(pngBytes, threshold: 0.1, radius: 1);
+      expect(img.decodePng(png)!.width, 3);
+      final jpg = ImageBloom.applyBytes(
+        pngBytes,
+        threshold: 0.1,
+        radius: 1,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 3);
+      expect(
+        () => ImageBloom.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageBloom.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageBloom.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageBloom.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageBloom.applyBytes(Uint8List(0)), throwsFormatException);
+    });
+  });
+
+  group('Query String ↔ JSON', () {
+    test('parses query strings and builds encoded query strings from JSON', () {
+      expect(parseQueryString(''), isEmpty);
+      expect(parseQueryString('?'), isEmpty);
+      expect(parseQueryString('&&'), isEmpty);
+      expect(parseQueryString('a=1&b=two'), {'a': '1', 'b': 'two'});
+      expect(parseQueryString('?a=1&b=2'), {'a': '1', 'b': '2'});
+      expect(
+        parseQueryString('https://example.com/path?x=hello+world&y=%2F#frag'),
+        {'x': 'hello world', 'y': '/'},
+      );
+      expect(parseQueryString('a=1#frag'), {'a': '1'});
+      expect(parseQueryString('flag&other='), {'flag': '', 'other': ''});
+      expect(parseQueryString('a%20b=c%2Bd'), {'a b': 'c+d'});
+      expect(parseQueryString('tag=red&tag=blue&tag=green'), {
+        'tag': ['red', 'blue', 'green'],
+      });
+      expect(parseQueryString('tag[]=red&tag[]=blue'), {
+        'tag': ['red', 'blue'],
+      });
+      expect(parseQueryString('tag=red&tag[]=blue'), {
+        'tag': ['red', 'blue'],
+      });
+      expect(parseQueryString('tag[]=red'), {
+        'tag': ['red'],
+      });
+
+      expect(
+        queryStringFromMap({
+          'a': '1',
+          'b': 'hello world',
+          'tags': ['red', 'blue'],
+          'flag': null,
+          'plus': 'a+b',
+        }),
+        'a=1&b=hello+world&tags=red&tags=blue&flag=&plus=a%2Bb',
+      );
+      expect(
+        queryStringFromMap({
+          'n': 1,
+          'f': true,
+          'list': [1, false, null],
+          'empty': <String>[],
+        }),
+        'n=1&f=true&list=1&list=false&list=',
+      );
+      expect(queryStringFromMap({}), '');
+      expect(
+        buildQueryString('{"a":"x y","list":[1,2]}'),
+        'a=x+y&list=1&list=2',
+      );
+      expect(formatQueryJson('a=1&b=two'), '{\n  "a": "1",\n  "b": "two"\n}');
+      final roundTrip = queryStringFromMap({
+        'q': 'a b',
+        'tags': ['x', 'y'],
+      });
+      expect(parseQueryString(roundTrip), {
+        'q': 'a b',
+        'tags': ['x', 'y'],
+      });
+
+      expect(() => parseQueryString('=x'), throwsFormatException);
+      expect(() => parseQueryString('[]=x'), throwsFormatException);
+      expect(() => parseQueryString('bad=%ZZ'), throwsFormatException);
+      expect(() => buildQueryString('{"a":'), throwsFormatException);
+      expect(() => buildQueryString('[1,2]'), throwsFormatException);
+      expect(() => buildQueryString('"text"'), throwsFormatException);
+      expect(() => buildQueryString('{"a":{"b":1}}'), throwsFormatException);
+      expect(() => buildQueryString('{"a":[{"b":1}]}'), throwsFormatException);
+      expect(() => queryStringFromMap({'': 'x'}), throwsFormatException);
     });
   });
 }

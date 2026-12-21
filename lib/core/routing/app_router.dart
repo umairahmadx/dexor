@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/security/shamir_secret_sharing/shamir_secret_sharing_screen.dart';
+import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
+import 'package:dexor/features/image/image_bloom/image_bloom_screen.dart';
+import 'package:dexor/features/audio/wav_distortion/wav_distortion_screen.dart';
+import 'package:dexor/features/developer_tools/query_string_json/query_string_json_screen.dart';
 import 'package:dexor/features/text_data/text_cleaner/text_cleaner_screen.dart';
 import 'package:dexor/features/colors/apca_contrast/apca_contrast_screen.dart';
 import 'package:dexor/features/datetime/julian_date/julian_date_screen.dart';
@@ -1893,6 +1898,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavRingModulatorScreen(),
+      );
+    }
+
+    if (name == '/security/shamir') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ShamirSecretSharingScreen(),
+      );
+    }
+
+    if (name == '/encoding/gray-code') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GrayCodeScreen(),
+      );
+    }
+
+    if (name == '/image/bloom') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageBloomScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-distortion') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavDistortionScreen(),
+      );
+    }
+
+    if (name == '/dev/query-string') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const QueryStringJsonScreen(),
       );
     }
 

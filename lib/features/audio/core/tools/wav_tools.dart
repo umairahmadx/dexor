@@ -2175,3 +2175,79 @@ Uint8List applyWavRingModulator(
   );
   return _buildWav(modulatedWav, output);
 }
+
+enum WavDistortionMode { softClip, hardClip }
+
+extension WavDistortionModeLabel on WavDistortionMode {
+  String get label => switch (this) {
+    WavDistortionMode.softClip => 'Soft clip',
+    WavDistortionMode.hardClip => 'Hard clip',
+  };
+}
+
+/// Adds waveshaping distortion to PCM or IEEE float WAV audio.
+Uint8List applyWavDistortion(
+  Uint8List bytes, {
+  double driveDb = 12,
+  WavDistortionMode mode = WavDistortionMode.softClip,
+  double mix = 1.0,
+}) {
+  if (!driveDb.isFinite || driveDb < 0 || driveDb > 48) {
+    throw ArgumentError('Drive must be between 0 and 48 dB.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Distortion supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final driveGain = math.pow(10, driveDb / 20).toDouble();
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final driven = sample * driveGain;
+      final wet = switch (mode) {
+        WavDistortionMode.softClip => driven / (1 + driven.abs()),
+        WavDistortionMode.hardClip => driven.clamp(-1.0, 1.0),
+      };
+      final distorted = sample * (1 - mix) + wet * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        distorted,
+      );
+    }
+  }
+  final distortedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(distortedWav, output);
+}
