@@ -113,6 +113,11 @@ import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_pars
 import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
 import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
 import 'package:dexor/features/audio/wav_resampler/wav_resampler_screen.dart';
+import 'package:dexor/features/developer_tools/chmod_calculator/chmod_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
+import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
+import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
+import 'package:dexor/features/audio/wav_looper/wav_looper_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1312,6 +1317,45 @@ void main() {
       expect(find.text('Pick WAV'), findsOneWidget);
       expect(find.text('Target sample rate (Hz)'), findsOneWidget);
       expect(find.text('Resample WAV'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Chmod, CSV profiler, business days, WAV info, and WAV looper render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ChmodCalculatorScreen()));
+      expect(find.text('Chmod Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Octal or symbolic mode'), findsOneWidget);
+      expect(find.text('Permissions'), findsOneWidget);
+      expect(find.text('Setuid'), findsOneWidget);
+      expect(find.text('Owner'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvProfilerScreen()));
+      expect(find.text('CSV Profiler'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Has header'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BusinessDaysScreen()));
+      expect(find.text('Business Days Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Calculation mode'), findsOneWidget);
+      expect(find.text('Start date'), findsAtLeastNWidgets(1));
+      expect(find.text('End date'), findsOneWidget);
+      expect(find.text('Holidays (optional)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavInfoScreen()));
+      expect(find.text('WAV Info Viewer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavLooperScreen()));
+      expect(find.text('WAV Looper'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Repeat count'), findsOneWidget);
+      expect(find.text('Loop WAV'), findsOneWidget);
     },
   );
 

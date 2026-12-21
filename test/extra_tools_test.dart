@@ -97,6 +97,10 @@ import 'package:dexor/features/developer_tools/graphql_formatter/graphql_formatt
 import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_parser_screen.dart';
 import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
 import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
+import 'package:dexor/features/developer_tools/chmod_calculator/chmod_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
+import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
+import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -6681,6 +6685,69 @@ Colors: #fff, #3B82F6, #1234567.
       );
     });
 
+    test('loops WAV frames and preserves format and header details', () {
+      final data = [for (var index = 0; index < 8; index++) index];
+      final source = buildWav(sampleRate: 8000, data: data);
+      final info = inspectWav(source);
+      expect(info.frameCount, 4);
+      final looped = loopWav(source, repetitions: 3);
+      final loopInfo = inspectWav(looped);
+      expect(loopInfo.sampleRate, 8000);
+      expect(loopInfo.bitsPerSample, 16);
+      expect(loopInfo.channels, 1);
+      expect(loopInfo.frameCount, 12);
+      expect(
+        loopInfo.durationSeconds,
+        closeTo(info.durationSeconds * 3, 1e-12),
+      );
+      expect(looped.sublist(44), [...data, ...data, ...data]);
+      expect(loopWav(source, repetitions: 1), source);
+
+      final stereoData = List<int>.generate(30, (index) => index);
+      final stereo = buildWav(channels: 2, bits: 24, data: stereoData);
+      final stereoLoop = loopWav(stereo, repetitions: 2);
+      final stereoInfo = inspectWav(stereoLoop);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.bitsPerSample, 24);
+      expect(stereoInfo.blockAlign, 6);
+      expect(stereoInfo.frameCount, 10);
+      expect(stereoInfo.dataSizeBytes, 60);
+      expect(stereoLoop.sublist(44), [...stereoData, ...stereoData]);
+
+      final odd = buildWav(bits: 8, data: const [1, 2, 3]);
+      final oddLoop = loopWav(odd, repetitions: 2);
+      final oddInfo = inspectWav(oddLoop);
+      expect(oddInfo.frameCount, 6);
+      expect(oddInfo.dataSizeBytes, 6);
+      expect(oddLoop.sublist(44, 50), [1, 2, 3, 1, 2, 3]);
+
+      expect(() => loopWav(source, repetitions: 0), throwsArgumentError);
+      expect(() => loopWav(source, repetitions: 101), throwsArgumentError);
+      expect(
+        () => loopWav(buildWav(data: const []), repetitions: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => loopWav(Uint8List.fromList([1, 2, 3]), repetitions: 2),
+        throwsFormatException,
+      );
+    });
+
+    test('formats WAV info reports with core header fields', () {
+      final info = inspectWav(buildWav(sampleRate: 8000, data: pcm16(2)));
+      final report = formatWavInfoReport(info, fileName: 'test.wav');
+      expect(report, contains('File: test.wav'));
+      expect(report, contains('Format: 16-bit PCM'));
+      expect(report, contains('Encoding: PCM'));
+      expect(report, contains('Channels: Mono'));
+      expect(report, contains('Sample rate: 8000 Hz'));
+      expect(report, contains('Bit depth: 16-bit'));
+      expect(report, contains('Frames: 2'));
+      expect(report, contains('Block align: 2 bytes'));
+      expect(report, contains('Data size: 4 B (4 bytes)'));
+      expect(formatWavInfoReport(info), isNot(contains('File:')));
+    });
+
     test('rejects invalid WAV files', () {
       expect(() => inspectWav(Uint8List(0)), throwsFormatException);
       expect(
@@ -8031,6 +8098,417 @@ fragment UserFields on User { name email }
         () => encodeImageBase64(Uint8List(0), fileName: 'empty.png'),
         throwsArgumentError,
       );
+    });
+  });
+  group('Chmod Calculator', () {
+    test('parses octal and symbolic modes and formats commands', () {
+      final mode = parseChmodMode('755');
+      expect(mode.special, 0);
+      expect(mode.owner, 7);
+      expect(mode.group, 5);
+      expect(mode.others, 5);
+      expect(mode.octal, '755');
+      expect(mode.symbolic, 'rwxr-xr-x');
+      expect(mode.lsSymbolic, '-rwxr-xr-x');
+      expect(mode.command, 'chmod 755 file');
+      expect(mode.specialLabel, 'None');
+      expect(mode.setuid, isFalse);
+      expect(mode.setgid, isFalse);
+      expect(mode.sticky, isFalse);
+      expect(mode.report, contains('Owner: read, write, execute'));
+      expect(mode.report, contains('Group: read, execute'));
+      expect(mode.report, contains('Others: read, execute'));
+
+      final leadingZero = parseChmodMode('0644');
+      expect(leadingZero.octal, '644');
+      expect(leadingZero.symbolic, 'rw-r--r--');
+
+      final symbolic = parseChmodMode('rwxr-xr-x');
+      expect(symbolic.octal, '755');
+      expect(symbolic.symbolic, 'rwxr-xr-x');
+
+      final lsStyle = parseChmodMode('-r-xr--r--');
+      expect(lsStyle.octal, '544');
+      expect(lsStyle.symbolic, 'r-xr--r--');
+      expect(lsStyle.lsSymbolic, '-r-xr--r--');
+
+      final command = parseChmodMode('chmod 600 file.txt');
+      expect(command.octal, '600');
+      expect(command.symbolic, 'rw-------');
+      expect(command.command, 'chmod 600 file');
+      expect(parseChmodMode('  chmod 755  ').octal, '755');
+
+      final none = parseChmodMode('000');
+      expect(none.octal, '000');
+      expect(none.symbolic, '---------');
+      expect(permissionBitsLabel(0), 'none');
+      expect(permissionBitsLabel(7), 'read, write, execute');
+      expect(permissionBitsLabel(5), 'read, execute');
+      expect(permissionBitsLabel(4), 'read');
+      expect(permissionBitsLabel(2), 'write');
+      expect(permissionBitsLabel(1), 'execute');
+    });
+
+    test('handles setuid, setgid, and sticky bits and rejects bad modes', () {
+      final setuid = parseChmodMode('rwsr-xr-x');
+      expect(setuid.octal, '4755');
+      expect(setuid.symbolic, 'rwsr-xr-x');
+      expect(setuid.lsSymbolic, '-rwsr-xr-x');
+      expect(setuid.setuid, isTrue);
+      expect(setuid.setgid, isFalse);
+      expect(setuid.sticky, isFalse);
+      expect(setuid.specialLabel, 'setuid');
+
+      final setuidNoExec = parseChmodMode('rwSr-xr-x');
+      expect(setuidNoExec.octal, '4655');
+      expect(setuidNoExec.symbolic, 'rwSr-xr-x');
+      expect(setuidNoExec.owner, 6);
+      expect(setuidNoExec.setuid, isTrue);
+
+      final setgid = parseChmodMode('rwxr-sr-x');
+      expect(setgid.octal, '2755');
+      expect(setgid.symbolic, 'rwxr-sr-x');
+      expect(setgid.setgid, isTrue);
+      expect(setgid.specialLabel, 'setgid');
+
+      final stickyExec = parseChmodMode('rwxrwxrwt');
+      expect(stickyExec.octal, '1777');
+      expect(stickyExec.symbolic, 'rwxrwxrwt');
+      expect(stickyExec.sticky, isTrue);
+
+      final stickyNoExec = parseChmodMode('rwxrwxrwT');
+      expect(stickyNoExec.octal, '1776');
+      expect(stickyNoExec.symbolic, 'rwxrwxrwT');
+      expect(stickyNoExec.sticky, isTrue);
+
+      final allSpecial = parseChmodMode('rwsr-sr-t');
+      expect(allSpecial.octal, '7755');
+      expect(allSpecial.symbolic, 'rwsr-sr-t');
+      expect(allSpecial.specialLabel, 'setuid, setgid, sticky');
+      expect(
+        allSpecial.report,
+        contains('Special bits: setuid, setgid, sticky'),
+      );
+
+      for (final invalid in [
+        '',
+        '   ',
+        '888',
+        '75',
+        '9999',
+        'rwxr-xr-',
+        'rwxr-xr--z',
+        'rwxrwxrws',
+        'rwxrXr-x',
+        'xrwxr-xr-x',
+        'chmod',
+      ]) {
+        expect(
+          () => parseChmodMode(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+    });
+  });
+
+  group('CSV Profiler', () {
+    test('profiles column types, empties, uniques, and numeric stats', () {
+      const csv =
+          'name,age,score,active,joined,note\n'
+          'Alice,30,9.5,true,2024-01-01,hello\n'
+          'Bob,25,8.5,false,2024-02-01,\n'
+          'Cara,,7.0,true,2024-03-01,hello world\n'
+          'Dan,30,8.5,false,2024-04-01,hi';
+      final profile = profileCsv(csv);
+      expect(profile.headers, [
+        'name',
+        'age',
+        'score',
+        'active',
+        'joined',
+        'note',
+      ]);
+      expect(profile.rowCount, 4);
+      expect(profile.columnCount, 6);
+      expect(profile.totalCells, 24);
+      expect(profile.emptyCellCount, 2);
+      expect(profile.nonEmptyCellCount, 22);
+
+      final name = profile.column('name')!;
+      expect(name.type, CsvValueType.text);
+      expect(name.typeLabel, 'Text');
+      expect(name.nonEmptyCount, 4);
+      expect(name.emptyCount, 0);
+      expect(name.uniqueCount, 4);
+      expect(name.mostCommonValue, 'Alice');
+      expect(name.mostCommonCount, 1);
+      expect(name.minLength, 3);
+      expect(name.maxLength, 5);
+      expect(name.averageLength, closeTo(3.75, 1e-12));
+      expect(name.min, isNull);
+      expect(name.isNumeric, isFalse);
+
+      final age = profile.column('age')!;
+      expect(age.type, CsvValueType.integer);
+      expect(age.typeLabel, 'Integer');
+      expect(age.nonEmptyCount, 3);
+      expect(age.emptyCount, 1);
+      expect(age.uniqueCount, 2);
+      expect(age.mostCommonValue, '30');
+      expect(age.mostCommonCount, 2);
+      expect(age.min, 25);
+      expect(age.max, 30);
+      expect(age.mean, closeTo(85 / 3, 1e-12));
+      expect(age.median, 30);
+      expect(age.isNumeric, isTrue);
+
+      final score = profile.column('score')!;
+      expect(score.type, CsvValueType.number);
+      expect(score.uniqueCount, 3);
+      expect(score.mostCommonValue, '8.5');
+      expect(score.mostCommonCount, 2);
+      expect(score.min, 7);
+      expect(score.max, 9.5);
+      expect(score.mean, closeTo(8.375, 1e-12));
+      expect(score.median, 8.5);
+
+      final active = profile.column('active')!;
+      expect(active.type, CsvValueType.boolean);
+      expect(active.uniqueCount, 2);
+      expect(active.mostCommonValue, 'true');
+      expect(active.mostCommonCount, 2);
+      expect(active.min, isNull);
+
+      final joined = profile.column('joined')!;
+      expect(joined.type, CsvValueType.text);
+      expect(joined.uniqueCount, 4);
+      expect(joined.minLength, 10);
+      expect(joined.maxLength, 10);
+
+      final note = profile.column('note')!;
+      expect(note.type, CsvValueType.text);
+      expect(note.nonEmptyCount, 3);
+      expect(note.emptyCount, 1);
+      expect(note.uniqueCount, 3);
+      expect(note.mostCommonValue, 'hello');
+      expect(note.minLength, 2);
+      expect(note.maxLength, 11);
+      expect(note.averageLength, closeTo(6, 1e-12));
+
+      expect(formatCsvStatNumber(8), '8');
+      expect(formatCsvStatNumber(8.375), '8.375');
+      expect(formatCsvStatNumber(28.333333333), '28.3333');
+    });
+
+    test(
+      'supports delimiters, headerless input, duplicate headers, errors',
+      () {
+        final noHeader = profileCsv('a,b\n1,2,3', hasHeader: false);
+        expect(noHeader.headers, ['column_1', 'column_2', 'column_3']);
+        expect(noHeader.rowCount, 2);
+        expect(noHeader.columns[2].count, 2);
+        expect(noHeader.columns[2].nonEmptyCount, 1);
+        expect(noHeader.columns[2].emptyCount, 1);
+        expect(noHeader.columns[2].mostCommonValue, '3');
+
+        final duplicateHeaders = profileCsv('id,id,,\n1,2,3,4');
+        expect(duplicateHeaders.headers, [
+          'id',
+          'id_2',
+          'column_3',
+          'column_4',
+        ]);
+        expect(duplicateHeaders.column('id_2')!.mostCommonValue, '2');
+
+        final semicolon = profileCsv('a;b\n1;2', delimiter: ';');
+        expect(semicolon.rowCount, 1);
+        expect(semicolon.columnCount, 2);
+        expect(semicolon.columns[0].type, CsvValueType.integer);
+        expect(semicolon.columns[0].min, 1);
+        expect(semicolon.column('b')!.max, 2);
+
+        final emptyColumns = profileCsv('a,b\n1,\n2,');
+        final columnB = emptyColumns.column('b')!;
+        expect(columnB.type, CsvValueType.empty);
+        expect(columnB.nonEmptyCount, 0);
+        expect(columnB.emptyCount, 2);
+        expect(columnB.uniqueCount, 0);
+        expect(columnB.mostCommonValue, isNull);
+        expect(columnB.minLength, isNull);
+        expect(columnB.min, isNull);
+
+        final headerOnly = profileCsv('a,b');
+        expect(headerOnly.rowCount, 0);
+        expect(headerOnly.columnCount, 2);
+        expect(headerOnly.columns[0].type, CsvValueType.empty);
+        expect(headerOnly.emptyCellCount, 0);
+
+        expect(() => profileCsv(''), throwsFormatException);
+        expect(() => profileCsv('   '), throwsFormatException);
+        expect(() => profileCsv('a,b\n"unterminated'), throwsFormatException);
+        expect(
+          () => profileCsv('a,b\n1,2', delimiter: 'ab'),
+          throwsArgumentError,
+        );
+      },
+    );
+  });
+
+  group('Business Days Calculator', () {
+    test('counts calendar, business, weekend, and holiday days', () {
+      final week = calculateBusinessDays(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 5),
+      );
+      expect(week.calendarDays, 5);
+      expect(week.businessDays, 5);
+      expect(week.weekendDays, 0);
+      expect(week.holidaysExcluded, 0);
+      expect(week.report, contains('Business days: 5'));
+
+      final span = calculateBusinessDays(
+        DateTime.utc(2024, 1, 5),
+        DateTime.utc(2024, 1, 8),
+      );
+      expect(span.calendarDays, 4);
+      expect(span.businessDays, 2);
+      expect(span.weekendDays, 2);
+      expect(span.holidaysExcluded, 0);
+
+      final withHolidays = calculateBusinessDays(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 7),
+        holidays: [
+          DateTime.utc(2024, 1, 1),
+          DateTime.utc(2024, 1, 3),
+          DateTime.utc(2024, 1, 6),
+        ],
+      );
+      expect(withHolidays.calendarDays, 7);
+      expect(withHolidays.weekendDays, 2);
+      expect(withHolidays.holidaysExcluded, 2);
+      expect(withHolidays.businessDays, 3);
+
+      final sameWeekday = calculateBusinessDays(
+        DateTime.utc(2024, 1, 8),
+        DateTime.utc(2024, 1, 8),
+      );
+      expect(sameWeekday.calendarDays, 1);
+      expect(sameWeekday.businessDays, 1);
+
+      final sameSaturday = calculateBusinessDays(
+        DateTime.utc(2024, 1, 6),
+        DateTime.utc(2024, 1, 6),
+      );
+      expect(sameSaturday.calendarDays, 1);
+      expect(sameSaturday.businessDays, 0);
+      expect(sameSaturday.weekendDays, 1);
+
+      expect(
+        () => calculateBusinessDays(
+          DateTime.utc(2024, 1, 5),
+          DateTime.utc(2024, 1, 1),
+        ),
+        throwsArgumentError,
+      );
+      expect(weekdayLabel(DateTime.utc(2024, 1, 1)), 'Monday');
+      expect(weekdayLabel(DateTime.utc(2024, 1, 7)), 'Sunday');
+    });
+
+    test('adds and subtracts business days with holidays', () {
+      final friday = DateTime.utc(2024, 1, 5);
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(friday, 1)),
+        '2024-01-08',
+      );
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(friday, 5)),
+        '2024-01-12',
+      );
+      expect(
+        formatIsoDate(
+          addBusinessDaysWithHolidays(
+            friday,
+            1,
+            holidays: [DateTime.utc(2024, 1, 8)],
+          ),
+        ),
+        '2024-01-09',
+      );
+      expect(
+        formatIsoDate(
+          addBusinessDaysWithHolidays(
+            friday,
+            5,
+            holidays: [DateTime.utc(2024, 1, 8)],
+          ),
+        ),
+        '2024-01-15',
+      );
+
+      final monday = DateTime.utc(2024, 1, 8);
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(monday, -1)),
+        '2024-01-05',
+      );
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(monday, -5)),
+        '2024-01-01',
+      );
+      expect(
+        formatIsoDate(
+          addBusinessDaysWithHolidays(
+            monday,
+            -1,
+            holidays: [DateTime.utc(2024, 1, 5)],
+          ),
+        ),
+        '2024-01-04',
+      );
+
+      final saturday = DateTime.utc(2024, 1, 6);
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(saturday, 1)),
+        '2024-01-08',
+      );
+      expect(
+        formatIsoDate(
+          addBusinessDaysWithHolidays(
+            saturday,
+            1,
+            holidays: [DateTime.utc(2024, 1, 8)],
+          ),
+        ),
+        '2024-01-09',
+      );
+      expect(
+        formatIsoDate(addBusinessDaysWithHolidays(DateTime.utc(2024, 1, 7), 0)),
+        '2024-01-07',
+      );
+
+      expect(
+        () => addBusinessDaysWithHolidays(DateTime.utc(2024, 1, 1), 100001),
+        throwsArgumentError,
+      );
+      expect(
+        () => addBusinessDaysWithHolidays(DateTime.utc(2024, 1, 1), -100001),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses and validates holiday date lists', () {
+      expect(parseHolidayDates('   '), isEmpty);
+      expect(parseHolidayDates('2024-12-25, 2025-01-01\n2024-12-25'), [
+        DateTime.utc(2024, 12, 25),
+        DateTime.utc(2025, 1, 1),
+      ]);
+      expect(parseHolidayDates('2024-12-25;2025-01-01'), [
+        DateTime.utc(2024, 12, 25),
+        DateTime.utc(2025, 1, 1),
+      ]);
+      expect(() => parseHolidayDates('2024-13-01'), throwsFormatException);
+      expect(() => parseHolidayDates('2024-12-25, bad'), throwsFormatException);
     });
   });
 }

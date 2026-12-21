@@ -73,6 +73,11 @@ import 'package:dexor/features/developer_tools/user_agent_parser/user_agent_pars
 import 'package:dexor/features/converters/scientific_notation/scientific_notation_screen.dart';
 import 'package:dexor/features/image/image_base64/image_base64_screen.dart';
 import 'package:dexor/features/audio/wav_resampler/wav_resampler_screen.dart';
+import 'package:dexor/features/developer_tools/chmod_calculator/chmod_calculator_screen.dart';
+import 'package:dexor/features/text_data/csv_profiler/csv_profiler_screen.dart';
+import 'package:dexor/features/datetime/business_days/business_days_screen.dart';
+import 'package:dexor/features/audio/wav_info/wav_info_screen.dart';
+import 'package:dexor/features/audio/wav_looper/wav_looper_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
 import 'package:dexor/features/datetime/week_number/week_number_screen.dart';
 import 'package:dexor/features/encoding_tools/vigenere/vigenere_screen.dart';
@@ -1319,6 +1324,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavResamplerScreen(),
+      );
+    }
+
+    if (name == '/dev/chmod') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ChmodCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/csv-profiler') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvProfilerScreen(),
+      );
+    }
+
+    if (name == '/datetime/business-days') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BusinessDaysScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-info') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavInfoScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-looper') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavLooperScreen(),
       );
     }
 

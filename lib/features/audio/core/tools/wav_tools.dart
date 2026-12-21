@@ -956,3 +956,32 @@ Uint8List resampleWav(Uint8List bytes, {required int targetSampleRate}) {
   );
   return _buildWav(resampled, output);
 }
+
+/// Repeats all frames of a WAV file [repetitions] times without re-encoding.
+Uint8List loopWav(Uint8List bytes, {required int repetitions}) {
+  if (repetitions < 1 || repetitions > 100) {
+    throw ArgumentError('Repetitions must be between 1 and 100.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (repetitions == 1) return Uint8List.fromList(bytes);
+  final frameBytes = parsed.frameCount * parsed.blockAlign;
+  final source = Uint8List.sublistView(parsed.dataBytes, 0, frameBytes);
+  final output = Uint8List(frameBytes * repetitions);
+  for (var index = 0; index < repetitions; index++) {
+    output.setRange(index * frameBytes, (index + 1) * frameBytes, source);
+  }
+  final looped = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(looped, output);
+}
