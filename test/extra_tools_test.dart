@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/glob_tester/glob_tester_screen.dart';
+import 'package:dexor/features/image/core/tools/image_swirl.dart';
+import 'package:dexor/features/converters/power/power_screen.dart';
+import 'package:dexor/features/security/random_bytes/random_bytes_screen.dart';
 import 'package:dexor/features/encoding_tools/braille/braille_screen.dart';
 import 'package:dexor/features/image/core/tools/image_oil_paint.dart';
 import 'package:dexor/features/developer_tools/meta_tags/meta_tags_screen.dart';
@@ -8743,6 +8747,129 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('peak-limits WAV audio with ceiling and release controls', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final quiet = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [1000, -2000, 512]),
+      );
+      final limitedQuiet = applyWavLimiter(quiet, ceilingDb: -1);
+      final quietSamples = decode16(limitedQuiet);
+      expect(quietSamples[0], closeTo(1000, 1));
+      expect(quietSamples[1], closeTo(-2000, 1));
+      expect(quietSamples[2], closeTo(512, 1));
+
+      final loud = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [32767, -32767, 20000]),
+      );
+      final limitedLoud = applyWavLimiter(loud, ceilingDb: -6, releaseMs: 0);
+      final loudSamples = decode16(limitedLoud);
+      expect(loudSamples[0], closeTo(16422, 2));
+      expect(loudSamples[1], closeTo(-16422, 2));
+      expect(loudSamples[2], closeTo(16422, 2));
+      expect(inspectWav(limitedLoud).frameCount, 3);
+
+      final stereo = applyWavLimiter(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          data: encode16(const [16384, 32767]),
+        ),
+        ceilingDb: -6,
+        releaseMs: 0,
+      );
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[0], closeTo(8211, 2));
+      expect(stereoSamples[1], closeTo(16422, 2));
+
+      final releaseInput = buildWav(
+        sampleRate: 1000,
+        data: encode16([
+          ...List<int>.filled(5, 32767),
+          ...List<int>.filled(20, 8192),
+        ]),
+      );
+      final released = applyWavLimiter(
+        releaseInput,
+        ceilingDb: -6,
+        releaseMs: 50,
+      );
+      final releaseSamples = decode16(released);
+      expect(releaseSamples[4], closeTo(16422, 2));
+      expect(releaseSamples[5], lessThan(releaseSamples[6]));
+      expect(releaseSamples[6], lessThan(8192));
+      expect(releaseSamples[24], greaterThan(releaseSamples[5]));
+      expect(releaseSamples[5], greaterThan(0));
+
+      final instantRelease = applyWavLimiter(
+        buildWav(sampleRate: 1000, data: encode16(const [32767, 8192])),
+        ceilingDb: -6,
+        releaseMs: 0,
+      );
+      final instantSamples = decode16(instantRelease);
+      expect(instantSamples[0], closeTo(16422, 2));
+      expect(instantSamples[1], closeTo(8192, 2));
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.9, Endian.little);
+      floatData.setFloat32(4, -0.9, Endian.little);
+      final floatInput = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavLimiter(floatInput, ceilingDb: -6);
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      final ceiling = math.pow(10, -6 / 20).toDouble();
+      expect(floatView.getFloat32(0, Endian.little), closeTo(ceiling, 1e-4));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-ceiling, 1e-4));
+
+      expect(
+        () => applyWavLimiter(loud, ceilingDb: -60.1),
+        throwsArgumentError,
+      );
+      expect(() => applyWavLimiter(loud, ceilingDb: 0.1), throwsArgumentError);
+      expect(
+        () => applyWavLimiter(loud, ceilingDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavLimiter(loud, releaseMs: -1), throwsArgumentError);
+      expect(() => applyWavLimiter(loud, releaseMs: 2001), throwsArgumentError);
+      expect(
+        () => applyWavLimiter(loud, releaseMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavLimiter(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavLimiter(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavLimiter(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavLimiter(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -16059,6 +16186,291 @@ nested.value = raw key
         throwsArgumentError,
       );
       expect(() => mergeCsvTables(['a,b\n"x,1']), throwsFormatException);
+    });
+  });
+
+  group('Glob Pattern Tester', () {
+    test('matches glob patterns with wildcards and character classes', () {
+      expect(globMatches('*.dart', 'main.dart'), isTrue);
+      expect(globMatches('*.dart', 'lib/main.dart'), isFalse);
+      expect(globMatches('*.dart', 'main.dart.bak'), isFalse);
+      expect(globMatches('**/*.dart', 'main.dart'), isTrue);
+      expect(globMatches('**/*.dart', 'lib/main.dart'), isTrue);
+      expect(globMatches('**/*.dart', 'a/b/c.dart'), isTrue);
+      expect(globMatches('**/*.dart', 'a/b/c.txt'), isFalse);
+      expect(globMatches('lib/**', 'lib/'), isTrue);
+      expect(globMatches('lib/**', 'lib/a.dart'), isTrue);
+      expect(globMatches('lib/**', 'lib/a/b.dart'), isTrue);
+      expect(globMatches('lib/**', 'src/lib.dart'), isFalse);
+      expect(globMatches('**', 'a/b/c'), isTrue);
+      expect(globMatches('foo/**/bar.txt', 'foo/bar.txt'), isTrue);
+      expect(globMatches('foo/**/bar.txt', 'foo/a/bar.txt'), isTrue);
+      expect(globMatches('foo/**/bar.txt', 'foo/a/b/bar.txt'), isTrue);
+      expect(globMatches('foo/**/bar.txt', 'foo/baz.txt'), isFalse);
+
+      expect(globMatches('file?.txt', 'file1.txt'), isTrue);
+      expect(globMatches('file?.txt', 'file10.txt'), isFalse);
+      expect(globMatches('file?.txt', 'file/.txt'), isFalse);
+
+      expect(globMatches('[abc]*.txt', 'a.txt'), isTrue);
+      expect(globMatches('[abc]*.txt', 'bx.txt'), isTrue);
+      expect(globMatches('[abc]*.txt', 'd.txt'), isFalse);
+      expect(globMatches('[a-c].md', 'b.md'), isTrue);
+      expect(globMatches('[a-c].md', 'd.md'), isFalse);
+      expect(globMatches('[!0-9].txt', 'a.txt'), isTrue);
+      expect(globMatches('[!0-9].txt', '1.txt'), isFalse);
+      expect(globMatches('[^a].txt', 'b.txt'), isTrue);
+      expect(globMatches('[!a]', '/'), isFalse);
+
+      expect(globMatches('*.TXT', 'readme.txt'), isFalse);
+      expect(globMatches('*.TXT', 'readme.txt', caseSensitive: false), isTrue);
+      expect(
+        globToRegExp('*.TXT', caseSensitive: false).hasMatch('readme.txt'),
+        isTrue,
+      );
+
+      expect(globMatches('file(1).txt', 'file(1).txt'), isTrue);
+      expect(globMatches('file(1).txt', 'file1.txt'), isFalse);
+      expect(globMatches('a+b.md', 'a+b.md'), isTrue);
+      expect(globMatches('a.b', 'axb'), isFalse);
+
+      expect(
+        filterGlobPaths('**/*.dart', [
+          'README.md',
+          'lib/main.dart',
+          'test/app_test.dart',
+          'lib/main.txt',
+        ]),
+        ['lib/main.dart', 'test/app_test.dart'],
+      );
+      expect(filterGlobPaths('*.md', ['README.md', 'lib/a.md']), ['README.md']);
+
+      expect(() => globToRegExp('[abc'), throwsFormatException);
+      expect(() => globToRegExp('[]'), throwsFormatException);
+      expect(() => globToRegExp('[!]'), throwsFormatException);
+    });
+  });
+
+  group('Image Swirl', () {
+    test('swirls pixels around center with radial falloff', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          source.setPixelRgba(x, y, x * 40, y * 40, 100, 200);
+        }
+      }
+      final swirled = ImageSwirl.apply(source, angleDegrees: 180, radius: 1.0);
+      expect(swirled.getPixel(2, 2).r, 80);
+      expect(swirled.getPixel(2, 2).g, 80);
+      expect(swirled.getPixel(2, 2).b, 100);
+      expect(swirled.getPixel(2, 2).a, 200);
+      expect(swirled.getPixel(3, 2).g, isNot(80));
+      expect(swirled.getPixel(0, 0).r, 0);
+      expect(swirled.getPixel(0, 0).g, 0);
+      expect(swirled.getPixel(0, 0).b, 100);
+      expect(swirled.getPixel(0, 0).a, 200);
+      expect(source.getPixel(3, 2).g, 80);
+
+      final smallRadius = ImageSwirl.apply(
+        source,
+        angleDegrees: 90,
+        radius: 0.3,
+      );
+      expect(smallRadius.getPixel(0, 0).r, 0);
+      expect(smallRadius.getPixel(4, 4).r, 160);
+
+      final zeroAngle = ImageSwirl.apply(source, angleDegrees: 0);
+      expect(zeroAngle.getPixel(3, 2).g, 80);
+      final zeroRadius = ImageSwirl.apply(source, radius: 0);
+      expect(zeroRadius.getPixel(3, 2).g, 80);
+
+      final uniform = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          uniform.setPixelRgba(x, y, 12, 34, 56, 180);
+        }
+      }
+      final uniformResult = ImageSwirl.apply(uniform);
+      expect(uniformResult.getPixel(1, 1).r, 12);
+      expect(uniformResult.getPixel(1, 1).g, 34);
+      expect(uniformResult.getPixel(1, 1).b, 56);
+      expect(uniformResult.getPixel(1, 1).a, 180);
+
+      expect(
+        () => ImageSwirl.apply(source, angleDegrees: -721),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSwirl.apply(source, angleDegrees: 721),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSwirl.apply(source, angleDegrees: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => ImageSwirl.apply(source, radius: -0.1), throwsArgumentError);
+      expect(() => ImageSwirl.apply(source, radius: 1.6), throwsArgumentError);
+      expect(
+        () => ImageSwirl.apply(source, radius: double.nan),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageSwirl.applyBytes(pngBytes, angleDegrees: 90);
+      expect(img.decodePng(png)!.width, 5);
+      final jpg = ImageSwirl.applyBytes(
+        pngBytes,
+        angleDegrees: 90,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 5);
+      expect(
+        () => ImageSwirl.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSwirl.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSwirl.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSwirl.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageSwirl.applyBytes(Uint8List(0)), throwsFormatException);
+    });
+  });
+
+  group('Power Converter', () {
+    test('converts between power units and formats values', () {
+      expect(
+        convertPower(value: 1, fromUnitId: 'kw', toUnitId: 'w'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'kw', toUnitId: 'hp'),
+        closeTo(1.34102209, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'hp', toUnitId: 'w'),
+        closeTo(745.699871582, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'hp', toUnitId: 'ps'),
+        closeTo(1.013869665, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'ps', toUnitId: 'hp'),
+        closeTo(0.986320071, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'btu-h', toUnitId: 'w'),
+        closeTo(0.293071070, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'ft-lb-s', toUnitId: 'w'),
+        closeTo(1.355817948, 1e-6),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'hp', toUnitId: 'btu-h'),
+        closeTo(2544.433577644, 1e-4),
+      );
+      expect(
+        convertPower(value: 1, fromUnitId: 'mw', toUnitId: 'kw'),
+        closeTo(1000, 1e-9),
+      );
+      expect(convertPower(value: 0, fromUnitId: 'w', toUnitId: 'hp'), 0);
+
+      expect(formatPower(1000), '1000');
+      expect(formatPower(745.699871582), '745.6999');
+      expect(formatPower(0.001), '0.001');
+      expect(formatPower(-0.0000000000001), '0');
+      expect(formatPower(double.nan), '');
+      expect(formatPower(double.infinity), '');
+      expect(powerUnits, hasLength(8));
+
+      expect(
+        () => convertPower(value: -1, fromUnitId: 'w', toUnitId: 'kw'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPower(value: double.nan, fromUnitId: 'w', toUnitId: 'kw'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPower(
+          value: double.infinity,
+          fromUnitId: 'w',
+          toUnitId: 'kw',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPower(value: 1, fromUnitId: 'bogus', toUnitId: 'w'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPower(value: 1, fromUnitId: 'w', toUnitId: 'bogus'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Secure Random Bytes Generator', () {
+    test('generates deterministic injected bytes and formats output', () {
+      final first = generateSecureRandomBytes(16, random: math.Random(1));
+      final second = generateSecureRandomBytes(16, random: math.Random(1));
+      final other = generateSecureRandomBytes(16, random: math.Random(2));
+      expect(first, hasLength(16));
+      expect(first, second);
+      expect(first, isNot(other));
+      expect(first.every((byte) => byte >= 0 && byte <= 255), isTrue);
+      expect(
+        generateSecureRandomBytes(1, random: math.Random(1)),
+        hasLength(1),
+      );
+      expect(
+        generateSecureRandomBytes(4096, random: math.Random(1)),
+        hasLength(4096),
+      );
+      expect(generateSecureRandomBytes(4), hasLength(4));
+
+      final bytes = Uint8List.fromList([0, 15, 255, 128]);
+      expect(formatRandomBytes(bytes), '000fff80');
+      expect(formatRandomBytes(bytes, format: 'HEX'), '000fff80');
+      final standard = formatRandomBytes(bytes, format: 'base64');
+      expect(base64Decode(standard), bytes);
+      final urlSafe = formatRandomBytes(bytes, format: 'base64url');
+      expect(base64Url.decode(urlSafe), bytes);
+      final special = Uint8List.fromList([251, 255, 190]);
+      final specialUrl = formatRandomBytes(special, format: 'base64url');
+      expect(specialUrl.contains('+'), isFalse);
+      expect(specialUrl.contains('/'), isFalse);
+      expect(base64Url.decode(specialUrl), special);
+
+      expect(formatRandomBytes(Uint8List(0)), '');
+      expect(formatRandomBytes(Uint8List(0), format: 'base64'), '');
+      expect(formatRandomBytes(Uint8List(0), format: 'base64url'), '');
+
+      expect(() => generateSecureRandomBytes(0), throwsArgumentError);
+      expect(() => generateSecureRandomBytes(-1), throwsArgumentError);
+      expect(() => generateSecureRandomBytes(4097), throwsArgumentError);
+      expect(
+        () => formatRandomBytes(bytes, format: 'raw'),
+        throwsArgumentError,
+      );
     });
   });
 }

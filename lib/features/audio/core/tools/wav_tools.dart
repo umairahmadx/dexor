@@ -2418,3 +2418,84 @@ Uint8List applyWavStereoWidener(Uint8List bytes, {double width = 1.5}) {
   );
   return _buildWav(widenedWav, output);
 }
+
+/// Applies a peak limiter with instant attack and exponential gain release.
+Uint8List applyWavLimiter(
+  Uint8List bytes, {
+  double ceilingDb = -1.0,
+  double releaseMs = 50.0,
+}) {
+  if (!ceilingDb.isFinite || ceilingDb < -60 || ceilingDb > 0) {
+    throw ArgumentError('Limiter ceiling must be between -60 and 0 dB.');
+  }
+  if (!releaseMs.isFinite || releaseMs < 0 || releaseMs > 2000) {
+    throw ArgumentError('Limiter release must be between 0 and 2000 ms.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Limiter supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final ceiling = math.pow(10, ceilingDb / 20).toDouble();
+  final releaseCoefficient = releaseMs == 0
+      ? 0.0
+      : math.exp(-1 / (parsed.sampleRate * releaseMs / 1000));
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final frameSamples = List<double>.filled(parsed.channels, 0);
+  var currentGain = 1.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    var peak = 0.0;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      frameSamples[channel] = sample;
+      final magnitude = sample.abs();
+      if (magnitude.isFinite && magnitude > peak) peak = magnitude;
+    }
+    if (peak > ceiling && peak > 0) {
+      final targetGain = ceiling / peak;
+      if (targetGain < currentGain) {
+        currentGain = targetGain;
+      } else if (currentGain < 1) {
+        currentGain =
+            targetGain + (currentGain - targetGain) * releaseCoefficient;
+      }
+    } else if (currentGain < 1) {
+      currentGain = 1 + (currentGain - 1) * releaseCoefficient;
+    }
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        frameSamples[channel] * currentGain,
+      );
+    }
+  }
+  final limitedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(limitedWav, output);
+}
