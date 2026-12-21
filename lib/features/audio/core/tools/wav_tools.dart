@@ -2798,3 +2798,82 @@ Uint8List applyWavReverb(
   );
   return _buildWav(reverberatedWav, output);
 }
+
+/// Removes or isolates the stereo center channel (karaoke processing).
+Uint8List applyWavVocalRemover(
+  Uint8List bytes, {
+  String mode = 'remove',
+  double strength = 1.0,
+}) {
+  if (mode != 'remove' && mode != 'isolate') {
+    throw ArgumentError("Mode must be 'remove' or 'isolate'.");
+  }
+  if (!strength.isFinite || strength < 0 || strength > 1) {
+    throw ArgumentError('Strength must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Vocal remover supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Vocal remover requires a stereo WAV file.');
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset + bytesPerSample,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final mid = (left + right) * 0.5;
+    final side = (left - right) * 0.5;
+    final mixed = mode == 'remove'
+        ? mid * (1 - strength) + side * strength
+        : side * (1 - strength) + mid * strength;
+    _writeNormalizedSample(
+      output,
+      outputView,
+      frameOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      mixed,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      frameOffset + bytesPerSample,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      mixed,
+    );
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

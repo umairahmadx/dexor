@@ -171,6 +171,11 @@ import 'package:dexor/features/developer_tools/robots_generator/robots_generator
 import 'package:dexor/features/datetime/meeting_planner/meeting_planner_screen.dart';
 import 'package:dexor/features/image/image_channel_mixer/image_channel_mixer_screen.dart';
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
+import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
+import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
+import 'package:dexor/features/image/image_invert/image_invert_screen.dart';
+import 'package:dexor/features/audio/wav_vocal_remover/wav_vocal_remover_screen.dart';
+import 'package:dexor/features/converters/data_size/data_size_screen.dart';
 import 'package:dexor/features/image/image_halftone/image_halftone_screen.dart';
 import 'package:dexor/features/audio/wav_reverb/wav_reverb_screen.dart';
 import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
@@ -2606,6 +2611,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Plain text'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'HTML to JSX, subtitle, invert, vocal remover, and data size screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: HtmlJsxScreen()));
+      expect(find.text('HTML to JSX Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('HTML input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('JSX output'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('JSX output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SubtitleConverterScreen()),
+      );
+      expect(find.text('Subtitle Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Conversion'), findsOneWidget);
+      expect(find.text('Subtitle input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted subtitles'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted subtitles'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageInvertScreen()));
+      expect(find.text('Image Invert'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Invert alpha channel'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Invert'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Invert'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavVocalRemoverScreen()));
+      expect(find.text('WAV Vocal Remover'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.textContaining('Strength:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Vocal Remover'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Vocal Remover'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DataSizeScreen()));
+      expect(find.text('Data Size Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent data size'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent data size'), findsOneWidget);
     },
   );
 

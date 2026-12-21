@@ -220,6 +220,11 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
+import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
+import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
+import 'package:dexor/features/image/image_invert/image_invert_screen.dart';
+import 'package:dexor/features/audio/wav_vocal_remover/wav_vocal_remover_screen.dart';
+import 'package:dexor/features/converters/data_size/data_size_screen.dart';
 import 'package:dexor/features/image/image_halftone/image_halftone_screen.dart';
 import 'package:dexor/features/audio/wav_reverb/wav_reverb_screen.dart';
 import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
@@ -2173,6 +2178,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const MarkdownPlainScreen(),
+      );
+    }
+
+    if (name == '/developer/html-jsx') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlJsxScreen(),
+      );
+    }
+
+    if (name == '/text/subtitle-converter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SubtitleConverterScreen(),
+      );
+    }
+
+    if (name == '/image/invert') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageInvertScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-vocal-remover') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavVocalRemoverScreen(),
+      );
+    }
+
+    if (name == '/converters/data-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DataSizeScreen(),
       );
     }
 

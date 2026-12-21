@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
+import 'package:dexor/features/text_data/subtitle_converter/subtitle_converter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_invert.dart';
+import 'package:dexor/features/converters/data_size/data_size_screen.dart';
 import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/image/core/tools/image_halftone.dart';
 import 'package:dexor/features/converters/data_rate/data_rate_screen.dart';
@@ -9276,6 +9280,135 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('removes and isolates stereo center channel', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> frameData(List<List<int>> frames) => [
+        for (final frame in frames) ...[
+          frame[0] & 0xFF,
+          (frame[0] >> 8) & 0xFF,
+          frame[1] & 0xFF,
+          (frame[1] >> 8) & 0xFF,
+        ],
+      ];
+      int channelSample(Uint8List wav, int frame, int channel) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return view.getInt16(frame * 4 + channel * 2, Endian.little);
+      }
+
+      final frames = <List<int>>[
+        [20000, 20000],
+        [10000, -10000],
+        [30000, 10000],
+        for (var i = 0; i < 10; i++) [0, 0],
+      ];
+      final stereo = buildWav(
+        sampleRate: 44100,
+        channels: 2,
+        data: frameData(frames),
+      );
+      final removed = applyWavVocalRemover(stereo);
+      expect(channelSample(removed, 0, 0), closeTo(0, 1));
+      expect(channelSample(removed, 0, 1), closeTo(0, 1));
+      expect(channelSample(removed, 1, 0), closeTo(10000, 2));
+      expect(channelSample(removed, 1, 1), closeTo(10000, 2));
+      expect(channelSample(removed, 2, 0), closeTo(10000, 2));
+      expect(channelSample(removed, 2, 1), closeTo(10000, 2));
+      for (var frame = 0; frame < frames.length; frame++) {
+        expect(
+          channelSample(removed, frame, 0),
+          channelSample(removed, frame, 1),
+        );
+      }
+
+      final isolated = applyWavVocalRemover(stereo, mode: 'isolate');
+      expect(channelSample(isolated, 0, 0), closeTo(20000, 2));
+      expect(channelSample(isolated, 1, 0), closeTo(0, 1));
+      expect(channelSample(isolated, 2, 0), closeTo(20000, 2));
+
+      final half = applyWavVocalRemover(stereo, strength: 0.5);
+      expect(channelSample(half, 0, 0), closeTo(10000, 2));
+      expect(channelSample(half, 1, 0), closeTo(5000, 2));
+      expect(channelSample(half, 2, 0), closeTo(15000, 2));
+
+      final dryRemoval = applyWavVocalRemover(stereo, strength: 0);
+      expect(channelSample(dryRemoval, 0, 0), closeTo(20000, 2));
+      expect(channelSample(dryRemoval, 1, 0), closeTo(0, 1));
+      expect(channelSample(dryRemoval, 2, 0), closeTo(20000, 2));
+
+      List<int> encodeFloat32(List<List<double>> frames) {
+        final data = ByteData(frames.length * 8);
+        for (var i = 0; i < frames.length; i++) {
+          data.setFloat32(i * 8, frames[i][0], Endian.little);
+          data.setFloat32(i * 8 + 4, frames[i][1], Endian.little);
+        }
+        return data.buffer.asUint8List();
+      }
+
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: encodeFloat32([
+          [0.8, 0.8],
+          [0.6, -0.2],
+        ]),
+      );
+      final floatRemoved = applyWavVocalRemover(floatWav);
+      expect(inspectWav(floatRemoved).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatRemoved.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(0.4, 1e-5));
+      expect(floatView.getFloat32(12, Endian.little), closeTo(0.4, 1e-5));
+
+      expect(
+        () => applyWavVocalRemover(
+          buildWav(data: encode16(const [1000, 1000, 1000, 1000])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(stereo, mode: 'nope'),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(stereo, strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(stereo, strength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(stereo, strength: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(
+          buildWav(channels: 2, formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavVocalRemover(
+          buildWav(channels: 2, bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVocalRemover(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -17920,6 +18053,343 @@ nested.value = raw key
       );
       expect(markdownToPlainText('## Sub **title**'), 'Sub title');
       expect(markdownToPlainText('__strong__ and _em_'), 'strong and em');
+    });
+  });
+
+  group('HTML to JSX Converter', () {
+    test('converts tags, attributes, styles, and events to JSX', () {
+      final input = [
+        '<div class="card" id="main">',
+        '  <label for="email">Email</label>',
+        '  <input id="email" type="email" required disabled>',
+        '  <br>',
+        '  <img src="a.png" alt="A">',
+        '</div>',
+      ].join('\n');
+      final expected = [
+        '<div className="card" id="main">',
+        '  <label htmlFor="email">Email</label>',
+        '  <input id="email" type="email" required disabled />',
+        '  <br />',
+        '  <img src="a.png" alt="A" />',
+        '</div>',
+      ].join('\n');
+      expect(convertHtmlToJsx(input), expected);
+
+      expect(
+        convertHtmlToJsx(
+          '<button class="btn" style="background-color: #fff; margin-top: 8px" '
+          'onclick="save()" data-id="1" aria-label="Save">Save</button>',
+        ),
+        '<button className="btn" '
+        "style={{ backgroundColor: '#fff', marginTop: '8px' }} "
+        'onClick={() => { save() }} data-id="1" aria-label="Save">Save</button>',
+      );
+      expect(
+        convertHtmlToJsx(
+          '<div tabindex="0" hidden="hidden" readonly="readonly" '
+          'style="">x</div>',
+        ),
+        '<div tabIndex={0} hidden readOnly>x</div>',
+      );
+      expect(
+        convertHtmlToJsx('<input disabled="false">'),
+        '<input disabled={false} />',
+      );
+      expect(
+        convertHtmlToJsx('<input disabled="disabled">'),
+        '<input disabled />',
+      );
+    });
+
+    test('handles comments, doctype, text braces, style tags, and SVG', () {
+      expect(
+        convertHtmlToJsx('<!DOCTYPE html>\n<!-- note -->\n<p>Hello {name}</p>'),
+        '{/* note */}\n<p>Hello &#123;name&#125;</p>',
+      );
+      expect(
+        convertHtmlToJsx('<style>body { color: red; }</style>'),
+        '<style>{`body { color: red; }`}</style>',
+      );
+      expect(
+        convertHtmlToJsx(
+          '<svg viewBox="0 0 10 10"><line stroke-width="2" '
+          'xlink:href="#a"/></svg>',
+        ),
+        '<svg viewBox="0 0 10 10"><line strokeWidth="2" '
+        'xlinkHref="#a" /></svg>',
+      );
+      expect(convertHtmlToJsx(''), '');
+      expect(convertHtmlToJsx('   '), '');
+      expect(convertHtmlToJsx('<p>a &amp; b</p>'), '<p>a &amp; b</p>');
+    });
+  });
+
+  group('Image Invert', () {
+    test('inverts RGB channels and preserves or inverts alpha', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 10, 20, 30, 40);
+      source.setPixelRgba(1, 0, 255, 0, 128, 255);
+      final inverted = ImageInvert.apply(source);
+      final first = inverted.getPixel(0, 0);
+      expect(first.r, 245);
+      expect(first.g, 235);
+      expect(first.b, 225);
+      expect(first.a, 40);
+      final second = inverted.getPixel(1, 0);
+      expect(second.r, 0);
+      expect(second.g, 255);
+      expect(second.b, 127);
+      expect(second.a, 255);
+      expect(source.getPixel(0, 0).r, 10);
+
+      final withAlpha = ImageInvert.apply(source, includeAlpha: true);
+      expect(withAlpha.getPixel(0, 0).a, 215);
+      expect(withAlpha.getPixel(1, 0).a, 0);
+    });
+
+    test('encodes inverted images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 255, 255, 255, 255);
+        }
+      }
+      final png = Uint8List.fromList(img.encodePng(source));
+      final invertedPng = ImageInvert.applyBytes(png);
+      final decoded = img.decodePng(invertedPng);
+      expect(decoded, isNotNull);
+      expect(decoded!.getPixel(0, 0).r, 0);
+      expect(decoded.getPixel(1, 1).a, 255);
+      final jpg = ImageInvert.applyBytes(
+        png,
+        outputFormat: 'jpeg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageInvert.applyBytes(png, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageInvert.applyBytes(png, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageInvert.applyBytes(png, jpegQuality: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageInvert.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Data Size Converter', () {
+    test('converts decimal and binary data size units', () {
+      expect(dataSizeUnits.length, 12);
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'mb', toUnitId: 'kb'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'mb', toUnitId: 'byte'),
+        closeTo(1000000, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'mb', toUnitId: 'bit'),
+        closeTo(8000000, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'mb', toUnitId: 'mib'),
+        closeTo(0.95367431640625, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'mib', toUnitId: 'kib'),
+        closeTo(1024, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'gib', toUnitId: 'mib'),
+        closeTo(1024, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'tib', toUnitId: 'gib'),
+        closeTo(1024, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'pb', toUnitId: 'tb'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'pib', toUnitId: 'tib'),
+        closeTo(1024, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'byte', toUnitId: 'bit'),
+        closeTo(8, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'bit', toUnitId: 'byte'),
+        closeTo(0.125, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'kib', toUnitId: 'byte'),
+        closeTo(1024, 1e-9),
+      );
+      expect(
+        convertDataSize(value: 1, fromUnitId: 'gb', toUnitId: 'tb'),
+        closeTo(0.001, 1e-12),
+      );
+      expect(convertDataSize(value: 0, fromUnitId: 'gb', toUnitId: 'bit'), 0);
+      expect(
+        () => convertDataSize(value: -1, fromUnitId: 'mb', toUnitId: 'kb'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataSize(
+          value: double.nan,
+          fromUnitId: 'mb',
+          toUnitId: 'kb',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataSize(
+          value: double.infinity,
+          fromUnitId: 'mb',
+          toUnitId: 'kb',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataSize(value: 1, fromUnitId: 'nope', toUnitId: 'kb'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDataSize(value: 1, fromUnitId: 'mb', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats data size values', () {
+      expect(formatDataSize(0), '0');
+      expect(formatDataSize(1), '1');
+      expect(formatDataSize(1.5), '1.5');
+      expect(formatDataSize(1024), '1024');
+      expect(formatDataSize(123.456789), '123.4568');
+      expect(formatDataSize(1e-5), '1e-5');
+      expect(formatDataSize(1 / 1e9), '1e-9');
+      expect(formatDataSize(1e21), '1e+21');
+      expect(formatDataSize(double.nan), '');
+      expect(formatDataSize(double.infinity), '');
+    });
+  });
+
+  group('Subtitle Converter', () {
+    test('converts SRT to WebVTT and back', () {
+      final srt = [
+        '1',
+        '00:00:01,000 --> 00:00:04,000',
+        'Hello',
+        '',
+        '2',
+        '00:00:05,500 --> 00:00:08,250',
+        '<i>Second</i>',
+        'line two',
+        '',
+      ].join('\r\n');
+      final vtt = [
+        'WEBVTT',
+        '',
+        '00:00:01.000 --> 00:00:04.000',
+        'Hello',
+        '',
+        '00:00:05.500 --> 00:00:08.250',
+        '<i>Second</i>',
+        'line two',
+      ].join('\n');
+      expect(srtToVtt(srt), vtt);
+      final roundTrip = [
+        '1',
+        '00:00:01,000 --> 00:00:04,000',
+        'Hello',
+        '',
+        '2',
+        '00:00:05,500 --> 00:00:08,250',
+        '<i>Second</i>',
+        'line two',
+      ].join('\n');
+      expect(vttToSrt(vtt), roundTrip);
+      expect(vttToSrt(srtToVtt(roundTrip)), roundTrip);
+      expect(srtToVtt(''), '');
+      expect(vttToSrt(''), '');
+      expect(vttToSrt('WEBVTT'), '');
+      expect(
+        srtToVtt('\uFEFF1\n00:00:01.000 --> 00:00:02.000\nHi'),
+        ['WEBVTT', '', '00:00:01.000 --> 00:00:02.000', 'Hi'].join('\n'),
+      );
+    });
+
+    test('handles VTT headers, notes, styles, settings, and markup', () {
+      final vtt = [
+        'WEBVTT',
+        'Kind: captions',
+        'Language: en',
+        '',
+        'NOTE comment',
+        'line two',
+        '',
+        'cue-id',
+        '00:01.250 --> 01:02.500 align:start position:10%',
+        '<v Speaker>Hi <c.yellow>there</c></v>',
+        '',
+        'STYLE',
+        '::cue { color: red; }',
+        '',
+        '00:00:00.000 --> 00:00:01.000',
+        'Line <00:00:00.500>timed',
+      ].join('\n');
+      final srt = [
+        '1',
+        '00:00:01,250 --> 00:01:02,500',
+        'Hi there',
+        '',
+        '2',
+        '00:00:00,000 --> 00:00:01,000',
+        'Line timed',
+      ].join('\n');
+      expect(vttToSrt(vtt), srt);
+      final cues = parseSubtitleCues(vtt);
+      expect(cues.length, 2);
+      expect(cues.first.startMs, 1250);
+      expect(cues.first.endMs, 62500);
+      expect(formatSrtTimestamp(3723004), '01:02:03,004');
+      expect(formatVttTimestamp(3723004), '01:02:03.004');
+    });
+
+    test('rejects invalid subtitle blocks and timestamps', () {
+      expect(() => srtToVtt('not a subtitle'), throwsFormatException);
+      expect(
+        () => srtToVtt('1\n00:00:05,000 --> 00:00:04,000\ntext'),
+        throwsFormatException,
+      );
+      expect(
+        () => srtToVtt('1\n00:99:05,000 --> 00:00:04,000\ntext'),
+        throwsFormatException,
+      );
+      expect(
+        () => vttToSrt(
+          'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nx\n\n'
+          'WEBVTT\n00:00:05.000 --> 00:00:04.000\ny',
+        ),
+        throwsFormatException,
+      );
+      expect(() => srtToVtt('1\nbad --> time\ntext'), throwsFormatException);
+      expect(
+        () => srtToVtt('1\n00:00:01,000 --> 00:00:02,000\nx\n\nplain'),
+        throwsFormatException,
+      );
     });
   });
 }
