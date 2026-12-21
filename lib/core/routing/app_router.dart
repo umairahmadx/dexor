@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/converters/fuel_economy/fuel_economy_screen.dart';
+import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.dart';
+import 'package:dexor/features/image/image_dither/image_dither_screen.dart';
+import 'package:dexor/features/audio/wav_bitcrusher/wav_bitcrusher_screen.dart';
+import 'package:dexor/features/text_data/text_wrapper/text_wrapper_screen.dart';
 import 'package:dexor/features/datetime/sleep_cycle/sleep_cycle_screen.dart';
 import 'package:dexor/features/converters/cooking_converter/cooking_converter_screen.dart';
 import 'package:dexor/features/image/image_emboss/image_emboss_screen.dart';
@@ -1813,6 +1818,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const LineEndingConverterScreen(),
+      );
+    }
+
+    if (name == '/converters/fuel-economy') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FuelEconomyScreen(),
+      );
+    }
+
+    if (name == '/encoding/bacon') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BaconCipherScreen(),
+      );
+    }
+
+    if (name == '/image/dither') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageDitherScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-bitcrusher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavBitcrusherScreen(),
+      );
+    }
+
+    if (name == '/text/wrapper') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextWrapperScreen(),
       );
     }
 

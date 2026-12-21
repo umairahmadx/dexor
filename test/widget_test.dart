@@ -132,6 +132,11 @@ import 'package:dexor/features/converters/cooking_converter/cooking_converter_sc
 import 'package:dexor/features/image/image_emboss/image_emboss_screen.dart';
 import 'package:dexor/features/audio/wav_noise_generator/wav_noise_generator_screen.dart';
 import 'package:dexor/features/developer_tools/line_endings/line_endings_screen.dart';
+import 'package:dexor/features/converters/fuel_economy/fuel_economy_screen.dart';
+import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.dart';
+import 'package:dexor/features/image/image_dither/image_dither_screen.dart';
+import 'package:dexor/features/audio/wav_bitcrusher/wav_bitcrusher_screen.dart';
+import 'package:dexor/features/text_data/text_wrapper/text_wrapper_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -1958,6 +1963,68 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Ready'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Fuel economy, Bacon cipher, image dither, WAV bitcrusher, and text wrapper render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: FuelEconomyScreen()));
+      expect(find.text('Fuel Economy Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      expect(find.text('Equivalent fuel economy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BaconCipherScreen()));
+      expect(find.text('Bacon Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Alphabet'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageDitherScreen()));
+      expect(find.text('Image Dither'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Dither mode'), findsOneWidget);
+      expect(find.textContaining('Threshold:'), findsOneWidget);
+      expect(find.text('Invert'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Dither'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Dither'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavBitcrusherScreen()));
+      expect(find.text('WAV Bitcrusher'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Bit depth'), findsOneWidget);
+      expect(find.text('Sample hold'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Bitcrusher'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Bitcrusher'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextWrapperScreen()));
+      expect(find.text('Text Wrapper'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Width'), findsOneWidget);
+      expect(find.text('Break long words'), findsOneWidget);
+      expect(find.text('Reflow paragraphs'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Wrapped text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Wrapped text'), findsOneWidget);
     },
   );
 

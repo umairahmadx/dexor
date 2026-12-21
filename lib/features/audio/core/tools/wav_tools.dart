@@ -2034,3 +2034,77 @@ Uint8List generateNoiseWav({
   );
   return _buildWav(noise, data);
 }
+
+/// Bitcrushes PCM or IEEE float WAV audio by reducing bit depth and sample rate.
+Uint8List applyWavBitcrusher(
+  Uint8List bytes, {
+  int bits = 8,
+  int sampleHold = 1,
+  double mix = 1.0,
+}) {
+  if (bits < 1 || bits > 16) {
+    throw ArgumentError('Bit depth must be between 1 and 16 bits.');
+  }
+  if (sampleHold < 1 || sampleHold > 64) {
+    throw ArgumentError('Sample hold must be between 1 and 64 frames.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Bitcrushing supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final steps = (1 << bits) - 1;
+  double quantize(double sample) {
+    final clamped = sample.clamp(-1.0, 1.0);
+    final scaled = ((clamped + 1) * 0.5 * steps).round() / steps;
+    return scaled * 2 - 1;
+  }
+
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final held = List<double>.filled(parsed.channels, 0);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final shouldHold = frame % sampleHold == 0;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      if (shouldHold) held[channel] = quantize(sample);
+      final crushed = sample * (1 - mix) + held[channel] * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        crushed,
+      );
+    }
+  }
+  final crushedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(crushedWav, output);
+}

@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/converters/fuel_economy/fuel_economy_screen.dart';
+import 'package:dexor/features/encoding_tools/bacon_cipher/bacon_cipher_screen.dart';
+import 'package:dexor/features/image/core/tools/image_dither.dart';
+import 'package:dexor/features/text_data/text_wrapper/text_wrapper_screen.dart';
 import 'package:dexor/features/datetime/sleep_cycle/sleep_cycle_screen.dart';
 import 'package:dexor/features/converters/cooking_converter/cooking_converter_screen.dart';
 import 'package:dexor/features/image/core/tools/image_emboss.dart';
@@ -8093,6 +8097,138 @@ Colors: #fff, #3B82F6, #1234567.
         throwsArgumentError,
       );
     });
+    test('bitcrushes PCM and float WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final original = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [0, 4096, 16384, -4096, -16384]),
+      );
+      final crushed = applyWavBitcrusher(original, bits: 1, sampleHold: 1);
+      final info = inspectWav(crushed);
+      expect(info.audioFormat, 1);
+      expect(info.sampleRate, 8000);
+      expect(info.bitsPerSample, 16);
+      expect(info.frameCount, 5);
+      expect(decode16(crushed), [32767, 32767, 32767, -32767, -32767]);
+
+      final dry = applyWavBitcrusher(original, bits: 1, sampleHold: 4, mix: 0);
+      expect(dry, original);
+      expect(identical(dry, original), isFalse);
+
+      final heldInput = buildWav(
+        sampleRate: 8000,
+        data: encode16(const [1000, 2000, 3000, 4000]),
+      );
+      final held = applyWavBitcrusher(heldInput, bits: 16, sampleHold: 2);
+      final heldSamples = decode16(held);
+      expect(heldSamples[0], heldSamples[1]);
+      expect(heldSamples[2], heldSamples[3]);
+      expect(heldSamples[0], closeTo(1000, 2));
+      expect(heldSamples[2], closeTo(3000, 2));
+
+      final stereoInput = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16(const [1000, -1000, 2000, -2000]),
+      );
+      final stereo = applyWavBitcrusher(stereoInput, bits: 16, sampleHold: 2);
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[0], stereoSamples[2]);
+      expect(stereoSamples[1], stereoSamples[3]);
+      expect(stereoSamples[0], closeTo(1000, 2));
+      expect(stereoSamples[1], closeTo(-1000, 2));
+
+      final mixed = applyWavBitcrusher(
+        original,
+        bits: 1,
+        sampleHold: 1,
+        mix: 0.5,
+      );
+      final mixedSamples = decode16(mixed);
+      expect(mixedSamples[0], greaterThan(0));
+      expect(mixedSamples[0], lessThan(32767));
+      expect(mixedSamples[2], greaterThan(16384));
+      expect(mixedSamples[2], lessThan(32767));
+
+      final many = buildWav(
+        sampleRate: 8000,
+        data: encode16([for (var i = 0; i < 64; i++) (i * 512) - 16000]),
+      );
+      final fourBit = applyWavBitcrusher(many, bits: 4);
+      final distinct = decode16(fourBit).toSet();
+      expect(distinct.length, lessThanOrEqualTo(16));
+      expect(distinct.length, greaterThan(1));
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.75, Endian.little);
+      floatData.setFloat32(4, -0.75, Endian.little);
+      final floatInput = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavBitcrusher(
+        floatInput,
+        bits: 1,
+        sampleHold: 1,
+      );
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(1.0, 1e-5));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-1.0, 1e-5));
+
+      expect(() => applyWavBitcrusher(original, bits: 0), throwsArgumentError);
+      expect(() => applyWavBitcrusher(original, bits: 17), throwsArgumentError);
+      expect(
+        () => applyWavBitcrusher(original, sampleHold: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBitcrusher(original, sampleHold: 65),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBitcrusher(original, mix: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => applyWavBitcrusher(original, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavBitcrusher(original, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBitcrusher(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBitcrusher(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavBitcrusher(
+          buildWav(bits: 64, data: List<int>.filled(8, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBitcrusher(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -13907,6 +14043,304 @@ nested.value = raw key
       expect(analyzeLineEndings('a\nb\n').styleLabel, 'LF');
       expect(analyzeLineEndings('a\rb\r').styleLabel, 'CR');
       expect(analyzeLineEndings('a\r\nb\r\n').isMixed, isFalse);
+    });
+  });
+
+  group('Fuel Economy Converter', () {
+    test('converts between metric and imperial fuel economy units', () {
+      expect(
+        convertFuelEconomy(value: 5, fromUnitId: 'l-100km', toUnitId: 'km-l'),
+        closeTo(20, 1e-9),
+      );
+      expect(
+        convertFuelEconomy(value: 1, fromUnitId: 'l-100km', toUnitId: 'mpg-us'),
+        closeTo(235.214583333, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(value: 1, fromUnitId: 'l-100km', toUnitId: 'mpg-uk'),
+        closeTo(282.480936332, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(value: 1, fromUnitId: 'l-100km', toUnitId: 'mi-l'),
+        closeTo(62.137119224, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(value: 30, fromUnitId: 'mpg-us', toUnitId: 'km-l'),
+        closeTo(12.754311223, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(
+          value: 30,
+          fromUnitId: 'mpg-us',
+          toUnitId: 'l-100km',
+        ),
+        closeTo(7.840486111, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(value: 1, fromUnitId: 'mpg-uk', toUnitId: 'l-100km'),
+        closeTo(282.480936332, 1e-6),
+      );
+      expect(
+        convertFuelEconomy(value: 1, fromUnitId: 'mi-l', toUnitId: 'km-l'),
+        closeTo(1.609344, 1e-9),
+      );
+      expect(
+        convertFuelEconomy(value: 10, fromUnitId: 'km-l', toUnitId: 'mpg-us'),
+        closeTo(23.521458333, 1e-6),
+      );
+
+      expect(formatFuelEconomy(20), '20');
+      expect(formatFuelEconomy(235.214583333), '235.215');
+      expect(formatFuelEconomy(7.840486111), '7.84');
+      expect(formatFuelEconomy(-0.0000001), '0');
+      expect(formatFuelEconomy(double.nan), '');
+      expect(formatFuelEconomy(double.infinity), '');
+      expect(fuelEconomyUnits, hasLength(5));
+
+      expect(
+        () => convertFuelEconomy(
+          value: 0,
+          fromUnitId: 'l-100km',
+          toUnitId: 'mpg-us',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFuelEconomy(
+          value: -5,
+          fromUnitId: 'l-100km',
+          toUnitId: 'mpg-us',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFuelEconomy(
+          value: double.nan,
+          fromUnitId: 'l-100km',
+          toUnitId: 'mpg-us',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFuelEconomy(
+          value: double.infinity,
+          fromUnitId: 'l-100km',
+          toUnitId: 'mpg-us',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            convertFuelEconomy(value: 5, fromUnitId: 'bogus', toUnitId: 'km-l'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFuelEconomy(
+          value: 5,
+          fromUnitId: 'l-100km',
+          toUnitId: 'bogus',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Bacon Cipher', () {
+    test('encodes and decodes classic and 26-letter Bacon ciphers', () {
+      expect(encodeBacon('HELLO'), 'aabbb aabaa ababa ababa abbab');
+      expect(decodeBacon('AABBB\naabaa\tABABA ababa abbab'), 'HELLO');
+      expect(encodeBacon('JIVE'), 'abaaa abaaa baabb aabaa');
+      expect(decodeBacon(encodeBacon('JIVE')), 'IIUE');
+      expect(
+        encodeBacon('JIVE', alphabet: BaconAlphabet.full26),
+        'abaab abaaa babab aabaa',
+      );
+      expect(
+        decodeBacon('abaab abaaa babab aabaa', alphabet: BaconAlphabet.full26),
+        'JIVE',
+      );
+      expect(encodeBacon('Hi, 123!'), 'aabbb abaaa');
+      expect(encodeBacon('hello', separator: ''), 'aabbbaabaaababaababaabbab');
+      expect(encodeBacon(''), '');
+      expect(decodeBacon(''), '');
+      expect(encodeBacon('AB', alphabet: BaconAlphabet.full26), 'aaaaa aaaab');
+      expect(decodeBacon('aaaaa'), 'A');
+      expect(decodeBacon('bbaaa', alphabet: BaconAlphabet.full26), 'Y');
+      expect(() => decodeBacon('bbaaa'), throwsFormatException);
+      expect(() => decodeBacon('bbbbb'), throwsFormatException);
+      expect(() => decodeBacon('aaaa'), throwsFormatException);
+      expect(() => decodeBacon('aaac aaaaa'), throwsFormatException);
+      expect(() => encodeBacon('', separator: 'x'), returnsNormally);
+    });
+  });
+
+  group('Image Dither', () {
+    test('dithers images to black and white with modes and validation', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 0, 0, 0, 120);
+      source.setPixelRgba(1, 0, 255, 255, 255, 180);
+      final thresholded = ImageDither.apply(source, mode: DitherMode.threshold);
+      expect(thresholded.getPixel(0, 0).r, 0);
+      expect(thresholded.getPixel(0, 0).a, 120);
+      expect(thresholded.getPixel(1, 0).r, 255);
+      expect(thresholded.getPixel(1, 0).a, 180);
+      expect(source.getPixel(0, 0).a, 120);
+
+      final inverted = ImageDither.apply(
+        source,
+        mode: DitherMode.threshold,
+        invert: true,
+      );
+      expect(inverted.getPixel(0, 0).r, 255);
+      expect(inverted.getPixel(1, 0).r, 0);
+
+      final midGray = img.Image(width: 1, height: 1, numChannels: 4);
+      midGray.setPixelRgba(0, 0, 128, 128, 128, 255);
+      expect(
+        ImageDither.apply(
+          midGray,
+          mode: DitherMode.threshold,
+          threshold: 0.6,
+        ).getPixel(0, 0).r,
+        0,
+      );
+      expect(
+        ImageDither.apply(
+          midGray,
+          mode: DitherMode.threshold,
+          threshold: 0.4,
+        ).getPixel(0, 0).r,
+        255,
+      );
+
+      final gradient = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          final value = x * 32 + y * 4;
+          gradient.setPixelRgba(x, y, value, value, value, 200);
+        }
+      }
+      final fs = ImageDither.apply(gradient, mode: DitherMode.floydSteinberg);
+      final fsValues = <int>{};
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          final pixel = fs.getPixel(x, y);
+          fsValues.add(pixel.r.toInt());
+          expect(pixel.a, 200);
+        }
+      }
+      expect(fsValues, {0, 255});
+      expect(
+        ImageDither.apply(gradient, mode: DitherMode.floydSteinberg),
+        isNot(null),
+      );
+
+      final uniformMid = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          uniformMid.setPixelRgba(x, y, 128, 128, 128, 255);
+        }
+      }
+      final bayer = ImageDither.apply(uniformMid, mode: DitherMode.bayer4x4);
+      var whiteCount = 0;
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          if (bayer.getPixel(x, y).r.toInt() == 255) whiteCount++;
+        }
+      }
+      expect(whiteCount, 8);
+
+      expect(
+        () => ImageDither.apply(midGray, threshold: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDither.apply(midGray, threshold: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDither.apply(midGray, threshold: double.nan),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(uniformMid));
+      final png = ImageDither.applyBytes(pngBytes, mode: DitherMode.bayer4x4);
+      expect(img.decodePng(png)!.width, 4);
+      final jpg = ImageDither.applyBytes(
+        pngBytes,
+        mode: DitherMode.threshold,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 4);
+      expect(
+        () => ImageDither.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDither.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDither.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDither.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageDither.applyBytes(Uint8List(0)), throwsFormatException);
+    });
+  });
+
+  group('Text Wrapper', () {
+    test('wraps text with width, reflow, and long-word options', () {
+      expect(
+        wrapText('the quick brown fox jumps over the lazy dog', width: 10),
+        'the quick\nbrown fox\njumps over\nthe lazy\ndog',
+      );
+      expect(
+        wrapText('the quick brown fox jumps over the lazy dog', width: 20),
+        'the quick brown fox\njumps over the lazy\ndog',
+      );
+      expect(
+        wrapText('a supercalifragilistic b', width: 5),
+        'a\nsupercalifragilistic\nb',
+      );
+      expect(
+        wrapText('a supercalifragilistic b', width: 5, breakLongWords: true),
+        'a\nsuper\ncalif\nragil\nistic\nb',
+      );
+      expect(wrapText('abcdef', width: 3, breakLongWords: true), 'abc\ndef');
+      expect(wrapText('ab', width: 1, breakLongWords: true), 'a\nb');
+      expect(
+        wrapText('hello\nworld\n\nwrapped\nparagraph', width: 20),
+        'hello world\n\nwrapped paragraph',
+      );
+      expect(
+        wrapText('hello\nworld\n\nwrapped\nparagraph', width: 10),
+        'hello\nworld\n\nwrapped\nparagraph',
+      );
+      expect(
+        wrapText('hello\nworld', width: 80, reflow: false),
+        'hello\nworld',
+      );
+      expect(wrapText('a\n\nb', width: 10, reflow: false), 'a\n\nb');
+      expect(wrapText('a\r\nb\rc', width: 10), 'a b c');
+      expect(wrapText('a\r\nb\rc', width: 10, reflow: false), 'a\nb\nc');
+      expect(wrapText(''), '');
+      expect(wrapText('   ', width: 10), '');
+
+      expect(() => wrapText('abc', width: 0), throwsArgumentError);
+      expect(() => wrapText('abc', width: 1001), throwsArgumentError);
     });
   });
 }
