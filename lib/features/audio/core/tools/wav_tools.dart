@@ -1731,3 +1731,86 @@ Uint8List applyWavTremolo(
   );
   return _buildWav(modulated, output);
 }
+
+/// Applies a peak-following noise gate to a PCM or IEEE float WAV file.
+Uint8List applyWavNoiseGate(
+  Uint8List bytes, {
+  double thresholdDb = -40,
+  double attackMs = 0,
+  double releaseMs = 0,
+}) {
+  if (!thresholdDb.isFinite || thresholdDb < -120 || thresholdDb > 0) {
+    throw ArgumentError(
+      'Noise gate threshold must be between -120 dB and 0 dB.',
+    );
+  }
+  if (!attackMs.isFinite || attackMs < 0 || attackMs > 1000) {
+    throw ArgumentError('Noise gate attack must be between 0 and 1000 ms.');
+  }
+  if (!releaseMs.isFinite || releaseMs < 0 || releaseMs > 5000) {
+    throw ArgumentError('Noise gate release must be between 0 and 5000 ms.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Noise gate supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final threshold = math.pow(10, thresholdDb / 20).toDouble();
+  final attackCoefficient = attackMs == 0
+      ? 0.0
+      : math.exp(-1 / (parsed.sampleRate * attackMs / 1000));
+  final releaseCoefficient = releaseMs == 0
+      ? 0.0
+      : math.exp(-1 / (parsed.sampleRate * releaseMs / 1000));
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final frameSamples = List<double>.filled(parsed.channels, 0);
+  var gain = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    var peak = 0.0;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      frameSamples[channel] = sample;
+      if (sample.isFinite && sample.abs() > peak) peak = sample.abs();
+    }
+    final target = peak >= threshold ? 1.0 : 0.0;
+    final coefficient = target > gain ? attackCoefficient : releaseCoefficient;
+    gain = target + (gain - target) * coefficient;
+    if (gain < 0) gain = 0;
+    if (gain > 1) gain = 1;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        frameSamples[channel] * gain,
+      );
+    }
+  }
+  final gated = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(gated, output);
+}

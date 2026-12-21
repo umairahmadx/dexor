@@ -135,6 +135,10 @@ import 'package:dexor/features/developer_tools/json_flatten/json_flatten_screen.
 import 'package:dexor/features/security/hotp/hotp_screen.dart';
 import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
 import 'package:dexor/features/image/core/tools/image_edge_detector.dart';
+import 'package:dexor/features/developer_tools/json_merge/json_merge_screen.dart';
+import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table_formatter_screen.dart';
+import 'package:dexor/features/image/core/tools/image_hue_shift.dart';
+import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -7669,6 +7673,137 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+
+    test('applies noise gate to PCM and float WAV files', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final mono = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [8000, 100, 8000, 100, 0, 0]),
+      );
+      final gated = applyWavNoiseGate(mono, thresholdDb: -40);
+      expect(decode16(gated), [8000, 0, 8000, 0, 0, 0]);
+
+      final thresholded = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [8000, 1000, 100, 6000]),
+      );
+      expect(decode16(applyWavNoiseGate(thresholded, thresholdDb: -20)), [
+        8000,
+        0,
+        0,
+        6000,
+      ]);
+
+      final stereo = buildWav(
+        channels: 2,
+        sampleRate: 1000,
+        data: encode16(const [8000, -8000, 100, -100]),
+      );
+      expect(decode16(applyWavNoiseGate(stereo, thresholdDb: -40)), [
+        8000,
+        -8000,
+        0,
+        0,
+      ]);
+
+      final floatData = ByteData(16);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, 0.005, Endian.little);
+      floatData.setFloat32(8, 0.005, Endian.little);
+      floatData.setFloat32(12, 0.005, Endian.little);
+      final floatWav = buildWav(
+        bits: 32,
+        formatTag: 3,
+        sampleRate: 1000,
+        data: floatData.buffer.asUint8List(),
+      );
+      final released = applyWavNoiseGate(
+        floatWav,
+        thresholdDb: -40,
+        releaseMs: 100,
+      );
+      final releaseView = ByteData.sublistView(
+        Uint8List.fromList(released.sublist(44)),
+      );
+      expect(releaseView.getFloat32(0, Endian.little), closeTo(0.5, 1e-6));
+      expect(
+        releaseView.getFloat32(4, Endian.little),
+        closeTo(0.00495025, 1e-5),
+      );
+      expect(
+        releaseView.getFloat32(8, Endian.little),
+        closeTo(0.00490099, 1e-5),
+      );
+      expect(
+        releaseView.getFloat32(12, Endian.little),
+        closeTo(0.00485220, 1e-5),
+      );
+
+      final attacked = applyWavNoiseGate(
+        floatWav,
+        thresholdDb: -40,
+        attackMs: 100,
+      );
+      final attackView = ByteData.sublistView(
+        Uint8List.fromList(attacked.sublist(44)),
+      );
+      expect(
+        attackView.getFloat32(0, Endian.little),
+        closeTo(0.00497508, 1e-5),
+      );
+      expect(attackView.getFloat32(4, Endian.little), closeTo(0, 1e-6));
+
+      expect(
+        () => applyWavNoiseGate(mono, thresholdDb: -121),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNoiseGate(mono, thresholdDb: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNoiseGate(mono, thresholdDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavNoiseGate(mono, attackMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavNoiseGate(mono, attackMs: 1001),
+        throwsArgumentError,
+      );
+      expect(() => applyWavNoiseGate(mono, releaseMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavNoiseGate(mono, releaseMs: 5001),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNoiseGate(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            applyWavNoiseGate(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            applyWavNoiseGate(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNoiseGate(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -12245,6 +12380,378 @@ nested.value = raw key
         () => ImageEdgeDetector.applyBytes(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
+    });
+  });
+
+  group('JSON Deep Merge', () {
+    test('merges nested objects and applies array strategies', () {
+      expect(
+        deepMergeJson(
+          {
+            'a': 1,
+            'b': {'c': 2, 'd': 3},
+          },
+          {
+            'b': {'d': 4, 'e': 5},
+            'f': 6,
+          },
+        ),
+        {
+          'a': 1,
+          'b': {'c': 2, 'd': 4, 'e': 5},
+          'f': 6,
+        },
+      );
+      final base = {
+        'arr': [
+          {'x': 1},
+          {'y': 2},
+          3,
+        ],
+      };
+      final override = {
+        'arr': [
+          {'z': 9},
+          4,
+        ],
+      };
+      expect(
+        deepMergeJson(
+          base,
+          override,
+          arrayStrategy: JsonMergeArrayStrategy.replace,
+        ),
+        {
+          'arr': [
+            {'z': 9},
+            4,
+          ],
+        },
+      );
+      expect(
+        deepMergeJson(
+          base,
+          override,
+          arrayStrategy: JsonMergeArrayStrategy.concat,
+        ),
+        {
+          'arr': [
+            {'x': 1},
+            {'y': 2},
+            3,
+            {'z': 9},
+            4,
+          ],
+        },
+      );
+      expect(
+        deepMergeJson(
+          base,
+          override,
+          arrayStrategy: JsonMergeArrayStrategy.mergeByIndex,
+        ),
+        {
+          'arr': [
+            {'x': 1, 'z': 9},
+            4,
+            3,
+          ],
+        },
+      );
+      expect(deepMergeJson({'a': 1, 'b': 2}, {'a': null}), {'a': null, 'b': 2});
+      expect(
+        deepMergeJson(
+          {
+            'a': [1, 2],
+          },
+          {
+            'a': {'x': 1},
+          },
+        ),
+        {
+          'a': {'x': 1},
+        },
+      );
+      expect(
+        deepMergeJson(
+          {
+            'a': {'x': 1},
+          },
+          {
+            'a': [1],
+          },
+        ),
+        {
+          'a': [1],
+        },
+      );
+      expect(deepMergeJson({'a': 1}, {'b': 2}), {'a': 1, 'b': 2});
+      expect(
+        deepMergeJson(
+          [1, 2],
+          [3],
+          arrayStrategy: JsonMergeArrayStrategy.mergeByIndex,
+        ),
+        [3, 2],
+      );
+      expect(
+        deepMergeJson([1], [2], arrayStrategy: JsonMergeArrayStrategy.concat),
+        [1, 2],
+      );
+      expect(
+        jsonDecode(mergeJsonText('{"a":1,"b":{"c":2}}', '{"b":{"d":3}}')),
+        {
+          'a': 1,
+          'b': {'c': 2, 'd': 3},
+        },
+      );
+      expect(() => mergeJsonText('{bad', '{}'), throwsFormatException);
+    });
+  });
+
+  group('Markdown Table Formatter', () {
+    test('aligns columns and preserves or overrides alignment', () {
+      const input =
+          'Name|Score|Notes\n'
+          '---|:---:|---:\n'
+          'Alice|92|top\n'
+          'Bob|7|long note';
+      final formatted = formatMarkdownTable(input);
+      expect(
+        formatted,
+        '| Name  | Score | Notes     |\n'
+        '| ----- | :---: | --------: |\n'
+        '| Alice | 92    | top       |\n'
+        '| Bob   | 7     | long note |',
+      );
+
+      final rightAligned = formatMarkdownTable(
+        input,
+        alignment: MarkdownTableAlignment.right,
+      );
+      final rightSeparator = rightAligned.split('\n')[1];
+      expect(rightSeparator, '| ----: | ----: | --------: |');
+      final centerAligned = formatMarkdownTable(
+        input,
+        alignment: MarkdownTableAlignment.center,
+      );
+      expect(centerAligned.split('\n')[1], '| :---: | :---: | :-------: |');
+      final leftAligned = formatMarkdownTable(
+        input,
+        alignment: MarkdownTableAlignment.left,
+      );
+      expect(leftAligned.split('\n')[1], '| :---- | :---- | :-------- |');
+
+      const escaped =
+          '| a \\| b | c |\n'
+          '| --- | --- |\n'
+          '| 1 | 2 |';
+      final escapedFormatted = formatMarkdownTable(escaped);
+      expect(escapedFormatted.split('\n').first, '| a \\| b | c   |');
+      expect(escapedFormatted.split('\n').length, 3);
+
+      const padded =
+          '|a|b|c|\n'
+          '|---|---|---|\n'
+          '|1|2|';
+      final paddedFormatted = formatMarkdownTable(padded);
+      expect(paddedFormatted.split('\n').length, 3);
+      expect(paddedFormatted.contains('| 1   | 2   |     |'), isTrue);
+    });
+
+    test('rejects malformed Markdown tables', () {
+      expect(() => formatMarkdownTable(''), throwsFormatException);
+      expect(() => formatMarkdownTable('| a | b |'), throwsFormatException);
+      expect(
+        () => formatMarkdownTable('not a table\nstill not'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatMarkdownTable('| a | b |\n| --- | abc |'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatMarkdownTable('| a | b |\n| --- |'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Hue Shift', () {
+    img.Image solidPixel(int r, int g, int b, {int alpha = 255}) {
+      final image = img.Image(width: 1, height: 1, numChannels: 4);
+      image.setPixelRgba(0, 0, r, g, b, alpha);
+      return image;
+    }
+
+    test('rotates hue through primary and secondary colors', () {
+      final redToGreen = ImageHueShift.apply(
+        solidPixel(255, 0, 0),
+        degrees: 120,
+      ).getPixel(0, 0);
+      expect(
+        [redToGreen.r, redToGreen.g, redToGreen.b, redToGreen.a],
+        [0, 255, 0, 255],
+      );
+
+      final greenToBlue = ImageHueShift.apply(
+        solidPixel(0, 255, 0),
+        degrees: 120,
+      ).getPixel(0, 0);
+      expect([greenToBlue.r, greenToBlue.g, greenToBlue.b], [0, 0, 255]);
+
+      final blueToRed = ImageHueShift.apply(
+        solidPixel(0, 0, 255),
+        degrees: 120,
+      ).getPixel(0, 0);
+      expect([blueToRed.r, blueToRed.g, blueToRed.b], [255, 0, 0]);
+
+      final redToCyan = ImageHueShift.apply(
+        solidPixel(255, 0, 0),
+        degrees: 180,
+      ).getPixel(0, 0);
+      expect([redToCyan.r, redToCyan.g, redToCyan.b], [0, 255, 255]);
+
+      final redToBlue = ImageHueShift.apply(
+        solidPixel(255, 0, 0),
+        degrees: -120,
+      ).getPixel(0, 0);
+      expect([redToBlue.r, redToBlue.g, redToBlue.b], [0, 0, 255]);
+
+      final gray = ImageHueShift.apply(
+        solidPixel(128, 128, 128, alpha: 77),
+        degrees: 90,
+      ).getPixel(0, 0);
+      expect([gray.r, gray.g, gray.b, gray.a], [128, 128, 128, 77]);
+
+      final alphaPixel = ImageHueShift.apply(
+        solidPixel(255, 0, 0, alpha: 88),
+        degrees: 120,
+      ).getPixel(0, 0);
+      expect(alphaPixel.a, 88);
+
+      final unchanged = ImageHueShift.apply(
+        solidPixel(10, 20, 30),
+        degrees: 360,
+      ).getPixel(0, 0);
+      expect([unchanged.r, unchanged.g, unchanged.b], [10, 20, 30]);
+    });
+
+    test('encodes hue-shifted bytes and validates options', () {
+      final source = Uint8List.fromList(img.encodePng(solidPixel(255, 0, 0)));
+      final png = ImageHueShift.applyBytes(source, degrees: 120);
+      final decodedPng = img.decodeImage(png);
+      expect(decodedPng, isNotNull);
+      final pixel = decodedPng!.getPixel(0, 0);
+      expect([pixel.r, pixel.g, pixel.b], [0, 255, 0]);
+
+      final jpg = ImageHueShift.applyBytes(
+        source,
+        degrees: 120,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      expect(img.decodeImage(jpg), isNotNull);
+
+      expect(
+        () => ImageHueShift.apply(solidPixel(255, 0, 0), degrees: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHueShift.apply(
+          solidPixel(255, 0, 0),
+          degrees: double.infinity,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHueShift.applyBytes(source, degrees: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHueShift.applyBytes(source, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHueShift.applyBytes(
+          source,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHueShift.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('PPI Calculator', () {
+    test('calculates screen PPI and print sizes', () {
+      expect(aspectRatioLabel(1920, 1080), '16:9');
+      expect(aspectRatioLabel(1000, 1000), '1:1');
+      expect(aspectRatioLabel(100, 50), '2:1');
+
+      final info = calculatePpi(
+        widthPx: 1920,
+        heightPx: 1080,
+        diagonalInches: 24,
+      );
+      final expectedPpi = math.sqrt(1920 * 1920 + 1080 * 1080) / 24;
+      expect(info.ppi, closeTo(expectedPpi, 1e-9));
+      expect(info.megapixels, closeTo(2.0736, 1e-9));
+      expect(info.aspectRatio, '16:9');
+      expect(info.widthInches, closeTo(1920 / expectedPpi, 1e-9));
+      expect(info.heightInches, closeTo(1080 / expectedPpi, 1e-9));
+      expect(info.widthCm, closeTo(info.widthInches * 2.54, 1e-9));
+      expect(info.heightCm, closeTo(info.heightInches * 2.54, 1e-9));
+
+      final print = calculatePrintSize(widthPx: 3000, heightPx: 2000, ppi: 300);
+      expect(print.widthInches, closeTo(10, 1e-9));
+      expect(print.heightInches, closeTo(6.6666666667, 1e-6));
+      expect(print.widthCm, closeTo(25.4, 1e-9));
+      expect(print.heightCm, closeTo(16.9333333333, 1e-6));
+      expect(print.megapixels, closeTo(6, 1e-9));
+      expect(print.aspectRatio, '3:2');
+
+      expect(
+        () => calculatePpi(widthPx: 0, heightPx: 1080, diagonalInches: 24),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePpi(widthPx: 1920, heightPx: -1, diagonalInches: 24),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePpi(widthPx: 1920, heightPx: 1080, diagonalInches: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePpi(
+          widthPx: 1920,
+          heightPx: 1080,
+          diagonalInches: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePrintSize(widthPx: 100, heightPx: 100, ppi: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePrintSize(
+          widthPx: 100,
+          heightPx: 100,
+          ppi: double.infinity,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculatePrintSize(widthPx: 0, heightPx: 100, ppi: 96),
+        throwsArgumentError,
+      );
+      expect(() => aspectRatioLabel(0, 10), throwsArgumentError);
     });
   });
 }

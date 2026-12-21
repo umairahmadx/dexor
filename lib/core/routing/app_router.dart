@@ -116,6 +116,11 @@ import 'package:dexor/features/security/hotp/hotp_screen.dart';
 import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
 import 'package:dexor/features/image/image_edge_detector/image_edge_detector_screen.dart';
 import 'package:dexor/features/audio/wav_tremolo/wav_tremolo_screen.dart';
+import 'package:dexor/features/developer_tools/json_merge/json_merge_screen.dart';
+import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table_formatter_screen.dart';
+import 'package:dexor/features/image/image_hue_shift/image_hue_shift_screen.dart';
+import 'package:dexor/features/audio/wav_noise_gate/wav_noise_gate_screen.dart';
+import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
 import 'package:dexor/features/text_data/bionic_reading/bionic_reading_screen.dart';
 import 'package:dexor/features/image/base64_to_image/base64_to_image_screen.dart';
 import 'package:dexor/features/image/sharpen/image_sharpen_screen.dart';
@@ -1679,6 +1684,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavTremoloScreen(),
+      );
+    }
+
+    if (name == '/dev/json-merge') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonMergeScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-table-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownTableFormatterScreen(),
+      );
+    }
+
+    if (name == '/image/hue-shift') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageHueShiftScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-noise-gate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavNoiseGateScreen(),
+      );
+    }
+
+    if (name == '/converters/ppi') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PpiCalculatorScreen(),
       );
     }
 

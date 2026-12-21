@@ -158,6 +158,11 @@ import 'package:dexor/features/security/hotp/hotp_screen.dart';
 import 'package:dexor/features/datetime/moon_phase/moon_phase_screen.dart';
 import 'package:dexor/features/image/image_edge_detector/image_edge_detector_screen.dart';
 import 'package:dexor/features/audio/wav_tremolo/wav_tremolo_screen.dart';
+import 'package:dexor/features/developer_tools/json_merge/json_merge_screen.dart';
+import 'package:dexor/features/text_data/markdown_table_formatter/markdown_table_formatter_screen.dart';
+import 'package:dexor/features/image/image_hue_shift/image_hue_shift_screen.dart';
+import 'package:dexor/features/audio/wav_noise_gate/wav_noise_gate_screen.dart';
+import 'package:dexor/features/converters/ppi_calculator/ppi_calculator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -1782,6 +1787,53 @@ void main() {
       expect(find.text('Depth'), findsOneWidget);
       expect(find.text('Waveform'), findsOneWidget);
       expect(find.text('Apply Tremolo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON deep merge, Markdown table formatter, image hue shift, WAV noise gate, and PPI calculator render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonMergeScreen()));
+      expect(find.text('JSON Deep Merge'), findsAtLeastNWidgets(1));
+      expect(find.text('Base JSON'), findsOneWidget);
+      expect(find.text('Override JSON'), findsOneWidget);
+      expect(find.text('Array strategy'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MarkdownTableFormatterScreen()),
+      );
+      expect(find.text('Markdown Table Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown table'), findsOneWidget);
+      expect(find.text('Alignment'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageHueShiftScreen()));
+      expect(find.text('Image Hue Shift'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Hue shift'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('Apply Hue Shift'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavNoiseGateScreen()));
+      expect(find.text('WAV Noise Gate'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Threshold (dB)'), findsOneWidget);
+      expect(find.text('Attack (ms)'), findsOneWidget);
+      expect(find.text('Release (ms)'), findsOneWidget);
+      expect(find.text('Apply Noise Gate'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PpiCalculatorScreen()));
+      expect(find.text('PPI Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Width (pixels)'), findsOneWidget);
+      expect(find.text('Height (pixels)'), findsOneWidget);
+      expect(find.text('Diagonal (inches)'), findsOneWidget);
+      expect(find.text('Pixel density'), findsOneWidget);
     },
   );
 
