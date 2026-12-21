@@ -219,6 +219,11 @@ import 'package:dexor/features/text_data/unicode_inspector/unicode_inspector_scr
 import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/image/image_effects/image_effects_screen.dart';
 import 'package:dexor/features/image/favicon_generator/favicon_generator_screen.dart';
+import 'package:dexor/features/developer_tools/shell_quote/shell_quote_screen.dart';
+import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
+import 'package:dexor/features/image/image_chromatic_aberration/image_chromatic_aberration_screen.dart';
+import 'package:dexor/features/audio/wav_chorus/wav_chorus_screen.dart';
+import 'package:dexor/features/converters/frequency/frequency_screen.dart';
 import 'package:dexor/features/security/shamir_secret_sharing/shamir_secret_sharing_screen.dart';
 import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
 import 'package:dexor/features/image/image_bloom/image_bloom_screen.dart';
@@ -1933,6 +1938,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const QueryStringJsonScreen(),
+      );
+    }
+
+    if (name == '/dev/shell-quote') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ShellQuoteScreen(),
+      );
+    }
+
+    if (name == '/encoding/polybius') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PolybiusScreen(),
+      );
+    }
+
+    if (name == '/image/chromatic-aberration') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageChromaticAberrationScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-chorus') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavChorusScreen(),
+      );
+    }
+
+    if (name == '/converters/frequency') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FrequencyScreen(),
       );
     }
 

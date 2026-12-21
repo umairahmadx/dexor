@@ -2251,3 +2251,100 @@ Uint8List applyWavDistortion(
   );
   return _buildWav(distortedWav, output);
 }
+
+/// Applies a modulated-delay chorus effect to PCM or IEEE float WAV audio.
+Uint8List applyWavChorus(
+  Uint8List bytes, {
+  double rateHz = 0.8,
+  double depthMs = 3.0,
+  double delayMs = 15.0,
+  double mix = 0.5,
+}) {
+  if (!rateHz.isFinite || rateHz <= 0 || rateHz > 20) {
+    throw ArgumentError(
+      'Chorus rate must be greater than 0 and at most 20 Hz.',
+    );
+  }
+  if (!depthMs.isFinite || depthMs < 0 || depthMs > 20) {
+    throw ArgumentError('Chorus depth must be between 0 and 20 ms.');
+  }
+  if (!delayMs.isFinite || delayMs < 0 || delayMs > 100) {
+    throw ArgumentError('Chorus delay must be between 0 and 100 ms.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Chorus supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final channels = <List<double>>[
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(parsed.frameCount, 0),
+  ];
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      channels[channel][frame] = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+    }
+  }
+  double sampleAt(List<double> samples, double position) {
+    if (position < 0) return 0;
+    final index0 = position.floor();
+    if (index0 >= samples.length) return 0;
+    final fraction = position - index0;
+    final sample0 = samples[index0];
+    if (fraction == 0) return sample0;
+    final sample1 = index0 + 1 < samples.length ? samples[index0 + 1] : 0.0;
+    return sample0 + (sample1 - sample0) * fraction;
+  }
+
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final seconds = frame / parsed.sampleRate;
+    final lfo = math.sin(2 * math.pi * rateHz * seconds);
+    final delaySeconds = delayMs / 1000 + depthMs / 1000 * lfo;
+    final delaySamples = math.max(0.0, delaySeconds * parsed.sampleRate);
+    final position = frame - delaySamples;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final dry = channels[channel][frame];
+      final wet = sampleAt(channels[channel], position);
+      final blended = dry * (1 - mix) + wet * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        blended,
+      );
+    }
+  }
+  final chorusedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(chorusedWav, output);
+}

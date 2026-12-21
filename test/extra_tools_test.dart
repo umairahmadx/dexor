@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/converters/frequency/frequency_screen.dart';
+import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
+import 'package:dexor/features/image/core/tools/image_chromatic_aberration.dart';
+import 'package:dexor/features/developer_tools/shell_quote/shell_quote_screen.dart';
 import 'package:dexor/features/security/shamir_secret_sharing/shamir_secret_sharing_screen.dart';
 import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
 import 'package:dexor/features/image/core/tools/image_bloom.dart';
@@ -8486,6 +8490,156 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test('applies a modulated-delay chorus to PCM and float WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final impulse = buildWav(
+        sampleRate: 1000,
+        data: encode16(const [16384, 0, 0, 0, 0, 0, 0, 0]),
+      );
+      final delayed = applyWavChorus(
+        impulse,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 2,
+        mix: 1,
+      );
+      final info = inspectWav(delayed);
+      expect(info.audioFormat, 1);
+      expect(info.sampleRate, 1000);
+      expect(info.frameCount, 8);
+      expect(decode16(delayed), [0, 0, 16384, 0, 0, 0, 0, 0]);
+
+      final dry = applyWavChorus(impulse, delayMs: 5, mix: 0);
+      expect(dry, impulse);
+      expect(identical(dry, impulse), isFalse);
+
+      final ramp = buildWav(
+        sampleRate: 1000,
+        data: encode16([for (var i = 0; i < 64; i++) (i * 300) - 9000]),
+      );
+      final modulated = applyWavChorus(
+        ramp,
+        rateHz: 2,
+        depthMs: 3,
+        delayMs: 6,
+        mix: 1,
+      );
+      final modulatedAgain = applyWavChorus(
+        ramp,
+        rateHz: 2,
+        depthMs: 3,
+        delayMs: 6,
+        mix: 1,
+      );
+      expect(modulatedAgain, modulated);
+      final modulatedSamples = decode16(modulated);
+      expect(modulatedSamples.length, 64);
+      expect(modulatedSamples.sublist(0, 3), [0, 0, 0]);
+      expect(modulated, isNot(ramp));
+
+      final stereoFrames = <int>[];
+      for (var i = 0; i < 16; i++) {
+        stereoFrames
+          ..add(12000)
+          ..add(-12000);
+      }
+      final stereoInput = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16(stereoFrames),
+      );
+      final stereo = applyWavChorus(
+        stereoInput,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 2,
+        mix: 1,
+      );
+      expect(inspectWav(stereo).channels, 2);
+      final stereoSamples = decode16(stereo);
+      expect(stereoSamples[0], 0);
+      expect(stereoSamples[1], 0);
+      expect(stereoSamples[10], closeTo(12000, 2));
+      expect(stereoSamples[11], closeTo(-12000, 2));
+
+      final floatData = ByteData(16);
+      for (var i = 0; i < 4; i++) {
+        floatData.setFloat32(i * 4, 0.5, Endian.little);
+      }
+      final floatInput = buildWav(
+        sampleRate: 1000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOutput = applyWavChorus(
+        floatInput,
+        rateHz: 1,
+        depthMs: 0,
+        delayMs: 1,
+        mix: 1,
+      );
+      expect(inspectWav(floatOutput).audioFormat, 3);
+      final floatView = ByteData.sublistView(floatOutput, 44);
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0, 1e-6));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.5, 1e-6));
+      expect(floatView.getFloat32(8, Endian.little), closeTo(0.5, 1e-6));
+
+      expect(() => applyWavChorus(impulse, rateHz: 0), throwsArgumentError);
+      expect(() => applyWavChorus(impulse, rateHz: -1), throwsArgumentError);
+      expect(() => applyWavChorus(impulse, rateHz: 20.1), throwsArgumentError);
+      expect(
+        () => applyWavChorus(impulse, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavChorus(impulse, depthMs: -1), throwsArgumentError);
+      expect(() => applyWavChorus(impulse, depthMs: 20.1), throwsArgumentError);
+      expect(
+        () => applyWavChorus(impulse, depthMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavChorus(impulse, delayMs: -1), throwsArgumentError);
+      expect(
+        () => applyWavChorus(impulse, delayMs: 100.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavChorus(impulse, delayMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavChorus(impulse, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavChorus(impulse, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavChorus(impulse, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavChorus(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavChorus(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavChorus(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavChorus(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -15214,6 +15368,283 @@ nested.value = raw key
       expect(() => buildQueryString('{"a":{"b":1}}'), throwsFormatException);
       expect(() => buildQueryString('{"a":[{"b":1}]}'), throwsFormatException);
       expect(() => queryStringFromMap({'': 'x'}), throwsFormatException);
+    });
+  });
+
+  group('Frequency Converter', () {
+    test('converts frequency units and formats equivalent period', () {
+      expect(
+        convertFrequency(value: 1, fromUnitId: 'khz', toUnitId: 'hz'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertFrequency(value: 1, fromUnitId: 'khz', toUnitId: 'mhz'),
+        closeTo(0.001, 1e-12),
+      );
+      expect(
+        convertFrequency(value: 1, fromUnitId: 'khz', toUnitId: 'ghz'),
+        closeTo(0.000001, 1e-15),
+      );
+      expect(
+        convertFrequency(value: 1, fromUnitId: 'khz', toUnitId: 'rpm'),
+        closeTo(60000, 1e-9),
+      );
+      expect(
+        convertFrequency(value: 60, fromUnitId: 'rpm', toUnitId: 'hz'),
+        closeTo(1, 1e-12),
+      );
+      expect(
+        convertFrequency(value: 1e9, fromUnitId: 'hz', toUnitId: 'ghz'),
+        closeTo(1, 1e-12),
+      );
+      expect(
+        convertFrequency(value: 500, fromUnitId: 'hz', toUnitId: 'khz'),
+        closeTo(0.5, 1e-12),
+      );
+      expect(convertFrequency(value: 0, fromUnitId: 'hz', toUnitId: 'rpm'), 0);
+
+      expect(formatFrequency(1000), '1000');
+      expect(formatFrequency(1.5), '1.5');
+      expect(formatFrequency(0.001), '0.001');
+      expect(formatFrequency(-0.0000000000001), '0');
+      expect(formatFrequency(double.nan), '');
+      expect(formatFrequency(double.infinity), '');
+
+      expect(formatFrequencyPeriod(500), '2 ms');
+      expect(formatFrequencyPeriod(2), '500 ms');
+      expect(formatFrequencyPeriod(0.2), '5 s');
+      expect(formatFrequencyPeriod(1000), '1 ms');
+      expect(formatFrequencyPeriod(1000000), '1 µs');
+      expect(formatFrequencyPeriod(1000000000), '1 ns');
+      expect(formatFrequencyPeriod(0), '—');
+      expect(formatFrequencyPeriod(-5), '—');
+      expect(formatFrequencyPeriod(double.nan), '—');
+      expect(frequencyUnits, hasLength(5));
+
+      expect(
+        () => convertFrequency(value: -1, fromUnitId: 'hz', toUnitId: 'khz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFrequency(
+          value: double.nan,
+          fromUnitId: 'hz',
+          toUnitId: 'khz',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFrequency(
+          value: double.infinity,
+          fromUnitId: 'hz',
+          toUnitId: 'khz',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFrequency(value: 1, fromUnitId: 'bogus', toUnitId: 'hz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFrequency(value: 1, fromUnitId: 'hz', toUnitId: 'bogus'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Polybius Square Cipher', () {
+    test('encodes and decodes Polybius coordinate pairs', () {
+      expect(polybiusSquare, hasLength(5));
+      expect(polybiusSquare.every((row) => row.length == 5), isTrue);
+      expect(encodePolybius('HELLO'), '23 15 31 31 34');
+      expect(decodePolybius('23 15 31 31 34'), 'HELLO');
+      expect(decodePolybius('23-15,31/31|34'), 'HELLO');
+      expect(decodePolybius('2315313134'), 'HELLO');
+      expect(encodePolybius('hello'), '23 15 31 31 34');
+      expect(encodePolybius('Hi, 123!'), '23 24');
+      expect(encodePolybius('JIVE'), '24 24 51 15');
+      expect(decodePolybius('24 24 51 15'), 'IIVE');
+      expect(encodePolybius('HELLO', separator: ''), '2315313134');
+      expect(encodePolybius('HELLO', separator: '-'), '23-15-31-31-34');
+      expect(decodePolybius('11 55'), 'AZ');
+      expect(encodePolybius(''), '');
+      expect(decodePolybius(''), '');
+
+      expect(() => decodePolybius('2'), throwsFormatException);
+      expect(() => decodePolybius('23 1'), throwsFormatException);
+      expect(() => decodePolybius('61'), throwsFormatException);
+      expect(() => decodePolybius('10'), throwsFormatException);
+      expect(() => decodePolybius('ab'), throwsFormatException);
+      expect(() => decodePolybius('2x'), throwsFormatException);
+    });
+  });
+
+  group('Image Chromatic Aberration', () {
+    test('offsets red and blue channels horizontally and vertically', () {
+      final source = img.Image(width: 5, height: 1, numChannels: 4);
+      final pixels = [
+        [10, 20, 30],
+        [40, 50, 60],
+        [70, 80, 90],
+        [100, 110, 120],
+        [130, 140, 150],
+      ];
+      for (var x = 0; x < 5; x++) {
+        source.setPixelRgba(
+          x,
+          0,
+          pixels[x][0],
+          pixels[x][1],
+          pixels[x][2],
+          200,
+        );
+      }
+      final horizontal = ImageChromaticAberration.apply(source, offset: 1);
+      expect(horizontal.getPixel(0, 0).r, 10);
+      expect(horizontal.getPixel(0, 0).g, 20);
+      expect(horizontal.getPixel(0, 0).b, 60);
+      expect(horizontal.getPixel(0, 0).a, 200);
+      expect(horizontal.getPixel(2, 0).r, 40);
+      expect(horizontal.getPixel(2, 0).g, 80);
+      expect(horizontal.getPixel(2, 0).b, 120);
+      expect(horizontal.getPixel(4, 0).r, 100);
+      expect(horizontal.getPixel(4, 0).g, 140);
+      expect(horizontal.getPixel(4, 0).b, 150);
+      expect(source.getPixel(2, 0).r, 70);
+
+      final verticalSource = img.Image(width: 1, height: 3, numChannels: 4);
+      verticalSource.setPixelRgba(0, 0, 10, 20, 30, 255);
+      verticalSource.setPixelRgba(0, 1, 40, 50, 60, 255);
+      verticalSource.setPixelRgba(0, 2, 70, 80, 90, 255);
+      final vertical = ImageChromaticAberration.apply(
+        verticalSource,
+        offset: 1,
+        vertical: true,
+      );
+      expect(vertical.getPixel(0, 0).r, 10);
+      expect(vertical.getPixel(0, 0).g, 20);
+      expect(vertical.getPixel(0, 0).b, 60);
+      expect(vertical.getPixel(0, 1).r, 10);
+      expect(vertical.getPixel(0, 1).g, 50);
+      expect(vertical.getPixel(0, 1).b, 90);
+      expect(vertical.getPixel(0, 2).r, 40);
+      expect(vertical.getPixel(0, 2).g, 80);
+      expect(vertical.getPixel(0, 2).b, 90);
+
+      final unchanged = ImageChromaticAberration.apply(source, offset: 0);
+      expect(unchanged.getPixel(2, 0).r, 70);
+      expect(unchanged.getPixel(2, 0).g, 80);
+      expect(unchanged.getPixel(2, 0).b, 90);
+
+      final uniform = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          uniform.setPixelRgba(x, y, 12, 34, 56, 255);
+        }
+      }
+      final uniformResult = ImageChromaticAberration.apply(uniform);
+      expect(uniformResult.getPixel(1, 1).r, 12);
+      expect(uniformResult.getPixel(1, 1).g, 34);
+      expect(uniformResult.getPixel(1, 1).b, 56);
+
+      expect(
+        () => ImageChromaticAberration.apply(source, offset: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaticAberration.apply(source, offset: 51),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final png = ImageChromaticAberration.applyBytes(pngBytes, offset: 1);
+      expect(img.decodePng(png)!.width, 5);
+      final jpg = ImageChromaticAberration.applyBytes(
+        pngBytes,
+        offset: 1,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 5);
+      expect(
+        () =>
+            ImageChromaticAberration.applyBytes(pngBytes, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaticAberration.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaticAberration.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            ImageChromaticAberration.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageChromaticAberration.applyBytes(Uint8List(0)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Shell Quote Converter', () {
+    test('quotes POSIX arguments and splits shell-like words', () {
+      expect(shellQuote('hello'), 'hello');
+      expect(shellQuote(''), "''");
+      expect(shellQuote('hello world'), "'hello world'");
+      expect(shellQuote("it's"), r"'it'\''s'");
+      expect(shellQuote(r'a$b'), r"'a$b'");
+      expect(shellQuote('line1\nline2'), "'line1\nline2'");
+      expect(shellQuote('a*b'), "'a*b'");
+      expect(shellQuote('-n'), '-n');
+      expect(
+        shellQuote('foo_bar@1.2:3/4=5,6+7%-8'),
+        'foo_bar@1.2:3/4=5,6+7%-8',
+      );
+      expect(shellQuote('a~b'), "'a~b'");
+
+      expect(shellJoin([]), '');
+      expect(
+        shellJoin(['echo', 'hello world', "it's"]),
+        r"echo 'hello world' 'it'\''s'",
+      );
+
+      expect(shellSplit(''), isEmpty);
+      expect(shellSplit('   \t\n '), isEmpty);
+      expect(shellSplit('echo "hello world" \'single quoted\''), [
+        'echo',
+        'hello world',
+        'single quoted',
+      ]);
+      expect(shellSplit('a b\tc\nd\r'), ['a', 'b', 'c', 'd']);
+      expect(shellSplit('ab"cd"ef'), ['abcdef']);
+      expect(shellSplit("''"), ['']);
+      expect(shellSplit('""'), ['']);
+      expect(shellSplit(r'a\ b'), ['a b']);
+      expect(shellSplit(r'a\ b c'), ['a b', 'c']);
+      expect(shellSplit('one\\\ntwo'), ['onetwo']);
+      expect(shellSplit(r'"a\"b\\c\$d"'), ['a"b\\c\$d']);
+      expect(shellSplit(r'"a\qb"'), [r'a\qb']);
+      expect(shellSplit(r'foo\ bar "baz qux"'), ['foo bar', 'baz qux']);
+
+      expect(formatShellSplit('a "b c"'), '[\n  "a",\n  "b c"\n]');
+
+      expect(() => shellSplit("'unterminated"), throwsFormatException);
+      expect(() => shellSplit('"unterminated'), throwsFormatException);
+      expect(() => shellSplit('trailing\\'), throwsFormatException);
+      expect(() => shellSplit('"trailing\\'), throwsFormatException);
     });
   });
 }

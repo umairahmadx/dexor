@@ -147,6 +147,11 @@ import 'package:dexor/features/encoding_tools/gray_code/gray_code_screen.dart';
 import 'package:dexor/features/image/image_bloom/image_bloom_screen.dart';
 import 'package:dexor/features/audio/wav_distortion/wav_distortion_screen.dart';
 import 'package:dexor/features/developer_tools/query_string_json/query_string_json_screen.dart';
+import 'package:dexor/features/developer_tools/shell_quote/shell_quote_screen.dart';
+import 'package:dexor/features/encoding_tools/polybius/polybius_screen.dart';
+import 'package:dexor/features/image/image_chromatic_aberration/image_chromatic_aberration_screen.dart';
+import 'package:dexor/features/audio/wav_chorus/wav_chorus_screen.dart';
+import 'package:dexor/features/converters/frequency/frequency_screen.dart';
 import 'package:dexor/features/encoding_tools/rail_fence/rail_fence_screen.dart';
 import 'package:dexor/features/developer_tools/plist_json/plist_json_screen.dart';
 import 'package:dexor/features/converters/download_time/download_time_screen.dart';
@@ -2171,6 +2176,68 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(const MaterialApp(home: QueryStringJsonScreen()));
       expect(find.text('Query String ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      expect(find.text('Output'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Frequency, Polybius, chromatic aberration, WAV chorus, and shell quote render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: FrequencyScreen()));
+      expect(find.text('Frequency Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      expect(find.text('Equivalent frequency'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Period'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Period'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PolybiusScreen()));
+      expect(find.text('Polybius Square Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageChromaticAberrationScreen()),
+      );
+      expect(find.text('Image Chromatic Aberration'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Offset:'), findsOneWidget);
+      expect(find.text('Vertical'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Aberration'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Aberration'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavChorusScreen()));
+      expect(find.text('WAV Chorus'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Rate (Hz)'), findsOneWidget);
+      expect(find.text('Depth (ms)'), findsOneWidget);
+      expect(find.text('Delay (ms)'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Chorus'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Chorus'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ShellQuoteScreen()));
+      expect(find.text('Shell Quote Converter'), findsAtLeastNWidgets(1));
       expect(find.text('Mode'), findsOneWidget);
       expect(find.text('Input'), findsOneWidget);
       expect(find.text('Output'), findsOneWidget);
