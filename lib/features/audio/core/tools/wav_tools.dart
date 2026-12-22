@@ -3473,3 +3473,101 @@ Uint8List applyWavBalance(Uint8List bytes, {double balance = 0}) {
   );
   return _buildWav(processedWav, output);
 }
+
+/// Generates a PCM WAV file containing a linear or logarithmic frequency sweep.
+Uint8List generateSweepWav({
+  double startFrequency = 20,
+  double endFrequency = 20000,
+  double durationSeconds = 1.0,
+  int sampleRate = 44100,
+  int channels = 1,
+  int bitsPerSample = 16,
+  double amplitude = 0.5,
+  bool logarithmic = true,
+}) {
+  if (!startFrequency.isFinite || startFrequency <= 0) {
+    throw ArgumentError('Start frequency must be greater than 0 Hz.');
+  }
+  if (!endFrequency.isFinite || endFrequency <= 0) {
+    throw ArgumentError('End frequency must be greater than 0 Hz.');
+  }
+  if (sampleRate <= 0 || sampleRate > 1000000) {
+    throw ArgumentError('Sample rate must be between 1 and 1000000 Hz.');
+  }
+  if (startFrequency >= sampleRate / 2 || endFrequency >= sampleRate / 2) {
+    throw ArgumentError('Frequencies must be below half the sample rate.');
+  }
+  if (!durationSeconds.isFinite ||
+      durationSeconds <= 0 ||
+      durationSeconds > 300) {
+    throw ArgumentError('Duration must be between 0 and 300 seconds.');
+  }
+  if (channels != 1 && channels != 2) {
+    throw ArgumentError('Channels must be 1 (mono) or 2 (stereo).');
+  }
+  if (bitsPerSample != 8 &&
+      bitsPerSample != 16 &&
+      bitsPerSample != 24 &&
+      bitsPerSample != 32) {
+    throw ArgumentError('Bit depth must be 8, 16, 24, or 32-bit PCM.');
+  }
+  if (!amplitude.isFinite || amplitude < 0 || amplitude > 1) {
+    throw ArgumentError('Amplitude must be between 0 and 1.');
+  }
+  final frameCount = (durationSeconds * sampleRate).round();
+  if (frameCount < 1) {
+    throw ArgumentError(
+      'Duration is too short to produce a sample at this sample rate.',
+    );
+  }
+  final sweepRange = endFrequency - startFrequency;
+  final useExponential = logarithmic && sweepRange.abs() > 1e-9;
+  final logRatio = useExponential ? endFrequency / startFrequency : 1.0;
+  final logScale = useExponential
+      ? startFrequency * durationSeconds / math.log(logRatio)
+      : 0.0;
+  final bytesPerSample = bitsPerSample ~/ 8;
+  final blockAlign = channels * bytesPerSample;
+  final data = Uint8List(frameCount * blockAlign);
+  final view = ByteData.sublistView(data);
+  for (var frame = 0; frame < frameCount; frame++) {
+    final t = frame / sampleRate;
+    final double cycles;
+    if (useExponential) {
+      cycles = logScale * (math.pow(logRatio, t / durationSeconds) - 1);
+    } else if (sweepRange.abs() > 1e-9) {
+      cycles = startFrequency * t + sweepRange * t * t / (2 * durationSeconds);
+    } else {
+      cycles = startFrequency * t;
+    }
+    final sample = amplitude * math.sin(2 * math.pi * cycles);
+    final frameOffset = frame * blockAlign;
+    for (var channel = 0; channel < channels; channel++) {
+      _writeNormalizedSample(
+        data,
+        view,
+        frameOffset + channel * bytesPerSample,
+        1,
+        bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final fmtPayload = _buildPcmFmtPayload(
+    1,
+    channels,
+    sampleRate,
+    bitsPerSample,
+  );
+  final sweep = _ParsedWav(
+    audioFormat: 1,
+    channels: channels,
+    sampleRate: sampleRate,
+    bitsPerSample: bitsPerSample,
+    blockAlign: blockAlign,
+    byteRate: sampleRate * blockAlign,
+    fmtPayload: fmtPayload,
+    dataBytes: data,
+  );
+  return _buildWav(sweep, data);
+}

@@ -227,6 +227,10 @@ import 'package:dexor/features/developer_tools/css_filter/css_filter_screen.dart
 import 'package:dexor/features/security/sri_hash/sri_hash_screen.dart';
 import 'package:dexor/features/image/core/tools/image_median_filter.dart';
 import 'package:dexor/features/converters/time/time_screen.dart';
+import 'package:dexor/features/developer_tools/sitemap/sitemap_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/base36/base36_screen.dart';
+import 'package:dexor/features/image/core/tools/image_gaussian_blur.dart';
+import 'package:dexor/features/security/recovery_codes/recovery_codes_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10287,6 +10291,139 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavBalance(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+    test('generates linear and logarithmic frequency sweeps', () {
+      final tone = generateToneWav(
+        frequency: 100,
+        durationSeconds: 0.01,
+        sampleRate: 10000,
+      );
+      expect(
+        generateSweepWav(
+          startFrequency: 100,
+          endFrequency: 100,
+          durationSeconds: 0.01,
+          sampleRate: 10000,
+          logarithmic: false,
+        ),
+        orderedEquals(tone),
+      );
+      expect(
+        generateSweepWav(
+          startFrequency: 100,
+          endFrequency: 100,
+          durationSeconds: 0.01,
+          sampleRate: 10000,
+          logarithmic: true,
+        ),
+        orderedEquals(tone),
+      );
+
+      final linear = generateSweepWav(
+        startFrequency: 100,
+        endFrequency: 200,
+        durationSeconds: 0.1,
+        sampleRate: 10000,
+        channels: 1,
+        bitsPerSample: 16,
+        amplitude: 0.5,
+        logarithmic: false,
+      );
+      final linearInfo = inspectWav(linear);
+      expect(linearInfo.formatLabel, '16-bit PCM');
+      expect(linearInfo.sampleRate, 10000);
+      expect(linearInfo.frameCount, 1000);
+      expect(linear.length, 44 + 2000);
+      final linearView = ByteData.sublistView(
+        Uint8List.fromList(linear.sublist(44)),
+      );
+      expect(linearView.getInt16(0, Endian.little), 0);
+      expect(linearView.getInt16(500 * 2, Endian.little), closeTo(16384, 2));
+
+      final logSweep = generateSweepWav(
+        startFrequency: 100,
+        endFrequency: 200,
+        durationSeconds: 0.1,
+        sampleRate: 10000,
+        amplitude: 0.5,
+        logarithmic: true,
+      );
+      final logView = ByteData.sublistView(
+        Uint8List.fromList(logSweep.sublist(44)),
+      );
+      final cycles = 100 * 0.1 / math.log(2) * (math.pow(2, 0.5) - 1);
+      final expected = (0.5 * math.sin(2 * math.pi * cycles) * 32767).round();
+      expect(logView.getInt16(500 * 2, Endian.little), closeTo(expected, 2));
+      expect(logSweep, isNot(orderedEquals(linear)));
+
+      for (final bits in [8, 16, 24, 32]) {
+        final wav = generateSweepWav(
+          startFrequency: 100,
+          endFrequency: 400,
+          durationSeconds: 0.02,
+          sampleRate: 8000,
+          channels: 2,
+          bitsPerSample: bits,
+          amplitude: 0.4,
+        );
+        final info = inspectWav(wav);
+        expect(info.sampleRate, 8000);
+        expect(info.channels, 2);
+        expect(info.bitsPerSample, bits);
+        expect(info.frameCount, 160);
+      }
+      final downSweep = generateSweepWav(
+        startFrequency: 400,
+        endFrequency: 100,
+        durationSeconds: 0.02,
+        sampleRate: 8000,
+        logarithmic: true,
+      );
+      expect(inspectWav(downSweep).frameCount, 160);
+
+      expect(() => generateSweepWav(startFrequency: 0), throwsArgumentError);
+      expect(
+        () => generateSweepWav(startFrequency: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => generateSweepWav(endFrequency: -5), throwsArgumentError);
+      expect(
+        () => generateSweepWav(endFrequency: double.infinity),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateSweepWav(startFrequency: 500, sampleRate: 1000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateSweepWav(endFrequency: 500, sampleRate: 1000),
+        throwsArgumentError,
+      );
+      expect(() => generateSweepWav(sampleRate: 0), throwsArgumentError);
+      expect(() => generateSweepWav(sampleRate: 1000001), throwsArgumentError);
+      expect(() => generateSweepWav(durationSeconds: 0), throwsArgumentError);
+      expect(() => generateSweepWav(durationSeconds: 301), throwsArgumentError);
+      expect(
+        () => generateSweepWav(durationSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => generateSweepWav(channels: 3), throwsArgumentError);
+      expect(() => generateSweepWav(bitsPerSample: 12), throwsArgumentError);
+      expect(() => generateSweepWav(amplitude: -0.1), throwsArgumentError);
+      expect(() => generateSweepWav(amplitude: 1.1), throwsArgumentError);
+      expect(
+        () => generateSweepWav(amplitude: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateSweepWav(
+          startFrequency: 0.1,
+          endFrequency: 0.2,
+          durationSeconds: 0.0001,
+          sampleRate: 1,
+        ),
+        throwsArgumentError,
       );
     });
   });
@@ -22645,6 +22782,374 @@ nested.value = raw key
       expect(formatTimeValue(123.4567891), '123.456789');
       expect(formatTimeValue(double.nan), '');
       expect(formatTimeValue(double.infinity), '');
+    });
+  });
+
+  group('Sitemap Generator', () {
+    test('parses URL entries and builds sitemap XML', () {
+      final entries = parseSitemapLines(
+        'https://example.com/\n\n'
+        ' https://example.com/about | 2026-01-15 | MONTHLY | 0.7 \r\n'
+        'https://example.com/blog | | | ',
+      );
+      expect(entries.length, 3);
+      expect(entries[0].url, 'https://example.com/');
+      expect(entries[0].lastmod, isNull);
+      expect(entries[0].changefreq, isNull);
+      expect(entries[0].priority, isNull);
+      expect(entries[1].lastmod, '2026-01-15');
+      expect(entries[1].changefreq, 'monthly');
+      expect(entries[1].priority, 0.7);
+      expect(entries[2].changefreq, isNull);
+      expect(entries[2].priority, isNull);
+
+      final xml = generateSitemapXml(
+        'https://example.com/ | 2026-01-15 | weekly | 0.8',
+      );
+      expect(xml, contains('<?xml version="1.0" encoding="UTF-8"?>'));
+      expect(
+        xml,
+        contains(
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ),
+      );
+      expect(xml, contains('<loc>https://example.com/</loc>'));
+      expect(xml, contains('<lastmod>2026-01-15</lastmod>'));
+      expect(xml, contains('<changefreq>weekly</changefreq>'));
+      expect(xml, contains('<priority>0.8</priority>'));
+      expect(xml, endsWith('</urlset>'));
+
+      final queryXml = generateSitemapXml(
+        'https://example.com/search?a=1&b=2 | | daily |',
+      );
+      expect(
+        queryXml,
+        contains('<loc>https://example.com/search?a=1&amp;b=2</loc>'),
+      );
+      expect(queryXml, contains('<changefreq>daily</changefreq>'));
+      expect(queryXml, isNot(contains('<lastmod>')));
+      expect(queryXml, isNot(contains('<priority>')));
+
+      expect(
+        generateSitemapXml('https://example.com/ | | | 1'),
+        contains('<priority>1.0</priority>'),
+      );
+      expect(
+        generateSitemapXml('https://example.com/ | | | 0'),
+        contains('<priority>0.0</priority>'),
+      );
+      expect(
+        generateSitemapXml('https://example.com/ | | | 0.25'),
+        contains('<priority>0.25</priority>'),
+      );
+      final multiple = generateSitemapXml(
+        'https://a.example/\nhttps://b.example/',
+      );
+      expect(RegExp('<url>').allMatches(multiple).length, 2);
+      expect(
+        escapeSitemapXml('<tag a="x">&\''),
+        '&lt;tag a=&quot;x&quot;&gt;&amp;&apos;',
+      );
+    });
+
+    test('validates sitemap URL entries', () {
+      expect(parseSitemapLines(''), isEmpty);
+      expect(parseSitemapLines(' \n\n '), isEmpty);
+      expect(() => generateSitemapXml(''), throwsArgumentError);
+      expect(() => parseSitemapLines('example.com'), throwsFormatException);
+      expect(
+        () => parseSitemapLines('ftp://example.com/file'),
+        throwsFormatException,
+      );
+      expect(() => parseSitemapLines('https://'), throwsFormatException);
+      expect(
+        () => parseSitemapLines('https://example.com/a b'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | not-a-date'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | | sometimes'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | | weekly | 1.2'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | | weekly | -0.1'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | | weekly | abc'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseSitemapLines('https://example.com/ | | weekly | 0.5 | x'),
+        throwsFormatException,
+      );
+      expect(() => parseSitemapLines(' | | | '), throwsFormatException);
+    });
+  });
+
+  group('Base36 Encoder/Decoder', () {
+    test('encodes and decodes integers and bytes', () {
+      expect(base36Alphabet.length, 36);
+      expect(base36EncodeBigInt(BigInt.zero), '0');
+      expect(base36EncodeBigInt(BigInt.from(35)), 'z');
+      expect(base36EncodeBigInt(BigInt.from(36)), '10');
+      expect(base36EncodeBigInt(BigInt.from(1295)), 'zz');
+      expect(base36EncodeBigInt(BigInt.from(1296)), '100');
+      expect(base36EncodeBigInt(BigInt.from(123456789)), '21i3v9');
+      expect(base36DecodeBigInt('0'), BigInt.zero);
+      expect(base36DecodeBigInt('Z'), BigInt.from(35));
+      expect(base36DecodeBigInt(' 10 '), BigInt.from(36));
+      expect(base36DecodeBigInt('21I3V9'), BigInt.from(123456789));
+      final huge = BigInt.parse('123456789012345678901234567890');
+      expect(base36DecodeBigInt(base36EncodeBigInt(huge)), huge);
+
+      expect(base36Encode(utf8.encode('Hello')), '3yud78mn');
+      expect(base36Encode(utf8.encode('Hello world')), 'azw5bz2xp6xr4cpk4');
+      expect(base36Encode(utf8.encode('AB')), 'cw2');
+      expect(base36Encode(const []), '');
+      expect(base36Encode([0, 0, 1]), '001');
+      expect(base36Encode([255]), '73');
+      expect(utf8.decode(base36Decode('3yud78mn')), 'Hello');
+      expect(utf8.decode(base36Decode('AZW5BZ2XP6XR4CPK4')), 'Hello world');
+      expect(base36Decode('001'), [0, 0, 1]);
+      expect(base36Decode('73'), [255]);
+      expect(base36Decode(''), isEmpty);
+      expect(base36Decode('   '), isEmpty);
+      final binary = Uint8List.fromList([0, 1, 2, 127, 128, 255]);
+      expect(base36Decode(base36Encode(binary)), orderedEquals(binary));
+      expect(base36Decode('00'), [0, 0]);
+    });
+
+    test('rejects invalid Base36 input', () {
+      expect(() => base36EncodeBigInt(BigInt.from(-1)), throwsArgumentError);
+      expect(() => base36DecodeBigInt(''), throwsFormatException);
+      expect(() => base36DecodeBigInt('   '), throwsFormatException);
+      expect(() => base36DecodeBigInt('abc!'), throwsFormatException);
+      expect(() => base36DecodeBigInt('hello@'), throwsFormatException);
+      expect(() => base36Decode('xyz!'), throwsFormatException);
+      expect(() => base36Decode('_'), throwsFormatException);
+    });
+  });
+
+  group('Image Gaussian Blur', () {
+    test('blurs impulse symmetrically while preserving alpha', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          source.setPixelRgba(x, y, 0, 0, 0, 255);
+        }
+      }
+      source.setPixelRgba(2, 2, 255, 255, 255, 123);
+      final blurred = ImageGaussianBlur.apply(source, radius: 1);
+      final center = blurred.getPixel(2, 2).r.toInt();
+      expect(center, lessThan(255));
+      expect(center, greaterThan(0));
+      expect(blurred.getPixel(1, 2).r.toInt(), greaterThan(0));
+      expect(blurred.getPixel(3, 2).r.toInt(), greaterThan(0));
+      expect(
+        blurred.getPixel(1, 2).r.toInt(),
+        blurred.getPixel(3, 2).r.toInt(),
+      );
+      expect(
+        blurred.getPixel(2, 1).r.toInt(),
+        blurred.getPixel(2, 3).r.toInt(),
+      );
+      expect(center, greaterThanOrEqualTo(blurred.getPixel(1, 2).r.toInt()));
+      expect(blurred.getPixel(2, 2).a.toInt(), 123);
+      expect(blurred.getPixel(1, 2).a.toInt(), 255);
+      expect(source.getPixel(2, 2).r.toInt(), 255);
+
+      final constant = img.Image(width: 3, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 3; x++) {
+          constant.setPixelRgba(x, y, 1, 2, 3, 128);
+        }
+      }
+      final flat = ImageGaussianBlur.apply(constant, radius: 3);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 3; x++) {
+          expect(flat.getPixel(x, y).r.toInt(), 1);
+          expect(flat.getPixel(x, y).g.toInt(), 2);
+          expect(flat.getPixel(x, y).b.toInt(), 3);
+          expect(flat.getPixel(x, y).a.toInt(), 128);
+        }
+      }
+      expect(
+        ImageGaussianBlur.apply(constant, radius: 20).getPixel(0, 0).r.toInt(),
+        1,
+      );
+      expect(
+        () => ImageGaussianBlur.apply(source, radius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGaussianBlur.apply(source, radius: 21),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes blurred images and validates options', () {
+      final source = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          source.setPixelRgba(x, y, 255, 255, 255, 128);
+        }
+      }
+      source.setPixelRgba(1, 1, 0, 0, 0, 255);
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageGaussianBlur.applyBytes(pngBytes, radius: 1);
+      final decodedPng = img.decodePng(pngOut)!;
+      expect(decodedPng.width, 3);
+      expect(decodedPng.height, 3);
+      expect(decodedPng.getPixel(1, 1).r.toInt(), greaterThan(0));
+      expect(decodedPng.getPixel(1, 1).r.toInt(), lessThan(255));
+      expect(decodedPng.getPixel(1, 1).a.toInt(), 255);
+
+      final jpgOut = ImageGaussianBlur.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 3);
+      expect(decodedJpg.height, 3);
+
+      expect(
+        () => ImageGaussianBlur.applyBytes(pngBytes, radius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGaussianBlur.applyBytes(pngBytes, radius: 21),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGaussianBlur.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageGaussianBlur.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGaussianBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGaussianBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Recovery Code Generator', () {
+    test('generates unique grouped recovery codes', () {
+      expect(recoveryCodeAlphabet.length, 32);
+      expect(recoveryCodeAlphabet.contains('0'), isFalse);
+      expect(recoveryCodeAlphabet.contains('1'), isFalse);
+      expect(recoveryCodeAlphabet.contains('I'), isFalse);
+      expect(recoveryCodeAlphabet.contains('O'), isFalse);
+      const options = RecoveryCodeOptions(
+        count: 8,
+        groups: 4,
+        groupLength: 4,
+        separator: '-',
+      );
+      options.validate();
+      final codes = generateRecoveryCodes(
+        options: options,
+        random: math.Random(42),
+      );
+      final repeat = generateRecoveryCodes(
+        options: options,
+        random: math.Random(42),
+      );
+      expect(codes, orderedEquals(repeat));
+      expect(codes.length, 8);
+      expect(codes.toSet().length, 8);
+      final pattern = RegExp(r'^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$');
+      for (final code in codes) {
+        expect(pattern.hasMatch(code), isTrue);
+        expect(code.contains('0'), isFalse);
+        expect(code.contains('1'), isFalse);
+        expect(code.contains('I'), isFalse);
+        expect(code.contains('O'), isFalse);
+      }
+      final spaced = generateRecoveryCode(
+        groups: 2,
+        groupLength: 3,
+        separator: ' ',
+        random: math.Random(7),
+      );
+      expect(spaced.split(' ').length, 2);
+      expect(spaced.replaceAll(' ', '').length, 6);
+      final noSeparator = generateRecoveryCode(
+        groups: 2,
+        groupLength: 2,
+        separator: '',
+        random: math.Random(1),
+      );
+      expect(noSeparator.length, 4);
+      expect(formatRecoveryCodes(codes), codes.join('\n'));
+      final single = generateRecoveryCodes(
+        options: const RecoveryCodeOptions(
+          count: 1,
+          groups: 1,
+          groupLength: 2,
+          separator: '.',
+        ),
+        random: math.Random(5),
+      );
+      expect(single.length, 1);
+      expect(single.single.length, 2);
+      expect(single.single.contains('.'), isFalse);
+    });
+
+    test('validates recovery code options', () {
+      expect(
+        () => RecoveryCodeOptions(count: 0).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(count: 51).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(groups: 0).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(groups: 9).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(groupLength: 1).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(groupLength: 9).validate(),
+        throwsArgumentError,
+      );
+      expect(
+        () => RecoveryCodeOptions(separator: '----').validate(),
+        throwsArgumentError,
+      );
+      expect(() => generateRecoveryCode(groups: 0), throwsArgumentError);
+      expect(() => generateRecoveryCode(groupLength: 9), throwsArgumentError);
     });
   });
 }

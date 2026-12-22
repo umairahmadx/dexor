@@ -263,6 +263,11 @@ import 'package:dexor/features/security/sri_hash/sri_hash_screen.dart';
 import 'package:dexor/features/image/image_median_filter/image_median_filter_screen.dart';
 import 'package:dexor/features/audio/wav_balance/wav_balance_screen.dart';
 import 'package:dexor/features/converters/time/time_screen.dart';
+import 'package:dexor/features/developer_tools/sitemap/sitemap_generator_screen.dart';
+import 'package:dexor/features/encoding_tools/base36/base36_screen.dart';
+import 'package:dexor/features/image/image_gaussian_blur/image_gaussian_blur_screen.dart';
+import 'package:dexor/features/audio/wav_sweep/wav_sweep_screen.dart';
+import 'package:dexor/features/security/recovery_codes/recovery_codes_screen.dart';
 import 'package:dexor/features/developer_tools/ascii_table/ascii_table_screen.dart';
 import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.dart';
 import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
@@ -3378,6 +3383,67 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent duration'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Sitemap, Base36, image Gaussian blur, WAV sweep, and recovery code screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: SitemapGeneratorScreen()),
+      );
+      expect(find.text('Sitemap Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('URL entries'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Sitemap XML'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sitemap XML'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Base36Screen()));
+      expect(find.text('Base36 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Base36 output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageGaussianBlurScreen()),
+      );
+      expect(find.text('Image Gaussian Blur'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Radius:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Gaussian Blur'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Gaussian Blur'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavSweepScreen()));
+      expect(find.text('WAV Frequency Sweep'), findsAtLeastNWidgets(1));
+      expect(find.text('Start frequency (Hz)'), findsOneWidget);
+      expect(find.text('End frequency (Hz)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Sweep'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Sweep'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RecoveryCodesScreen()));
+      expect(find.text('Recovery Code Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Count'), findsOneWidget);
+      expect(find.text('Generate Codes'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Recovery codes'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Recovery codes'), findsOneWidget);
     },
   );
 
