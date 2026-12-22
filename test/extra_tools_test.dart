@@ -239,6 +239,11 @@ import 'package:dexor/features/security/security_headers/security_headers_screen
 import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart';
 import 'package:dexor/features/image/core/tools/image_color_quantizer.dart';
 import 'package:dexor/features/converters/density/density_screen.dart';
+import 'package:dexor/features/developer_tools/docker_run/docker_run_screen.dart';
+import 'package:dexor/features/datetime/countdown/countdown_screen.dart';
+import 'package:dexor/features/security/cors_headers/cors_headers_screen.dart';
+import 'package:dexor/features/image/core/tools/image_channel_swap.dart';
+import 'package:dexor/features/text_data/random_picker/random_picker_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -24143,6 +24148,511 @@ nested.value = raw key
       expect(formatDensityValue(1 / 3), '0.3333');
       expect(formatDensityValue(double.nan), '');
       expect(formatDensityValue(double.infinity), '');
+    });
+  });
+
+  group('Docker Run Generator', () {
+    test('builds docker run commands with options', () {
+      expect(
+        buildDockerRunCommand(const DockerRunOptions()),
+        'docker run -d --restart unless-stopped nginx:latest',
+      );
+      final full = buildDockerRunCommand(
+        const DockerRunOptions(
+          image: 'postgres:16',
+          name: 'db',
+          ports: ['5432:5432', '127.0.0.1:8080:80', '[::1]:9090:90/udp'],
+          volumes: ['./data:/var/lib/postgresql/data', 'pgdata:/var/lib/pg'],
+          environment: ['POSTGRES_PASSWORD=secret', 'MESSAGE=hello world'],
+          restartPolicy: 'always',
+          detach: true,
+          removeOnExit: true,
+          interactive: true,
+          privileged: true,
+        ),
+      );
+      expect(
+        full,
+        "docker run -d -it --rm --privileged --name db --restart always "
+        "-p 5432:5432 -p 127.0.0.1:8080:80 -p '[::1]:9090:90/udp' "
+        "-v ./data:/var/lib/postgresql/data -v pgdata:/var/lib/pg "
+        "-e POSTGRES_PASSWORD=secret -e 'MESSAGE=hello world' postgres:16",
+      );
+      expect(
+        buildDockerRunCommand(
+          const DockerRunOptions(
+            image: 'alpine:3',
+            restartPolicy: '',
+            detach: false,
+          ),
+        ),
+        'docker run alpine:3',
+      );
+      expect(
+        buildDockerRunCommand(
+          const DockerRunOptions(
+            image: 'redis:7',
+            restartPolicy: 'no',
+            interactive: true,
+          ),
+        ),
+        'docker run -d -it --restart no redis:7',
+      );
+      expect(
+        buildDockerRunCommand(
+          const DockerRunOptions(
+            image: 'alpine:3',
+            restartPolicy: '',
+            environment: ["GREETING=it's fine"],
+          ),
+        ),
+        "docker run -d -e 'GREETING=it'\\''s fine' alpine:3",
+      );
+      expect(dockerRestartPolicies, [
+        '',
+        'no',
+        'always',
+        'unless-stopped',
+        'on-failure',
+      ]);
+    });
+
+    test('validates docker run options', () {
+      expect(
+        () => buildDockerRunCommand(const DockerRunOptions(image: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerRunCommand(const DockerRunOptions(image: 'bad image')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerRunCommand(const DockerRunOptions(name: '-bad')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerRunCommand(const DockerRunOptions(name: 'bad name')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerRunCommand(
+          const DockerRunOptions(restartPolicy: 'sometimes'),
+        ),
+        throwsArgumentError,
+      );
+      for (final port in const [
+        '8080',
+        '70000:80',
+        '8080:70000',
+        '80:80/sctp',
+        ':80',
+        '80:',
+        'abc:80',
+        '8080:80 foo',
+        '[::1:8080:80',
+      ]) {
+        expect(
+          () => buildDockerRunCommand(DockerRunOptions(ports: [port])),
+          throwsArgumentError,
+        );
+      }
+      for (final port in const [
+        '8080:80',
+        '80:80/udp',
+        '127.0.0.1:8080:80',
+        '[::1]:8080:80',
+        '[::1]:80',
+        '127.0.0.1:80',
+      ]) {
+        expect(
+          () => buildDockerRunCommand(DockerRunOptions(ports: [port])),
+          returnsNormally,
+        );
+      }
+      for (final volume in const ['data', ':/data', 'data:', '']) {
+        expect(
+          () => buildDockerRunCommand(DockerRunOptions(volumes: [volume])),
+          throwsArgumentError,
+        );
+      }
+      for (final variable in const [
+        'KEY',
+        '=value',
+        '1KEY=value',
+        'BAD-KEY=value',
+      ]) {
+        expect(
+          () =>
+              buildDockerRunCommand(DockerRunOptions(environment: [variable])),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => buildDockerRunCommand(
+          const DockerRunOptions(environment: ['KEY=']),
+        ),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('Countdown Calculator', () {
+    test('parses and formats countdown date/time values', () {
+      expect(parseCountdownDateTime('2026-01-15'), DateTime(2026, 1, 15));
+      expect(
+        parseCountdownDateTime('2026-01-15 10:30:45'),
+        DateTime(2026, 1, 15, 10, 30, 45),
+      );
+      expect(
+        parseCountdownDateTime('2026-01-15T10:30'),
+        DateTime(2026, 1, 15, 10, 30),
+      );
+      expect(
+        parseCountdownDateTime(' 2026-12-31 23:59:59 '),
+        DateTime(2026, 12, 31, 23, 59, 59),
+      );
+      expect(
+        formatCountdownInput(DateTime(2026, 1, 5, 9, 7)),
+        '2026-01-05 09:07',
+      );
+      expect(
+        formatCountdownInput(DateTime(2026, 12, 31, 23, 59)),
+        '2026-12-31 23:59',
+      );
+      for (final invalid in const [
+        '',
+        '2026/01/15',
+        '2026-02-30',
+        '2026-13-01',
+        '2026-01-01 24:00',
+        '2026-01-01 12:60',
+        '2026-01-01 12:00:60',
+        '2026-01-01T12:00:00Z',
+        '0000-01-01',
+      ]) {
+        expect(() => parseCountdownDateTime(invalid), throwsFormatException);
+      }
+    });
+
+    test('computes future, past, and zero countdowns', () {
+      final from = DateTime(2026, 1, 1, 12, 0, 0);
+      final future = countdownBetween(
+        DateTime(2026, 1, 11, 17, 30, 45),
+        from: from,
+      );
+      expect(future.isPast, isFalse);
+      expect(future.statusLabel, 'Future');
+      expect(future.totalDays, 10);
+      expect(future.weeks, 1);
+      expect(future.remainingDays, 3);
+      expect(future.hours, 5);
+      expect(future.minutes, 30);
+      expect(future.seconds, 45);
+      expect(future.totalHours, 245);
+      expect(future.totalMinutes, 14730);
+      expect(future.totalSeconds, 883845);
+
+      final past = countdownBetween(
+        DateTime(2025, 12, 22, 6, 29, 15),
+        from: from,
+      );
+      expect(past.isPast, isTrue);
+      expect(past.statusLabel, 'Past');
+      expect(past.totalDays, 10);
+      expect(past.weeks, 1);
+      expect(past.remainingDays, 3);
+      expect(past.hours, 5);
+      expect(past.minutes, 30);
+      expect(past.seconds, 45);
+      expect(past.totalHours, 245);
+
+      final zero = countdownBetween(from, from: from);
+      expect(zero.isPast, isFalse);
+      expect(zero.statusLabel, 'Now');
+      expect(zero.totalSeconds, 0);
+      expect(zero.totalDays, 0);
+      expect(zero.hours, 0);
+
+      final subDay = countdownBetween(
+        from.add(const Duration(seconds: 90)),
+        from: from,
+      );
+      expect(subDay.totalDays, 0);
+      expect(subDay.weeks, 0);
+      expect(subDay.remainingDays, 0);
+      expect(subDay.hours, 0);
+      expect(subDay.minutes, 1);
+      expect(subDay.seconds, 30);
+      expect(subDay.totalSeconds, 90);
+    });
+  });
+
+  group('CORS Header Generator', () {
+    test('builds CORS headers for default and custom options', () {
+      expect(
+        buildCorsHeaders(const CorsOptions()),
+        'Access-Control-Allow-Origin: https://example.com\n'
+        'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\n'
+        'Access-Control-Allow-Headers: Content-Type, Authorization\n'
+        'Access-Control-Allow-Credentials: true\n'
+        'Access-Control-Max-Age: 86400\n'
+        'Vary: Origin',
+      );
+      expect(buildCorsHeaderLines(const CorsOptions()).length, 6);
+
+      final wildcard = buildCorsHeaders(
+        const CorsOptions(
+          allowOrigin: '*',
+          allowMethods: ['get', 'HEAD', 'GET'],
+          allowHeaders: ['Content-Type'],
+          exposeHeaders: ['X-Request-Id'],
+          allowCredentials: false,
+          maxAgeSeconds: 0,
+          varyOrigin: true,
+        ),
+      );
+      expect(
+        wildcard,
+        'Access-Control-Allow-Origin: *\n'
+        'Access-Control-Allow-Methods: GET, HEAD\n'
+        'Access-Control-Allow-Headers: Content-Type\n'
+        'Access-Control-Expose-Headers: X-Request-Id',
+      );
+      expect(wildcard, isNot(contains('Allow-Credentials')));
+      expect(wildcard, isNot(contains('Max-Age')));
+      expect(wildcard, isNot(contains('Vary')));
+
+      final minimal = buildCorsHeaders(
+        const CorsOptions(
+          allowOrigin: 'https://app.example',
+          allowMethods: ['OPTIONS'],
+          allowHeaders: [],
+          exposeHeaders: [],
+          allowCredentials: false,
+          maxAgeSeconds: 600,
+          varyOrigin: false,
+        ),
+      );
+      expect(
+        minimal,
+        'Access-Control-Allow-Origin: https://app.example\n'
+        'Access-Control-Allow-Methods: OPTIONS\n'
+        'Access-Control-Max-Age: 600',
+      );
+      expect(parseCorsHeaderList(' Content-Type, Authorization\nX-Trace ,, '), [
+        'Content-Type',
+        'Authorization',
+        'X-Trace',
+      ]);
+      expect(parseCorsHeaderList(''), isEmpty);
+      expect(corsHttpMethods.length, 7);
+    });
+
+    test('validates CORS header options', () {
+      expect(
+        () => buildCorsHeaders(
+          const CorsOptions(allowOrigin: '*', allowCredentials: true),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(allowOrigin: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildCorsHeaders(const CorsOptions(allowOrigin: 'https://a b.com')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(allowMethods: [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(allowMethods: ['FETCH'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(allowHeaders: ['Bad Header'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(allowHeaders: ['Bad,Header'])),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildCorsHeaders(const CorsOptions(exposeHeaders: ['Bad:Header'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(exposeHeaders: [''])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(maxAgeSeconds: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCorsHeaders(const CorsOptions(maxAgeSeconds: 31536001)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Channel Swap', () {
+    test('reorders RGB channels and preserves alpha', () {
+      final source = img.Image(width: 1, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 10, 20, 30, 77);
+      final bgr = ImageChannelSwap.apply(source);
+      expect(bgr.getPixel(0, 0).r.toInt(), 30);
+      expect(bgr.getPixel(0, 0).g.toInt(), 20);
+      expect(bgr.getPixel(0, 0).b.toInt(), 10);
+      expect(bgr.getPixel(0, 0).a.toInt(), 77);
+      expect(source.getPixel(0, 0).r.toInt(), 10);
+
+      final rgb = ImageChannelSwap.apply(source, order: 'RGB');
+      expect(rgb.getPixel(0, 0).r.toInt(), 10);
+      expect(rgb.getPixel(0, 0).g.toInt(), 20);
+      expect(rgb.getPixel(0, 0).b.toInt(), 30);
+      final rbg = ImageChannelSwap.apply(source, order: 'rbg');
+      expect(rbg.getPixel(0, 0).r.toInt(), 10);
+      expect(rbg.getPixel(0, 0).g.toInt(), 30);
+      expect(rbg.getPixel(0, 0).b.toInt(), 20);
+      final grb = ImageChannelSwap.apply(source, order: 'GRB');
+      expect(grb.getPixel(0, 0).r.toInt(), 20);
+      expect(grb.getPixel(0, 0).g.toInt(), 10);
+      expect(grb.getPixel(0, 0).b.toInt(), 30);
+      final gbr = ImageChannelSwap.apply(source, order: 'GBR');
+      expect(gbr.getPixel(0, 0).r.toInt(), 20);
+      expect(gbr.getPixel(0, 0).g.toInt(), 30);
+      expect(gbr.getPixel(0, 0).b.toInt(), 10);
+      final brg = ImageChannelSwap.apply(source, order: 'BRG');
+      expect(brg.getPixel(0, 0).r.toInt(), 30);
+      expect(brg.getPixel(0, 0).g.toInt(), 10);
+      expect(brg.getPixel(0, 0).b.toInt(), 20);
+      expect(channelSwapOrders.length, 6);
+      expect(
+        () => ImageChannelSwap.apply(source, order: 'XYZ'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelSwap.apply(source, order: ''),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes channel-swapped images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 200, 100, 50, 128);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageChannelSwap.applyBytes(pngBytes, order: 'BGR');
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.getPixel(0, 0).r.toInt(), 50);
+      expect(decoded.getPixel(0, 0).g.toInt(), 100);
+      expect(decoded.getPixel(0, 0).b.toInt(), 200);
+      expect(decoded.getPixel(0, 0).a.toInt(), 128);
+
+      final jpgOut = ImageChannelSwap.applyBytes(
+        pngBytes,
+        order: 'BGR',
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+      expect(
+        decodedJpg.getPixel(0, 0).r.toInt(),
+        lessThan(decodedJpg.getPixel(0, 0).b.toInt()),
+      );
+
+      expect(
+        () => ImageChannelSwap.applyBytes(pngBytes, order: 'XYZ'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelSwap.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageChannelSwap.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelSwap.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelSwap.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Random Picker', () {
+    test('picks unique random items from a list', () {
+      expect(parsePickerItems('Alice\n\n Bob \r\nCharlie\r\n'), [
+        'Alice',
+        'Bob',
+        'Charlie',
+      ]);
+      expect(parsePickerItems('   \n\n'), isEmpty);
+      final picksA = pickRandomItems(
+        'Alice\nBob\nCharlie\nDiana',
+        count: 2,
+        random: math.Random(42),
+      );
+      final picksB = pickRandomItems(
+        'Alice\nBob\nCharlie\nDiana',
+        count: 2,
+        random: math.Random(42),
+      );
+      expect(picksA, orderedEquals(picksB));
+      expect(picksA.length, 2);
+      expect(picksA.toSet().length, 2);
+      for (final pick in picksA) {
+        expect(['Alice', 'Bob', 'Charlie', 'Diana'], contains(pick));
+      }
+      final all = pickRandomItems('A\nB\nC', count: 3, random: math.Random(7));
+      expect(all.toSet(), {'A', 'B', 'C'});
+      expect(all.length, 3);
+      final single = pickRandomItem(
+        'Alpha\nBeta\nGamma',
+        random: math.Random(5),
+      );
+      expect(['Alpha', 'Beta', 'Gamma'], contains(single));
+      expect(
+        pickRandomItem('Alpha\nBeta\nGamma', random: math.Random(5)),
+        single,
+      );
+      expect(() => pickRandomItems('A\nB', count: 0), throwsArgumentError);
+      expect(() => pickRandomItems('', count: 1), throwsArgumentError);
+      expect(() => pickRandomItems('  \n ', count: 1), throwsArgumentError);
+      expect(() => pickRandomItems('A\nB', count: 3), throwsArgumentError);
+    });
+
+    test('handles duplicate lines as separate items', () {
+      final picks = pickRandomItems(
+        'A\nA\nB',
+        count: 3,
+        random: math.Random(1),
+      );
+      expect(picks.length, 3);
+      expect(picks.where((item) => item == 'A').length, 2);
+      expect(picks.where((item) => item == 'B').length, 1);
     });
   });
 }

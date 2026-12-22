@@ -257,6 +257,11 @@ import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart
 import 'package:dexor/features/image/image_color_quantizer/image_color_quantizer_screen.dart';
 import 'package:dexor/features/audio/wav_stereo_analyzer/wav_stereo_analyzer_screen.dart';
 import 'package:dexor/features/converters/density/density_screen.dart';
+import 'package:dexor/features/developer_tools/docker_run/docker_run_screen.dart';
+import 'package:dexor/features/datetime/countdown/countdown_screen.dart';
+import 'package:dexor/features/security/cors_headers/cors_headers_screen.dart';
+import 'package:dexor/features/image/image_channel_swap/image_channel_swap_screen.dart';
+import 'package:dexor/features/text_data/random_picker/random_picker_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2693,6 +2698,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const DensityScreen(),
+      );
+    }
+
+    if (name == '/developer/docker-run') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DockerRunScreen(),
+      );
+    }
+
+    if (name == '/datetime/countdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CountdownScreen(),
+      );
+    }
+
+    if (name == '/security/cors') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CorsHeaderGeneratorScreen(),
+      );
+    }
+
+    if (name == '/image/channel-swap') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageChannelSwapScreen(),
+      );
+    }
+
+    if (name == '/text/random-picker') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RandomPickerScreen(),
       );
     }
 

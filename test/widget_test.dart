@@ -283,6 +283,11 @@ import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart
 import 'package:dexor/features/image/image_color_quantizer/image_color_quantizer_screen.dart';
 import 'package:dexor/features/audio/wav_stereo_analyzer/wav_stereo_analyzer_screen.dart';
 import 'package:dexor/features/converters/density/density_screen.dart';
+import 'package:dexor/features/developer_tools/docker_run/docker_run_screen.dart';
+import 'package:dexor/features/datetime/countdown/countdown_screen.dart';
+import 'package:dexor/features/security/cors_headers/cors_headers_screen.dart';
+import 'package:dexor/features/image/image_channel_swap/image_channel_swap_screen.dart';
+import 'package:dexor/features/text_data/random_picker/random_picker_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3588,6 +3593,79 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent density'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Docker run, countdown, CORS, channel swap, and random picker screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: DockerRunScreen()));
+      expect(find.text('Docker Run Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Image'), findsOneWidget);
+      expect(find.text('Container name'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Docker command'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Docker command'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CountdownScreen()));
+      expect(find.text('Countdown Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Target date/time'), findsOneWidget);
+      expect(find.text('Reference date/time'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Countdown'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Countdown'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CorsHeaderGeneratorScreen()),
+      );
+      expect(find.text('CORS Header Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Allowed origin'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Allowed methods'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Allowed methods'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CORS headers'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CORS headers'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageChannelSwapScreen()),
+      );
+      expect(find.text('Image Channel Swap'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Channel order'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Channel Swap'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Channel Swap'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RandomPickerScreen()));
+      expect(find.text('Random Picker'), findsAtLeastNWidgets(1));
+      expect(find.text('Items (one per line)'), findsOneWidget);
+      expect(find.text('Pick count'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Picked items'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Picked items'), findsOneWidget);
     },
   );
 
