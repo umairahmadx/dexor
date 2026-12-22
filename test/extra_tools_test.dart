@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/image/core/tools/image_histogram_equalizer.dart';
+import 'package:dexor/features/developer_tools/flexbox/flexbox_screen.dart';
+import 'package:dexor/features/security/url_safety/url_safety_screen.dart';
+import 'package:dexor/features/datetime/zodiac/zodiac_screen.dart';
 import 'package:dexor/features/image/core/tools/image_channel_extractor.dart';
 import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
 import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
@@ -9826,6 +9830,113 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavAutoPan(stereoWav, mix: double.nan),
         throwsArgumentError,
+      );
+    });
+    test('applies three-band equalizer gain to WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final dcWav = buildWav(
+        sampleRate: 8000,
+        data: encode16(List<int>.filled(800, 1000)),
+      );
+      final zeroCopy = applyWavEq(dcWav);
+      expect(zeroCopy, orderedEquals(dcWav));
+      expect(identical(zeroCopy, dcWav), isFalse);
+      final lowBoost = decode16(applyWavEq(dcWav, lowDb: 6));
+      expect(lowBoost.last, closeTo(1995, 5));
+      final lowCut = decode16(applyWavEq(dcWav, lowDb: -24));
+      expect(lowCut.last, closeTo(63, 5));
+
+      final sineSamples = [
+        for (var i = 0; i < 1600; i++)
+          (1500 * math.sin(2 * math.pi * 1000 * i / 8000)).round(),
+      ];
+      final sineWav = buildWav(sampleRate: 8000, data: encode16(sineSamples));
+      double energy(List<int> samples) =>
+          samples.fold(0.0, (sum, value) => sum + value * value);
+      final baseEnergy = energy(decode16(sineWav));
+      final midBoost = decode16(applyWavEq(sineWav, midDb: 12));
+      expect(energy(midBoost), greaterThan(baseEnergy * 2));
+
+      final alternating = [
+        for (var i = 0; i < 800; i++) i.isEven ? 1000 : -1000,
+      ];
+      final alternatingWav = buildWav(
+        sampleRate: 8000,
+        data: encode16(alternating),
+      );
+      final alternatingBase = decode16(alternatingWav);
+      final highBoost = decode16(applyWavEq(alternatingWav, highDb: 12));
+      expect(energy(highBoost), greaterThan(energy(alternatingBase)));
+      expect(highBoost, isNot(equals(alternatingBase)));
+
+      final stereoData = <int>[];
+      for (var frame = 0; frame < 400; frame++) {
+        stereoData.addAll([1000 & 0xFF, (1000 >> 8) & 0xFF, 0, 0]);
+      }
+      final stereoBoost = applyWavEq(
+        buildWav(sampleRate: 8000, channels: 2, data: stereoData),
+        lowDb: 6,
+      );
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoBoost.sublist(44)),
+      );
+      var leftNonZero = false;
+      for (var frame = 0; frame < 400; frame++) {
+        final offset = frame * 4;
+        expect(stereoView.getInt16(offset + 2, Endian.little), 0);
+        if (stereoView.getInt16(offset, Endian.little) != 0) {
+          leftNonZero = true;
+        }
+      }
+      expect(leftNonZero, isTrue);
+
+      final floatData = ByteData(400 * 4);
+      for (var i = 0; i < 400; i++) {
+        floatData.setFloat32(i * 4, 0.1, Endian.little);
+      }
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatBoost = applyWavEq(floatWav, lowDb: 6);
+      expect(inspectWav(floatBoost).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatBoost.sublist(44)),
+      );
+      expect(
+        floatView.getFloat32(399 * 4, Endian.little),
+        closeTo(0.1 * math.pow(10, 6 / 20), 1e-3),
+      );
+
+      for (final gain in [-24.1, 24.1, double.nan]) {
+        expect(() => applyWavEq(dcWav, lowDb: gain), throwsArgumentError);
+        expect(() => applyWavEq(dcWav, midDb: gain), throwsArgumentError);
+        expect(() => applyWavEq(dcWav, highDb: gain), throwsArgumentError);
+      }
+      expect(() => applyWavEq(buildWav(data: const [])), throwsArgumentError);
+      expect(
+        () => applyWavEq(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavEq(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEq(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });
@@ -20283,6 +20394,355 @@ nested.value = raw key
       expect(formatEnergy(1e12), '1e+12');
       expect(formatEnergy(double.nan), '');
       expect(formatEnergy(double.infinity), '');
+    });
+  });
+
+  group('Image Histogram Equalizer', () {
+    test(
+      'equalizes channels with strength blending and alpha preservation',
+      () {
+        final source = img.Image(width: 4, height: 1, numChannels: 4);
+        final values = [0, 64, 128, 255];
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, 0, values[x], values[x], values[x], 10 + x);
+        }
+        final equalized = ImageHistogramEqualizer.apply(source);
+        expect(
+          [for (var x = 0; x < 4; x++) equalized.getPixel(x, 0).r],
+          [0, 85, 170, 255],
+        );
+        expect(
+          [for (var x = 0; x < 4; x++) equalized.getPixel(x, 0).a],
+          [10, 11, 12, 13],
+        );
+
+        final half = ImageHistogramEqualizer.apply(source, strength: 0.5);
+        expect(
+          [for (var x = 0; x < 4; x++) half.getPixel(x, 0).r],
+          [0, 75, 149, 255],
+        );
+        final dry = ImageHistogramEqualizer.apply(source, strength: 0);
+        expect(
+          [for (var x = 0; x < 4; x++) dry.getPixel(x, 0).r],
+          [0, 64, 128, 255],
+        );
+        expect(source.getPixel(1, 0).r, 64);
+
+        final constant = img.Image(width: 2, height: 2, numChannels: 4);
+        for (var y = 0; y < 2; y++) {
+          for (var x = 0; x < 2; x++) {
+            constant.setPixelRgba(x, y, 128, 128, 128, 200);
+          }
+        }
+        final constantOut = ImageHistogramEqualizer.apply(constant);
+        expect(constantOut.getPixel(0, 0).r, 128);
+        expect(constantOut.getPixel(0, 0).a, 200);
+
+        final mixed = img.Image(width: 2, height: 1, numChannels: 4);
+        mixed.setPixelRgba(0, 0, 0, 10, 50, 80);
+        mixed.setPixelRgba(1, 0, 255, 10, 150, 200);
+        final mixedOut = ImageHistogramEqualizer.apply(mixed);
+        expect(mixedOut.getPixel(0, 0).r, 0);
+        expect(mixedOut.getPixel(1, 0).r, 255);
+        expect(mixedOut.getPixel(0, 0).g, 10);
+        expect(mixedOut.getPixel(1, 0).g, 10);
+        expect(mixedOut.getPixel(0, 0).b, 0);
+        expect(mixedOut.getPixel(1, 0).b, 255);
+        expect(mixedOut.getPixel(0, 0).a, 80);
+        expect(mixedOut.getPixel(1, 0).a, 200);
+      },
+    );
+
+    test('encodes equalized images and validates options', () {
+      final source = img.Image(width: 4, height: 1, numChannels: 4);
+      final values = [0, 64, 128, 255];
+      for (var x = 0; x < 4; x++) {
+        source.setPixelRgba(x, 0, values[x], values[x], values[x], 255);
+      }
+      final png = Uint8List.fromList(img.encodePng(source));
+      final equalizedPng = img.decodePng(
+        ImageHistogramEqualizer.applyBytes(png),
+      );
+      expect(equalizedPng, isNotNull);
+      expect(equalizedPng!.getPixel(1, 0).r, 85);
+      final jpg = ImageHistogramEqualizer.applyBytes(
+        png,
+        outputFormat: 'jpeg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageHistogramEqualizer.apply(source, strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.apply(source, strength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.apply(source, strength: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.applyBytes(png, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.applyBytes(png, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.applyBytes(png, jpegQuality: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageHistogramEqualizer.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('CSS Flexbox Generator', () {
+    test('generates flexbox container CSS', () {
+      expect(flexDirections.length, 4);
+      expect(flexJustifyValues.length, 6);
+      expect(flexAlignValues.length, 5);
+      expect(flexWrapValues.length, 3);
+      expect(
+        buildFlexboxCss(const FlexboxOptions()),
+        '.flex-container {\n'
+        '  display: flex;\n'
+        '  flex-direction: row;\n'
+        '  justify-content: center;\n'
+        '  align-items: center;\n'
+        '  flex-wrap: wrap;\n'
+        '  gap: 16px;\n'
+        '}',
+      );
+      expect(
+        buildFlexboxCss(
+          const FlexboxOptions(
+            direction: 'column-reverse',
+            justifyContent: 'space-between',
+            alignItems: 'stretch',
+            wrap: 'nowrap',
+            gap: 0,
+          ),
+        ),
+        '.flex-container {\n'
+        '  display: flex;\n'
+        '  flex-direction: column-reverse;\n'
+        '  justify-content: space-between;\n'
+        '  align-items: stretch;\n'
+        '  flex-wrap: nowrap;\n'
+        '  gap: 0px;\n'
+        '}',
+      );
+      expect(
+        buildFlexboxCss(const FlexboxOptions(gap: 12.5)),
+        contains('gap: 12.5px;'),
+      );
+      expect(
+        buildFlexboxCss(const FlexboxOptions(gap: 512)),
+        contains('gap: 512px;'),
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(direction: 'diagonal')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(justifyContent: 'start')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(alignItems: 'middle')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(wrap: 'wrap-all')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(gap: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(gap: 513)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(gap: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFlexboxCss(const FlexboxOptions(gap: double.infinity)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('URL Safety Analyzer', () {
+    test('assesses URL risk indicators and scores', () {
+      final clean = analyzeUrlSafety('https://example.com/path');
+      expect(clean.host, 'example.com');
+      expect(clean.findings, isEmpty);
+      expect(clean.score, 0);
+      expect(clean.riskLevel, 'Low');
+      final wwwClean = analyzeUrlSafety('https://www.example.com');
+      expect(wwwClean.findings, isEmpty);
+
+      final http = analyzeUrlSafety('http://example.com');
+      expect(http.findings.map((finding) => finding.title).toList(), [
+        'Uses plain HTTP',
+      ]);
+      expect(http.score, 2);
+      expect(http.riskLevel, 'Moderate');
+      expect(
+        formatUrlSafetyReport(http),
+        'Risk: Moderate (score 2)\n'
+        'Host: example.com\n'
+        '- [MEDIUM] Uses plain HTTP: Traffic is unencrypted; prefer HTTPS.',
+      );
+
+      final critical = analyzeUrlSafety(
+        'http://user:pass@192.168.1.10/account',
+      );
+      expect(critical.findings.map((finding) => finding.title).toList(), [
+        'Credentials in URL',
+        'Uses plain HTTP',
+        'IP address host',
+      ]);
+      expect(critical.score, 8);
+      expect(critical.riskLevel, 'Critical');
+
+      final shortener = analyzeUrlSafety('https://bit.ly/abc');
+      expect(shortener.findings.single.title, 'URL shortener');
+      expect(shortener.riskLevel, 'Moderate');
+      final punycode = analyzeUrlSafety('https://xn--paypal-xyz.com');
+      expect(punycode.findings.single.title, 'Punycode host');
+      final badTld = analyzeUrlSafety('https://example.zip/file');
+      expect(badTld.findings.single.title, 'Suspicious TLD');
+      final port = analyzeUrlSafety('https://example.com:8080');
+      expect(port.findings.single.title, 'Non-standard port');
+      expect(port.findings.single.detail, contains('8080'));
+      final executable = analyzeUrlSafety(
+        'https://example.com/download/setup.exe',
+      );
+      expect(executable.findings.single.title, 'Executable download link');
+      expect(executable.score, 3);
+      expect(executable.riskLevel, 'High');
+
+      final suspiciousHost = analyzeUrlSafety(
+        'https://login.verify.account.example.com/update',
+      );
+      expect(suspiciousHost.findings.map((finding) => finding.title).toList(), [
+        'Excessive subdomains',
+        'Suspicious host keywords',
+      ]);
+      expect(
+        suspiciousHost.findings.last.detail,
+        'Host contains: login, verify, account.',
+      );
+      expect(suspiciousHost.score, 4);
+      expect(suspiciousHost.riskLevel, 'High');
+
+      final longUrl =
+          'https://example.com/${List<String>.filled(110, 'a').join()}';
+      final longReport = analyzeUrlSafety(longUrl);
+      expect(longReport.findings.single.title, 'Long URL');
+      expect(longReport.findings.single.detail, 'URL is 130 characters long.');
+      expect(longReport.riskLevel, 'Moderate');
+
+      expect(
+        formatUrlSafetyReport(clean),
+        contains('No suspicious indicators found.'),
+      );
+    });
+
+    test('rejects malformed URLs', () {
+      for (final value in [
+        '',
+        '   ',
+        'example.com',
+        'ftp://example.com',
+        'https://',
+        'http://?x=1',
+        'https://exa mple.com',
+        'mailto:user@example.com',
+      ]) {
+        expect(
+          () => analyzeUrlSafety(value),
+          throwsFormatException,
+          reason: value,
+        );
+      }
+    });
+  });
+
+  group('Zodiac Sign Calculator', () {
+    test('maps cusp boundaries and leap days to zodiac signs', () {
+      expect(zodiacSigns.length, 12);
+      expect(zodiacSigns.map((sign) => sign.name).toList(), [
+        'Aries',
+        'Taurus',
+        'Gemini',
+        'Cancer',
+        'Leo',
+        'Virgo',
+        'Libra',
+        'Scorpio',
+        'Sagittarius',
+        'Capricorn',
+        'Aquarius',
+        'Pisces',
+      ]);
+      final cases = <List<Object>>[
+        [DateTime(2024, 3, 20), 'Pisces'],
+        [DateTime(2024, 3, 21), 'Aries'],
+        [DateTime(2024, 4, 19), 'Aries'],
+        [DateTime(2024, 4, 20), 'Taurus'],
+        [DateTime(2024, 5, 20), 'Taurus'],
+        [DateTime(2024, 5, 21), 'Gemini'],
+        [DateTime(2024, 6, 20), 'Gemini'],
+        [DateTime(2024, 6, 21), 'Cancer'],
+        [DateTime(2024, 7, 22), 'Cancer'],
+        [DateTime(2024, 7, 23), 'Leo'],
+        [DateTime(2024, 8, 22), 'Leo'],
+        [DateTime(2024, 8, 23), 'Virgo'],
+        [DateTime(2024, 9, 22), 'Virgo'],
+        [DateTime(2024, 9, 23), 'Libra'],
+        [DateTime(2024, 10, 22), 'Libra'],
+        [DateTime(2024, 10, 23), 'Scorpio'],
+        [DateTime(2024, 11, 21), 'Scorpio'],
+        [DateTime(2024, 11, 22), 'Sagittarius'],
+        [DateTime(2024, 12, 21), 'Sagittarius'],
+        [DateTime(2024, 12, 22), 'Capricorn'],
+        [DateTime(2024, 1, 19), 'Capricorn'],
+        [DateTime(2024, 1, 20), 'Aquarius'],
+        [DateTime(2024, 2, 18), 'Aquarius'],
+        [DateTime(2024, 2, 19), 'Pisces'],
+        [DateTime(2024, 2, 29), 'Pisces'],
+      ];
+      for (final entry in cases) {
+        expect(
+          zodiacSignForDate(entry[0] as DateTime).name,
+          entry[1],
+          reason: '${entry[0]}',
+        );
+      }
+      final aries = zodiacSignForDate(DateTime(2024, 3, 21, 23, 59));
+      expect(aries.element, 'Fire');
+      expect(aries.modality, 'Cardinal');
+      expect(aries.rulingPlanet, 'Mars');
+      expect(aries.dateRange, 'Mar 21 – Apr 19');
+      final leo = zodiacSignForDate(DateTime(2000, 8, 1));
+      expect(leo.element, 'Fire');
+      expect(leo.modality, 'Fixed');
+      expect(leo.rulingPlanet, 'Sun');
+      final pisces = zodiacSignForDate(DateTime(2000, 3, 1));
+      expect(pisces.element, 'Water');
+      expect(pisces.modality, 'Mutable');
+      expect(pisces.rulingPlanet, 'Neptune');
     });
   });
 }

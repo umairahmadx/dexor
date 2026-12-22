@@ -225,6 +225,11 @@ import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
 import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
+import 'package:dexor/features/developer_tools/flexbox/flexbox_screen.dart';
+import 'package:dexor/features/image/image_histogram_equalizer/image_histogram_equalizer_screen.dart';
+import 'package:dexor/features/audio/wav_eq/wav_eq_screen.dart';
+import 'package:dexor/features/security/url_safety/url_safety_screen.dart';
+import 'package:dexor/features/datetime/zodiac/zodiac_screen.dart';
 import 'package:dexor/features/image/image_channel_extractor/image_channel_extractor_screen.dart';
 import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
 import 'package:dexor/features/converters/energy/energy_screen.dart';
@@ -2373,6 +2378,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavAutoPanScreen(),
+      );
+    }
+
+    if (name == '/developer/flexbox') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FlexboxScreen(),
+      );
+    }
+
+    if (name == '/image/histogram-equalizer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageHistogramEqualizerScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-eq') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavEqScreen(),
+      );
+    }
+
+    if (name == '/security/url-safety') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UrlSafetyScreen(),
+      );
+    }
+
+    if (name == '/datetime/zodiac') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ZodiacScreen(),
       );
     }
 

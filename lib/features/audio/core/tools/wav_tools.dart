@@ -3165,3 +3165,80 @@ Uint8List applyWavAutoPan(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies a straightforward three-band low/mid/high EQ to WAV audio.
+Uint8List applyWavEq(
+  Uint8List bytes, {
+  double lowDb = 0,
+  double midDb = 0,
+  double highDb = 0,
+}) {
+  for (final gain in [lowDb, midDb, highDb]) {
+    if (!gain.isFinite || gain < -24 || gain > 24) {
+      throw ArgumentError('EQ gains must be between -24 and 24 dB.');
+    }
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Equalizer supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (lowDb == 0 && midDb == 0 && highDb == 0) {
+    return Uint8List.fromList(bytes);
+  }
+  final lowGain = math.pow(10, lowDb / 20).toDouble();
+  final midGain = math.pow(10, midDb / 20).toDouble();
+  final highGain = math.pow(10, highDb / 20).toDouble();
+  final lowCutoff = 250.0;
+  final highCutoff = 4000.0;
+  final lowAlpha = 1 - math.exp(-2 * math.pi * lowCutoff / parsed.sampleRate);
+  final highAlpha = 1 - math.exp(-2 * math.pi * highCutoff / parsed.sampleRate);
+  final lowStates = List<double>.filled(parsed.channels, 0);
+  final highStates = List<double>.filled(parsed.channels, 0);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final input = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      lowStates[channel] += lowAlpha * (input - lowStates[channel]);
+      highStates[channel] += highAlpha * (input - highStates[channel]);
+      final low = lowStates[channel];
+      final mid = highStates[channel] - lowStates[channel];
+      final high = input - highStates[channel];
+      final outputSample = low * lowGain + mid * midGain + high * highGain;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        outputSample,
+      );
+    }
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

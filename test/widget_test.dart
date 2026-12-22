@@ -176,6 +176,11 @@ import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
 import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
+import 'package:dexor/features/developer_tools/flexbox/flexbox_screen.dart';
+import 'package:dexor/features/image/image_histogram_equalizer/image_histogram_equalizer_screen.dart';
+import 'package:dexor/features/audio/wav_eq/wav_eq_screen.dart';
+import 'package:dexor/features/security/url_safety/url_safety_screen.dart';
+import 'package:dexor/features/datetime/zodiac/zodiac_screen.dart';
 import 'package:dexor/features/image/image_channel_extractor/image_channel_extractor_screen.dart';
 import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
 import 'package:dexor/features/converters/energy/energy_screen.dart';
@@ -3016,6 +3021,77 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply Auto Pan'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Flexbox, histogram equalizer, WAV EQ, URL safety, and zodiac screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: FlexboxScreen()));
+      expect(find.text('CSS Flexbox Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Flex direction'), findsOneWidget);
+      expect(find.text('Justify content'), findsOneWidget);
+      expect(find.text('Align items'), findsOneWidget);
+      expect(find.text('Flex wrap'), findsOneWidget);
+      expect(find.textContaining('Gap:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Flexbox CSS'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Flexbox CSS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageHistogramEqualizerScreen()),
+      );
+      expect(find.text('Image Histogram Equalizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Strength:'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Equalization'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Equalization'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavEqScreen()));
+      expect(find.text('WAV 3-Band EQ'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Low:'), findsOneWidget);
+      expect(find.textContaining('Mid:'), findsOneWidget);
+      expect(find.textContaining('High:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply EQ'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply EQ'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UrlSafetyScreen()));
+      expect(find.text('URL Safety Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('URL'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Risk assessment'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Risk assessment'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ZodiacScreen()));
+      expect(find.text('Zodiac Sign Calculator'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Birth date:'), findsOneWidget);
+      expect(find.text('Change date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Zodiac sign'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Zodiac sign'), findsOneWidget);
     },
   );
 
