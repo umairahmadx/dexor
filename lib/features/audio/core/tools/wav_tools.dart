@@ -2978,3 +2978,99 @@ Uint8List applyWavPhaser(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies a modulated delay-line vibrato effect to WAV audio.
+Uint8List applyWavVibrato(
+  Uint8List bytes, {
+  double rateHz = 5.0,
+  double depthMs = 3.0,
+  double mix = 0.7,
+}) {
+  if (!rateHz.isFinite || rateHz < 0.1 || rateHz > 12) {
+    throw ArgumentError('Vibrato rate must be between 0.1 and 12 Hz.');
+  }
+  if (!depthMs.isFinite || depthMs < 0 || depthMs > 20) {
+    throw ArgumentError('Vibrato depth must be between 0 and 20 milliseconds.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Vibrato mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Vibrato supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (mix == 0 || depthMs == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final baseDelayMs = depthMs + 1.0;
+  final maxDelayMs = baseDelayMs + depthMs;
+  var maxDelaySamples = (maxDelayMs * parsed.sampleRate / 1000).ceil() + 4;
+  if (maxDelaySamples < 4) maxDelaySamples = 4;
+  final bufferLength = maxDelaySamples + 2;
+  final buffers = [
+    for (var channel = 0; channel < parsed.channels; channel++)
+      List<double>.filled(bufferLength, 0),
+  ];
+  var writeIndex = 0;
+  final phaseStep = rateHz / parsed.sampleRate;
+  var lfoPhase = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final lfo = math.sin(2 * math.pi * lfoPhase);
+    final delayMs = baseDelayMs + depthMs * lfo;
+    var delaySamples = delayMs * parsed.sampleRate / 1000.0;
+    if (delaySamples < 1) delaySamples = 1;
+    if (delaySamples > bufferLength - 2) {
+      delaySamples = (bufferLength - 2).toDouble();
+    }
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final input = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final buffer = buffers[channel];
+      buffer[writeIndex] = input;
+      final readPosition = writeIndex - delaySamples;
+      final whole = readPosition.floor();
+      final fraction = readPosition - whole;
+      var index0 = whole % bufferLength;
+      if (index0 < 0) index0 += bufferLength;
+      final index1 = (index0 + 1) % bufferLength;
+      final delayed =
+          buffer[index0] * (1 - fraction) + buffer[index1] * fraction;
+      final blended = input * (1 - mix) + delayed * mix;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        blended,
+      );
+    }
+    writeIndex = (writeIndex + 1) % bufferLength;
+    lfoPhase = (lfoPhase + phaseStep) % 1.0;
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

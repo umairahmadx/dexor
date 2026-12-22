@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
+import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
+import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
+import 'package:dexor/features/developer_tools/editorconfig/editorconfig_screen.dart';
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
 import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
 import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
@@ -9559,6 +9563,132 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => applyWavPhaser(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('applies modulated delay-line vibrato to WAV audio', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final gainWav = buildWav(
+        sampleRate: 44100,
+        data: encode16(List<int>.filled(1000, 0)),
+      );
+      final dryCopy = applyWavVibrato(gainWav, mix: 0);
+      expect(dryCopy, orderedEquals(gainWav));
+      expect(identical(dryCopy, gainWav), isFalse);
+      final zeroDepth = applyWavVibrato(gainWav, depthMs: 0);
+      expect(zeroDepth, orderedEquals(gainWav));
+      final silentOutput = decode16(applyWavVibrato(gainWav));
+      expect(silentOutput.every((sample) => sample == 0), isTrue);
+
+      final impulse = List<int>.filled(2000, 0)..[0] = 20000;
+      final impulseWav = buildWav(sampleRate: 44100, data: encode16(impulse));
+      final vibratoWav = applyWavVibrato(impulseWav, mix: 1);
+      expect(inspectWav(vibratoWav).formatLabel, '16-bit PCM');
+      final vibrato = decode16(vibratoWav);
+      expect(vibrato.length, 2000);
+      expect(vibrato[0], 0);
+      expect(vibrato.sublist(1).any((sample) => sample != 0), isTrue);
+      final shallow = decode16(applyWavVibrato(impulseWav, depthMs: 5, mix: 1));
+      final deep = decode16(applyWavVibrato(impulseWav, depthMs: 10, mix: 1));
+      expect(shallow, isNot(equals(deep)));
+
+      final stereoData = <int>[];
+      for (var frame = 0; frame < 500; frame++) {
+        final left = frame == 0 ? 20000 : 0;
+        stereoData.addAll([left & 0xFF, (left >> 8) & 0xFF, 0, 0]);
+      }
+      final stereoWet = applyWavVibrato(
+        buildWav(sampleRate: 44100, channels: 2, data: stereoData),
+      );
+      final stereoView = ByteData.sublistView(
+        Uint8List.fromList(stereoWet.sublist(44)),
+      );
+      var leftNonZero = false;
+      for (var frame = 0; frame < 500; frame++) {
+        final offset = frame * 4;
+        expect(stereoView.getInt16(offset + 2, Endian.little), 0);
+        if (stereoView.getInt16(offset, Endian.little) != 0) {
+          leftNonZero = true;
+        }
+      }
+      expect(leftNonZero, isTrue);
+
+      List<int> encodeFloat32(List<double> samples) {
+        final data = ByteData(samples.length * 4);
+        for (var i = 0; i < samples.length; i++) {
+          data.setFloat32(i * 4, samples[i], Endian.little);
+        }
+        return data.buffer.asUint8List();
+      }
+
+      final floatImpulse = List<double>.filled(300, 0)..[0] = 0.8;
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: encodeFloat32(floatImpulse),
+      );
+      final floatWet = applyWavVibrato(floatWav);
+      expect(inspectWav(floatWet).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatWet.sublist(44)),
+      );
+      var floatTail = false;
+      for (var frame = 0; frame < 300; frame++) {
+        final value = floatView.getFloat32(frame * 4, Endian.little);
+        expect(value.isFinite, isTrue);
+        if (frame > 0 && value.abs() > 1e-6) floatTail = true;
+      }
+      expect(floatTail, isTrue);
+
+      expect(() => applyWavVibrato(gainWav, rateHz: 0.05), throwsArgumentError);
+      expect(() => applyWavVibrato(gainWav, rateHz: 12.1), throwsArgumentError);
+      expect(
+        () => applyWavVibrato(gainWav, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(gainWav, depthMs: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(gainWav, depthMs: 20.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(gainWav, depthMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavVibrato(gainWav, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavVibrato(gainWav, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavVibrato(gainWav, mix: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavVibrato(buildWav(bits: 64, data: List<int>.filled(8, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavVibrato(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -19277,6 +19407,416 @@ nested.value = raw key
       expect(formatPressure(1e12), '1e+12');
       expect(formatPressure(double.nan), '');
       expect(formatPressure(double.infinity), '');
+    });
+  });
+
+  group('Secret Scanner', () {
+    test('masks secret values for display', () {
+      expect(maskSecretValue('abcdef'), '****');
+      expect(maskSecretValue('12345678'), '****');
+      expect(maskSecretValue('123456789'), '12*****89');
+      expect(maskSecretValue('1234567890123456'), '1234********3456');
+    });
+
+    test('detects credential patterns with line and column positions', () {
+      expect(scanForSecrets(''), isEmpty);
+      expect(scanForSecrets('hello world'), isEmpty);
+      expect(scanForSecrets("password = 'short'"), isEmpty);
+
+      final aws = scanForSecrets('aws key AKIAIOSFODNN7EXAMPLE here');
+      expect(aws.length, 1);
+      expect(aws.single.type, 'AWS access key ID');
+      expect(aws.single.line, 1);
+      expect(aws.single.column, 9);
+      expect(aws.single.value, 'AKIAIOSFODNN7EXAMPLE');
+      expect(aws.single.masked, 'AKIA************MPLE');
+
+      final generic = scanForSecrets('line one\npassword = "hunter22"\n');
+      expect(generic.length, 1);
+      expect(generic.single.type, 'Generic secret');
+      expect(generic.single.line, 2);
+      expect(generic.single.column, 13);
+      expect(generic.single.value, 'hunter22');
+      expect(generic.single.masked, '****');
+
+      final githubToken = 'ghp_${List<String>.filled(36, 'a').join()}';
+      final github = scanForSecrets('github: $githubToken');
+      expect(github.length, 1);
+      expect(github.single.type, 'GitHub token');
+      expect(
+        github.single.masked,
+        'ghp_${List<String>.filled(32, '*').join()}aaaa',
+      );
+
+      final privateKey = scanForSecrets('-----BEGIN RSA PRIVATE KEY-----');
+      expect(privateKey.single.type, 'Private key');
+
+      final jwt =
+          'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signatureValue123';
+      final bearerJwt = scanForSecrets('Authorization: Bearer $jwt');
+      expect(bearerJwt.length, 1);
+      expect(bearerJwt.single.type, 'JSON Web Token');
+
+      final bearer = scanForSecrets(
+        'Authorization: Bearer abcdefghijklmnopqrstuvwxyz',
+      );
+      expect(bearer.single.type, 'Bearer token');
+      expect(bearer.single.value, 'abcdefghijklmnopqrstuvwxyz');
+
+      final awsSecret = List<String>.filled(40, 'A').join();
+      final awsSecretFindings = scanForSecrets(
+        'aws_secret_access_key = "$awsSecret"',
+      );
+      expect(awsSecretFindings.length, 1);
+      expect(awsSecretFindings.single.type, 'AWS secret access key');
+      expect(awsSecretFindings.single.value, awsSecret);
+
+      final db = scanForSecrets(
+        'db = postgres://admin:s3cr3tpass@db.example.com/app',
+      );
+      expect(db.length, 1);
+      expect(db.single.type, 'Database password');
+      expect(db.single.value, 's3cr3tpass');
+      expect(db.single.masked, 's3******ss');
+    });
+
+    test('detects provider tokens and formats reports', () {
+      final fill = List<String>.filled;
+      final samples = <List<String>>[
+        ['xoxb-1234567890-abcdefghij', 'Slack token'],
+        ['AIza${fill(35, 'A').join()}', 'Google API key'],
+        ['sk_live_${fill(24, 'b').join()}', 'Stripe secret key'],
+        ['sk-proj-${fill(20, 'c').join()}', 'API secret key (sk-)'],
+        [
+          'SG.${fill(22, 'a').join()}.${fill(43, 'b').join()}',
+          'SendGrid API key',
+        ],
+        ['npm_${fill(36, 'd').join()}', 'npm token'],
+        ['glpat-${fill(20, 'e').join()}', 'GitLab token'],
+        ['github_pat_${fill(22, 'f').join()}', 'GitHub fine-grained token'],
+      ];
+      for (final sample in samples) {
+        final findings = scanForSecrets('value: ${sample[0]}');
+        expect(findings.length, 1, reason: sample[1]);
+        expect(findings.single.type, sample[1]);
+      }
+      final aws = scanForSecrets('aws key AKIAIOSFODNN7EXAMPLE here').single;
+      expect(
+        formatSecretFindings([aws]),
+        'AWS access key ID (line 1, column 9): AKIA************MPLE',
+      );
+      expect(formatSecretFindings(const []), 'No secrets detected.');
+    });
+  });
+
+  group('Markdown Link Extractor', () {
+    test('extracts inline, image, reference, definition, and autolinks', () {
+      final input = [
+        '# Links',
+        '',
+        'See [Example](https://example.com "Example Site") and '
+            '![Logo](https://example.com/logo.png).',
+        '',
+        'A [reference link][docs] and [shortcut][].',
+        '',
+        '[docs]: https://docs.example.com "Docs"',
+        '[shortcut]: https://shortcut.example.com',
+        '',
+        '<https://auto.example.com/path>',
+        '',
+        '`[code](https://code.example.com)`',
+        '',
+        '```md',
+        '[fenced](https://fenced.example.com)',
+        '```',
+        '',
+        'Duplicate [Example again](https://example.com).',
+      ].join('\n');
+      final links = extractMarkdownLinks(input);
+      expect(links.map((link) => link.kind).toList(), [
+        'inline-link',
+        'image',
+        'reference-link',
+        'reference-link',
+        'reference-definition',
+        'reference-definition',
+        'autolink',
+        'inline-link',
+      ]);
+      expect(links.map((link) => link.url).toList(), [
+        'https://example.com',
+        'https://example.com/logo.png',
+        'https://docs.example.com',
+        'https://shortcut.example.com',
+        'https://docs.example.com',
+        'https://shortcut.example.com',
+        'https://auto.example.com/path',
+        'https://example.com',
+      ]);
+      expect(links[0].text, 'Example');
+      expect(links[0].title, 'Example Site');
+      expect(links[1].text, 'Logo');
+      expect(links[2].text, 'reference link');
+      expect(links[2].title, 'Docs');
+      expect(links[3].text, 'shortcut');
+      expect(links[4].text, 'docs');
+      expect(links[4].title, 'Docs');
+      expect(links[6].text, 'https://auto.example.com/path');
+
+      final unique = extractMarkdownLinks(input, unique: true);
+      expect(unique.map((link) => link.kind).toList(), [
+        'inline-link',
+        'image',
+        'reference-link',
+        'reference-link',
+        'autolink',
+      ]);
+      expect(unique.map((link) => link.url).toList(), [
+        'https://example.com',
+        'https://example.com/logo.png',
+        'https://docs.example.com',
+        'https://shortcut.example.com',
+        'https://auto.example.com/path',
+      ]);
+    });
+
+    test('handles titles, angle URLs, images, and ignores unresolved refs', () {
+      final angle = extractMarkdownLinks(
+        "[Angle](<https://angle.example.com/a> 'Single')",
+      );
+      expect(angle.single.url, 'https://angle.example.com/a');
+      expect(angle.single.title, 'Single');
+
+      final paren = extractMarkdownLinks(
+        '[Paren](https://p.example.com (Paren Title))',
+      );
+      expect(paren.single.url, 'https://p.example.com');
+      expect(paren.single.title, 'Paren Title');
+
+      final imageRef = extractMarkdownLinks(
+        '![Alt text][pic]\n\n[pic]: https://img.example.com/p.png',
+      );
+      expect(imageRef.length, 2);
+      expect(imageRef.first.kind, 'image');
+      expect(imageRef.first.text, 'Alt text');
+      expect(imageRef.first.url, 'https://img.example.com/p.png');
+      expect(imageRef.last.kind, 'reference-definition');
+
+      expect(extractMarkdownLinks('[text][missing]'), isEmpty);
+      expect(extractMarkdownLinks('[docs]'), isEmpty);
+      expect(extractMarkdownLinks(''), isEmpty);
+      expect(extractMarkdownLinks('plain text'), isEmpty);
+      final code = extractMarkdownLinks(
+        '`[x](https://x.com)` <https://yes.com>',
+      );
+      expect(code.length, 1);
+      expect(code.single.kind, 'autolink');
+      expect(code.single.url, 'https://yes.com');
+    });
+  });
+
+  group('Crockford Base32', () {
+    test('encodes bytes and supports optional padding', () {
+      expect(crockfordBase32Encode(const []), '');
+      expect(crockfordBase32Encode(const [], pad: true), '');
+      expect(crockfordBase32Encode(const [0]), '00');
+      expect(crockfordBase32Encode(const [255]), 'ZW');
+      expect(crockfordBase32Encode(const [72, 105]), '91MG');
+      expect(crockfordBase32Encode(utf8.encode('hello')), 'D1JPRV3F');
+      expect(crockfordBase32Encode(const [0, 1, 2, 3]), '000G40R');
+      expect(crockfordBase32Encode(const [72, 105], pad: true), '91MG====');
+      expect(crockfordBase32Encode(const [0, 1, 2, 3], pad: true), '000G40R=');
+    });
+
+    test('decodes aliases, separators, and rejects invalid input', () {
+      expect(crockfordBase32Decode('ZW'), [255]);
+      expect(crockfordBase32Decode('zw'), [255]);
+      expect(crockfordBase32Decode('Z-W'), [255]);
+      expect(crockfordBase32Decode(' Z W '), [255]);
+      expect(crockfordBase32Decode('ZW======'), [255]);
+      expect(crockfordBase32Decode('OG'), [4]);
+      expect(crockfordBase32Decode('IG'), [12]);
+      expect(crockfordBase32Decode('LG'), [12]);
+      expect(crockfordBase32Decode('lg'), [12]);
+      expect(crockfordBase32Decode(''), isEmpty);
+      expect(crockfordBase32Decode('   '), isEmpty);
+      expect(crockfordBase32Decode('---'), isEmpty);
+      final encoded = crockfordBase32Encode(utf8.encode('Hello, Dexor!'));
+      expect(utf8.decode(crockfordBase32Decode(encoded)), 'Hello, Dexor!');
+      expect(
+        utf8.decode(
+          crockfordBase32Decode(crockfordBase32Encode(utf8.encode('DEXOR'))),
+        ),
+        'DEXOR',
+      );
+      expect(() => crockfordBase32Decode('U'), throwsFormatException);
+      expect(() => crockfordBase32Decode('u'), throwsFormatException);
+      expect(() => crockfordBase32Decode('!'), throwsFormatException);
+      expect(() => crockfordBase32Decode('01'), throwsFormatException);
+    });
+  });
+
+  group('EditorConfig Generator', () {
+    test('builds root, global options, and overrides', () {
+      expect(
+        buildEditorConfig(const EditorConfigOptions()),
+        'root = true\n\n'
+        '[*]\n'
+        'indent_style = space\n'
+        'indent_size = 2\n'
+        'end_of_line = lf\n'
+        'charset = utf-8\n'
+        'trim_trailing_whitespace = true\n'
+        'insert_final_newline = true',
+      );
+      expect(
+        buildEditorConfig(
+          const EditorConfigOptions(
+            maxLineLength: 100,
+            overrides: {
+              '*.md': {'trim_trailing_whitespace': 'false'},
+            },
+          ),
+        ),
+        'root = true\n\n'
+        '[*]\n'
+        'indent_style = space\n'
+        'indent_size = 2\n'
+        'end_of_line = lf\n'
+        'charset = utf-8\n'
+        'trim_trailing_whitespace = true\n'
+        'insert_final_newline = true\n'
+        'max_line_length = 100\n\n'
+        '[*.md]\n'
+        'trim_trailing_whitespace = false',
+      );
+      expect(
+        buildEditorConfig(
+          const EditorConfigOptions(
+            root: false,
+            indentStyle: 'tab',
+            indentSize: 4,
+            endOfLine: 'crlf',
+            charset: 'utf-16le',
+            trimTrailingWhitespace: false,
+            insertFinalNewline: false,
+            maxLineLength: 80,
+            overrides: {
+              '*.md': {'trim_trailing_whitespace': 'false'},
+              'Makefile': {'indent_style': 'tab'},
+            },
+          ),
+        ),
+        '[*]\n'
+        'indent_style = tab\n'
+        'indent_size = 4\n'
+        'end_of_line = crlf\n'
+        'charset = utf-16le\n'
+        'trim_trailing_whitespace = false\n'
+        'insert_final_newline = false\n'
+        'max_line_length = 80\n\n'
+        '[*.md]\n'
+        'trim_trailing_whitespace = false\n\n'
+        '[Makefile]\n'
+        'indent_style = tab',
+      );
+      expect(
+        buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              ' *.md ': {' indent_size ': ' 4 '},
+              '*.txt': {},
+            },
+          ),
+        ),
+        'root = true\n\n'
+        '[*]\n'
+        'indent_style = space\n'
+        'indent_size = 2\n'
+        'end_of_line = lf\n'
+        'charset = utf-8\n'
+        'trim_trailing_whitespace = true\n'
+        'insert_final_newline = true\n\n'
+        '[*.md]\n'
+        'indent_size = 4',
+      );
+    });
+
+    test('validates options and override sections', () {
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(indentStyle: 'tabs')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(indentSize: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(indentSize: 17)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(endOfLine: 'lfcr')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(charset: 'ascii')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(const EditorConfigOptions(maxLineLength: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              '': {'indent_size': '2'},
+            },
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              '[bad]': {'indent_size': '2'},
+            },
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              '*.md': {'Bad Key': 'x'},
+            },
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              '*.md': {'indent_size': ' '},
+            },
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildEditorConfig(
+          const EditorConfigOptions(
+            overrides: {
+              '*.md': {'indent_size': '2\n3'},
+            },
+          ),
+        ),
+        throwsArgumentError,
+      );
     });
   });
 }

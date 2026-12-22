@@ -223,6 +223,11 @@ import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
+import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
+import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
+import 'package:dexor/features/audio/wav_vibrato/wav_vibrato_screen.dart';
+import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
+import 'package:dexor/features/developer_tools/editorconfig/editorconfig_screen.dart';
 import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
 import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
 import 'package:dexor/features/developer_tools/conventional_commit/conventional_commit_screen.dart';
@@ -2293,6 +2298,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PressureScreen(),
+      );
+    }
+
+    if (name == '/security/secret-scanner') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SecretScannerScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-links') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownLinksScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-vibrato') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavVibratoScreen(),
+      );
+    }
+
+    if (name == '/encoding/crockford-base32') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CrockfordBase32Screen(),
+      );
+    }
+
+    if (name == '/developer/editorconfig') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EditorConfigScreen(),
       );
     }
 

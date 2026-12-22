@@ -174,6 +174,11 @@ import 'package:dexor/features/security/basic_auth/basic_auth_screen.dart';
 import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
+import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
+import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
+import 'package:dexor/features/audio/wav_vibrato/wav_vibrato_screen.dart';
+import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
+import 'package:dexor/features/developer_tools/editorconfig/editorconfig_screen.dart';
 import 'package:dexor/features/colors/color_shades/color_shades_screen.dart';
 import 'package:dexor/features/security/csp_header/csp_header_screen.dart';
 import 'package:dexor/features/developer_tools/conventional_commit/conventional_commit_screen.dart';
@@ -2848,6 +2853,81 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent pressure'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Secret scanner, markdown links, vibrato, Crockford, and editorconfig screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SecretScannerScreen()));
+      expect(find.text('Secret Scanner'), findsAtLeastNWidgets(1));
+      expect(find.text('Text to scan'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Findings'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Findings'), findsOneWidget);
+      expect(find.text('AWS access key ID'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownLinksScreen()));
+      expect(find.text('Markdown Link Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      expect(find.text('Unique URLs only'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extracted links'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extracted links'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavVibratoScreen()));
+      expect(find.text('WAV Vibrato'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Rate:'), findsOneWidget);
+      expect(find.textContaining('Depth:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Vibrato'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Vibrato'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CrockfordBase32Screen()));
+      expect(find.text('Crockford Base32'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: EditorConfigScreen()));
+      expect(find.text('EditorConfig Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Root configuration'), findsOneWidget);
+      expect(find.text('Indent style'), findsOneWidget);
+      expect(find.text('Indent size'), findsOneWidget);
+      expect(find.text('End of line'), findsOneWidget);
+      expect(find.text('Charset'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown override'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown override'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('EditorConfig output'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('EditorConfig output'), findsOneWidget);
     },
   );
 
