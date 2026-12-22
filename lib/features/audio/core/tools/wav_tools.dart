@@ -3597,3 +3597,94 @@ Uint8List applyWavReverseReverb(
   );
   return reverseWav(reverberated);
 }
+
+/// Stereo correlation and mid/side level statistics for a WAV recording.
+class WavStereoStats {
+  const WavStereoStats({
+    required this.correlation,
+    required this.leftRms,
+    required this.rightRms,
+    required this.midRms,
+    required this.sideRms,
+    required this.frameCount,
+    required this.sampleRate,
+  });
+
+  final double correlation;
+  final double leftRms;
+  final double rightRms;
+  final double midRms;
+  final double sideRms;
+  final int frameCount;
+  final int sampleRate;
+
+  double get stereoWidth => midRms == 0 ? 0 : sideRms / midRms;
+
+  String get phaseLabel {
+    if (leftRms == 0 && rightRms == 0) return 'Silent';
+    if (correlation > 0.5) return 'In phase';
+    if (correlation < -0.2) return 'Out of phase';
+    return 'Wide / uncorrelated';
+  }
+}
+
+/// Analyzes stereo correlation, phase relationship, and mid/side RMS levels.
+WavStereoStats analyzeWavStereo(Uint8List bytes) {
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Stereo analysis supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Stereo analysis requires a stereo WAV file.');
+  }
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  var sumLeftSquared = 0.0;
+  var sumRightSquared = 0.0;
+  var sumLeftRight = 0.0;
+  var sumMidSquared = 0.0;
+  var sumSideSquared = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      frameOffset + bytesPerSample,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final mid = (left + right) * 0.5;
+    final side = (left - right) * 0.5;
+    sumLeftSquared += left * left;
+    sumRightSquared += right * right;
+    sumLeftRight += left * right;
+    sumMidSquared += mid * mid;
+    sumSideSquared += side * side;
+  }
+  final frames = parsed.frameCount.toDouble();
+  final denominator = math.sqrt(sumLeftSquared * sumRightSquared);
+  final correlation = (sumLeftSquared == 0 || sumRightSquared == 0)
+      ? 0.0
+      : (sumLeftRight / denominator).clamp(-1.0, 1.0).toDouble();
+  return WavStereoStats(
+    correlation: correlation,
+    leftRms: math.sqrt(sumLeftSquared / frames),
+    rightRms: math.sqrt(sumRightSquared / frames),
+    midRms: math.sqrt(sumMidSquared / frames),
+    sideRms: math.sqrt(sumSideSquared / frames),
+    frameCount: parsed.frameCount,
+    sampleRate: parsed.sampleRate,
+  );
+}

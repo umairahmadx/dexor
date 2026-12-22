@@ -252,6 +252,11 @@ import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
 import 'package:dexor/features/image/image_solarize/image_solarize_screen.dart';
 import 'package:dexor/features/audio/wav_reverse_reverb/wav_reverse_reverb_screen.dart';
 import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
+import 'package:dexor/features/security/security_headers/security_headers_screen.dart';
+import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart';
+import 'package:dexor/features/image/image_color_quantizer/image_color_quantizer_screen.dart';
+import 'package:dexor/features/audio/wav_stereo_analyzer/wav_stereo_analyzer_screen.dart';
+import 'package:dexor/features/converters/density/density_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2653,6 +2658,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FlowRateScreen(),
+      );
+    }
+
+    if (name == '/security/headers') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SecurityHeadersScreen(),
+      );
+    }
+
+    if (name == '/text/repeater') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextRepeaterScreen(),
+      );
+    }
+
+    if (name == '/image/color-quantizer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageColorQuantizerScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-stereo-analyzer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavStereoAnalyzerScreen(),
+      );
+    }
+
+    if (name == '/converters/density') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DensityScreen(),
       );
     }
 

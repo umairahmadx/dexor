@@ -235,6 +235,10 @@ import 'package:dexor/features/developer_tools/css_keyframes/css_keyframes_scree
 import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
 import 'package:dexor/features/image/core/tools/image_solarize.dart';
 import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
+import 'package:dexor/features/security/security_headers/security_headers_screen.dart';
+import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart';
+import 'package:dexor/features/image/core/tools/image_color_quantizer.dart';
+import 'package:dexor/features/converters/density/density_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10551,6 +10555,106 @@ Colors: #fff, #3B82F6, #1234567.
           applyWavReverseReverb(dry, roomSize: 0.75, damping: 0.4, mix: 0),
         ),
         orderedEquals(originalSamples),
+      );
+    });
+    test('analyzes WAV stereo correlation and mid/side energy', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final identical = analyzeWavStereo(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          data: encode16(const [1000, 1000, -2000, -2000]),
+        ),
+      );
+      expect(identical.frameCount, 2);
+      expect(identical.sampleRate, 1000);
+      expect(identical.correlation, closeTo(1, 1e-9));
+      expect(identical.sideRms, closeTo(0, 1e-9));
+      expect(identical.midRms, closeTo(identical.leftRms, 1e-9));
+      expect(identical.phaseLabel, 'In phase');
+      expect(identical.stereoWidth, closeTo(0, 1e-9));
+
+      final inverted = analyzeWavStereo(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          data: encode16(const [1000, -1000, -2000, 2000]),
+        ),
+      );
+      expect(inverted.correlation, closeTo(-1, 1e-9));
+      expect(inverted.midRms, closeTo(0, 1e-9));
+      expect(inverted.phaseLabel, 'Out of phase');
+
+      final wide = analyzeWavStereo(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          data: encode16(const [10000, 0, 0, 10000]),
+        ),
+      );
+      expect(wide.correlation, closeTo(0, 1e-9));
+      expect(wide.leftRms, closeTo(wide.rightRms, 1e-9));
+      expect(wide.stereoWidth, closeTo(1, 1e-9));
+      expect(wide.phaseLabel, 'Wide / uncorrelated');
+
+      final silent = analyzeWavStereo(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          data: encode16(const [0, 0, 0, 0]),
+        ),
+      );
+      expect(silent.correlation, 0);
+      expect(silent.leftRms, 0);
+      expect(silent.rightRms, 0);
+      expect(silent.stereoWidth, 0);
+      expect(silent.phaseLabel, 'Silent');
+
+      final floatData = ByteData(16);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, 0.5, Endian.little);
+      floatData.setFloat32(8, -0.25, Endian.little);
+      floatData.setFloat32(12, -0.25, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatStats = analyzeWavStereo(floatWav);
+      expect(floatStats.correlation, closeTo(1, 1e-4));
+      expect(floatStats.sideRms, closeTo(0, 1e-4));
+      expect(floatStats.phaseLabel, 'In phase');
+
+      expect(
+        () => analyzeWavStereo(
+          buildWav(sampleRate: 1000, channels: 1, data: encode16(const [1000])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavStereo(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavStereo(
+          buildWav(channels: 2, formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeWavStereo(
+          buildWav(channels: 2, bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavStereo(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });
@@ -23709,6 +23813,336 @@ nested.value = raw key
       expect(formatFlowValue(1 / 3), '0.3333');
       expect(formatFlowValue(double.nan), '');
       expect(formatFlowValue(double.infinity), '');
+    });
+  });
+
+  group('Security Headers Generator', () {
+    test('builds recommended and custom security headers', () {
+      const defaults = SecurityHeadersOptions();
+      expect(
+        buildSecurityHeaders(defaults),
+        'Strict-Transport-Security: max-age=31536000; includeSubDomains\n'
+        'X-Frame-Options: DENY\n'
+        'X-Content-Type-Options: nosniff\n'
+        'Referrer-Policy: strict-origin-when-cross-origin\n'
+        'Permissions-Policy: geolocation=(), camera=(), microphone=()',
+      );
+      expect(buildSecurityHeaderLines(defaults).length, 5);
+
+      final custom = buildSecurityHeaders(
+        const SecurityHeadersOptions(
+          hstsMaxAge: 63072000,
+          hstsIncludeSubDomains: true,
+          hstsPreload: true,
+          xFrameOptions: 'SAMEORIGIN',
+          noSniff: false,
+          referrerPolicy: 'no-referrer',
+          disableGeolocation: false,
+          disableCamera: true,
+          disableMicrophone: false,
+          disablePayment: true,
+          disableUsb: true,
+        ),
+      );
+      expect(
+        custom,
+        contains(
+          'Strict-Transport-Security: max-age=63072000; includeSubDomains; preload',
+        ),
+      );
+      expect(custom, contains('X-Frame-Options: SAMEORIGIN'));
+      expect(custom, isNot(contains('X-Content-Type-Options')));
+      expect(custom, contains('Referrer-Policy: no-referrer'));
+      expect(
+        custom,
+        contains('Permissions-Policy: camera=(), payment=(), usb=()'),
+      );
+
+      final minimal = buildSecurityHeaders(
+        const SecurityHeadersOptions(
+          hstsMaxAge: 0,
+          hstsIncludeSubDomains: false,
+          hstsPreload: false,
+          xFrameOptions: 'omit',
+          noSniff: false,
+          referrerPolicy: 'omit',
+          disableGeolocation: false,
+          disableCamera: false,
+          disableMicrophone: false,
+          disablePayment: false,
+          disableUsb: false,
+        ),
+      );
+      expect(minimal, 'Strict-Transport-Security: max-age=0');
+      final disabledHsts = buildSecurityHeaders(
+        const SecurityHeadersOptions(
+          hstsMaxAge: 0,
+          hstsIncludeSubDomains: true,
+          hstsPreload: true,
+          xFrameOptions: 'omit',
+          noSniff: false,
+          referrerPolicy: 'omit',
+          disableGeolocation: false,
+          disableCamera: false,
+          disableMicrophone: false,
+          disablePayment: false,
+          disableUsb: false,
+        ),
+      );
+      expect(disabledHsts, 'Strict-Transport-Security: max-age=0');
+      expect(formatHstsAge(0), 'Disabled (0)');
+      expect(formatHstsAge(31536000), '1 year (31536000)');
+    });
+
+    test('validates security header options', () {
+      expect(
+        () =>
+            buildSecurityHeaders(const SecurityHeadersOptions(hstsMaxAge: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityHeaders(
+          const SecurityHeadersOptions(hstsMaxAge: 63072001),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityHeaders(
+          const SecurityHeadersOptions(xFrameOptions: 'ALLOWALL'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityHeaders(
+          const SecurityHeadersOptions(referrerPolicy: 'bogus'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Repeater', () {
+    test('repeats text with selectable separators', () {
+      expect(repeatText('a', times: 1), 'a');
+      expect(repeatText('a', times: 3), 'a\na\na');
+      expect(repeatText('Hi', times: 3, separator: ', '), 'Hi, Hi, Hi');
+      expect(repeatText('x', times: 2, separator: ''), 'xx');
+      expect(repeatText('', times: 5), '');
+      expect(repeatText('  ', times: 2, separator: '|'), '  |  ');
+      expect(repeatText('line', times: 1, separator: '\n'), 'line');
+      expect(textRepeaterSeparators['newline'], '\n');
+      expect(textRepeaterSeparators['space'], ' ');
+      expect(textRepeaterSeparatorLabels['pipe'], 'Pipe with spaces');
+      expect(() => repeatText('a', times: 0), throwsArgumentError);
+      expect(() => repeatText('a', times: 10001), throwsArgumentError);
+      final large = List<String>.filled(600, 'x').join();
+      expect(() => repeatText(large, times: 10000), throwsArgumentError);
+    });
+
+    test('preserves multiline input and custom separators', () {
+      expect(
+        repeatText('a\nb', times: 2, separator: '\n---\n'),
+        'a\nb\n---\na\nb',
+      );
+      expect(
+        repeatText('one', times: 4, separator: ' | '),
+        'one | one | one | one',
+      );
+    });
+  });
+
+  group('Image Color Quantizer', () {
+    test('reduces image colors while preserving alpha', () {
+      final source = img.Image(width: 4, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 255, 0, 0, 255);
+      source.setPixelRgba(1, 0, 0, 255, 0, 128);
+      source.setPixelRgba(2, 0, 0, 0, 255, 64);
+      source.setPixelRgba(3, 0, 255, 255, 255, 200);
+      final quantized = ImageColorQuantizer.apply(source, colors: 2);
+      final uniqueRgb = <String>{};
+      for (var x = 0; x < 4; x++) {
+        final pixel = quantized.getPixel(x, 0);
+        uniqueRgb.add(
+          '${pixel.r.toInt()},${pixel.g.toInt()},${pixel.b.toInt()}',
+        );
+        expect(pixel.a.toInt(), source.getPixel(x, 0).a.toInt());
+      }
+      expect(uniqueRgb.length, lessThanOrEqualTo(2));
+      expect(uniqueRgb.length, greaterThanOrEqualTo(1));
+      expect(source.getPixel(0, 0).r.toInt(), 255);
+      expect(ColorQuantizeDither.values.length, 4);
+      expect(ColorQuantizeDither.atkinson.label, 'Atkinson');
+      expect(ColorQuantizeDither.floydSteinberg.label, 'Floyd–Steinberg');
+
+      final dithered = ImageColorQuantizer.apply(
+        source,
+        colors: 2,
+        dither: ColorQuantizeDither.floydSteinberg,
+      );
+      final ditheredColors = <String>{};
+      for (var x = 0; x < 4; x++) {
+        final pixel = dithered.getPixel(x, 0);
+        ditheredColors.add(
+          '${pixel.r.toInt()},${pixel.g.toInt()},${pixel.b.toInt()}',
+        );
+        expect(pixel.a.toInt(), source.getPixel(x, 0).a.toInt());
+      }
+      expect(ditheredColors.length, lessThanOrEqualTo(2));
+      expect(
+        () => ImageColorQuantizer.apply(source, colors: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorQuantizer.apply(source, colors: 257),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes quantized images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, x == 0 ? 255 : 0, y == 0 ? 0 : 255, 0, 128);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageColorQuantizer.applyBytes(pngBytes, colors: 2);
+      final decodedPng = img.decodePng(pngOut)!;
+      expect(decodedPng.width, 2);
+      expect(decodedPng.height, 2);
+      expect(decodedPng.getPixel(0, 0).a.toInt(), 128);
+      final jpgOut = ImageColorQuantizer.applyBytes(
+        pngBytes,
+        colors: 2,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+
+      expect(
+        () => ImageColorQuantizer.applyBytes(pngBytes, colors: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorQuantizer.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageColorQuantizer.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorQuantizer.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorQuantizer.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Density Converter', () {
+    test('converts density values across units', () {
+      expect(densityConversionUnits.length, 6);
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gcm3', toUnitId: 'kgm3'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gcm3', toUnitId: 'kgl'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gcm3', toUnitId: 'gl'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gcm3', toUnitId: 'lbft3'),
+        closeTo(62.4279605761, 1e-6),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gcm3', toUnitId: 'lbin3'),
+        closeTo(0.036127292, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'lbft3', toUnitId: 'kgm3'),
+        closeTo(16.01846337396014, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'lbin3', toUnitId: 'kgm3'),
+        closeTo(27679.90471020312, 1e-6),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'kgm3', toUnitId: 'gl'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'gl', toUnitId: 'kgm3'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertDensity(value: 1, fromUnitId: 'kgl', toUnitId: 'gcm3'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertDensity(value: 2.5, fromUnitId: 'kgm3', toUnitId: 'kgm3'),
+        closeTo(2.5, 1e-9),
+      );
+      expect(
+        convertDensity(value: -4, fromUnitId: 'gcm3', toUnitId: 'kgm3'),
+        closeTo(-4000, 1e-9),
+      );
+      expect(
+        () => convertDensity(
+          value: double.nan,
+          fromUnitId: 'kgm3',
+          toUnitId: 'gl',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDensity(
+          value: double.infinity,
+          fromUnitId: 'kgm3',
+          toUnitId: 'gl',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDensity(value: 1, fromUnitId: 'nope', toUnitId: 'gl'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertDensity(value: 1, fromUnitId: 'gl', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats density values', () {
+      expect(formatDensityValue(0), '0');
+      expect(formatDensityValue(-0.0), '0');
+      expect(formatDensityValue(1), '1');
+      expect(formatDensityValue(-1.5), '-1.5');
+      expect(formatDensityValue(12.34567), '12.3457');
+      expect(formatDensityValue(0.0001), '0.0001');
+      expect(formatDensityValue(0.00001), '1e-5');
+      expect(formatDensityValue(2.5e-5), '2.5e-5');
+      expect(formatDensityValue(1e12), '1e+12');
+      expect(formatDensityValue(2.5e12), '2.5e+12');
+      expect(formatDensityValue(1 / 3), '0.3333');
+      expect(formatDensityValue(double.nan), '');
+      expect(formatDensityValue(double.infinity), '');
     });
   });
 }

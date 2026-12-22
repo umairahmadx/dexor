@@ -278,6 +278,11 @@ import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
 import 'package:dexor/features/image/image_solarize/image_solarize_screen.dart';
 import 'package:dexor/features/audio/wav_reverse_reverb/wav_reverse_reverb_screen.dart';
 import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
+import 'package:dexor/features/security/security_headers/security_headers_screen.dart';
+import 'package:dexor/features/text_data/text_repeater/text_repeater_screen.dart';
+import 'package:dexor/features/image/image_color_quantizer/image_color_quantizer_screen.dart';
+import 'package:dexor/features/audio/wav_stereo_analyzer/wav_stereo_analyzer_screen.dart';
+import 'package:dexor/features/converters/density/density_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3516,6 +3521,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent flow rate'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Security headers, text repeater, color quantizer, WAV stereo analyzer, and density screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SecurityHeadersScreen()));
+      expect(find.text('Security Headers Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('HSTS max age'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Security headers'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Security headers'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextRepeaterScreen()));
+      expect(find.text('Text Repeater'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Count'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Repeated text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Repeated text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageColorQuantizerScreen()),
+      );
+      expect(find.text('Image Color Quantizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Colors'), findsOneWidget);
+      expect(find.text('Dithering'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Quantization'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Quantization'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavStereoAnalyzerScreen()),
+      );
+      expect(find.text('WAV Stereo Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Stereo analysis'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Stereo analysis'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DensityScreen()));
+      expect(find.text('Density Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent density'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent density'), findsOneWidget);
     },
   );
 
