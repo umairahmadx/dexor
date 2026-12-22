@@ -3688,3 +3688,78 @@ WavStereoStats analyzeWavStereo(Uint8List bytes) {
     sampleRate: parsed.sampleRate,
   );
 }
+
+/// Applies triangular PDF dither while converting WAV audio to PCM bit depth.
+Uint8List applyWavDither(
+  Uint8List bytes, {
+  int targetBits = 16,
+  double amount = 1.0,
+  math.Random? random,
+}) {
+  if (targetBits != 8 &&
+      targetBits != 16 &&
+      targetBits != 24 &&
+      targetBits != 32) {
+    throw ArgumentError('Target bit depth must be 8, 16, 24, or 32-bit PCM.');
+  }
+  if (!amount.isFinite || amount < 0 || amount > 2) {
+    throw ArgumentError('Dither amount must be between 0 and 2.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Dithering supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final sourceBytesPerSample = parsed.bitsPerSample ~/ 8;
+  final targetBytesPerSample = targetBits ~/ 8;
+  final targetBlockAlign = parsed.channels * targetBytesPerSample;
+  final output = Uint8List(parsed.frameCount * targetBlockAlign);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  final rng = random ?? math.Random.secure();
+  final lsb = 1.0 / (1 << (targetBits - 1));
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final inputFrameOffset = frame * parsed.blockAlign;
+    final outputFrameOffset = frame * targetBlockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        inputFrameOffset + channel * sourceBytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final noise = amount == 0
+          ? 0.0
+          : (rng.nextDouble() - rng.nextDouble()) * lsb * amount;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputFrameOffset + channel * targetBytesPerSample,
+        1,
+        targetBits,
+        sample + noise,
+      );
+    }
+  }
+  final dithered = _ParsedWav(
+    audioFormat: 1,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: targetBits,
+    blockAlign: targetBlockAlign,
+    byteRate: parsed.sampleRate * targetBlockAlign,
+    fmtPayload: _buildPcmFmtPayload(
+      1,
+      parsed.channels,
+      parsed.sampleRate,
+      targetBits,
+    ),
+    dataBytes: output,
+  );
+  return _buildWav(dithered, output);
+}

@@ -244,6 +244,10 @@ import 'package:dexor/features/datetime/countdown/countdown_screen.dart';
 import 'package:dexor/features/security/cors_headers/cors_headers_screen.dart';
 import 'package:dexor/features/image/core/tools/image_channel_swap.dart';
 import 'package:dexor/features/text_data/random_picker/random_picker_screen.dart';
+import 'package:dexor/features/developer_tools/nginx_config/nginx_config_screen.dart';
+import 'package:dexor/features/text_data/text_align/text_align_screen.dart';
+import 'package:dexor/features/image/core/tools/image_circle_crop.dart';
+import 'package:dexor/features/datetime/calendar/calendar_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10659,6 +10663,122 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => analyzeWavStereo(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('dithers WAV audio during PCM bit depth conversion', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final input = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16(const [
+          0,
+          10000,
+          -10000,
+          20000,
+          5000,
+          -5000,
+          15000,
+          -15000,
+        ]),
+      );
+      final plain8 = convertWavBitDepth(
+        input,
+        audioFormat: 1,
+        bitsPerSample: 8,
+      );
+      final noDither = applyWavDither(
+        input,
+        targetBits: 8,
+        amount: 0,
+        random: math.Random(42),
+      );
+      expect(noDither, orderedEquals(plain8));
+      final dithered8 = applyWavDither(
+        input,
+        targetBits: 8,
+        amount: 1.0,
+        random: math.Random(42),
+      );
+      final ditheredRepeat = applyWavDither(
+        input,
+        targetBits: 8,
+        amount: 1.0,
+        random: math.Random(42),
+      );
+      expect(dithered8, orderedEquals(ditheredRepeat));
+      expect(dithered8, isNot(orderedEquals(plain8)));
+      final info8 = inspectWav(dithered8);
+      expect(info8.audioFormat, 1);
+      expect(info8.formatLabel, '8-bit PCM');
+      expect(info8.channels, 2);
+      expect(info8.sampleRate, 1000);
+      expect(info8.frameCount, 4);
+      expect(info8.dataSizeBytes, 8);
+
+      for (final bits in [8, 16, 24, 32]) {
+        final out = applyWavDither(
+          input,
+          targetBits: bits,
+          amount: 0.5,
+          random: math.Random(7),
+        );
+        final info = inspectWav(out);
+        expect(info.bitsPerSample, bits);
+        expect(info.formatLabel, '$bits-bit PCM');
+        expect(info.frameCount, 4);
+        expect(info.channels, 2);
+        expect(info.dataSizeBytes, 4 * 2 * (bits ~/ 8));
+      }
+
+      final floatData = ByteData(2 * 2 * 4);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.5, Endian.little);
+      floatData.setFloat32(8, 0.25, Endian.little);
+      floatData.setFloat32(12, 0.75, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final fromFloat = applyWavDither(
+        floatWav,
+        targetBits: 16,
+        amount: 0,
+        random: math.Random(1),
+      );
+      final fromFloatInfo = inspectWav(fromFloat);
+      expect(fromFloatInfo.audioFormat, 1);
+      expect(fromFloatInfo.bitsPerSample, 16);
+      expect(fromFloatInfo.frameCount, 2);
+
+      expect(() => applyWavDither(input, targetBits: 12), throwsArgumentError);
+      expect(() => applyWavDither(input, targetBits: 64), throwsArgumentError);
+      expect(() => applyWavDither(input, amount: -0.1), throwsArgumentError);
+      expect(() => applyWavDither(input, amount: 2.1), throwsArgumentError);
+      expect(
+        () => applyWavDither(input, amount: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDither(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDither(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavDither(buildWav(bits: 64, data: List<int>.filled(16, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavDither(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -24653,6 +24773,292 @@ nested.value = raw key
       expect(picks.length, 3);
       expect(picks.where((item) => item == 'A').length, 2);
       expect(picks.where((item) => item == 'B').length, 1);
+    });
+  });
+
+  group('Nginx Config Generator', () {
+    test('builds reverse proxy and HTTPS configs', () {
+      final config = buildNginxConfig(const NginxProxyOptions());
+      expect(config, contains('server {'));
+      expect(config, contains('    listen 80;'));
+      expect(config, contains('    server_name example.com;'));
+      expect(config, contains('    client_max_body_size 10m;'));
+      expect(config, contains('        proxy_pass http://127.0.0.1:3000;'));
+      expect(config, contains(r'        proxy_set_header Host $host;'));
+      expect(
+        config,
+        contains(r'        proxy_set_header X-Forwarded-Proto $scheme;'),
+      );
+      expect(
+        config,
+        contains(r'        proxy_set_header Upgrade $http_upgrade;'),
+      );
+      expect(
+        config,
+        contains(r'        proxy_set_header Connection "upgrade";'),
+      );
+      expect(config.endsWith('}'), isTrue);
+
+      final https = buildNginxConfig(
+        const NginxProxyOptions(
+          serverName: 'app.example.com',
+          upstreamHost: 'api.internal',
+          upstreamPort: 8080,
+          clientMaxBodyMb: 0,
+          enableWebSocket: false,
+          forceHttps: true,
+        ),
+      );
+      expect(https, contains('    listen 443 ssl;'));
+      expect(https, contains('    http2 on;'));
+      expect(https, contains(r'    return 301 https://$host$request_uri;'));
+      expect(
+        https,
+        contains('# ssl_certificate     /etc/ssl/certs/app.example.com.crt;'),
+      );
+      expect(https, contains('proxy_pass http://api.internal:8080;'));
+      expect(https, isNot(contains('client_max_body_size')));
+      expect(https, isNot(contains('Upgrade')));
+      expect(
+        RegExp(r'^server \{', multiLine: true).allMatches(https).length,
+        2,
+      );
+
+      final custom = buildNginxConfig(
+        const NginxProxyOptions(
+          serverName: '*.example.com',
+          listenPort: 8080,
+          enableWebSocket: false,
+        ),
+      );
+      expect(custom, contains('    listen 8080;'));
+      expect(custom, contains('    server_name *.example.com;'));
+    });
+
+    test('validates nginx proxy options', () {
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(serverName: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(serverName: 'bad name')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(serverName: 'http://x')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(listenPort: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(listenPort: 65536)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(upstreamHost: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildNginxConfig(const NginxProxyOptions(upstreamHost: 'bad host')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(upstreamPort: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(upstreamPort: 65536)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(clientMaxBodyMb: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildNginxConfig(const NginxProxyOptions(clientMaxBodyMb: 1025)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Aligner', () {
+    test('aligns text left, right, and center', () {
+      expect(alignText(''), '');
+      expect(alignText('a\nbb', width: 6), 'a     \nbb    ');
+      expect(alignText('a\nbb', alignment: 'right', width: 5), '    a\n   bb');
+      expect(alignText('a\nbb', alignment: 'center', width: 5), '  a  \n bb  ');
+      expect(alignText('a\nbbb'), 'a  \nbbb');
+      expect(alignText('a\nbbb', alignment: 'right'), '  a\nbbb');
+      expect(alignText('a\nbbb', alignment: 'center'), ' a \nbbb');
+      expect(
+        alignText('a\nbb', alignment: 'center', width: 4, fill: '.'),
+        '.a..\n.bb.',
+      );
+      expect(alignText('ab\r\nc', width: 3), 'ab \nc  ');
+      expect(alignText('abc', width: 3), 'abc');
+      expect(textAlignmentModes, ['left', 'right', 'center']);
+      expect(textAlignmentLabels['center'], 'Center');
+    });
+
+    test('validates text alignment options', () {
+      expect(() => alignText('a', alignment: 'justify'), throwsArgumentError);
+      expect(() => alignText('a', width: -1), throwsArgumentError);
+      expect(() => alignText('a', width: 501), throwsArgumentError);
+      expect(() => alignText('a', fill: ''), throwsArgumentError);
+      expect(() => alignText('a', fill: 'ab'), throwsArgumentError);
+      expect(() => alignText('abcd', width: 3), throwsArgumentError);
+      expect(() => alignText('a\nbcd', width: 2), throwsArgumentError);
+    });
+  });
+
+  group('Image Circle Crop', () {
+    test('center-crops and masks to a circle', () {
+      final source = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          source.setPixelRgba(x, y, 100, 150, 200, 255);
+        }
+      }
+      source.setPixelRgba(4, 4, 10, 20, 30, 128);
+      final output = ImageCircleCrop.apply(source);
+      expect(output.width, 8);
+      expect(output.height, 8);
+      expect(output.getPixel(4, 4).r.toInt(), 10);
+      expect(output.getPixel(4, 4).g.toInt(), 20);
+      expect(output.getPixel(4, 4).b.toInt(), 30);
+      expect(output.getPixel(4, 4).a.toInt(), 128);
+      expect(output.getPixel(0, 0).a.toInt(), 0);
+      final edge = output.getPixel(0, 4).a.toInt();
+      expect(edge, greaterThan(0));
+      expect(edge, lessThan(255));
+      expect(output.getPixel(3, 4).a.toInt(), 255);
+      expect(source.getPixel(4, 4).a.toInt(), 128);
+
+      final wide = img.Image(width: 10, height: 6, numChannels: 4);
+      for (var y = 0; y < 6; y++) {
+        for (var x = 0; x < 10; x++) {
+          wide.setPixelRgba(x, y, 0, 0, 0, 255);
+        }
+      }
+      wide.setPixelRgba(5, 3, 11, 22, 33, 255);
+      final cropped = ImageCircleCrop.apply(wide);
+      expect(cropped.width, 6);
+      expect(cropped.height, 6);
+      expect(cropped.getPixel(3, 3).r.toInt(), 11);
+      expect(cropped.getPixel(3, 3).g.toInt(), 22);
+      expect(cropped.getPixel(3, 3).b.toInt(), 33);
+      expect(cropped.getPixel(3, 3).a.toInt(), 255);
+      expect(cropped.getPixel(0, 0).a.toInt(), 0);
+    });
+
+    test('encodes circle-cropped images and validates options', () {
+      final source = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          source.setPixelRgba(x, y, 200, 100, 50, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageCircleCrop.applyBytes(pngBytes);
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 8);
+      expect(decoded.height, 8);
+      expect(decoded.getPixel(0, 0).a.toInt(), 0);
+      expect(decoded.getPixel(4, 4).a.toInt(), 255);
+
+      final jpgOut = ImageCircleCrop.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 8);
+      expect(decodedJpg.height, 8);
+
+      expect(
+        () => ImageCircleCrop.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageCircleCrop.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCircleCrop.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCircleCrop.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Calendar Generator', () {
+    test('computes ISO week numbers and month calendars', () {
+      expect(isoWeekNumber(DateTime(2026, 1, 1)), 1);
+      expect(isoWeekNumber(DateTime(2025, 12, 29)), 1);
+      expect(isoWeekNumber(DateTime(2021, 1, 1)), 53);
+      expect(isoWeekNumber(DateTime(2020, 12, 31)), 53);
+      expect(isoWeekNumber(DateTime(2024, 12, 30)), 1);
+      expect(isoWeekNumber(DateTime(2024, 12, 29)), 52);
+      expect(calendarMonthNames.length, 12);
+      expect(calendarMonthNames[0], 'January');
+      expect(calendarMonthNames[11], 'December');
+
+      final january = generateMonthCalendar(
+        2026,
+        1,
+        weekStartsMonday: true,
+        showWeekNumbers: true,
+      );
+      final lines = january.split('\n');
+      expect(lines.length, 7);
+      expect(lines[0].trim(), 'January 2026');
+      expect(lines[0].length, 24);
+      expect(lines[1], 'Wk  Mo Tu We Th Fr Sa Su');
+      expect(lines[2], startsWith('01  '));
+      expect(lines[2], contains(' 1  2  3  4'));
+      expect(lines[3], startsWith('02  '));
+      expect(lines[3], contains(' 5  6  7  8  9 10 11'));
+      expect(lines[6], startsWith('05  '));
+      expect(lines[6], contains('26 27 28 29 30 31'));
+
+      final sundayStart = generateMonthCalendar(
+        2026,
+        1,
+        weekStartsMonday: false,
+      );
+      final sundayLines = sundayStart.split('\n');
+      expect(sundayLines.length, 7);
+      expect(sundayLines[0].trim(), 'January 2026');
+      expect(sundayLines[0].length, 20);
+      expect(sundayLines[1], 'Su Mo Tu We Th Fr Sa');
+      expect(sundayLines[2], contains(' 1  2  3'));
+
+      final leapFebruary = generateMonthCalendar(2024, 2);
+      expect(leapFebruary, contains('29'));
+      final nonLeapFebruary = generateMonthCalendar(2025, 2);
+      expect(nonLeapFebruary, isNot(contains('29')));
+      expect(generateMonthCalendar(2026, 12), contains('December 2026'));
+    });
+
+    test('validates calendar year and month', () {
+      expect(() => generateMonthCalendar(0, 1), throwsArgumentError);
+      expect(() => generateMonthCalendar(10000, 1), throwsArgumentError);
+      expect(() => generateMonthCalendar(2026, 0), throwsArgumentError);
+      expect(() => generateMonthCalendar(2026, 13), throwsArgumentError);
     });
   });
 }

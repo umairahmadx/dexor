@@ -288,6 +288,11 @@ import 'package:dexor/features/datetime/countdown/countdown_screen.dart';
 import 'package:dexor/features/security/cors_headers/cors_headers_screen.dart';
 import 'package:dexor/features/image/image_channel_swap/image_channel_swap_screen.dart';
 import 'package:dexor/features/text_data/random_picker/random_picker_screen.dart';
+import 'package:dexor/features/developer_tools/nginx_config/nginx_config_screen.dart';
+import 'package:dexor/features/text_data/text_align/text_align_screen.dart';
+import 'package:dexor/features/image/image_circle_crop/image_circle_crop_screen.dart';
+import 'package:dexor/features/audio/wav_dither/wav_dither_screen.dart';
+import 'package:dexor/features/datetime/calendar/calendar_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3666,6 +3671,69 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Picked items'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Nginx config, text aligner, circle crop, WAV dither, and calendar screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: NginxConfigScreen()));
+      expect(find.text('Nginx Config Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Server name'), findsOneWidget);
+      expect(find.text('Upstream host'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Nginx config'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Nginx config'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextAlignScreen()));
+      expect(find.text('Text Aligner'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Alignment'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Aligned text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Aligned text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageCircleCropScreen()));
+      expect(find.text('Image Circle Crop'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Circle Crop'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Circle Crop'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavDitherScreen()));
+      expect(find.text('WAV Dither'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Amount:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Dither'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Dither'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CalendarScreen()));
+      expect(find.text('Calendar Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Year'), findsOneWidget);
+      expect(find.text('Month'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Calendar'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Calendar'), findsOneWidget);
     },
   );
 
