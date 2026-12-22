@@ -80,6 +80,11 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/developer_tools/text_shadow/text_shadow_screen.dart';
+import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
+import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
+import 'package:dexor/features/colors/oklch/oklch_screen.dart';
+import 'package:dexor/features/converters/angle/angle_screen.dart';
 import 'package:dexor/features/image/core/tools/image_histogram_equalizer.dart';
 import 'package:dexor/features/developer_tools/flexbox/flexbox_screen.dart';
 import 'package:dexor/features/security/url_safety/url_safety_screen.dart';
@@ -20743,6 +20748,369 @@ nested.value = raw key
       expect(pisces.element, 'Water');
       expect(pisces.modality, 'Mutable');
       expect(pisces.rulingPlanet, 'Neptune');
+    });
+  });
+
+  group('CSS Text Shadow Generator', () {
+    test('builds text-shadow CSS with formatting and validation', () {
+      expect(
+        buildTextShadowCss(const TextShadowSpec()),
+        '0px 2px 4px rgba(0, 0, 0, 0.35)',
+      );
+      expect(
+        buildTextShadowCss(
+          const TextShadowSpec(
+            offsetX: 3,
+            offsetY: -2,
+            blurRadius: 8.5,
+            color: ' #000 ',
+          ),
+        ),
+        '3px -2px 8.5px #000',
+      );
+      expect(
+        buildTextShadowCss(
+          const TextShadowSpec(
+            offsetX: -0.0,
+            offsetY: 1.234,
+            blurRadius: 0,
+            color: '#fff',
+          ),
+        ),
+        '0px 1.23px 0px #fff',
+      );
+      expect(
+        () => buildTextShadowCss(const TextShadowSpec(blurRadius: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildTextShadowCss(const TextShadowSpec(offsetX: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildTextShadowCss(const TextShadowSpec(offsetY: double.infinity)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildTextShadowCss(const TextShadowSpec(color: '   ')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Subtitle Time Shifter', () {
+    test('shifts SRT and WebVTT timings with clamping and dropping', () {
+      final srt = [
+        '1',
+        '00:00:01,000 --> 00:00:03,000',
+        'First cue',
+        '',
+        '2',
+        '00:00:05,000 --> 00:00:06,500',
+        'Second cue',
+      ].join('\n');
+      expect(
+        shiftSubtitleTimings(srt, 1.5),
+        '1\n'
+        '00:00:02,500 --> 00:00:04,500\n'
+        'First cue\n\n'
+        '2\n'
+        '00:00:06,500 --> 00:00:08,000\n'
+        'Second cue',
+      );
+      expect(
+        shiftSubtitleTimings(srt, 0.25),
+        contains('00:00:01,250 --> 00:00:03,250'),
+      );
+      expect(
+        shiftSubtitleTimings(srt.replaceAll('\n', '\r\n'), 1.5),
+        contains('00:00:02,500 --> 00:00:04,500'),
+      );
+      expect(shiftSubtitleTimings(srt, 0), srt);
+
+      final early = [
+        '1',
+        '00:00:00,000 --> 00:00:01,000',
+        'Dropped',
+        '',
+        '2',
+        '00:00:01,500 --> 00:00:02,500',
+        'Kept',
+      ].join('\n');
+      expect(
+        shiftSubtitleTimings(early, -2),
+        '1\n'
+        '00:00:00,000 --> 00:00:00,500\n'
+        'Kept',
+      );
+
+      final vtt = [
+        'WEBVTT',
+        '',
+        '00:00:01.000 --> 00:00:02.000',
+        'Line one',
+        '',
+        '00:00:04.000 --> 00:00:05.500',
+        'Line two',
+      ].join('\n');
+      expect(
+        shiftSubtitleTimings(vtt, 1),
+        'WEBVTT\n\n'
+        '00:00:02.000 --> 00:00:03.000\n'
+        'Line one\n\n'
+        '00:00:05.000 --> 00:00:06.500\n'
+        'Line two',
+      );
+      expect(
+        shiftSubtitleTimings('WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nHi', -1),
+        'WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nHi',
+      );
+      expect(shiftSubtitleTimings('', 2), '');
+      expect(shiftSubtitleTimings('   ', 2), '');
+      expect(shiftSubtitleTimings('WEBVTT', 2), '');
+      expect(() => shiftSubtitleTimings(srt, double.nan), throwsArgumentError);
+      expect(
+        () => shiftSubtitleTimings(srt, double.infinity),
+        throwsArgumentError,
+      );
+      expect(
+        () => shiftSubtitleTimings('not a subtitle', 1),
+        throwsFormatException,
+      );
+      expect(
+        () => shiftSubtitleTimings('1\n00:00:05,000 --> 00:00:04,000\ntext', 1),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('IEEE 754 Converter', () {
+    test('encodes single and double precision values', () {
+      final singleOne = ieee754Encode(1.0);
+      expect(singleOne.hex, '3F800000');
+      expect(singleOne.binary, '00111111100000000000000000000000');
+      expect(singleOne.signBit, '0');
+      expect(singleOne.exponentBits, '01111111');
+      expect(singleOne.mantissaBits, List<String>.filled(23, '0').join());
+      expect(singleOne.binary.length, 32);
+      expect(ieee754Encode(1.5).hex, '3FC00000');
+      expect(ieee754Encode(-2.5).hex, 'C0200000');
+      expect(ieee754Encode(0.0).hex, '00000000');
+      expect(ieee754Encode(0.1).hex, '3DCCCCCD');
+      expect(ieee754Encode(double.infinity).hex, '7F800000');
+      expect(ieee754Encode(double.negativeInfinity).hex, 'FF800000');
+
+      final doubleOne = ieee754Encode(1.0, doublePrecision: true);
+      expect(doubleOne.hex, '3FF0000000000000');
+      expect(doubleOne.binary.length, 64);
+      expect(doubleOne.signBit, '0');
+      expect(doubleOne.exponentBits, '01111111111');
+      expect(doubleOne.mantissaBits, List<String>.filled(52, '0').join());
+      expect(
+        ieee754Encode(-2.5, doublePrecision: true).hex,
+        'C004000000000000',
+      );
+      expect(ieee754Encode(0.1, doublePrecision: true).hex, '3FB999999999999A');
+    });
+
+    test('decodes hex and binary and rejects invalid input', () {
+      expect(ieee754DecodeHex('3F800000'), 1.0);
+      expect(ieee754DecodeHex('c0200000'), -2.5);
+      expect(ieee754DecodeHex('0x3fc00000'), 1.5);
+      expect(ieee754DecodeHex('3F C0 00 00'), 1.5);
+      expect(ieee754DecodeHex('3DCCCCCD'), closeTo(0.1, 1e-7));
+      expect(ieee754DecodeHex('3FF0000000000000', doublePrecision: true), 1.0);
+      expect(
+        ieee754DecodeHex('3FB999999999999A', doublePrecision: true),
+        closeTo(0.1, 1e-16),
+      );
+      expect(ieee754DecodeBinary('00111111100000000000000000000000'), 1.0);
+      final negative = ieee754Encode(-2.5);
+      expect(ieee754DecodeBinary(negative.binary), -2.5);
+      final doubleValue = ieee754Encode(1.5, doublePrecision: true);
+      expect(
+        ieee754DecodeBinary(doubleValue.binary, doublePrecision: true),
+        1.5,
+      );
+
+      expect(() => ieee754DecodeHex(''), throwsFormatException);
+      expect(() => ieee754DecodeHex('3F80'), throwsFormatException);
+      expect(() => ieee754DecodeHex('ZZZZZZZZ'), throwsFormatException);
+      expect(
+        () => ieee754DecodeHex('3F800000', doublePrecision: true),
+        throwsFormatException,
+      );
+      expect(() => ieee754DecodeBinary(''), throwsFormatException);
+      expect(
+        () => ieee754DecodeBinary('0011111110000000000000000000000'),
+        throwsFormatException,
+      );
+      expect(
+        () => ieee754DecodeBinary('00111111200000000000000000000000'),
+        throwsFormatException,
+      );
+      expect(
+        () => ieee754DecodeBinary(
+          List<String>.filled(32, '0').join(),
+          doublePrecision: true,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('OKLCH Color Converter', () {
+    test('converts between sRGB and OKLCH', () {
+      final red = rgbToOklch(255, 0, 0);
+      expect(red.l, closeTo(0.627955, 1e-5));
+      expect(red.c, closeTo(0.257683, 1e-5));
+      expect(red.h, closeTo(29.2339, 1e-3));
+      expect(rgbToOklch(0, 255, 0).h, closeTo(142.4953, 1e-3));
+      expect(rgbToOklch(0, 0, 255).h, closeTo(264.0520, 1e-3));
+      final white = rgbToOklch(255, 255, 255);
+      expect(white.l, closeTo(1, 1e-4));
+      expect(white.c, closeTo(0, 1e-4));
+      expect(white.h, 0);
+      final black = rgbToOklch(0, 0, 0);
+      expect(black.l, closeTo(0, 1e-6));
+      expect(black.c, closeTo(0, 1e-6));
+      expect(black.h, 0);
+      final blueish = rgbToOklch(51, 102, 255);
+      expect(blueish.l, closeTo(0.572594, 1e-5));
+      expect(blueish.c, closeTo(0.233752, 1e-5));
+      expect(blueish.h, closeTo(265.2836, 1e-3));
+      expect(
+        const OklchColor(l: 0.627955, c: 0.257683, h: 29.2339).css,
+        'oklch(62.80% 0.2577 29.23)',
+      );
+
+      for (final rgb in [
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [51, 102, 255],
+        [255, 128, 0],
+      ]) {
+        final oklch = rgbToOklch(rgb[0], rgb[1], rgb[2]);
+        final converted = oklchToRgb(oklch.l, oklch.c, oklch.h);
+        expect([converted.r, converted.g, converted.b], rgb, reason: '$rgb');
+      }
+      final clipped = oklchToRgb(0.7, 0.4, 30);
+      expect(clipped.r, inInclusiveRange(0, 255));
+      expect(clipped.g, inInclusiveRange(0, 255));
+      expect(clipped.b, inInclusiveRange(0, 255));
+    });
+
+    test('parses OKLCH values and validates ranges', () {
+      final parsed = parseOklchValues('0.627955 0.257683 29.2339');
+      expect(parsed.l, closeTo(0.627955, 1e-9));
+      expect(parsed.c, closeTo(0.257683, 1e-9));
+      expect(parsed.h, closeTo(29.2339, 1e-9));
+      final commas = parseOklchValues('0.5, 0.1, 200');
+      expect(commas.h, 200);
+      expect(() => parseOklchValues('1 2'), throwsFormatException);
+      expect(() => parseOklchValues('a b c'), throwsFormatException);
+      expect(() => parseOklchValues(''), throwsFormatException);
+      expect(() => parseOklchValues('1.5 0.1 20'), throwsArgumentError);
+      expect(() => rgbToOklch(-1, 0, 0), throwsArgumentError);
+      expect(() => rgbToOklch(0, 256, 0), throwsArgumentError);
+      expect(() => oklchToRgb(-0.1, 0.1, 20), throwsArgumentError);
+      expect(() => oklchToRgb(1.1, 0.1, 20), throwsArgumentError);
+      expect(() => oklchToRgb(0.5, -0.1, 20), throwsArgumentError);
+      expect(() => oklchToRgb(0.5, 0.1, double.nan), throwsArgumentError);
+      expect(() => oklchToRgb(double.nan, 0.1, 20), throwsArgumentError);
+    });
+  });
+
+  group('Angle Converter', () {
+    test('converts angular units and negative angles', () {
+      expect(angleConversionUnits.length, 7);
+      expect(
+        convertAngle(value: 180, fromUnitId: 'deg', toUnitId: 'rad'),
+        closeTo(math.pi, 1e-12),
+      );
+      expect(
+        convertAngle(value: 180, fromUnitId: 'deg', toUnitId: 'grad'),
+        closeTo(200, 1e-9),
+      );
+      expect(
+        convertAngle(value: 180, fromUnitId: 'deg', toUnitId: 'turn'),
+        closeTo(0.5, 1e-12),
+      );
+      expect(
+        convertAngle(value: 1, fromUnitId: 'deg', toUnitId: 'arcmin'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertAngle(value: 1, fromUnitId: 'arcmin', toUnitId: 'arcsec'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertAngle(value: 180, fromUnitId: 'deg', toUnitId: 'arcsec'),
+        closeTo(648000, 1e-6),
+      );
+      expect(
+        convertAngle(value: 180, fromUnitId: 'deg', toUnitId: 'mrad'),
+        closeTo(3141.59265359, 1e-6),
+      );
+      expect(
+        convertAngle(value: 1, fromUnitId: 'rad', toUnitId: 'deg'),
+        closeTo(57.2957795131, 1e-9),
+      );
+      expect(
+        convertAngle(value: 1, fromUnitId: 'turn', toUnitId: 'deg'),
+        closeTo(360, 1e-9),
+      );
+      expect(
+        convertAngle(value: 1, fromUnitId: 'grad', toUnitId: 'deg'),
+        closeTo(0.9, 1e-12),
+      );
+      expect(
+        convertAngle(value: 1000, fromUnitId: 'mrad', toUnitId: 'rad'),
+        closeTo(1, 1e-12),
+      );
+      expect(
+        convertAngle(value: -90, fromUnitId: 'deg', toUnitId: 'rad'),
+        closeTo(-math.pi / 2, 1e-12),
+      );
+      expect(convertAngle(value: 0, fromUnitId: 'deg', toUnitId: 'turn'), 0);
+      expect(
+        () =>
+            convertAngle(value: double.nan, fromUnitId: 'deg', toUnitId: 'rad'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertAngle(
+          value: double.infinity,
+          fromUnitId: 'deg',
+          toUnitId: 'rad',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertAngle(value: 1, fromUnitId: 'nope', toUnitId: 'rad'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertAngle(value: 1, fromUnitId: 'deg', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats angle values', () {
+      expect(formatAngle(0), '0');
+      expect(formatAngle(-0.0), '0');
+      expect(formatAngle(1), '1');
+      expect(formatAngle(-1), '-1');
+      expect(formatAngle(1.5), '1.5');
+      expect(formatAngle(123.456789), '123.4568');
+      expect(formatAngle(1e-5), '1e-5');
+      expect(formatAngle(-1e-5), '-1e-5');
+      expect(formatAngle(1 / 1e9), '1e-9');
+      expect(formatAngle(1e12), '1e+12');
+      expect(formatAngle(double.nan), '');
+      expect(formatAngle(double.infinity), '');
     });
   });
 }

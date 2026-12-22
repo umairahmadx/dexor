@@ -177,6 +177,11 @@ import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dar
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
 import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
 import 'package:dexor/features/developer_tools/flexbox/flexbox_screen.dart';
+import 'package:dexor/features/developer_tools/text_shadow/text_shadow_screen.dart';
+import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
+import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
+import 'package:dexor/features/colors/oklch/oklch_screen.dart';
+import 'package:dexor/features/converters/angle/angle_screen.dart';
 import 'package:dexor/features/image/image_histogram_equalizer/image_histogram_equalizer_screen.dart';
 import 'package:dexor/features/audio/wav_eq/wav_eq_screen.dart';
 import 'package:dexor/features/security/url_safety/url_safety_screen.dart';
@@ -3092,6 +3097,71 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Zodiac sign'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Text shadow, subtitle shifter, IEEE 754, OKLCH, and angle screens render',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: TextShadowScreen()));
+      expect(find.text('CSS Text Shadow Generator'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Horizontal offset:'), findsOneWidget);
+      expect(find.text('Shadow color'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Text shadow CSS'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Text shadow CSS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SubtitleShifterScreen()));
+      expect(find.text('Subtitle Time Shifter'), findsAtLeastNWidgets(1));
+      expect(find.text('Offset (seconds)'), findsOneWidget);
+      expect(find.text('Subtitle input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shifted subtitles'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shifted subtitles'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Ieee754Screen()));
+      expect(find.text('IEEE 754 Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Precision'), findsOneWidget);
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OklchScreen()));
+      expect(find.text('OKLCH Color Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AngleScreen()));
+      expect(find.text('Angle Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent angle'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent angle'), findsOneWidget);
     },
   );
 
