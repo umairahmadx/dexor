@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/image/core/tools/image_color_tint.dart';
+import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
+import 'package:dexor/features/developer_tools/ascii_table/ascii_table_screen.dart';
+import 'package:dexor/features/converters/temperature/temperature_screen.dart';
 import 'package:dexor/features/developer_tools/text_shadow/text_shadow_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
@@ -9942,6 +9946,143 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavEq(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+    test('applies stereo ping-pong delay with bouncing echoes', () {
+      List<int> encodeStereo(List<List<int>> frames) => [
+        for (final frame in frames) ...[
+          frame[0] & 0xFF,
+          (frame[0] >> 8) & 0xFF,
+          frame[1] & 0xFF,
+          (frame[1] >> 8) & 0xFF,
+        ],
+      ];
+      int sampleAt(Uint8List wav, int frame, int channel) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return view.getInt16(frame * 4 + channel * 2, Endian.little);
+      }
+
+      final frames = List<List<int>>.generate(
+        100,
+        (index) => index == 0 ? [10000, 10000] : [0, 0],
+      );
+      final stereoWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encodeStereo(frames),
+      );
+      final dryCopy = applyWavPingPongDelay(stereoWav, mix: 0);
+      expect(dryCopy, orderedEquals(stereoWav));
+      expect(identical(dryCopy, stereoWav), isFalse);
+
+      final delayedWav = applyWavPingPongDelay(
+        stereoWav,
+        delayMs: 10,
+        feedback: 0.5,
+        mix: 1,
+      );
+      expect(inspectWav(delayedWav).formatLabel, '16-bit PCM');
+      expect(sampleAt(delayedWav, 0, 0), closeTo(10000, 3));
+      expect(sampleAt(delayedWav, 0, 1), closeTo(10000, 3));
+      expect(sampleAt(delayedWav, 10, 0), closeTo(10000, 5));
+      expect(sampleAt(delayedWav, 10, 1), closeTo(0, 1));
+      expect(sampleAt(delayedWav, 20, 0), closeTo(0, 1));
+      expect(sampleAt(delayedWav, 20, 1), closeTo(5000, 5));
+      expect(sampleAt(delayedWav, 30, 0), closeTo(2500, 5));
+      expect(sampleAt(delayedWav, 30, 1), closeTo(0, 1));
+      expect(sampleAt(delayedWav, 40, 0), closeTo(0, 1));
+      expect(sampleAt(delayedWav, 40, 1), closeTo(1250, 5));
+
+      final floatData = ByteData(60 * 8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, 0.5, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatDelayed = applyWavPingPongDelay(
+        floatWav,
+        delayMs: 10,
+        feedback: 0.5,
+        mix: 1,
+      );
+      expect(inspectWav(floatDelayed).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatDelayed.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.5, 1e-4));
+      expect(floatView.getFloat32(10 * 8, Endian.little), closeTo(0.5, 1e-4));
+      expect(floatView.getFloat32(10 * 8 + 4, Endian.little), closeTo(0, 1e-4));
+      expect(floatView.getFloat32(20 * 8, Endian.little), closeTo(0, 1e-4));
+      expect(
+        floatView.getFloat32(20 * 8 + 4, Endian.little),
+        closeTo(0.25, 1e-4),
+      );
+
+      expect(
+        () => applyWavPingPongDelay(
+          buildWav(sampleRate: 1000, data: const [0, 0, 0, 0]),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(
+          buildWav(channels: 2, formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavPingPongDelay(
+          buildWav(channels: 2, bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, delayMs: 0.5),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, delayMs: 2000.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, delayMs: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, feedback: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, feedback: 0.95),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, feedback: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, mix: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, mix: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPingPongDelay(stereoWav, mix: double.nan),
+        throwsArgumentError,
       );
     });
   });
@@ -21111,6 +21252,453 @@ nested.value = raw key
       expect(formatAngle(1e12), '1e+12');
       expect(formatAngle(double.nan), '');
       expect(formatAngle(double.infinity), '');
+    });
+  });
+
+  group('ASCII Table', () {
+    test('exposes 128 ASCII entries with code representations', () {
+      expect(asciiTableEntries.length, 128);
+      final nul = asciiTableEntries.first;
+      expect(nul.code, 0);
+      expect(nul.abbreviation, 'NUL');
+      expect(nul.display, 'NUL');
+      expect(nul.description, 'Null');
+      expect(nul.hex, '00');
+      expect(nul.octal, '000');
+      expect(nul.binary, '0000000');
+      expect(nul.htmlEntity, '&#0;');
+      expect(nul.isControl, isTrue);
+      final space = asciiTableEntries[32];
+      expect(space.code, 32);
+      expect(space.display, 'SP');
+      expect(space.description, 'Space');
+      expect(space.isControl, isFalse);
+      expect(space.octal, '040');
+      expect(space.binary, '0100000');
+      final upperA = asciiTableEntries[65];
+      expect(upperA.char, 'A');
+      expect(upperA.display, 'A');
+      expect(upperA.description, 'Uppercase Letter A');
+      expect(upperA.hex, '41');
+      expect(upperA.octal, '101');
+      expect(upperA.binary, '1000001');
+      expect(upperA.htmlEntity, '&#65;');
+      final lowerA = asciiTableEntries[97];
+      expect(lowerA.description, 'Lowercase Letter a');
+      final del = asciiTableEntries[127];
+      expect(del.display, 'DEL');
+      expect(del.description, 'Delete');
+      expect(del.hex, '7F');
+      expect(del.binary, '1111111');
+      expect(del.isControl, isTrue);
+    });
+
+    test('searches by code, hex, name, and character', () {
+      expect(searchAsciiEntries('').length, 128);
+      expect(searchAsciiEntries('   ').length, 128);
+      final byCode = searchAsciiEntries('65');
+      expect(byCode.length, 1);
+      expect(byCode.single.code, 65);
+      final byHex = searchAsciiEntries('0x41');
+      expect(byHex.single.code, 65);
+      final byName = searchAsciiEntries('line feed');
+      expect(byName.single.code, 10);
+      expect(byName.single.abbreviation, 'LF');
+      expect(searchAsciiEntries('LF').single.code, 10);
+      expect(searchAsciiEntries('uppercase letter z').single.code, 90);
+      expect(
+        searchAsciiEntries('DEL').any((entry) => entry.code == 127),
+        isTrue,
+      );
+      expect(searchAsciiEntries('zzzz'), isEmpty);
+    });
+  });
+
+  group('Image Color Tint', () {
+    test('blends tint colors with normal, multiply, screen, and overlay', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 100, 150, 200, 128);
+      source.setPixelRgba(1, 0, 10, 20, 30, 255);
+
+      final normal = ImageColorTint.apply(
+        source,
+        red: 200,
+        green: 100,
+        blue: 50,
+        strength: 0.5,
+      );
+      expect(normal.getPixel(0, 0).r, 150);
+      expect(normal.getPixel(0, 0).g, 125);
+      expect(normal.getPixel(0, 0).b, 125);
+      expect(normal.getPixel(0, 0).a, 128);
+      expect(normal.getPixel(1, 0).r, 105);
+      expect(normal.getPixel(1, 0).g, 60);
+      expect(normal.getPixel(1, 0).b, 40);
+
+      final multiply = ImageColorTint.apply(
+        source,
+        red: 255,
+        green: 128,
+        blue: 0,
+        strength: 1,
+        mode: 'multiply',
+      );
+      expect(multiply.getPixel(0, 0).r, 100);
+      expect(multiply.getPixel(0, 0).g, 75);
+      expect(multiply.getPixel(0, 0).b, 0);
+      expect(multiply.getPixel(1, 0).r, 10);
+      expect(multiply.getPixel(1, 0).g, 10);
+      expect(multiply.getPixel(1, 0).b, 0);
+
+      final screen = ImageColorTint.apply(
+        source,
+        red: 0,
+        green: 128,
+        blue: 255,
+        strength: 1,
+        mode: 'screen',
+      );
+      expect(screen.getPixel(0, 0).r, 100);
+      expect(screen.getPixel(0, 0).g, 203);
+      expect(screen.getPixel(0, 0).b, 255);
+      expect(screen.getPixel(1, 0).r, 10);
+      expect(screen.getPixel(1, 0).g, 138);
+      expect(screen.getPixel(1, 0).b, 255);
+
+      final overlay = ImageColorTint.apply(
+        source,
+        red: 100,
+        green: 200,
+        blue: 128,
+        strength: 1,
+        mode: 'overlay',
+      );
+      expect(overlay.getPixel(0, 0).r, 78);
+      expect(overlay.getPixel(0, 0).g, 210);
+      expect(overlay.getPixel(0, 0).b, 200);
+      expect(overlay.getPixel(0, 0).a, 128);
+      expect(overlay.getPixel(1, 0).r, 8);
+      expect(overlay.getPixel(1, 0).g, 31);
+      expect(overlay.getPixel(1, 0).b, 30);
+      expect(source.getPixel(0, 0).r, 100);
+
+      final dry = ImageColorTint.apply(
+        source,
+        red: 200,
+        green: 100,
+        blue: 50,
+        strength: 0,
+      );
+      expect(dry.getPixel(0, 0).r, 100);
+      expect(dry.getPixel(1, 0).b, 30);
+
+      expect(
+        () => ImageColorTint.apply(source, red: -1, green: 0, blue: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.apply(source, red: 256, green: 0, blue: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.apply(
+          source,
+          red: 0,
+          green: 0,
+          blue: 0,
+          strength: -0.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.apply(
+          source,
+          red: 0,
+          green: 0,
+          blue: 0,
+          strength: 1.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.apply(
+          source,
+          red: 0,
+          green: 0,
+          blue: 0,
+          strength: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.apply(
+          source,
+          red: 0,
+          green: 0,
+          blue: 0,
+          mode: 'bad',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes tinted images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 100, 150, 200, 255);
+        }
+      }
+      final png = Uint8List.fromList(img.encodePng(source));
+      final tintedPng = img.decodePng(
+        ImageColorTint.applyBytes(
+          png,
+          red: 200,
+          green: 100,
+          blue: 50,
+          strength: 0.5,
+        ),
+      );
+      expect(tintedPng, isNotNull);
+      expect(tintedPng!.getPixel(0, 0).r, 150);
+      expect(tintedPng.getPixel(0, 0).g, 125);
+      final jpg = ImageColorTint.applyBytes(
+        png,
+        red: 200,
+        green: 100,
+        blue: 50,
+        outputFormat: 'jpeg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageColorTint.applyBytes(
+          png,
+          red: 0,
+          green: 0,
+          blue: 0,
+          outputFormat: 'gif',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.applyBytes(
+          png,
+          red: 0,
+          green: 0,
+          blue: 0,
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.applyBytes(
+          png,
+          red: 0,
+          green: 0,
+          blue: 0,
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorTint.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          red: 0,
+          green: 0,
+          blue: 0,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Password Policy Checker', () {
+    test('evaluates configurable password rules', () {
+      final strong = evaluatePasswordPolicy('Dexor#2026!Strong');
+      expect(strong.checks.length, 6);
+      expect(strong.allPassed, isTrue);
+      expect(strong.status, 'Compliant');
+      expect(strong.passedCount, 6);
+      expect(strong.failedChecks, isEmpty);
+      expect(strong.checks.map((check) => check.title).toList(), [
+        'Minimum length of 12',
+        'Uppercase letter',
+        'Lowercase letter',
+        'Digit',
+        'Symbol',
+        'Not a common password',
+      ]);
+      expect(
+        formatPasswordPolicyReport(strong),
+        startsWith('Status: Compliant (6/6)'),
+      );
+
+      final weak = evaluatePasswordPolicy('password');
+      expect(weak.allPassed, isFalse);
+      expect(weak.status, 'Non-compliant');
+      expect(weak.passedCount, 1);
+      expect(weak.failedChecks.map((check) => check.title).toList(), [
+        'Minimum length of 12',
+        'Uppercase letter',
+        'Digit',
+        'Symbol',
+        'Not a common password',
+      ]);
+      expect(
+        formatPasswordPolicyReport(weak),
+        contains('[FAIL] Minimum length of 12'),
+      );
+
+      final relaxed = evaluatePasswordPolicy(
+        'abcdefgh',
+        options: const PasswordPolicyOptions(
+          minLength: 8,
+          requireUppercase: false,
+          requireLowercase: false,
+          requireDigit: false,
+          requireSymbol: false,
+          disallowCommon: false,
+        ),
+      );
+      expect(relaxed.checks.length, 1);
+      expect(relaxed.allPassed, isTrue);
+
+      final symbolOnly = const PasswordPolicyOptions(
+        minLength: 1,
+        requireUppercase: false,
+        requireLowercase: false,
+        requireDigit: false,
+        requireSymbol: true,
+        disallowCommon: false,
+      );
+      expect(
+        evaluatePasswordPolicy('abc def', options: symbolOnly).allPassed,
+        isFalse,
+      );
+      expect(
+        evaluatePasswordPolicy('abc!def', options: symbolOnly).allPassed,
+        isTrue,
+      );
+
+      final common = evaluatePasswordPolicy('Password');
+      expect(
+        common.checks
+            .firstWhere((check) => check.title == 'Not a common password')
+            .passed,
+        isFalse,
+      );
+      expect(
+        () => evaluatePasswordPolicy(
+          'anything',
+          options: const PasswordPolicyOptions(minLength: 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => evaluatePasswordPolicy(
+          'anything',
+          options: const PasswordPolicyOptions(minLength: -5),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Temperature Converter', () {
+    test('converts Celsius, Fahrenheit, Kelvin, and Rankine', () {
+      expect(temperatureConversionUnits.length, 4);
+      expect(
+        convertTemperature(value: 0, fromUnitId: 'c', toUnitId: 'f'),
+        closeTo(32, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 0, fromUnitId: 'c', toUnitId: 'k'),
+        closeTo(273.15, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 0, fromUnitId: 'c', toUnitId: 'r'),
+        closeTo(491.67, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 100, fromUnitId: 'c', toUnitId: 'f'),
+        closeTo(212, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 100, fromUnitId: 'c', toUnitId: 'k'),
+        closeTo(373.15, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 32, fromUnitId: 'f', toUnitId: 'c'),
+        closeTo(0, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 212, fromUnitId: 'f', toUnitId: 'c'),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 273.15, fromUnitId: 'k', toUnitId: 'c'),
+        closeTo(0, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 0, fromUnitId: 'k', toUnitId: 'c'),
+        closeTo(-273.15, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 491.67, fromUnitId: 'r', toUnitId: 'c'),
+        closeTo(0, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 0, fromUnitId: 'r', toUnitId: 'c'),
+        closeTo(-273.15, 1e-9),
+      );
+      expect(
+        convertTemperature(value: -40, fromUnitId: 'c', toUnitId: 'f'),
+        closeTo(-40, 1e-9),
+      );
+      expect(
+        convertTemperature(value: 1, fromUnitId: 'k', toUnitId: 'c'),
+        closeTo(-272.15, 1e-9),
+      );
+      expect(
+        () => convertTemperature(
+          value: double.nan,
+          fromUnitId: 'c',
+          toUnitId: 'f',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTemperature(
+          value: double.infinity,
+          fromUnitId: 'c',
+          toUnitId: 'f',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTemperature(value: 1, fromUnitId: 'nope', toUnitId: 'c'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTemperature(value: 1, fromUnitId: 'c', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats temperature values', () {
+      expect(formatTemperature(0), '0');
+      expect(formatTemperature(-0.0), '0');
+      expect(formatTemperature(1), '1');
+      expect(formatTemperature(-1), '-1');
+      expect(formatTemperature(1.5), '1.5');
+      expect(formatTemperature(123.456789), '123.4568');
+      expect(formatTemperature(1e-5), '1e-5');
+      expect(formatTemperature(-1e-5), '-1e-5');
+      expect(formatTemperature(1 / 1e9), '1e-9');
+      expect(formatTemperature(1e12), '1e+12');
+      expect(formatTemperature(double.nan), '');
+      expect(formatTemperature(double.infinity), '');
     });
   });
 }

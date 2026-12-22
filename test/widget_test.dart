@@ -253,6 +253,11 @@ import 'package:dexor/features/image/image_threshold/image_threshold_screen.dart
 import 'package:dexor/features/audio/wav_compressor/wav_compressor_screen.dart';
 import 'package:dexor/features/security/hmac/hmac_screen.dart';
 import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
+import 'package:dexor/features/developer_tools/ascii_table/ascii_table_screen.dart';
+import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.dart';
+import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
+import 'package:dexor/features/audio/wav_ping_pong_delay/wav_ping_pong_delay_screen.dart';
+import 'package:dexor/features/converters/temperature/temperature_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3162,6 +3167,70 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent angle'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ASCII table, image color tint, password policy, WAV ping-pong delay, and temperature converter render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: AsciiTableScreen()));
+      expect(find.text('ASCII Table'), findsAtLeastNWidgets(1));
+      expect(find.text('Search'), findsOneWidget);
+      expect(find.text('128 character(s)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageColorTintScreen()));
+      expect(find.text('Image Color Tint'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Tint color'), findsOneWidget);
+      expect(find.text('Blend mode'), findsOneWidget);
+      expect(find.textContaining('Strength:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Tint'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Tint'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PasswordPolicyScreen()));
+      expect(find.text('Password Policy Checker'), findsAtLeastNWidgets(1));
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Minimum length'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Policy checks'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Policy checks'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavPingPongDelayScreen()),
+      );
+      expect(find.text('WAV Ping-Pong Delay'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Delay:'), findsOneWidget);
+      expect(find.textContaining('Feedback:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Ping-Pong Delay'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Ping-Pong Delay'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TemperatureScreen()));
+      expect(find.text('Temperature Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent temperature'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent temperature'), findsOneWidget);
     },
   );
 

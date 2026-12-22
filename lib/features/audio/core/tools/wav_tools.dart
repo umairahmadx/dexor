@@ -3242,3 +3242,100 @@ Uint8List applyWavEq(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies a stereo ping-pong feedback delay to WAV audio.
+Uint8List applyWavPingPongDelay(
+  Uint8List bytes, {
+  double delayMs = 300,
+  double feedback = 0.4,
+  double mix = 0.35,
+}) {
+  if (!delayMs.isFinite || delayMs < 1 || delayMs > 2000) {
+    throw ArgumentError('Delay must be between 1 and 2000 milliseconds.');
+  }
+  if (!feedback.isFinite || feedback < 0 || feedback > 0.9) {
+    throw ArgumentError('Feedback must be between 0 and 0.9.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Ping-pong delay supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Ping-pong delay requires a stereo WAV file.');
+  }
+  if (mix == 0) return Uint8List.fromList(bytes);
+  final delaySamples = math.max(
+    1,
+    (delayMs * parsed.sampleRate / 1000).round(),
+  );
+  final bufferLeft = List<double>.filled(delaySamples, 0);
+  final bufferRight = List<double>.filled(delaySamples, 0);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  var writeIndex = 0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final leftOffset = frameOffset;
+    final rightOffset = frameOffset + bytesPerSample;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final tapLeft = bufferLeft[writeIndex];
+    final tapRight = bufferRight[writeIndex];
+    final mono = (left + right) * 0.5;
+    bufferLeft[writeIndex] = mono + tapRight * feedback;
+    bufferRight[writeIndex] = tapLeft * feedback;
+    final outLeft = left + tapLeft * mix;
+    final outRight = right + tapRight * mix;
+    _writeNormalizedSample(
+      output,
+      outputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      outLeft,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      outRight,
+    );
+    writeIndex++;
+    if (writeIndex >= delaySamples) writeIndex = 0;
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}
