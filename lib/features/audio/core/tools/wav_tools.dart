@@ -4349,3 +4349,116 @@ List<WavSilenceRegion> findWavSilenceRegions(
   if (regionStart != null) closeRegion(parsed.frameCount);
   return regions;
 }
+
+/// Crossfades two same-format WAV files over [crossfadeSeconds].
+Uint8List crossfadeWavs(
+  Uint8List firstBytes,
+  Uint8List secondBytes, {
+  double crossfadeSeconds = 1.0,
+  bool equalPower = true,
+}) {
+  if (!crossfadeSeconds.isFinite ||
+      crossfadeSeconds <= 0 ||
+      crossfadeSeconds > 600) {
+    throw ArgumentError(
+      'Crossfade duration must be greater than 0 and no more than 600 seconds.',
+    );
+  }
+  final first = _parseWav(firstBytes);
+  final second = _parseWav(secondBytes);
+  if (first.frameCount == 0 || second.frameCount == 0) {
+    throw ArgumentError('Both WAV files must contain audio samples.');
+  }
+  if (!_supportsSampleProcessing(first) || !_supportsSampleProcessing(second)) {
+    throw ArgumentError(
+      'Crossfading supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (first.audioFormat != second.audioFormat ||
+      first.channels != second.channels ||
+      first.sampleRate != second.sampleRate ||
+      first.bitsPerSample != second.bitsPerSample ||
+      first.blockAlign != second.blockAlign) {
+    throw ArgumentError(
+      'Both WAV files must use the same encoding, sample rate, channels, and bit depth.',
+    );
+  }
+  var fadeFrames = (crossfadeSeconds * first.sampleRate).round();
+  final maxFade = math.min(first.frameCount, second.frameCount);
+  if (fadeFrames > maxFade) fadeFrames = maxFade;
+  if (fadeFrames < 1) {
+    throw ArgumentError(
+      'Crossfade duration is too short for this sample rate.',
+    );
+  }
+  final firstFrames = first.frameCount;
+  final secondFrames = second.frameCount;
+  final nonOverlapFrames = firstFrames - fadeFrames;
+  final totalFrames = firstFrames + secondFrames - fadeFrames;
+  final blockAlign = first.blockAlign;
+  final output = Uint8List(totalFrames * blockAlign);
+  output.setRange(0, nonOverlapFrames * blockAlign, first.dataBytes, 0);
+  final tailStart = firstFrames * blockAlign;
+  output.setRange(
+    tailStart,
+    tailStart + (secondFrames - fadeFrames) * blockAlign,
+    second.dataBytes,
+    fadeFrames * blockAlign,
+  );
+  final firstView = ByteData.sublistView(first.dataBytes);
+  final secondView = ByteData.sublistView(second.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  final bytesPerSample = first.bitsPerSample ~/ 8;
+  for (var index = 0; index < fadeFrames; index++) {
+    final progress = fadeFrames == 1 ? 0.5 : index / (fadeFrames - 1);
+    final double firstWeight;
+    final double secondWeight;
+    if (equalPower) {
+      final angle = progress * math.pi / 2;
+      firstWeight = math.cos(angle);
+      secondWeight = math.sin(angle);
+    } else {
+      firstWeight = 1.0 - progress;
+      secondWeight = progress;
+    }
+    final firstFrameOffset = (nonOverlapFrames + index) * blockAlign;
+    final secondFrameOffset = index * blockAlign;
+    final outputFrameOffset = (nonOverlapFrames + index) * blockAlign;
+    for (var channel = 0; channel < first.channels; channel++) {
+      final channelOffset = channel * bytesPerSample;
+      final firstSample = _readNormalizedSample(
+        first.dataBytes,
+        firstView,
+        firstFrameOffset + channelOffset,
+        first.audioFormat,
+        first.bitsPerSample,
+      );
+      final secondSample = _readNormalizedSample(
+        second.dataBytes,
+        secondView,
+        secondFrameOffset + channelOffset,
+        second.audioFormat,
+        second.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        outputFrameOffset + channelOffset,
+        first.audioFormat,
+        first.bitsPerSample,
+        firstSample * firstWeight + secondSample * secondWeight,
+      );
+    }
+  }
+  final mixed = _ParsedWav(
+    audioFormat: first.audioFormat,
+    channels: first.channels,
+    sampleRate: first.sampleRate,
+    bitsPerSample: first.bitsPerSample,
+    blockAlign: first.blockAlign,
+    byteRate: first.byteRate,
+    fmtPayload: first.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(mixed, output);
+}

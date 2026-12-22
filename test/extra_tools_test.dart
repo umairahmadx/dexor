@@ -268,6 +268,10 @@ import 'package:dexor/features/developer_tools/dockerfile/dockerfile_screen.dart
 import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.dart';
 import 'package:dexor/features/image/core/tools/image_chroma_key.dart';
 import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
+import 'package:dexor/features/developer_tools/docker_compose/docker_compose_screen.dart';
+import 'package:dexor/features/text_data/character_frequency/character_frequency_screen.dart';
+import 'package:dexor/features/image/core/tools/image_spotlight_blur.dart';
+import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11298,6 +11302,155 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => findWavSilenceRegions(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('crossfades two WAV files with linear and equal-power curves', () {
+      List<int> encode16Crossfade(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final first = buildWav(
+        sampleRate: 1000,
+        data: encode16Crossfade(List<int>.filled(100, 10000)),
+      );
+      final second = buildWav(
+        sampleRate: 1000,
+        data: encode16Crossfade(List<int>.filled(100, 20000)),
+      );
+      final linear = crossfadeWavs(
+        first,
+        second,
+        crossfadeSeconds: 0.01,
+        equalPower: false,
+      );
+      final linearInfo = inspectWav(linear);
+      expect(linearInfo.frameCount, 190);
+      expect(linearInfo.dataSizeBytes, 380);
+      final linearView = ByteData.sublistView(linear);
+      int linearSample(int frame) =>
+          linearView.getInt16(44 + frame * 2, Endian.little);
+      expect(linearSample(0), 10000);
+      expect(linearSample(89), 10000);
+      expect(linearSample(90), 10000);
+      expect(linearSample(91), closeTo(11111, 5));
+      expect(linearSample(99), closeTo(20000, 2));
+      expect(linearSample(100), 20000);
+      expect(linearSample(189), 20000);
+
+      final equal = crossfadeWavs(
+        first,
+        second,
+        crossfadeSeconds: 0.011,
+        equalPower: true,
+      );
+      final equalInfo = inspectWav(equal);
+      expect(equalInfo.frameCount, 189);
+      final equalView = ByteData.sublistView(equal);
+      final midSample = equalView.getInt16(44 + (89 + 5) * 2, Endian.little);
+      expect(midSample, closeTo(21213, 15));
+      expect(midSample, greaterThan(18000));
+
+      final shortFirst = buildWav(
+        sampleRate: 1000,
+        data: encode16Crossfade(const [10000, 10000, 10000, 10000]),
+      );
+      final shortSecond = buildWav(
+        sampleRate: 1000,
+        data: encode16Crossfade(const [20000, 20000, 20000, 20000]),
+      );
+      final clamped = crossfadeWavs(
+        shortFirst,
+        shortSecond,
+        crossfadeSeconds: 1,
+        equalPower: false,
+      );
+      final clampedInfo = inspectWav(clamped);
+      expect(clampedInfo.frameCount, 4);
+      final clampedView = ByteData.sublistView(clamped);
+      expect(clampedView.getInt16(44, Endian.little), 10000);
+      expect(
+        clampedView.getInt16(44 + 3 * 2, Endian.little),
+        closeTo(20000, 2),
+      );
+
+      expect(
+        () => crossfadeWavs(first, second, crossfadeSeconds: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(first, second, crossfadeSeconds: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(first, second, crossfadeSeconds: 601),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(first, second, crossfadeSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          first,
+          buildWav(
+            sampleRate: 2000,
+            data: encode16Crossfade(List<int>.filled(10, 100)),
+          ),
+          crossfadeSeconds: 0.01,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          first,
+          buildWav(
+            sampleRate: 1000,
+            channels: 2,
+            data: encode16Crossfade(const [1000, 1000]),
+          ),
+          crossfadeSeconds: 0.001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          first,
+          buildWav(sampleRate: 1000, bits: 8, data: const [128, 200]),
+          crossfadeSeconds: 0.001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          first,
+          buildWav(data: const []),
+          crossfadeSeconds: 0.001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          buildWav(sampleRate: 1000, data: encode16Crossfade(const [1, 2])),
+          buildWav(sampleRate: 1000, data: encode16Crossfade(const [3, 4])),
+          crossfadeSeconds: 0.0001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          first,
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+          crossfadeSeconds: 0.001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => crossfadeWavs(
+          Uint8List.fromList([1, 2, 3]),
+          second,
+          crossfadeSeconds: 0.001,
+        ),
         throwsFormatException,
       );
     });
@@ -27449,6 +27602,366 @@ nested.value = raw key
         () => buildBadgeSnippet(const BadgeOptions(label: 'a\nb')),
         throwsArgumentError,
       );
+    });
+  });
+  group('Docker Compose Generator', () {
+    test('builds Docker Compose YAML with services and options', () {
+      const options = DockerComposeOptions(
+        serviceName: 'app',
+        image: 'node:20-alpine',
+        containerName: 'my-app',
+        ports: ['3000:3000', '127.0.0.1:9229:9229'],
+        volumes: ['./data:/data:ro', 'cache:/cache'],
+        environment: ['NODE_ENV=production', 'GREETING=Hello world'],
+        restart: 'always',
+      );
+      final yaml = buildDockerCompose(options);
+      expect(yaml.split('\n').first, 'services:');
+      expect(yaml, contains('  app:\n    image: node:20-alpine'));
+      expect(yaml, contains('    container_name: my-app'));
+      expect(yaml, contains('    restart: always'));
+      expect(
+        yaml,
+        contains(
+          '    ports:\n      - "3000:3000"\n      - "127.0.0.1:9229:9229"',
+        ),
+      );
+      expect(
+        yaml,
+        contains(
+          '    volumes:\n      - "./data:/data:ro"\n      - "cache:/cache"',
+        ),
+      );
+      expect(
+        yaml,
+        contains(
+          '    environment:\n      - "NODE_ENV=production"\n      - "GREETING=Hello world"',
+        ),
+      );
+      final minimal = buildDockerCompose(
+        const DockerComposeOptions(
+          serviceName: 'web',
+          image: 'nginx:latest',
+          containerName: '',
+          ports: [],
+          volumes: [],
+          environment: [],
+          restart: '',
+        ),
+      );
+      expect(minimal, 'services:\n  web:\n    image: nginx:latest');
+      expect(
+        buildDockerCompose(const DockerComposeOptions(ports: ['80'])),
+        contains('- "80"'),
+      );
+      expect(
+        buildDockerCompose(const DockerComposeOptions(ports: ['80/udp'])),
+        contains('- "80/udp"'),
+      );
+    });
+
+    test('validates Docker Compose options', () {
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(serviceName: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(serviceName: 'bad name'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(image: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(image: 'nginx latest'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(containerName: 'bad name'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(restart: 'sometimes'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(ports: ['abc'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(ports: ['8080:'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(ports: ['0:80'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(ports: ['8080:70000']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(ports: ['8080/http']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(volumes: [''])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(const DockerComposeOptions(volumes: ['data'])),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildDockerCompose(const DockerComposeOptions(volumes: [':data'])),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(environment: ['NOEQUALS']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(environment: ['1BAD=x']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerCompose(
+          const DockerComposeOptions(environment: ['A=x\nB=y']),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Character Frequency Analyzer', () {
+    test('counts character frequencies, categories, and options', () {
+      final stats = analyzeCharacterFrequencies('aAb a!');
+      expect(stats.totalCharacters, 6);
+      expect(stats.uniqueCharacters, 5);
+      expect(stats.letterCount, 4);
+      expect(stats.digitCount, 0);
+      expect(stats.whitespaceCount, 1);
+      expect(stats.symbolCount, 1);
+      expect(stats.frequencies.first.character, 'a');
+      expect(stats.frequencies.first.count, 2);
+      expect(stats.frequencies.first.percentage, closeTo(2 / 6 * 100, 1e-9));
+      expect(stats.frequencies.map((entry) => entry.character).toList(), [
+        'a',
+        ' ',
+        '!',
+        'A',
+        'b',
+      ]);
+      final ignoreCase = analyzeCharacterFrequencies(
+        'aAb a!',
+        ignoreCase: true,
+      );
+      expect(ignoreCase.totalCharacters, 6);
+      expect(ignoreCase.uniqueCharacters, 4);
+      expect(ignoreCase.frequencies.first.character, 'a');
+      expect(ignoreCase.frequencies.first.count, 3);
+      expect(ignoreCase.frequencies.first.percentage, closeTo(50, 1e-9));
+      final noWhitespace = analyzeCharacterFrequencies(
+        'aAb a!',
+        ignoreWhitespace: true,
+      );
+      expect(noWhitespace.totalCharacters, 5);
+      expect(noWhitespace.uniqueCharacters, 4);
+      expect(noWhitespace.whitespaceCount, 0);
+      expect(noWhitespace.letterCount, 4);
+      expect(noWhitespace.symbolCount, 1);
+      final empty = analyzeCharacterFrequencies('');
+      expect(empty.totalCharacters, 0);
+      expect(empty.uniqueCharacters, 0);
+      expect(empty.frequencies, isEmpty);
+      expect(characterFrequencyLabel(' '), '(space)');
+      expect(characterFrequencyLabel('\t'), '\\t');
+      expect(characterFrequencyLabel('\n'), '\\n');
+      expect(characterFrequencyLabel('a'), 'a');
+    });
+
+    test('validates character frequency input length', () {
+      final long = List<String>.filled(200001, 'a').join();
+      expect(() => analyzeCharacterFrequencies(long), throwsArgumentError);
+    });
+  });
+
+  group('Image Spotlight Blur', () {
+    test('keeps center sharp and blurs outside the focus ellipse', () {
+      final source = img.Image(width: 9, height: 9, numChannels: 4);
+      for (var y = 0; y < 9; y++) {
+        for (var x = 0; x < 9; x++) {
+          source.setPixelRgba(x, y, 100, 100, 100, 255);
+        }
+      }
+      source.setPixelRgba(4, 4, 200, 20, 40, 255);
+      final output = ImageSpotlightBlur.apply(
+        source,
+        focusRadius: 0.05,
+        blurRadius: 2,
+        feather: 0,
+      );
+      final center = output.getPixel(4, 4);
+      expect(center.r.toInt(), 200);
+      expect(center.g.toInt(), 20);
+      expect(center.b.toInt(), 40);
+      expect(center.a.toInt(), 255);
+      final outside = output.getPixel(6, 4);
+      expect(outside.r.toInt(), 104);
+      expect(outside.g.toInt(), 97);
+      expect(outside.b.toInt(), 98);
+      expect(outside.a.toInt(), 255);
+    });
+
+    test('encodes spotlight-blurred images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, 100, 150, 200, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageSpotlightBlur.applyBytes(
+        pngBytes,
+        focusRadius: 0.35,
+        blurRadius: 2,
+        feather: 0.15,
+      );
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 4);
+      expect(decoded.height, 4);
+      final jpgOut = ImageSpotlightBlur.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 4);
+      expect(decodedJpg.height, 4);
+
+      expect(
+        () => ImageSpotlightBlur.apply(source, focusRadius: 0.04),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, focusRadius: 0.96),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, focusRadius: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, blurRadius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, blurRadius: 51),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, feather: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, feather: 0.6),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.apply(source, feather: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageSpotlightBlur.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSpotlightBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Timecode Converter', () {
+    test('converts seconds and HH:MM:SS:FF timecode', () {
+      expect(secondsToTimecode(0, fps: 24), '00:00:00:00');
+      expect(secondsToTimecode(1, fps: 24), '00:00:01:00');
+      expect(secondsToTimecode(0.5, fps: 24), '00:00:00:12');
+      expect(secondsToTimecode(3600, fps: 30), '01:00:00:00');
+      expect(secondsToTimecode(3661.52, fps: 25), '01:01:01:13');
+      final parsed = parseTimecode('01:01:01:13', fps: 25);
+      expect(parsed.hours, 1);
+      expect(parsed.minutes, 1);
+      expect(parsed.seconds, 1);
+      expect(parsed.frames, 13);
+      expect(parsed.framesPerSecond, 25);
+      expect(parsed.totalFrames, 91538);
+      expect(parsed.secondsValue, closeTo(3661.52, 1e-9));
+      expect(secondsToTimecode(parsed.secondsValue, fps: 25), '01:01:01:13');
+      final parsed24 = parseTimecode('00:00:01:00', fps: 24);
+      expect(parsed24.totalFrames, 24);
+      expect(parsed24.secondsValue, 1);
+      expect(
+        parseTimecode('100:00:00:00', fps: 24).totalFrames,
+        100 * 24 * 3600,
+      );
+    });
+
+    test('validates timecode frame rates and inputs', () {
+      expect(() => secondsToTimecode(-1), throwsArgumentError);
+      expect(() => secondsToTimecode(double.nan), throwsArgumentError);
+      expect(() => secondsToTimecode(360000), throwsArgumentError);
+      expect(() => secondsToTimecode(1, fps: 13), throwsArgumentError);
+      expect(() => parseTimecode('00:00:01', fps: 25), throwsFormatException);
+      expect(() => parseTimecode('1:2:3:4', fps: 25), throwsFormatException);
+      expect(
+        () => parseTimecode('00:60:00:00', fps: 25),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTimecode('00:00:60:00', fps: 25),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTimecode('00:00:00:25', fps: 24),
+        throwsFormatException,
+      );
+      expect(() => parseTimecode('', fps: 25), throwsFormatException);
+      expect(() => parseTimecode('01:01:01:13', fps: 13), throwsArgumentError);
     });
   });
 }

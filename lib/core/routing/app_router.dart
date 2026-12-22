@@ -292,6 +292,11 @@ import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.
 import 'package:dexor/features/image/image_chroma_key/image_chroma_key_screen.dart';
 import 'package:dexor/features/audio/wav_silence_finder/wav_silence_finder_screen.dart';
 import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
+import 'package:dexor/features/developer_tools/docker_compose/docker_compose_screen.dart';
+import 'package:dexor/features/text_data/character_frequency/character_frequency_screen.dart';
+import 'package:dexor/features/image/image_spotlight_blur/image_spotlight_blur_screen.dart';
+import 'package:dexor/features/audio/wav_crossfader/wav_crossfader_screen.dart';
+import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2973,6 +2978,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const GithubBadgeScreen(),
+      );
+    }
+
+    if (name == '/developer/docker-compose') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DockerComposeScreen(),
+      );
+    }
+
+    if (name == '/text/char-frequency') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CharacterFrequencyScreen(),
+      );
+    }
+
+    if (name == '/image/spotlight-blur') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageSpotlightBlurScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-crossfade') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavCrossfaderScreen(),
+      );
+    }
+
+    if (name == '/datetime/timecode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TimecodeScreen(),
       );
     }
 

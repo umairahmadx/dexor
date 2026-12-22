@@ -318,6 +318,11 @@ import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.
 import 'package:dexor/features/image/image_chroma_key/image_chroma_key_screen.dart';
 import 'package:dexor/features/audio/wav_silence_finder/wav_silence_finder_screen.dart';
 import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
+import 'package:dexor/features/developer_tools/docker_compose/docker_compose_screen.dart';
+import 'package:dexor/features/text_data/character_frequency/character_frequency_screen.dart';
+import 'package:dexor/features/image/image_spotlight_blur/image_spotlight_blur_screen.dart';
+import 'package:dexor/features/audio/wav_crossfader/wav_crossfader_screen.dart';
+import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4086,6 +4091,76 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Badge'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Docker Compose, character frequency, spotlight blur, WAV crossfader, and timecode screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: DockerComposeScreen()));
+      expect(find.text('Docker Compose Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Service name'), findsOneWidget);
+      expect(find.text('Image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Docker Compose file'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Docker Compose file'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CharacterFrequencyScreen()),
+      );
+      expect(
+        find.text('Character Frequency Analyzer'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Ignore case'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Character frequencies'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Character frequencies'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageSpotlightBlurScreen()),
+      );
+      expect(find.text('Image Spotlight Blur'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Spotlight Blur'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Spotlight Blur'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavCrossfaderScreen()));
+      expect(find.text('WAV Crossfader'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick first WAV'), findsOneWidget);
+      expect(find.text('Pick second WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Crossfade WAVs'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Crossfade WAVs'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TimecodeScreen()));
+      expect(find.text('Timecode Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Frame rate'), findsOneWidget);
+      expect(find.text('Conversion mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted timecode'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted timecode'), findsOneWidget);
     },
   );
 
