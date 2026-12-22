@@ -4089,3 +4089,102 @@ Uint8List insertWavSilence(
   );
   return _buildWav(padded, dataBytes);
 }
+
+/// Shapes WAV amplitude with an attack, decay, sustain, and release envelope.
+Uint8List applyWavEnvelope(
+  Uint8List bytes, {
+  double attackSeconds = 0.05,
+  double decaySeconds = 0.05,
+  double sustainLevel = 0.7,
+  double releaseSeconds = 0.1,
+}) {
+  for (final entry in {
+    'Attack': attackSeconds,
+    'Decay': decaySeconds,
+    'Release': releaseSeconds,
+  }.entries) {
+    final value = entry.value;
+    if (!value.isFinite || value < 0 || value > 60) {
+      throw ArgumentError('${entry.key} must be between 0 and 60 seconds.');
+    }
+  }
+  if (!sustainLevel.isFinite || sustainLevel < 0 || sustainLevel > 1) {
+    throw ArgumentError('Sustain level must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Envelope shaping supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final totalFrames = parsed.frameCount;
+  var attackFrames = (attackSeconds * parsed.sampleRate).round();
+  var decayFrames = (decaySeconds * parsed.sampleRate).round();
+  var releaseFrames = (releaseSeconds * parsed.sampleRate).round();
+  final phaseSum = attackFrames + decayFrames + releaseFrames;
+  if (phaseSum > totalFrames && phaseSum > 0) {
+    final scale = totalFrames / phaseSum;
+    attackFrames = (attackFrames * scale).floor();
+    decayFrames = (decayFrames * scale).floor();
+    releaseFrames = (releaseFrames * scale).floor();
+  }
+  final decayEnd = attackFrames + decayFrames;
+  final releaseStart = totalFrames - releaseFrames;
+  double gainFor(int frame) {
+    if (attackFrames > 0 && frame < attackFrames) {
+      return attackFrames == 1 ? 1.0 : frame / (attackFrames - 1);
+    }
+    if (decayFrames > 0 && frame < decayEnd) {
+      final offset = frame - attackFrames;
+      final progress = (offset + 1) / decayFrames;
+      return 1.0 + (sustainLevel - 1.0) * progress;
+    }
+    if (releaseFrames > 0 && frame >= releaseStart) {
+      if (releaseFrames == 1) return 0.0;
+      final offset = frame - releaseStart;
+      return sustainLevel * (releaseFrames - 1 - offset) / (releaseFrames - 1);
+    }
+    return sustainLevel;
+  }
+
+  final output = Uint8List(parsed.dataBytes.length);
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final outputView = ByteData.sublistView(output);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  for (var frame = 0; frame < totalFrames; frame++) {
+    final gain = gainFor(frame);
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sampleOffset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        sampleOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      _writeNormalizedSample(
+        output,
+        outputView,
+        sampleOffset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  final shaped = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(shaped, output);
+}

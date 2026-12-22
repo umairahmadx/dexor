@@ -303,6 +303,11 @@ import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler
 import 'package:dexor/features/image/image_drop_shadow/image_drop_shadow_screen.dart';
 import 'package:dexor/features/audio/wav_silence_inserter/wav_silence_inserter_screen.dart';
 import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
+import 'package:dexor/features/developer_tools/ssh_config/ssh_config_screen.dart';
+import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.dart';
+import 'package:dexor/features/image/image_color_splash/image_color_splash_screen.dart';
+import 'package:dexor/features/audio/wav_envelope_shaper/wav_envelope_shaper_screen.dart';
+import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3876,6 +3881,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('OpenSSL command'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SSH config, text truncator, color splash, WAV envelope, and recurring dates screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SshConfigScreen()));
+      expect(find.text('SSH Config Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Host alias'), findsOneWidget);
+      expect(find.text('Host name'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SSH config'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SSH config'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextTruncatorScreen()));
+      expect(find.text('Text Truncator'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Max length'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Truncated text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Truncated text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageColorSplashScreen()),
+      );
+      expect(find.text('Image Color Splash'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Color Splash'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Color Splash'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavEnvelopeShaperScreen()),
+      );
+      expect(find.text('WAV Envelope Shaper'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Sustain level:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Envelope'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Envelope'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RecurringDateScreen()));
+      expect(find.text('Recurring Date Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Start date'), findsOneWidget);
+      expect(find.text('Interval unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Dates'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Dates'), findsOneWidget);
     },
   );
 

@@ -256,6 +256,10 @@ import 'package:dexor/features/developer_tools/systemd_service/systemd_service_s
 import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler_screen.dart';
 import 'package:dexor/features/image/core/tools/image_drop_shadow.dart';
 import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
+import 'package:dexor/features/developer_tools/ssh_config/ssh_config_screen.dart';
+import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.dart';
+import 'package:dexor/features/image/core/tools/image_color_splash.dart';
+import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10968,6 +10972,114 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () =>
             insertWavSilence(Uint8List.fromList([1, 2, 3]), leadingSeconds: 1),
+        throwsFormatException,
+      );
+    });
+    test('shapes WAV amplitude with an ADSR envelope', () {
+      List<int> encode16Envelope(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final input = buildWav(
+        sampleRate: 1000,
+        data: encode16Envelope(List<int>.filled(1000, 10000)),
+      );
+      final shaped = applyWavEnvelope(
+        input,
+        attackSeconds: 0.01,
+        decaySeconds: 0.01,
+        sustainLevel: 0.5,
+        releaseSeconds: 0.01,
+      );
+      final info = inspectWav(shaped);
+      expect(info.frameCount, 1000);
+      expect(info.bitsPerSample, 16);
+      expect(info.channels, 1);
+      expect(info.dataSizeBytes, 2000);
+      final view = ByteData.sublistView(shaped);
+      int sampleAt(int frame) => view.getInt16(44 + frame * 2, Endian.little);
+      expect(sampleAt(0), 0);
+      expect(sampleAt(9), closeTo(10000, 2));
+      expect(sampleAt(10), closeTo(9500, 3));
+      expect(sampleAt(19), closeTo(5000, 3));
+      expect(sampleAt(500), closeTo(5000, 3));
+      expect(sampleAt(990), closeTo(5000, 3));
+      expect(sampleAt(999), 0);
+
+      final flat = applyWavEnvelope(
+        input,
+        attackSeconds: 0,
+        decaySeconds: 0,
+        sustainLevel: 0.5,
+        releaseSeconds: 0,
+      );
+      final flatView = ByteData.sublistView(flat);
+      expect(flatView.getInt16(44, Endian.little), closeTo(5000, 3));
+      expect(flatView.getInt16(44 + 999 * 2, Endian.little), closeTo(5000, 3));
+
+      final floatData = ByteData(4 * 4);
+      for (var frame = 0; frame < 4; frame++) {
+        floatData.setFloat32(frame * 4, 0.5, Endian.little);
+      }
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final shapedFloat = applyWavEnvelope(
+        floatWav,
+        attackSeconds: 0,
+        decaySeconds: 0,
+        sustainLevel: 0.5,
+        releaseSeconds: 0,
+      );
+      final floatInfo = inspectWav(shapedFloat);
+      expect(floatInfo.audioFormat, 3);
+      expect(floatInfo.frameCount, 4);
+      final floatOutView = ByteData.sublistView(shapedFloat);
+      expect(floatOutView.getFloat32(44, Endian.little), closeTo(0.25, 1e-5));
+
+      expect(
+        () => applyWavEnvelope(input, attackSeconds: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(input, decaySeconds: 61),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(input, releaseSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(input, sustainLevel: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(input, sustainLevel: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(input, sustainLevel: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            applyWavEnvelope(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            applyWavEnvelope(buildWav(bits: 64, data: List<int>.filled(16, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavEnvelope(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -25942,6 +26054,442 @@ nested.value = raw key
       expect(
         () => buildOpensslCommand(
           const OpensslCommandOptions(certFile: 'server\n.crt'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+  group('SSH Config Generator', () {
+    test('builds SSH host blocks with options and extra directives', () {
+      final config = buildSshConfig(
+        const SshConfigOptions(
+          hostAlias: 'prod',
+          hostName: 'prod.example.com',
+          user: 'deploy',
+          port: 2222,
+          identityFile: '~/.ssh/prod_ed25519',
+          forwardAgent: true,
+          keepAlive: true,
+          compression: true,
+          extraOptions: ['LocalForward 8080 localhost:80', '  '],
+        ),
+      );
+      expect(config.split('\n').first, 'Host prod');
+      expect(config, contains('    HostName prod.example.com'));
+      expect(config, contains('    User deploy'));
+      expect(config, contains('    Port 2222'));
+      expect(config, contains('    IdentityFile ~/.ssh/prod_ed25519'));
+      expect(config, contains('    ServerAliveInterval 60'));
+      expect(config, contains('    ForwardAgent yes'));
+      expect(config, contains('    Compression yes'));
+      expect(config, contains('    LocalForward 8080 localhost:80'));
+
+      final minimal = buildSshConfig(
+        const SshConfigOptions(
+          hostAlias: 'box',
+          hostName: '',
+          user: '',
+          port: 22,
+          identityFile: '',
+          forwardAgent: false,
+          keepAlive: false,
+          compression: false,
+        ),
+      );
+      expect(minimal, 'Host box\n    Port 22');
+    });
+
+    test('validates SSH config options', () {
+      expect(
+        () => buildSshConfig(const SshConfigOptions(hostAlias: 'bad alias')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(hostAlias: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(hostName: 'bad host')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(user: 'bad user')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(port: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(port: 65536)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(identityFile: 'a\nb')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSshConfig(const SshConfigOptions(extraOptions: ['A\nB'])),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Truncator', () {
+    test('truncates text with suffix, word boundaries, and per-line mode', () {
+      expect(truncateText('Hello world', maxLength: 11), 'Hello world');
+      expect(
+        truncateText(
+          'Hello world',
+          maxLength: 5,
+          suffix: '',
+          wordBoundary: false,
+        ),
+        'Hello',
+      );
+      expect(
+        truncateText('Hello world from Dexor', maxLength: 12),
+        'Hello world…',
+      );
+      expect(truncateText('Hello world from Dexor', maxLength: 10), 'Hello…');
+      expect(
+        truncateText('Hello world from Dexor', maxLength: 10, suffix: '...'),
+        'Hello...',
+      );
+      expect(
+        truncateText(
+          'Hello world from Dexor',
+          maxLength: 10,
+          wordBoundary: false,
+        ),
+        'Hello wor…',
+      );
+      expect(truncateText('Hello world', maxLength: 3, suffix: '...'), '...');
+      expect(
+        truncateText(
+          'Short\nThis line is long\nTiny',
+          maxLength: 10,
+          perLine: true,
+        ),
+        'Short\nThis line…\nTiny',
+      );
+      expect(truncateText('abcd\r\nefgh', maxLength: 20), 'abcd\nefgh');
+      expect(truncateText('', maxLength: 10), '');
+    });
+
+    test('validates text truncation options', () {
+      expect(() => truncateText('x', maxLength: 0), throwsArgumentError);
+      expect(() => truncateText('x', maxLength: 10001), throwsArgumentError);
+      expect(
+        () => truncateText('abcdef', maxLength: 4, suffix: '.....'),
+        throwsArgumentError,
+      );
+      expect(
+        () => truncateText('abcdef', maxLength: 4, suffix: '\n'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Color Splash', () {
+    test('keeps target colors and converts other pixels to grayscale', () {
+      final source = img.Image(width: 4, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 255, 0, 0, 255);
+      source.setPixelRgba(1, 0, 0, 255, 0, 128);
+      source.setPixelRgba(2, 0, 240, 10, 10, 200);
+      source.setPixelRgba(3, 0, 10, 20, 30, 0);
+      final output = ImageColorSplash.apply(
+        source,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        tolerance: 0,
+      );
+      final kept = output.getPixel(0, 0);
+      expect(kept.r.toInt(), 255);
+      expect(kept.g.toInt(), 0);
+      expect(kept.b.toInt(), 0);
+      expect(kept.a.toInt(), 255);
+      final green = output.getPixel(1, 0);
+      expect(green.r.toInt(), 150);
+      expect(green.g.toInt(), 150);
+      expect(green.b.toInt(), 150);
+      expect(green.a.toInt(), 128);
+      final near = output.getPixel(2, 0);
+      expect(near.r.toInt(), 79);
+      expect(near.g.toInt(), 79);
+      expect(near.b.toInt(), 79);
+      expect(near.a.toInt(), 200);
+      final transparent = output.getPixel(3, 0);
+      expect(transparent.r.toInt(), 18);
+      expect(transparent.g.toInt(), 18);
+      expect(transparent.b.toInt(), 18);
+      expect(transparent.a.toInt(), 0);
+
+      final lenient = ImageColorSplash.apply(
+        source,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        tolerance: 0.1,
+      );
+      expect(lenient.getPixel(2, 0).r.toInt(), 240);
+      expect(lenient.getPixel(2, 0).g.toInt(), 10);
+      expect(lenient.getPixel(2, 0).b.toInt(), 10);
+      expect(lenient.getPixel(2, 0).a.toInt(), 200);
+    });
+
+    test('encodes color splash images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        source.setPixelRgba(0, y, 255, 0, 0, 255);
+        source.setPixelRgba(1, y, 0, 0, 255, 255);
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageColorSplash.applyBytes(
+        pngBytes,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        tolerance: 0,
+      );
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.getPixel(0, 0).r.toInt(), 255);
+      expect(decoded.getPixel(1, 0).r.toInt(), 29);
+      expect(decoded.getPixel(1, 0).g.toInt(), 29);
+      expect(decoded.getPixel(1, 0).b.toInt(), 29);
+
+      final jpgOut = ImageColorSplash.applyBytes(
+        pngBytes,
+        targetR: 255,
+        targetG: 0,
+        targetB: 0,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+
+      expect(
+        () => ImageColorSplash.apply(
+          source,
+          targetR: 256,
+          targetG: 0,
+          targetB: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.apply(
+          source,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          tolerance: -0.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.apply(
+          source,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          tolerance: 1.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.apply(
+          source,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          tolerance: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageColorSplash.applyBytes(
+          pngBytes,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          outputFormat: 'bmp',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.applyBytes(
+          pngBytes,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageColorSplash.applyBytes(
+          pngBytes,
+          targetR: 255,
+          targetG: 0,
+          targetB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Recurring Date Generator', () {
+    test('generates daily, weekly, monthly, and yearly recurring dates', () {
+      final daily = generateRecurringDates(
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 5),
+      );
+      expect(daily.map(formatYmdDate).toList(), [
+        '2026-01-01',
+        '2026-01-02',
+        '2026-01-03',
+        '2026-01-04',
+        '2026-01-05',
+      ]);
+      final everyOtherDay = generateRecurringDates(
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 5),
+        step: 2,
+      );
+      expect(everyOtherDay.map(formatYmdDate).toList(), [
+        '2026-01-01',
+        '2026-01-03',
+        '2026-01-05',
+      ]);
+      final weekly = generateRecurringDates(
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 29),
+        unit: 'week',
+      );
+      expect(weekly.map(formatYmdDate).toList(), [
+        '2026-01-01',
+        '2026-01-08',
+        '2026-01-15',
+        '2026-01-22',
+        '2026-01-29',
+      ]);
+      final monthly = generateRecurringDates(
+        DateTime.utc(2026, 1, 31),
+        DateTime.utc(2026, 6, 30),
+        unit: 'month',
+      );
+      expect(monthly.map(formatYmdDate).toList(), [
+        '2026-01-31',
+        '2026-02-28',
+        '2026-03-31',
+        '2026-04-30',
+        '2026-05-31',
+        '2026-06-30',
+      ]);
+      final biMonthly = generateRecurringDates(
+        DateTime.utc(2026, 1, 31),
+        DateTime.utc(2026, 5, 31),
+        unit: 'month',
+        step: 2,
+      );
+      expect(biMonthly.map(formatYmdDate).toList(), [
+        '2026-01-31',
+        '2026-03-31',
+        '2026-05-31',
+      ]);
+      final yearly = generateRecurringDates(
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2028, 3, 1),
+        unit: 'year',
+      );
+      expect(yearly.map(formatYmdDate).toList(), [
+        '2024-02-29',
+        '2025-02-28',
+        '2026-02-28',
+        '2027-02-28',
+        '2028-02-29',
+      ]);
+      expect(formatYmdDate(parseYmdDate(' 2026-03-04 ')), '2026-03-04');
+      final sameDay = generateRecurringDates(
+        DateTime.utc(2026, 5, 5),
+        DateTime.utc(2026, 5, 5),
+        unit: 'year',
+      );
+      expect(sameDay.map(formatYmdDate).toList(), ['2026-05-05']);
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 5),
+          maxResults: 2,
+        ),
+        throwsArgumentError,
+      );
+      final exact = generateRecurringDates(
+        DateTime.utc(2026, 1, 1),
+        DateTime.utc(2026, 1, 2),
+        maxResults: 2,
+      );
+      expect(exact.length, 2);
+    });
+
+    test('validates recurring date input', () {
+      expect(() => parseYmdDate('2026-2-3'), throwsFormatException);
+      expect(() => parseYmdDate('2026-02-30'), throwsFormatException);
+      expect(() => parseYmdDate('2026-13-01'), throwsFormatException);
+      expect(() => parseYmdDate('0000-01-01'), throwsFormatException);
+      expect(() => parseYmdDate('not-a-date'), throwsFormatException);
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 5),
+          DateTime.utc(2026, 1, 1),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 5),
+          unit: 'hour',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 5),
+          step: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 5),
+          step: 1001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateRecurringDates(
+          DateTime.utc(2026, 1, 1),
+          DateTime.utc(2026, 1, 5),
+          maxResults: 0,
         ),
         throwsArgumentError,
       );

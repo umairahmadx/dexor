@@ -277,6 +277,11 @@ import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler
 import 'package:dexor/features/image/image_drop_shadow/image_drop_shadow_screen.dart';
 import 'package:dexor/features/audio/wav_silence_inserter/wav_silence_inserter_screen.dart';
 import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
+import 'package:dexor/features/developer_tools/ssh_config/ssh_config_screen.dart';
+import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.dart';
+import 'package:dexor/features/image/image_color_splash/image_color_splash_screen.dart';
+import 'package:dexor/features/audio/wav_envelope_shaper/wav_envelope_shaper_screen.dart';
+import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2853,6 +2858,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const OpensslCommandScreen(),
+      );
+    }
+
+    if (name == '/developer/ssh-config') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SshConfigScreen(),
+      );
+    }
+
+    if (name == '/text/truncate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextTruncatorScreen(),
+      );
+    }
+
+    if (name == '/image/color-splash') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageColorSplashScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-envelope') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavEnvelopeShaperScreen(),
+      );
+    }
+
+    if (name == '/datetime/recurring-dates') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RecurringDateScreen(),
       );
     }
 
