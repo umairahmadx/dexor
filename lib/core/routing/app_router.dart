@@ -267,6 +267,11 @@ import 'package:dexor/features/text_data/text_align/text_align_screen.dart';
 import 'package:dexor/features/image/image_circle_crop/image_circle_crop_screen.dart';
 import 'package:dexor/features/audio/wav_dither/wav_dither_screen.dart';
 import 'package:dexor/features/datetime/calendar/calendar_screen.dart';
+import 'package:dexor/features/developer_tools/gitattributes/gitattributes_screen.dart';
+import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_screen.dart';
+import 'package:dexor/features/image/image_reflection/image_reflection_screen.dart';
+import 'package:dexor/features/audio/wav_spectrum_analyzer/wav_spectrum_analyzer_screen.dart';
+import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2773,6 +2778,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CalendarScreen(),
+      );
+    }
+
+    if (name == '/developer/gitattributes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GitattributesScreen(),
+      );
+    }
+
+    if (name == '/text/line-number') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextLineNumbererScreen(),
+      );
+    }
+
+    if (name == '/image/reflection') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageReflectionScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-spectrum') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSpectrumAnalyzerScreen(),
+      );
+    }
+
+    if (name == '/converters/iso-duration') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IsoDurationScreen(),
       );
     }
 

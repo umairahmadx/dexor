@@ -293,6 +293,11 @@ import 'package:dexor/features/text_data/text_align/text_align_screen.dart';
 import 'package:dexor/features/image/image_circle_crop/image_circle_crop_screen.dart';
 import 'package:dexor/features/audio/wav_dither/wav_dither_screen.dart';
 import 'package:dexor/features/datetime/calendar/calendar_screen.dart';
+import 'package:dexor/features/developer_tools/gitattributes/gitattributes_screen.dart';
+import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_screen.dart';
+import 'package:dexor/features/image/image_reflection/image_reflection_screen.dart';
+import 'package:dexor/features/audio/wav_spectrum_analyzer/wav_spectrum_analyzer_screen.dart';
+import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3734,6 +3739,72 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Calendar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Gitattributes, line numberer, image reflection, WAV spectrum, and ISO duration screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: GitattributesScreen()));
+      expect(find.text('Gitattributes Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Line endings'), findsOneWidget);
+      expect(find.text('Normalize text files'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Gitattributes file'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Gitattributes file'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: TextLineNumbererScreen()),
+      );
+      expect(find.text('Text Line Numberer'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Start number'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Numbered text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Numbered text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageReflectionScreen()));
+      expect(find.text('Image Reflection'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Reflection'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Reflection'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavSpectrumAnalyzerScreen()),
+      );
+      expect(find.text('WAV Spectrum Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Spectrum analysis'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Spectrum analysis'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IsoDurationScreen()));
+      expect(find.text('ISO 8601 Duration Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Conversion mode'), findsOneWidget);
+      expect(find.text('ISO 8601 duration'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted duration'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted duration'), findsOneWidget);
     },
   );
 

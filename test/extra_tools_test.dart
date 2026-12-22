@@ -248,6 +248,10 @@ import 'package:dexor/features/developer_tools/nginx_config/nginx_config_screen.
 import 'package:dexor/features/text_data/text_align/text_align_screen.dart';
 import 'package:dexor/features/image/core/tools/image_circle_crop.dart';
 import 'package:dexor/features/datetime/calendar/calendar_screen.dart';
+import 'package:dexor/features/developer_tools/gitattributes/gitattributes_screen.dart';
+import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_screen.dart';
+import 'package:dexor/features/image/core/tools/image_reflection.dart';
+import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10780,6 +10784,84 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavDither(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+    test('analyzes WAV spectrum frequency content', () {
+      List<int> encode16Spectrum(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      const sampleRate = 8000;
+      const frames = 8000;
+      final sine = [
+        for (var index = 0; index < frames; index++)
+          (math.sin(2 * math.pi * 440 * index / sampleRate) * 16384).round(),
+      ];
+      final wav = buildWav(
+        sampleRate: sampleRate,
+        data: encode16Spectrum(sine),
+      );
+      final stats = analyzeWavSpectrum(wav);
+      expect(stats.sampleRate, sampleRate);
+      expect(stats.frameCount, frames);
+      expect(stats.fftSize, 4096);
+      expect(stats.dominantFrequencyHz, closeTo(440, 10));
+      expect(stats.spectralCentroidHz, closeTo(440, 30));
+      expect(stats.lowEnergyRatio, lessThan(0.05));
+      expect(stats.midEnergyRatio, greaterThan(0.9));
+      expect(stats.highEnergyRatio, lessThan(0.05));
+      expect(stats.rms, closeTo(0.3535, 0.03));
+      expect(stats.spectrum.length, 48);
+      expect(stats.spectrum.every((value) => value >= 0 && value <= 1), isTrue);
+      expect(stats.spectrum.reduce((a, b) => a > b ? a : b), closeTo(1, 0.001));
+
+      final highSine = [
+        for (var index = 0; index < 16000; index++)
+          (math.sin(2 * math.pi * 5000 * index / 16000) * 12000).round(),
+      ];
+      final highStats = analyzeWavSpectrum(
+        buildWav(sampleRate: 16000, data: encode16Spectrum(highSine)),
+      );
+      expect(highStats.dominantFrequencyHz, closeTo(5000, 30));
+      expect(highStats.highEnergyRatio, greaterThan(0.8));
+
+      final silent = analyzeWavSpectrum(
+        buildWav(
+          sampleRate: sampleRate,
+          data: encode16Spectrum(List<int>.filled(256, 0)),
+        ),
+      );
+      expect(silent.dominantFrequencyHz, 0);
+      expect(silent.spectralCentroidHz, 0);
+      expect(silent.lowEnergyRatio, 0);
+      expect(silent.midEnergyRatio, 0);
+      expect(silent.highEnergyRatio, 0);
+      expect(silent.rms, 0);
+      expect(silent.spectrum.every((value) => value == 0), isTrue);
+
+      expect(
+        () => analyzeWavSpectrum(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavSpectrum(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeWavSpectrum(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavSpectrum(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeWavSpectrum(wav, maxFftSize: 1000),
+        throwsArgumentError,
       );
     });
   });
@@ -25059,6 +25141,294 @@ nested.value = raw key
       expect(() => generateMonthCalendar(10000, 1), throwsArgumentError);
       expect(() => generateMonthCalendar(2026, 0), throwsArgumentError);
       expect(() => generateMonthCalendar(2026, 13), throwsArgumentError);
+    });
+  });
+  group('Gitattributes Generator', () {
+    test(
+      'builds gitattributes sections for text, binaries, LFS, and scripts',
+      () {
+        const options = GitattributesOptions(
+          trackLfs: true,
+          linguistHints: true,
+        );
+        final content = buildGitattributesContent(options);
+        expect(content, contains('* text=auto eol=lf'));
+        expect(content, contains('*.sh text eol=lf'));
+        expect(content, contains('*.bat text eol=crlf'));
+        expect(content, contains('*.png filter=lfs diff=lfs merge=lfs -text'));
+        expect(content, isNot(contains('*.png binary')));
+        expect(content, contains('*.bmp binary'));
+        expect(content, contains('docs/** linguist-documentation'));
+        expect(content, contains('build/** linguist-generated'));
+        final native = buildGitattributesContent(
+          const GitattributesOptions(
+            lineEnding: 'native',
+            markBinaries: false,
+            scriptLineEndings: false,
+          ),
+        );
+        expect(native, contains('* text=auto'));
+        expect(native, isNot(contains('eol=')));
+        final crlf = buildGitattributesContent(
+          const GitattributesOptions(
+            lineEnding: 'crlf',
+            markBinaries: false,
+            scriptLineEndings: false,
+          ),
+        );
+        expect(crlf, contains('* text=auto eol=crlf'));
+        final minimal = buildGitattributesContent(
+          const GitattributesOptions(
+            normalizeText: false,
+            markBinaries: false,
+            scriptLineEndings: false,
+          ),
+        );
+        expect(minimal, isEmpty);
+      },
+    );
+
+    test('validates gitattributes line endings', () {
+      expect(
+        () => buildGitattributesContent(
+          const GitattributesOptions(lineEnding: 'mac'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Line Numberer', () {
+    test('numbers lines with start, step, padding, and blank skipping', () {
+      expect(numberTextLines('a\nb\nc'), '1: a\n2: b\n3: c');
+      expect(
+        numberTextLines('a\nb\nc', start: 10, step: 5),
+        '10: a\n15: b\n20: c',
+      );
+      expect(
+        numberTextLines('a\nb', padding: 3, zeroPad: true),
+        '001: a\n002: b',
+      );
+      expect(numberTextLines('a\nb', padding: 3), '  1: a\n  2: b');
+      expect(numberTextLines('a\n\nb', skipBlankLines: true), '1: a\n2: b');
+      expect(
+        numberTextLines('a\n\nb', skipBlankLines: false),
+        '1: a\n2: \n3: b',
+      );
+      expect(numberTextLines('a\nb', separator: ' | '), '1 | a\n2 | b');
+      expect(numberTextLines('a\r\nb'), '1: a\n2: b');
+      expect(numberTextLines('a\nb\n'), '1: a\n2: b');
+      expect(numberTextLines('a\nb\nc', start: 8), ' 8: a\n 9: b\n10: c');
+      expect(numberTextLines(''), '');
+      expect(numberTextLines('\n\n', skipBlankLines: true), '');
+    });
+
+    test('validates line numbering options', () {
+      expect(() => numberTextLines('a', start: -1), throwsArgumentError);
+      expect(() => numberTextLines('a', start: 1000001), throwsArgumentError);
+      expect(() => numberTextLines('a', step: 0), throwsArgumentError);
+      expect(() => numberTextLines('a', step: 10001), throwsArgumentError);
+      expect(() => numberTextLines('a', padding: -1), throwsArgumentError);
+      expect(() => numberTextLines('a', padding: 13), throwsArgumentError);
+      expect(() => numberTextLines('a', separator: '\n'), throwsArgumentError);
+      expect(
+        () => numberTextLines('a', separator: '12345678901'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Reflection', () {
+    test('adds a mirrored reflection with gap, opacity, and fade', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, x * 10, y * 20, 50, 255);
+        }
+      }
+      source.setPixelRgba(0, 2, 78, 90, 123, 255);
+      source.setPixelRgba(0, 3, 12, 34, 56, 255);
+      final reflected = ImageReflection.apply(
+        source,
+        heightFraction: 0.5,
+        gap: 2,
+        opacity: 0.8,
+        fade: true,
+      );
+      expect(reflected.width, 4);
+      expect(reflected.height, 8);
+      expect(reflected.getPixel(0, 3).a.toInt(), 255);
+      expect(reflected.getPixel(0, 3).r.toInt(), 12);
+      expect(reflected.getPixel(0, 4).a.toInt(), 0);
+      expect(reflected.getPixel(0, 5).a.toInt(), 0);
+      final near = reflected.getPixel(0, 6);
+      expect(near.r.toInt(), 12);
+      expect(near.g.toInt(), 34);
+      expect(near.b.toInt(), 56);
+      expect(near.a.toInt(), 204);
+      final far = reflected.getPixel(0, 7);
+      expect(far.r.toInt(), 78);
+      expect(far.g.toInt(), 90);
+      expect(far.b.toInt(), 123);
+      expect(far.a.toInt(), 102);
+
+      final flat = ImageReflection.apply(
+        source,
+        heightFraction: 0.5,
+        gap: 0,
+        opacity: 0.5,
+        fade: false,
+      );
+      expect(flat.height, 6);
+      expect(flat.getPixel(0, 4).a.toInt(), 128);
+      expect(flat.getPixel(0, 5).a.toInt(), 128);
+    });
+
+    test('encodes reflected images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, 200, 100, 50, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageReflection.applyBytes(pngBytes);
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 4);
+      expect(decoded.height, 4 + 8 + 2);
+      expect(decoded.getPixel(0, 4).a.toInt(), 0);
+
+      final jpgOut = ImageReflection.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 4);
+      expect(decodedJpg.height, 14);
+
+      expect(
+        () => ImageReflection.apply(source, heightFraction: 0.01),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.apply(source, heightFraction: 1.1),
+        throwsArgumentError,
+      );
+      expect(() => ImageReflection.apply(source, gap: -1), throwsArgumentError);
+      expect(
+        () => ImageReflection.apply(source, gap: 501),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.apply(source, opacity: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.apply(source, opacity: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.apply(source, opacity: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageReflection.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageReflection.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ISO 8601 Duration Converter', () {
+    test('parses, formats, and breaks down ISO durations', () {
+      final full = parseIsoDuration('P1Y2M3DT4H5M6S');
+      expect(full.years, 1);
+      expect(full.months, 2);
+      expect(full.weeks, 0);
+      expect(full.days, 3);
+      expect(full.hours, 4);
+      expect(full.minutes, 5);
+      expect(full.seconds, 6);
+      expect(full.negative, isFalse);
+      expect(full.totalSeconds, 36993906);
+      expect(formatIsoDuration(full), 'P1Y2M3DT4H5M6S');
+      expect(
+        formatIsoDurationBreakdown(full),
+        '1 year, 2 months, 3 days, 4 hours, 5 minutes, 6 seconds',
+      );
+      final weeks = parseIsoDuration('P2W');
+      expect(weeks.weeks, 2);
+      expect(weeks.totalSeconds, 14 * 86400);
+      expect(formatIsoDuration(weeks), 'P2W');
+      final negative = parseIsoDuration('-PT1H30M');
+      expect(negative.negative, isTrue);
+      expect(negative.totalSeconds, -5400);
+      expect(formatIsoDuration(negative), '-PT1H30M');
+      expect(formatIsoDurationBreakdown(negative), '-1 hour, 30 minutes');
+      final zero = parseIsoDuration('PT0S');
+      expect(zero.totalSeconds, 0);
+      expect(formatIsoDuration(zero), 'PT0S');
+      expect(formatIsoDurationBreakdown(zero), '0 seconds');
+      expect(formatIsoDuration(parseIsoDuration('P3D')), 'P3D');
+      expect(formatIsoDuration(parseIsoDuration('PT45S')), 'PT45S');
+      expect(formatIsoDuration(parseIsoDuration(' P1DT2H30M ')), 'P1DT2H30M');
+      expect(formatIsoDurationFromSeconds(90061), 'P1DT1H1M1S');
+      expect(formatIsoDurationFromSeconds(-5400), '-PT1H30M');
+      expect(formatIsoDurationFromSeconds(0), 'PT0S');
+      expect(formatIsoDurationFromSeconds(86400), 'P1D');
+      expect(formatIsoDurationFromSeconds(59), 'PT59S');
+      expect(formatIsoDurationFromSeconds(3720), 'PT1H2M');
+      expect(formatIsoDurationFromSeconds(86400 * 3 + 3661), 'P3DT1H1M1S');
+    });
+
+    test('validates ISO duration input', () {
+      expect(() => parseIsoDuration(''), throwsFormatException);
+      expect(() => parseIsoDuration('P'), throwsFormatException);
+      expect(() => parseIsoDuration('PT'), throwsFormatException);
+      expect(() => parseIsoDuration('P1YT'), throwsFormatException);
+      expect(() => parseIsoDuration('1D'), throwsFormatException);
+      expect(() => parseIsoDuration('P1H'), throwsFormatException);
+      expect(() => parseIsoDuration('PT1D'), throwsFormatException);
+      expect(() => parseIsoDuration('P1W2D'), throwsFormatException);
+      expect(() => parseIsoDuration('P1.5D'), throwsFormatException);
+      expect(() => parseIsoDuration('P-1D'), throwsFormatException);
+      expect(() => parseIsoDuration('P1000001D'), throwsFormatException);
+      expect(
+        () => formatIsoDurationFromSeconds(isoMaxDurationSeconds + 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatIsoDurationFromSeconds(-isoMaxDurationSeconds - 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatIsoDuration(const IsoDuration(days: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatIsoDuration(const IsoDuration(days: 1000001)),
+        throwsArgumentError,
+      );
     });
   });
 }

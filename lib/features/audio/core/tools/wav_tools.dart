@@ -3763,3 +3763,270 @@ Uint8List applyWavDither(
   );
   return _buildWav(dithered, output);
 }
+
+class WavSpectrumStats {
+  const WavSpectrumStats({
+    required this.dominantFrequencyHz,
+    required this.spectralCentroidHz,
+    required this.lowEnergyRatio,
+    required this.midEnergyRatio,
+    required this.highEnergyRatio,
+    required this.rms,
+    required this.sampleRate,
+    required this.frameCount,
+    required this.fftSize,
+    required this.spectrum,
+  });
+
+  final double dominantFrequencyHz;
+  final double spectralCentroidHz;
+  final double lowEnergyRatio;
+  final double midEnergyRatio;
+  final double highEnergyRatio;
+  final double rms;
+  final int sampleRate;
+  final int frameCount;
+  final int fftSize;
+  final List<double> spectrum;
+}
+
+void _fftInPlace(List<double> real, List<double> imag) {
+  final n = real.length;
+  var j = 0;
+  for (var i = 1; i < n; i++) {
+    var bit = n >> 1;
+    while ((j & bit) != 0) {
+      j ^= bit;
+      bit >>= 1;
+    }
+    j ^= bit;
+    if (i < j) {
+      final tempReal = real[i];
+      real[i] = real[j];
+      real[j] = tempReal;
+      final tempImag = imag[i];
+      imag[i] = imag[j];
+      imag[j] = tempImag;
+    }
+  }
+  for (var length = 2; length <= n; length <<= 1) {
+    final angle = -2 * math.pi / length;
+    final wLengthReal = math.cos(angle);
+    final wLengthImag = math.sin(angle);
+    final halfLength = length >> 1;
+    for (var start = 0; start < n; start += length) {
+      var wReal = 1.0;
+      var wImag = 0.0;
+      for (var offset = 0; offset < halfLength; offset++) {
+        final even = start + offset;
+        final odd = even + halfLength;
+        final vReal = real[odd] * wReal - imag[odd] * wImag;
+        final vImag = real[odd] * wImag + imag[odd] * wReal;
+        final uReal = real[even];
+        final uImag = imag[even];
+        real[even] = uReal + vReal;
+        imag[even] = uImag + vImag;
+        real[odd] = uReal - vReal;
+        imag[odd] = uImag - vImag;
+        final nextWReal = wReal * wLengthReal - wImag * wLengthImag;
+        wImag = wReal * wLengthImag + wImag * wLengthReal;
+        wReal = nextWReal;
+      }
+    }
+  }
+}
+
+/// Analyzes WAV frequency content using a Hann-windowed radix-2 FFT.
+WavSpectrumStats analyzeWavSpectrum(Uint8List bytes, {int maxFftSize = 4096}) {
+  if (maxFftSize < 64 ||
+      maxFftSize > 65536 ||
+      (maxFftSize & (maxFftSize - 1)) != 0) {
+    throw ArgumentError(
+      'FFT size must be a power of two between 64 and 65536 samples.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Spectrum analysis supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  var fftSize = 64;
+  while (fftSize * 2 <= maxFftSize && fftSize * 2 <= parsed.frameCount) {
+    fftSize *= 2;
+  }
+  final half = fftSize ~/ 2;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  var sumSquares = 0.0;
+  var sampleCount = 0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        view,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      sumSquares += sample * sample;
+      sampleCount++;
+    }
+  }
+  final rms = sampleCount == 0 ? 0.0 : math.sqrt(sumSquares / sampleCount);
+  final frameStarts = <int>[];
+  if (parsed.frameCount <= fftSize) {
+    frameStarts.add(0);
+  } else {
+    const analysisFrames = 4;
+    final maxStart = parsed.frameCount - fftSize;
+    for (var index = 0; index < analysisFrames; index++) {
+      frameStarts.add((maxStart * index / (analysisFrames - 1)).round());
+    }
+  }
+  final window = List<double>.generate(
+    fftSize,
+    (index) => fftSize == 1
+        ? 1.0
+        : 0.5 * (1 - math.cos(2 * math.pi * index / (fftSize - 1))),
+  );
+  final accumulatedPower = List<double>.filled(half + 1, 0);
+  for (final start in frameStarts) {
+    final real = List<double>.filled(fftSize, 0);
+    final imag = List<double>.filled(fftSize, 0);
+    for (var index = 0; index < fftSize; index++) {
+      final frameIndex = start + index;
+      if (frameIndex >= parsed.frameCount) break;
+      final frameOffset = frameIndex * parsed.blockAlign;
+      var sample = 0.0;
+      for (var channel = 0; channel < parsed.channels; channel++) {
+        sample += _readNormalizedSample(
+          parsed.dataBytes,
+          view,
+          frameOffset + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+      }
+      real[index] = (sample / parsed.channels) * window[index];
+    }
+    _fftInPlace(real, imag);
+    for (var bin = 1; bin <= half; bin++) {
+      accumulatedPower[bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+    }
+  }
+  final magnitudes = List<double>.filled(half + 1, 0);
+  var peakBin = 1;
+  var peakMagnitude = 0.0;
+  for (var bin = 1; bin <= half; bin++) {
+    final magnitude = math.sqrt(accumulatedPower[bin]);
+    magnitudes[bin] = magnitude;
+    if (magnitude > peakMagnitude) {
+      peakMagnitude = magnitude;
+      peakBin = bin;
+    }
+  }
+  const spectrumLength = 48;
+  final spectrum = List<double>.filled(spectrumLength, 0);
+  if (peakMagnitude <= 1e-12) {
+    return WavSpectrumStats(
+      dominantFrequencyHz: 0,
+      spectralCentroidHz: 0,
+      lowEnergyRatio: 0,
+      midEnergyRatio: 0,
+      highEnergyRatio: 0,
+      rms: rms,
+      sampleRate: parsed.sampleRate,
+      frameCount: parsed.frameCount,
+      fftSize: fftSize,
+      spectrum: List<double>.unmodifiable(spectrum),
+    );
+  }
+  var refinedBin = peakBin.toDouble();
+  if (peakBin > 1 && peakBin < half) {
+    final left = magnitudes[peakBin - 1];
+    final center = magnitudes[peakBin];
+    final right = magnitudes[peakBin + 1];
+    final denominator = left - 2 * center + right;
+    if (denominator.abs() > 1e-12) {
+      final delta = 0.5 * (left - right) / denominator;
+      if (delta.isFinite) {
+        refinedBin = (peakBin + delta.clamp(-0.5, 0.5)).toDouble();
+      }
+    }
+  }
+  refinedBin = refinedBin.clamp(1.0, half.toDouble()).toDouble();
+  final binWidth = parsed.sampleRate / fftSize;
+  final dominantFrequencyHz = refinedBin * binWidth;
+  var magnitudeSum = 0.0;
+  var weightedFrequencySum = 0.0;
+  var lowEnergy = 0.0;
+  var midEnergy = 0.0;
+  var highEnergy = 0.0;
+  for (var bin = 1; bin <= half; bin++) {
+    final frequency = bin * binWidth;
+    final magnitude = magnitudes[bin];
+    final power = accumulatedPower[bin];
+    magnitudeSum += magnitude;
+    weightedFrequencySum += frequency * magnitude;
+    if (frequency < 250) {
+      lowEnergy += power;
+    } else if (frequency < 4000) {
+      midEnergy += power;
+    } else {
+      highEnergy += power;
+    }
+  }
+  final totalEnergy = lowEnergy + midEnergy + highEnergy;
+  final nyquist = parsed.sampleRate / 2.0;
+  const minimumFrequency = 20.0;
+  if (nyquist > minimumFrequency) {
+    final logRange = nyquist / minimumFrequency;
+    final rawBands = List<double>.filled(spectrumLength, 0);
+    for (var band = 0; band < spectrumLength; band++) {
+      final startFrequency =
+          minimumFrequency *
+          math.pow(logRange, band / spectrumLength).toDouble();
+      final endFrequency =
+          minimumFrequency *
+          math.pow(logRange, (band + 1) / spectrumLength).toDouble();
+      final startBin = (startFrequency / binWidth)
+          .floor()
+          .clamp(1, half)
+          .toInt();
+      final endBin = (endFrequency / binWidth)
+          .ceil()
+          .clamp(startBin, half)
+          .toInt();
+      var bandMaximum = 0.0;
+      for (var bin = startBin; bin <= endBin; bin++) {
+        if (magnitudes[bin] > bandMaximum) bandMaximum = magnitudes[bin];
+      }
+      rawBands[band] = bandMaximum;
+    }
+    final maxBand = rawBands.reduce(math.max);
+    if (maxBand > 0) {
+      for (var band = 0; band < spectrumLength; band++) {
+        spectrum[band] = (rawBands[band] / maxBand).clamp(0.0, 1.0).toDouble();
+      }
+    }
+  }
+  return WavSpectrumStats(
+    dominantFrequencyHz: dominantFrequencyHz,
+    spectralCentroidHz: magnitudeSum > 0
+        ? weightedFrequencySum / magnitudeSum
+        : 0,
+    lowEnergyRatio: totalEnergy > 0 ? lowEnergy / totalEnergy : 0,
+    midEnergyRatio: totalEnergy > 0 ? midEnergy / totalEnergy : 0,
+    highEnergyRatio: totalEnergy > 0 ? highEnergy / totalEnergy : 0,
+    rms: rms,
+    sampleRate: parsed.sampleRate,
+    frameCount: parsed.frameCount,
+    fftSize: fftSize,
+    spectrum: List<double>.unmodifiable(spectrum),
+  );
+}
