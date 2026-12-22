@@ -224,6 +224,11 @@ import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
+import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
+import 'package:dexor/features/image/image_channel_extractor/image_channel_extractor_screen.dart';
+import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
+import 'package:dexor/features/converters/energy/energy_screen.dart';
+import 'package:dexor/features/audio/wav_auto_pan/wav_auto_pan_screen.dart';
 import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
 import 'package:dexor/features/audio/wav_vibrato/wav_vibrato_screen.dart';
 import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
@@ -2333,6 +2338,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const EditorConfigScreen(),
+      );
+    }
+
+    if (name == '/developer/htaccess-redirect') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtaccessRedirectScreen(),
+      );
+    }
+
+    if (name == '/image/channel-extractor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageChannelExtractorScreen(),
+      );
+    }
+
+    if (name == '/encoding/tap-code') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TapCodeScreen(),
+      );
+    }
+
+    if (name == '/converters/energy') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EnergyScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-auto-pan') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavAutoPanScreen(),
       );
     }
 

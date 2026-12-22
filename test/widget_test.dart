@@ -175,6 +175,11 @@ import 'package:dexor/features/developer_tools/html_jsx/html_jsx_screen.dart';
 import 'package:dexor/features/developer_tools/box_shadow/box_shadow_screen.dart';
 import 'package:dexor/features/datetime/sunrise_sunset/sunrise_sunset_screen.dart';
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
+import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
+import 'package:dexor/features/image/image_channel_extractor/image_channel_extractor_screen.dart';
+import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
+import 'package:dexor/features/converters/energy/energy_screen.dart';
+import 'package:dexor/features/audio/wav_auto_pan/wav_auto_pan_screen.dart';
 import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
 import 'package:dexor/features/audio/wav_vibrato/wav_vibrato_screen.dart';
 import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
@@ -2928,6 +2933,89 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('EditorConfig output'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Htaccess, channel extractor, tap code, energy, and auto pan screens render',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: HtaccessRedirectScreen()),
+      );
+      expect(
+        find.text('.htaccess Redirect Generator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Force HTTPS'), findsOneWidget);
+      expect(find.text('Host canonicalization'), findsOneWidget);
+      expect(find.text('Source path'), findsOneWidget);
+      expect(find.text('Target URL'), findsOneWidget);
+      expect(find.text('Status code'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Add redirect'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Add redirect'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('.htaccess rules'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('.htaccess rules'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageChannelExtractorScreen()),
+      );
+      expect(find.text('Image Channel Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Channel'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extract Channel'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extract Channel'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TapCodeScreen()));
+      expect(find.text('Tap Code'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: EnergyScreen()));
+      expect(find.text('Energy Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent energy'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent energy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavAutoPanScreen()));
+      expect(find.text('WAV Auto Pan'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Rate:'), findsOneWidget);
+      expect(find.textContaining('Depth:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Auto Pan'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Auto Pan'), findsOneWidget);
     },
   );
 

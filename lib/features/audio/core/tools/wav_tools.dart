@@ -3074,3 +3074,94 @@ Uint8List applyWavVibrato(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies stereo auto-panning with a sinusoidal LFO to WAV audio.
+Uint8List applyWavAutoPan(
+  Uint8List bytes, {
+  double rateHz = 0.5,
+  double depth = 0.8,
+  double mix = 1.0,
+}) {
+  if (!rateHz.isFinite || rateHz < 0.05 || rateHz > 10) {
+    throw ArgumentError('Auto pan rate must be between 0.05 and 10 Hz.');
+  }
+  if (!depth.isFinite || depth < 0 || depth > 1) {
+    throw ArgumentError('Auto pan depth must be between 0 and 1.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Auto pan mix must be between 0 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Auto pan supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Auto pan requires a stereo WAV file.');
+  }
+  if (mix == 0 || depth == 0) return Uint8List.fromList(bytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  final phaseStep = rateHz / parsed.sampleRate;
+  var phase = 0.0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final leftOffset = frameOffset;
+    final rightOffset = frameOffset + bytesPerSample;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final mono = (left + right) * 0.5;
+    final pan = depth * math.sin(2 * math.pi * phase);
+    final angle = (pan + 1) * math.pi / 4;
+    final wetLeft = mono * math.cos(angle);
+    final wetRight = mono * math.sin(angle);
+    final blendedLeft = left * (1 - mix) + wetLeft * mix;
+    final blendedRight = right * (1 - mix) + wetRight * mix;
+    _writeNormalizedSample(
+      output,
+      outputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      blendedLeft,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      blendedRight,
+    );
+    phase = (phase + phaseStep) % 1.0;
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

@@ -80,6 +80,10 @@ import 'package:dexor/features/text_data/line_sorter/line_sorter_screen.dart';
 import 'package:dexor/features/audio/core/tools/mp3_tools.dart';
 import 'package:dexor/features/audio/core/tools/mp3_id3_tools.dart';
 import 'package:dexor/features/audio/core/tools/wav_tools.dart';
+import 'package:dexor/features/image/core/tools/image_channel_extractor.dart';
+import 'package:dexor/features/developer_tools/htaccess_redirect/htaccess_redirect_screen.dart';
+import 'package:dexor/features/encoding_tools/tap_code/tap_code_screen.dart';
+import 'package:dexor/features/converters/energy/energy_screen.dart';
 import 'package:dexor/features/security/secret_scanner/secret_scanner_screen.dart';
 import 'package:dexor/features/text_data/markdown_links/markdown_links_screen.dart';
 import 'package:dexor/features/encoding_tools/crockford_base32/crockford_base32_screen.dart';
@@ -9690,6 +9694,138 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavVibrato(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+    test('auto pans stereo WAV audio with an equal-power LFO', () {
+      List<int> encodeStereo(List<List<int>> frames) => [
+        for (final frame in frames) ...[
+          frame[0] & 0xFF,
+          (frame[0] >> 8) & 0xFF,
+          frame[1] & 0xFF,
+          (frame[1] >> 8) & 0xFF,
+        ],
+      ];
+      int sampleAt(Uint8List wav, int frame, int channel) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return view.getInt16(frame * 4 + channel * 2, Endian.little);
+      }
+
+      final frames = List<List<int>>.generate(1000, (_) => [20000, 20000]);
+      final stereoWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encodeStereo(frames),
+      );
+      final dryCopy = applyWavAutoPan(stereoWav, mix: 0);
+      expect(dryCopy, orderedEquals(stereoWav));
+      expect(identical(dryCopy, stereoWav), isFalse);
+      final zeroDepth = applyWavAutoPan(stereoWav, depth: 0);
+      expect(zeroDepth, orderedEquals(stereoWav));
+
+      final pannedWav = applyWavAutoPan(stereoWav, rateHz: 1, depth: 1, mix: 1);
+      expect(inspectWav(pannedWav).formatLabel, '16-bit PCM');
+      expect(sampleAt(pannedWav, 0, 0), closeTo(14142, 5));
+      expect(sampleAt(pannedWav, 0, 1), closeTo(14142, 5));
+      expect(sampleAt(pannedWav, 250, 0), closeTo(0, 1));
+      expect(sampleAt(pannedWav, 250, 1), closeTo(20000, 5));
+      expect(sampleAt(pannedWav, 500, 0), closeTo(14142, 5));
+      expect(sampleAt(pannedWav, 500, 1), closeTo(14142, 5));
+      expect(sampleAt(pannedWav, 750, 0), closeTo(20000, 5));
+      expect(sampleAt(pannedWav, 750, 1), closeTo(0, 1));
+
+      List<int> encodeFloatStereo(List<List<double>> floatFrames) {
+        final data = ByteData(floatFrames.length * 8);
+        for (var i = 0; i < floatFrames.length; i++) {
+          data.setFloat32(i * 8, floatFrames[i][0], Endian.little);
+          data.setFloat32(i * 8 + 4, floatFrames[i][1], Endian.little);
+        }
+        return data.buffer.asUint8List();
+      }
+
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: encodeFloatStereo(
+          List<List<double>>.generate(1000, (_) => [0.8, 0.8]),
+        ),
+      );
+      final floatPanned = applyWavAutoPan(
+        floatWav,
+        rateHz: 1,
+        depth: 1,
+        mix: 1,
+      );
+      expect(inspectWav(floatPanned).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatPanned.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.565685, 1e-3));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.565685, 1e-3));
+      expect(floatView.getFloat32(250 * 8, Endian.little), closeTo(0, 1e-4));
+      expect(
+        floatView.getFloat32(250 * 8 + 4, Endian.little),
+        closeTo(0.8, 1e-3),
+      );
+      expect(floatView.getFloat32(750 * 8, Endian.little), closeTo(0.8, 1e-3));
+      expect(
+        floatView.getFloat32(750 * 8 + 4, Endian.little),
+        closeTo(0, 1e-4),
+      );
+
+      expect(
+        () => applyWavAutoPan(
+          buildWav(sampleRate: 1000, data: const [0, 0, 0, 0]),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(
+          buildWav(channels: 2, formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavAutoPan(
+          buildWav(channels: 2, bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavAutoPan(stereoWav, rateHz: 0.01),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(stereoWav, rateHz: 10.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(stereoWav, rateHz: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavAutoPan(stereoWav, depth: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => applyWavAutoPan(stereoWav, depth: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavAutoPan(stereoWav, depth: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => applyWavAutoPan(stereoWav, mix: -0.1), throwsArgumentError);
+      expect(() => applyWavAutoPan(stereoWav, mix: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavAutoPan(stereoWav, mix: double.nan),
+        throwsArgumentError,
       );
     });
   });
@@ -19817,6 +19953,336 @@ nested.value = raw key
         ),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('Image Channel Extractor', () {
+    test('extracts red, green, blue, and alpha channels', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 10, 20, 30, 40);
+      source.setPixelRgba(1, 0, 200, 100, 50, 255);
+
+      final red = ImageChannelExtractor.extract(source);
+      expect(red.getPixel(0, 0).r, 10);
+      expect(red.getPixel(0, 0).g, 10);
+      expect(red.getPixel(0, 0).b, 10);
+      expect(red.getPixel(0, 0).a, 40);
+      expect(red.getPixel(1, 0).r, 200);
+
+      final green = ImageChannelExtractor.extract(source, channel: 'green');
+      expect(green.getPixel(0, 0).r, 20);
+      expect(green.getPixel(1, 0).g, 100);
+
+      final blue = ImageChannelExtractor.extract(source, channel: 'blue');
+      expect(blue.getPixel(0, 0).b, 30);
+      expect(blue.getPixel(1, 0).r, 50);
+      expect(blue.getPixel(1, 0).a, 255);
+
+      final alpha = ImageChannelExtractor.extract(source, channel: 'alpha');
+      expect(alpha.getPixel(0, 0).r, 40);
+      expect(alpha.getPixel(0, 0).g, 40);
+      expect(alpha.getPixel(0, 0).b, 40);
+      expect(alpha.getPixel(0, 0).a, 255);
+      expect(alpha.getPixel(1, 0).r, 255);
+      expect(alpha.getPixel(1, 0).a, 255);
+      expect(source.getPixel(0, 0).g, 20);
+
+      expect(
+        () => ImageChannelExtractor.extract(source, channel: 'luma'),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes channel outputs and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 10, 20, 30, 40);
+        }
+      }
+      final png = Uint8List.fromList(img.encodePng(source));
+      final redPng = img.decodePng(
+        ImageChannelExtractor.applyBytes(png, channel: 'red'),
+      );
+      expect(redPng, isNotNull);
+      expect(redPng!.getPixel(0, 0).r, 10);
+      expect(redPng.getPixel(0, 0).g, 10);
+      expect(redPng.getPixel(0, 0).a, 40);
+      final alphaPng = img.decodePng(
+        ImageChannelExtractor.applyBytes(png, channel: 'alpha'),
+      );
+      expect(alphaPng!.getPixel(0, 0).r, 40);
+      expect(alphaPng.getPixel(0, 0).a, 255);
+      final jpg = ImageChannelExtractor.applyBytes(
+        png,
+        channel: 'green',
+        outputFormat: 'jpeg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg), isNotNull);
+      expect(
+        () => ImageChannelExtractor.applyBytes(png, channel: 'luma'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelExtractor.applyBytes(png, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelExtractor.applyBytes(png, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelExtractor.applyBytes(png, jpegQuality: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChannelExtractor.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('.htaccess Redirect Generator', () {
+    test('builds HTTPS, host canonicalization, and redirect rules', () {
+      expect(
+        buildHtaccessRedirects(const HtaccessOptions()),
+        'RewriteEngine On\n'
+        'RewriteCond %{HTTPS} off\n'
+        'RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]',
+      );
+      expect(
+        buildHtaccessRedirects(
+          const HtaccessOptions(forceHttps: false, hostMode: 'www'),
+        ),
+        'RewriteEngine On\n'
+        r'RewriteCond %{HTTP_HOST} !^www\. [NC]'
+        '\n'
+        r'RewriteRule ^ https://www.%{HTTP_HOST}%{REQUEST_URI} [L,R=301]',
+      );
+      expect(
+        buildHtaccessRedirects(const HtaccessOptions(hostMode: 'non-www')),
+        'RewriteEngine On\n'
+        'RewriteCond %{HTTPS} off\n'
+        'RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]\n\n'
+        r'RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]'
+        '\n'
+        'RewriteRule ^ https://%1%{REQUEST_URI} [L,R=301]',
+      );
+      expect(
+        buildHtaccessRedirects(
+          const HtaccessOptions(
+            forceHttps: false,
+            redirects: [
+              HtaccessRedirect(
+                source: ' /old ',
+                target: ' https://example.com/new ',
+              ),
+              HtaccessRedirect(
+                source: '/temp',
+                target: '/new',
+                statusCode: 302,
+              ),
+              HtaccessRedirect(source: '/perm', target: '/x', statusCode: 308),
+            ],
+          ),
+        ),
+        'Redirect 301 /old https://example.com/new\n'
+        'Redirect 302 /temp /new\n'
+        'Redirect 308 /perm /x',
+      );
+      expect(
+        buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: '/old', target: '/new')],
+          ),
+        ),
+        'RewriteEngine On\n'
+        'RewriteCond %{HTTPS} off\n'
+        'RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]\n\n'
+        'Redirect 301 /old /new',
+      );
+      expect(
+        buildHtaccessRedirects(
+          const HtaccessOptions(forceHttps: false, hostMode: 'none'),
+        ),
+        '',
+      );
+      expect(
+        () => buildHtaccessRedirects(const HtaccessOptions(hostMode: 'bad')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: 'old', target: '/new')],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: '/bad path', target: '/new')],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: '', target: '/new')],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: '/old', target: 'ftp://x')],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [HtaccessRedirect(source: '/old', target: '')],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildHtaccessRedirects(
+          const HtaccessOptions(
+            redirects: [
+              HtaccessRedirect(source: '/old', target: '/new', statusCode: 200),
+            ],
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Tap Code', () {
+    test('encodes and decodes tap coordinates', () {
+      expect(tapCodeEncode('HELLO WORLD'), '23 15 31 31 34 / 52 34 42 31 14');
+      expect(tapCodeDecode('23 15 31 31 34 / 52 34 42 31 14'), 'HELLO WORLD');
+      expect(
+        tapCodeEncode('  hello   world  '),
+        '23 15 31 31 34 / 52 34 42 31 14',
+      );
+      expect(tapCodeEncode('K'), '13');
+      expect(tapCodeDecode('13'), 'C');
+      expect(tapCodeEncode('A'), '11');
+      expect(tapCodeDecode('11'), 'A');
+      expect(tapCodeEncode('J'), '25');
+      expect(tapCodeDecode('25'), 'J');
+      expect(tapCodeEncode('Z'), '55');
+      expect(tapCodeDecode('55'), 'Z');
+      expect(tapCodeEncode('  '), '');
+      expect(tapCodeDecode('  '), '');
+      expect(tapCodeDecode('23,15 31-31.34 | 52 34 42 31 14'), 'HELLO WORLD');
+      expect(tapCodeDecode('23/15'), 'H E');
+    });
+
+    test('rejects unsupported characters and invalid coordinates', () {
+      expect(() => tapCodeEncode('HELLO!'), throwsFormatException);
+      expect(() => tapCodeEncode('123'), throwsFormatException);
+      expect(() => tapCodeDecode('06'), throwsFormatException);
+      expect(() => tapCodeDecode('16'), throwsFormatException);
+      expect(() => tapCodeDecode('2'), throwsFormatException);
+      expect(() => tapCodeDecode('23 1'), throwsFormatException);
+      expect(() => tapCodeDecode('abc'), throwsFormatException);
+    });
+  });
+
+  group('Energy Converter', () {
+    test('converts SI, thermal, electrical, and atomic energy units', () {
+      expect(energyConversionUnits.length, 10);
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'kj', toUnitId: 'j'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'kcal', toUnitId: 'cal'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'wh', toUnitId: 'j'),
+        closeTo(3600, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'kwh', toUnitId: 'j'),
+        closeTo(3600000, 1e-6),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'kwh', toUnitId: 'wh'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'kwh', toUnitId: 'mj'),
+        closeTo(3.6, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'cal', toUnitId: 'j'),
+        closeTo(4.184, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'btu', toUnitId: 'j'),
+        closeTo(1055.05585262, 1e-9),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'ev', toUnitId: 'j'),
+        closeTo(1.602176634e-19, 1e-29),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'ftlb', toUnitId: 'j'),
+        closeTo(1.3558179483314004, 1e-12),
+      );
+      expect(
+        convertEnergy(value: 1, fromUnitId: 'j', toUnitId: 'ev'),
+        closeTo(6.241509074e18, 1e10),
+      );
+      expect(convertEnergy(value: 0, fromUnitId: 'kwh', toUnitId: 'j'), 0);
+      expect(
+        () => convertEnergy(value: -1, fromUnitId: 'kwh', toUnitId: 'j'),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            convertEnergy(value: double.nan, fromUnitId: 'kwh', toUnitId: 'j'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertEnergy(
+          value: double.infinity,
+          fromUnitId: 'kwh',
+          toUnitId: 'j',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertEnergy(value: 1, fromUnitId: 'nope', toUnitId: 'j'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertEnergy(value: 1, fromUnitId: 'kwh', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats energy values', () {
+      expect(formatEnergy(0), '0');
+      expect(formatEnergy(1), '1');
+      expect(formatEnergy(1.5), '1.5');
+      expect(formatEnergy(123.456789), '123.4568');
+      expect(formatEnergy(1e-5), '1e-5');
+      expect(formatEnergy(1 / 1e9), '1e-9');
+      expect(formatEnergy(1e12), '1e+12');
+      expect(formatEnergy(double.nan), '');
+      expect(formatEnergy(double.infinity), '');
     });
   });
 }
