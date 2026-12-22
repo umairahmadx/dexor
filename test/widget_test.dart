@@ -258,6 +258,11 @@ import 'package:dexor/features/text_data/text_reverser/text_reverser_screen.dart
 import 'package:dexor/features/image/image_curves/image_curves_screen.dart';
 import 'package:dexor/features/audio/wav_phase_inverter/wav_phase_inverter_screen.dart';
 import 'package:dexor/features/converters/paper_size/paper_size_screen.dart';
+import 'package:dexor/features/developer_tools/css_filter/css_filter_screen.dart';
+import 'package:dexor/features/security/sri_hash/sri_hash_screen.dart';
+import 'package:dexor/features/image/image_median_filter/image_median_filter_screen.dart';
+import 'package:dexor/features/audio/wav_balance/wav_balance_screen.dart';
+import 'package:dexor/features/converters/time/time_screen.dart';
 import 'package:dexor/features/developer_tools/ascii_table/ascii_table_screen.dart';
 import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.dart';
 import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
@@ -3306,6 +3311,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Paper dimensions'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CSS filter, SRI hash, image median filter, WAV balance, and time converter screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CssFilterScreen()));
+      expect(find.text('CSS Filter Generator'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Blur:'), findsOneWidget);
+      expect(find.textContaining('Brightness:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Filter CSS'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Filter CSS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SriHashScreen()));
+      expect(find.text('SRI Hash Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Content input'), findsOneWidget);
+      expect(find.text('Pick file'), findsOneWidget);
+      expect(find.text('Algorithm'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Integrity hashes'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Integrity hashes'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageMedianFilterScreen()),
+      );
+      expect(find.text('Image Median Filter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Radius:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Median Filter'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Median Filter'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavBalanceScreen()));
+      expect(find.text('WAV Stereo Balance'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Balance:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Balance'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Balance'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TimeScreen()));
+      expect(find.text('Time Unit Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent duration'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent duration'), findsOneWidget);
     },
   );
 

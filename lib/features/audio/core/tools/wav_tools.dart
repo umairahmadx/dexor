@@ -3401,3 +3401,75 @@ Uint8List applyWavPhaseInvert(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Applies a static stereo balance to WAV audio, attenuating the opposite channel.
+Uint8List applyWavBalance(Uint8List bytes, {double balance = 0}) {
+  if (!balance.isFinite || balance < -1 || balance > 1) {
+    throw ArgumentError('Balance must be between -1 and 1.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Stereo balance supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels != 2) {
+    throw ArgumentError('Stereo balance requires a stereo WAV file.');
+  }
+  if (balance == 0) return Uint8List.fromList(bytes);
+  final leftGain = balance > 0 ? 1 - balance : 1.0;
+  final rightGain = balance < 0 ? 1 + balance : 1.0;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    final leftOffset = frameOffset;
+    final rightOffset = frameOffset + bytesPerSample;
+    final left = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    final right = _readNormalizedSample(
+      parsed.dataBytes,
+      inputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      leftOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      left * leftGain,
+    );
+    _writeNormalizedSample(
+      output,
+      outputView,
+      rightOffset,
+      parsed.audioFormat,
+      parsed.bitsPerSample,
+      right * rightGain,
+    );
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

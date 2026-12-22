@@ -223,6 +223,10 @@ import 'package:dexor/features/developer_tools/css_grid/css_grid_screen.dart';
 import 'package:dexor/features/text_data/text_reverser/text_reverser_screen.dart';
 import 'package:dexor/features/image/core/tools/image_curves.dart';
 import 'package:dexor/features/converters/paper_size/paper_size_screen.dart';
+import 'package:dexor/features/developer_tools/css_filter/css_filter_screen.dart';
+import 'package:dexor/features/security/sri_hash/sri_hash_screen.dart';
+import 'package:dexor/features/image/core/tools/image_median_filter.dart';
+import 'package:dexor/features/converters/time/time_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10182,6 +10186,106 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => applyWavPhaseInvert(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('applies static stereo balance to WAV channels', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final stereo = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16(const [1000, 2000, -3000, -4000]),
+      );
+      final dry = applyWavBalance(stereo);
+      expect(dry, orderedEquals(stereo));
+      expect(identical(dry, stereo), isFalse);
+      expect(decode16(applyWavBalance(stereo, balance: -1)), [
+        1000,
+        0,
+        -3000,
+        0,
+      ]);
+      expect(decode16(applyWavBalance(stereo, balance: 1)), [
+        0,
+        2000,
+        0,
+        -4000,
+      ]);
+      expect(decode16(applyWavBalance(stereo, balance: 0.5)), [
+        500,
+        2000,
+        -1500,
+        -4000,
+      ]);
+      expect(decode16(applyWavBalance(stereo, balance: -0.5)), [
+        1000,
+        1000,
+        -3000,
+        -2000,
+      ]);
+      expect(
+        inspectWav(applyWavBalance(stereo, balance: 0.5)).formatLabel,
+        '16-bit PCM',
+      );
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.25, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOut = applyWavBalance(floatWav, balance: 0.5);
+      expect(inspectWav(floatOut).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatOut.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(0.25, 1e-4));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(-0.25, 1e-4));
+
+      expect(() => applyWavBalance(stereo, balance: -1.1), throwsArgumentError);
+      expect(() => applyWavBalance(stereo, balance: 1.1), throwsArgumentError);
+      expect(
+        () => applyWavBalance(stereo, balance: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBalance(
+          buildWav(sampleRate: 1000, channels: 1, data: encode16(const [1000])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBalance(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBalance(
+          buildWav(channels: 2, formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavBalance(
+          buildWav(channels: 2, bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavBalance(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -22195,6 +22299,352 @@ nested.value = raw key
         () => convertPaperLength(value: 1, fromUnitId: 'mm', toUnitId: 'nope'),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('CSS Filter Generator', () {
+    test('builds CSS filter rules and skips defaults', () {
+      expect(
+        buildFilterCss(const FilterOptions()),
+        '.filtered {\n  filter: none;\n}',
+      );
+      expect(
+        buildFilterCss(
+          const FilterOptions(
+            blur: 4,
+            brightness: 120,
+            contrast: 110,
+            grayscale: 100,
+            hueRotate: -90,
+            invert: 25,
+            opacity: 50,
+            saturate: 80,
+            sepia: 20,
+          ),
+        ),
+        '.filtered {\n'
+        '  filter: blur(4px) brightness(120%) contrast(110%) '
+        'grayscale(100%) hue-rotate(-90deg) invert(25%) opacity(50%) '
+        'saturate(80%) sepia(20%);\n'
+        '}',
+      );
+      expect(
+        buildFilterCss(const FilterOptions(blur: 2.5, contrast: 150)),
+        contains('filter: blur(2.5px) contrast(150%);'),
+      );
+      expect(
+        buildFilterCss(const FilterOptions(opacity: 0, hueRotate: 360)),
+        contains('filter: hue-rotate(360deg) opacity(0%);'),
+      );
+      expect(
+        buildFilterCss(const FilterOptions(grayscale: 100, invert: 100)),
+        contains('filter: grayscale(100%) invert(100%);'),
+      );
+    });
+
+    test('validates filter option ranges', () {
+      expect(
+        () => buildFilterCss(const FilterOptions(blur: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(blur: 51)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(brightness: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(brightness: 201)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(contrast: 201)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(grayscale: 101)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(hueRotate: 361)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(hueRotate: -361)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(invert: 101)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(opacity: 101)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(saturate: 201)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(sepia: 101)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildFilterCss(const FilterOptions(blur: double.nan)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('SRI Hash Generator', () {
+    test('computes SHA-256, SHA-384, and SHA-512 integrity values', () {
+      final bytes = utf8.encode('console.log("hello");');
+      expect(
+        computeSriHash(bytes),
+        'sha256-N4H5TqgSuzNDfekEngS8OvQaDnOXFksFc3nAjDsKxIk=',
+      );
+      expect(
+        computeSriHash(bytes, algorithm: 'sha384'),
+        'sha384-ym/3cF/gAcW1/eerNQGFaOSOuU2LHI6RYvChaVur/G+PkVozZ5Zo8Uu5R2S2zm7C',
+      );
+      expect(
+        computeSriHash(bytes, algorithm: 'SHA-512'),
+        'sha512-c5g0DxEoVwcCaB+QWnJdD75P2yC4xvGgTcS1WLgjrZc1zSzhcJ/U4kP4y92KvrbcUU9c+9GM73aMcrLd/z94vQ==',
+      );
+      final all = computeAllSriHashes(bytes);
+      expect(all.keys.toList(), ['sha256', 'sha384', 'sha512']);
+      expect(all['sha256'], computeSriHash(bytes));
+      expect(
+        computeSriHash(utf8.encode('')),
+        'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=',
+      );
+      final binary = Uint8List.fromList([0, 1, 2, 255]);
+      expect(
+        computeSriHash(binary),
+        'sha256-PR9XyYSXjvmKGDeMgWbBy47eAsA+62rufi8SHf7uPlY=',
+      );
+      expect(
+        computeSriHash(binary, algorithm: 'sha384'),
+        'sha384-St3kM/Gke9aLFDYmuZUaiSF696jyGypjaIW8KhcGaPvCjzYGhF4jHYHooEItHIwq',
+      );
+      expect(
+        computeAllSriHashes(binary)['sha512'],
+        'sha512-BfoCSlnGtwBcfLD8d+HroAC44VfQS20xLtCdr6tRrc0KUvX22XCekl8+iA0aVCRQbd9jToOZMTAtA6mr6+bsYw==',
+      );
+      expect(sriAlgorithms, ['sha256', 'sha384', 'sha512']);
+      expect(sriAlgorithmLabels['sha256'], 'SHA-256');
+    });
+
+    test('rejects unknown SRI algorithms', () {
+      expect(
+        () => computeSriHash(const [], algorithm: 'md5'),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeSriHash(const [], algorithm: 'sha1'),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeSriHash(const [], algorithm: ''),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Median Filter', () {
+    test('removes isolated noise while preserving alpha', () {
+      final source = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          source.setPixelRgba(x, y, 10, 20, 30, 255);
+        }
+      }
+      source.setPixelRgba(1, 1, 250, 200, 100, 77);
+      final filtered = ImageMedianFilter.apply(source, radius: 1);
+      expect(filtered.getPixel(1, 1).r.toInt(), 10);
+      expect(filtered.getPixel(1, 1).g.toInt(), 20);
+      expect(filtered.getPixel(1, 1).b.toInt(), 30);
+      expect(filtered.getPixel(1, 1).a.toInt(), 77);
+      expect(filtered.getPixel(0, 0).r.toInt(), 10);
+      expect(filtered.getPixel(0, 0).a.toInt(), 255);
+      expect(source.getPixel(1, 1).r.toInt(), 250);
+      final wider = ImageMedianFilter.apply(source, radius: 2);
+      expect(wider.getPixel(1, 1).r.toInt(), 10);
+      expect(wider.getPixel(1, 1).a.toInt(), 77);
+      final widerCorner = ImageMedianFilter.apply(source, radius: 2);
+      expect(widerCorner.getPixel(0, 0).r.toInt(), 10);
+
+      expect(
+        () => ImageMedianFilter.apply(source, radius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMedianFilter.apply(source, radius: 4),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes median-filtered images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 50, 60, 70, 128);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageMedianFilter.applyBytes(pngBytes, radius: 1);
+      final decodedPng = img.decodePng(pngOut)!;
+      expect(decodedPng.width, 2);
+      expect(decodedPng.height, 2);
+      expect(decodedPng.getPixel(0, 0).r.toInt(), 50);
+      expect(decodedPng.getPixel(0, 0).g.toInt(), 60);
+      expect(decodedPng.getPixel(0, 0).b.toInt(), 70);
+      expect(decodedPng.getPixel(0, 0).a.toInt(), 128);
+
+      final jpgOut = ImageMedianFilter.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+
+      expect(
+        () => ImageMedianFilter.applyBytes(pngBytes, radius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMedianFilter.applyBytes(pngBytes, radius: 4),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMedianFilter.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageMedianFilter.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMedianFilter.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMedianFilter.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Time Unit Converter', () {
+    test('converts durations across time units', () {
+      expect(timeConversionUnits.length, 10);
+      expect(
+        convertTime(value: 1, fromUnitId: 'hour', toUnitId: 'min'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'hour', toUnitId: 's'),
+        closeTo(3600, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'hour', toUnitId: 'ms'),
+        closeTo(3600000, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'hour', toUnitId: 'us'),
+        closeTo(3.6e9, 1e-3),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'hour', toUnitId: 'ns'),
+        closeTo(3.6e12, 1e3),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'day', toUnitId: 'hour'),
+        closeTo(24, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'week', toUnitId: 'day'),
+        closeTo(7, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'year', toUnitId: 'month'),
+        closeTo(12, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'month', toUnitId: 'day'),
+        closeTo(30.436875, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'year', toUnitId: 's'),
+        closeTo(31556952, 1e-9),
+      );
+      expect(
+        convertTime(value: 1, fromUnitId: 'ms', toUnitId: 'us'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertTime(value: 0.5, fromUnitId: 'day', toUnitId: 'hour'),
+        closeTo(12, 1e-9),
+      );
+      expect(
+        convertTime(value: -1.5, fromUnitId: 'hour', toUnitId: 'min'),
+        closeTo(-90, 1e-9),
+      );
+      expect(
+        convertTime(value: 90, fromUnitId: 'min', toUnitId: 'hour'),
+        closeTo(1.5, 1e-9),
+      );
+      expect(
+        () =>
+            convertTime(value: double.nan, fromUnitId: 'hour', toUnitId: 'min'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTime(
+          value: double.infinity,
+          fromUnitId: 'hour',
+          toUnitId: 'min',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTime(value: 1, fromUnitId: 'nope', toUnitId: 's'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertTime(value: 1, fromUnitId: 's', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats time values', () {
+      expect(formatTimeValue(0), '0');
+      expect(formatTimeValue(-0.0), '0');
+      expect(formatTimeValue(1), '1');
+      expect(formatTimeValue(-1.5), '-1.5');
+      expect(formatTimeValue(60), '60');
+      expect(formatTimeValue(0.000001), '0.000001');
+      expect(formatTimeValue(0.001), '0.001');
+      expect(formatTimeValue(1 / 3), '0.333333');
+      expect(formatTimeValue(1e-7), '1e-7');
+      expect(formatTimeValue(1e-9), '1e-9');
+      expect(formatTimeValue(3.6e12), '3.6e+12');
+      expect(formatTimeValue(1e12), '1e+12');
+      expect(formatTimeValue(123.4567891), '123.456789');
+      expect(formatTimeValue(double.nan), '');
+      expect(formatTimeValue(double.infinity), '');
     });
   });
 }
