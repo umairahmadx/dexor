@@ -287,6 +287,11 @@ import 'package:dexor/features/text_data/number_extractor/number_extractor_scree
 import 'package:dexor/features/image/image_motion_blur/image_motion_blur_screen.dart';
 import 'package:dexor/features/audio/wav_dynamics_analyzer/wav_dynamics_analyzer_screen.dart';
 import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile/dockerfile_screen.dart';
+import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.dart';
+import 'package:dexor/features/image/image_chroma_key/image_chroma_key_screen.dart';
+import 'package:dexor/features/audio/wav_silence_finder/wav_silence_finder_screen.dart';
+import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2933,6 +2938,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SecurityTxtScreen(),
+      );
+    }
+
+    if (name == '/developer/dockerfile') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DockerfileScreen(),
+      );
+    }
+
+    if (name == '/text/similarity') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextSimilarityScreen(),
+      );
+    }
+
+    if (name == '/image/chroma-key') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageChromaKeyScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-silence-find') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSilenceFinderScreen(),
+      );
+    }
+
+    if (name == '/developer/badge') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GithubBadgeScreen(),
       );
     }
 

@@ -4272,3 +4272,80 @@ WavDynamicsStats analyzeWavDynamics(Uint8List bytes) {
     bitsPerSample: parsed.bitsPerSample,
   );
 }
+
+class WavSilenceRegion {
+  const WavSilenceRegion({
+    required this.startSeconds,
+    required this.endSeconds,
+  });
+
+  final double startSeconds;
+  final double endSeconds;
+
+  double get durationSeconds => endSeconds - startSeconds;
+}
+
+/// Finds contiguous silent regions below [thresholdDb] in WAV audio.
+List<WavSilenceRegion> findWavSilenceRegions(
+  Uint8List bytes, {
+  double thresholdDb = -50,
+  double minDurationSeconds = 0.2,
+}) {
+  if (!thresholdDb.isFinite || thresholdDb < -120 || thresholdDb > 0) {
+    throw ArgumentError('Silence threshold must be between -120 dB and 0 dB.');
+  }
+  if (!minDurationSeconds.isFinite ||
+      minDurationSeconds < 0 ||
+      minDurationSeconds > 600) {
+    throw ArgumentError('Minimum duration must be between 0 and 600 seconds.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Silence detection supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final threshold = math.pow(10, thresholdDb / 20).toDouble();
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final regions = <WavSilenceRegion>[];
+  int? regionStart;
+  void closeRegion(int endExclusive) {
+    final start = regionStart;
+    if (start == null) return;
+    final startSeconds = start / parsed.sampleRate;
+    final endSeconds = endExclusive / parsed.sampleRate;
+    if (endSeconds - startSeconds >= minDurationSeconds - 1e-9) {
+      regions.add(
+        WavSilenceRegion(startSeconds: startSeconds, endSeconds: endSeconds),
+      );
+    }
+    regionStart = null;
+  }
+
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    var peak = 0.0;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        view,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      ).abs();
+      if (sample > peak) peak = sample;
+    }
+    final silent = peak <= threshold;
+    if (silent && regionStart == null) {
+      regionStart = frame;
+    } else if (!silent && regionStart != null) {
+      closeRegion(frame);
+    }
+  }
+  if (regionStart != null) closeRegion(parsed.frameCount);
+  return regions;
+}

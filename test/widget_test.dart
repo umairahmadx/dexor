@@ -313,6 +313,11 @@ import 'package:dexor/features/text_data/number_extractor/number_extractor_scree
 import 'package:dexor/features/image/image_motion_blur/image_motion_blur_screen.dart';
 import 'package:dexor/features/audio/wav_dynamics_analyzer/wav_dynamics_analyzer_screen.dart';
 import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile/dockerfile_screen.dart';
+import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.dart';
+import 'package:dexor/features/image/image_chroma_key/image_chroma_key_screen.dart';
+import 'package:dexor/features/audio/wav_silence_finder/wav_silence_finder_screen.dart';
+import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4017,6 +4022,70 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Security.txt file'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Dockerfile, text similarity, chroma key, silence finder, and badge screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: DockerfileScreen()));
+      expect(find.text('Dockerfile Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Base image'), findsOneWidget);
+      expect(find.text('Working directory'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Dockerfile'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Dockerfile'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextSimilarityScreen()));
+      expect(find.text('Text Similarity Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('First text'), findsOneWidget);
+      expect(find.text('Second text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Similarity result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Similarity result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageChromaKeyScreen()));
+      expect(find.text('Image Chroma Key'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Chroma Key'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Chroma Key'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavSilenceFinderScreen()),
+      );
+      expect(find.text('WAV Silence Finder'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Silent regions'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Silent regions'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GithubBadgeScreen()));
+      expect(find.text('GitHub Badge Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Label'), findsOneWidget);
+      expect(find.text('Message'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Badge'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Badge'), findsOneWidget);
     },
   );
 

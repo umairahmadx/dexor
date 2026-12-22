@@ -264,6 +264,10 @@ import 'package:dexor/features/developer_tools/dockerignore/dockerignore_screen.
 import 'package:dexor/features/text_data/number_extractor/number_extractor_screen.dart';
 import 'package:dexor/features/image/core/tools/image_motion_blur.dart';
 import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile/dockerfile_screen.dart';
+import 'package:dexor/features/text_data/text_similarity/text_similarity_screen.dart';
+import 'package:dexor/features/image/core/tools/image_chroma_key.dart';
+import 'package:dexor/features/developer_tools/github_badge/github_badge_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11177,6 +11181,123 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => analyzeWavDynamics(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('finds silent regions in WAV audio', () {
+      List<int> encode16Regions(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final data = [
+        ...List<int>.filled(500, 10000),
+        ...List<int>.filled(300, 0),
+        ...List<int>.filled(400, 10000),
+        ...List<int>.filled(200, 0),
+      ];
+      final wav = buildWav(sampleRate: 1000, data: encode16Regions(data));
+      final regions = findWavSilenceRegions(
+        wav,
+        thresholdDb: -50,
+        minDurationSeconds: 0.2,
+      );
+      expect(regions.length, 2);
+      expect(regions[0].startSeconds, closeTo(0.5, 1e-6));
+      expect(regions[0].endSeconds, closeTo(0.8, 1e-6));
+      expect(regions[0].durationSeconds, closeTo(0.3, 1e-6));
+      expect(regions[1].startSeconds, closeTo(1.2, 1e-6));
+      expect(regions[1].endSeconds, closeTo(1.4, 1e-6));
+      expect(regions[1].durationSeconds, closeTo(0.2, 1e-6));
+
+      final longer = findWavSilenceRegions(
+        wav,
+        thresholdDb: -50,
+        minDurationSeconds: 0.25,
+      );
+      expect(longer.length, 1);
+      expect(longer.first.startSeconds, closeTo(0.5, 1e-6));
+
+      final leading = buildWav(
+        sampleRate: 1000,
+        data: encode16Regions([
+          ...List<int>.filled(200, 0),
+          ...List<int>.filled(300, 10000),
+          ...List<int>.filled(100, 0),
+        ]),
+      );
+      final leadingRegions = findWavSilenceRegions(
+        leading,
+        thresholdDb: -50,
+        minDurationSeconds: 0,
+      );
+      expect(leadingRegions.length, 2);
+      expect(leadingRegions[0].startSeconds, 0);
+      expect(leadingRegions[0].endSeconds, closeTo(0.2, 1e-6));
+      expect(leadingRegions[1].startSeconds, closeTo(0.5, 1e-6));
+      expect(leadingRegions[1].endSeconds, closeTo(0.6, 1e-6));
+
+      final eightBit = buildWav(
+        sampleRate: 1000,
+        bits: 8,
+        data: [
+          ...List<int>.filled(100, 128),
+          ...List<int>.filled(200, 200),
+          ...List<int>.filled(100, 128),
+        ],
+      );
+      final bitRegions = findWavSilenceRegions(
+        eightBit,
+        thresholdDb: -50,
+        minDurationSeconds: 0,
+      );
+      expect(bitRegions.length, 2);
+      expect(bitRegions[0].startSeconds, 0);
+      expect(bitRegions[0].endSeconds, closeTo(0.1, 1e-6));
+      expect(bitRegions[1].startSeconds, closeTo(0.3, 1e-6));
+      expect(bitRegions[1].endSeconds, closeTo(0.4, 1e-6));
+
+      expect(
+        () => findWavSilenceRegions(wav, thresholdDb: -121),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(wav, thresholdDb: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(wav, thresholdDb: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(wav, minDurationSeconds: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(wav, minDurationSeconds: 601),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(wav, minDurationSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => findWavSilenceRegions(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => findWavSilenceRegions(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -26932,6 +27053,400 @@ nested.value = raw key
         () => buildSecurityTxt(
           const SecurityTxtOptions(hiring: 'ftp://example.com'),
         ),
+        throwsArgumentError,
+      );
+    });
+  });
+  group('Dockerfile Generator', () {
+    test('builds Dockerfiles with exec-form CMD and optional layers', () {
+      final defaultDockerfile = buildDockerfile(const DockerfileOptions());
+      expect(defaultDockerfile.split('\n'), [
+        'FROM node:20-alpine',
+        'WORKDIR /app',
+        'COPY package*.json ./',
+        'RUN npm ci --omit=dev',
+        'COPY . .',
+        'EXPOSE 3000',
+        'USER node',
+        'CMD ["npm","start"]',
+      ]);
+
+      final custom = buildDockerfile(
+        const DockerfileOptions(
+          baseImage: 'python:3.12-slim',
+          workDirectory: '/srv/app',
+          dependencyFiles: 'requirements.txt',
+          installCommand: 'pip install -r requirements.txt',
+          exposePort: 8000,
+          startCommand: 'python -c "print(1)"',
+          user: '',
+        ),
+      );
+      expect(custom, contains('FROM python:3.12-slim'));
+      expect(custom, contains('WORKDIR /srv/app'));
+      expect(custom, contains('COPY requirements.txt ./'));
+      expect(custom, contains('RUN pip install -r requirements.txt'));
+      expect(custom, contains('EXPOSE 8000'));
+      expect(custom, isNot(contains('USER ')));
+      expect(custom, contains('CMD ["python","-c","print(1)"]'));
+
+      final minimal = buildDockerfile(
+        const DockerfileOptions(
+          dependencyFiles: '',
+          installCommand: '',
+          startCommand: '',
+          user: '',
+        ),
+      );
+      expect(
+        minimal,
+        'FROM node:20-alpine\nWORKDIR /app\nCOPY . .\nEXPOSE 3000',
+      );
+      expect(splitDockerCommand('npm start'), ['npm', 'start']);
+      expect(splitDockerCommand("python -c 'print(1 2)'"), [
+        'python',
+        '-c',
+        'print(1 2)',
+      ]);
+      expect(() => splitDockerCommand('npm "start'), throwsArgumentError);
+    });
+
+    test('validates Dockerfile options', () {
+      expect(
+        () => buildDockerfile(const DockerfileOptions(baseImage: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(baseImage: 'node image')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(workDirectory: 'app')),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildDockerfile(const DockerfileOptions(workDirectory: '/my app')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(dependencyFiles: 'a\nb')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(installCommand: 'a\nb')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(exposePort: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(exposePort: 65536)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(startCommand: 'a\nb')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(user: 'bad user')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDockerfile(const DockerfileOptions(startCommand: 'npm "')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Similarity Calculator', () {
+    test('computes Levenshtein distance and similarity options', () {
+      final result = compareTextSimilarity('kitten', 'sitting');
+      expect(result.distance, 3);
+      expect(result.maxLength, 7);
+      expect(result.similarity, closeTo(4 / 7, 1e-9));
+      expect(result.similarityLabel, '57.1%');
+      final same = compareTextSimilarity('abc', 'abc');
+      expect(same.distance, 0);
+      expect(same.similarity, 1);
+      expect(same.maxLength, 3);
+      final empty = compareTextSimilarity('', '');
+      expect(empty.distance, 0);
+      expect(empty.similarity, 1);
+      expect(empty.maxLength, 0);
+      final emptyOne = compareTextSimilarity('', 'abc');
+      expect(emptyOne.distance, 3);
+      expect(emptyOne.similarity, 0);
+      expect(emptyOne.maxLength, 3);
+      final caseSensitive = compareTextSimilarity('Hello', 'hello');
+      expect(caseSensitive.distance, 1);
+      expect(
+        compareTextSimilarity('Hello', 'hello', ignoreCase: true).distance,
+        0,
+      );
+      final untrimmed = compareTextSimilarity(' a ', 'a');
+      expect(untrimmed.distance, 2);
+      expect(untrimmed.similarity, closeTo(1 / 3, 1e-9));
+      final trimmed = compareTextSimilarity(' a ', 'a', trimWhitespace: true);
+      expect(trimmed.distance, 0);
+      expect(trimmed.similarity, 1);
+      expect(compareTextSimilarity('abc', 'xyz').similarity, 0);
+    });
+
+    test('validates text similarity input length', () {
+      final long = List<String>.filled(5001, 'a').join();
+      expect(() => compareTextSimilarity(long, 'a'), throwsArgumentError);
+      expect(() => compareTextSimilarity('a', long), throwsArgumentError);
+    });
+  });
+
+  group('Image Chroma Key', () {
+    test('removes pixels near the target color and preserves others', () {
+      final source = img.Image(width: 4, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 0, 255, 0, 255);
+      source.setPixelRgba(1, 0, 10, 240, 5, 200);
+      source.setPixelRgba(2, 0, 255, 0, 0, 128);
+      source.setPixelRgba(3, 0, 10, 20, 30, 0);
+      final exact = ImageChromaKey.apply(
+        source,
+        targetR: 0,
+        targetG: 255,
+        targetB: 0,
+        tolerance: 0,
+      );
+      expect(exact.getPixel(0, 0).a.toInt(), 0);
+      expect(exact.getPixel(0, 0).r.toInt(), 0);
+      final near = exact.getPixel(1, 0);
+      expect(near.r.toInt(), 10);
+      expect(near.g.toInt(), 240);
+      expect(near.b.toInt(), 5);
+      expect(near.a.toInt(), 200);
+      final red = exact.getPixel(2, 0);
+      expect(red.r.toInt(), 255);
+      expect(red.a.toInt(), 128);
+      final transparent = exact.getPixel(3, 0);
+      expect(transparent.r.toInt(), 10);
+      expect(transparent.a.toInt(), 0);
+
+      final lenient = ImageChromaKey.apply(
+        source,
+        targetR: 0,
+        targetG: 255,
+        targetB: 0,
+        tolerance: 0.1,
+      );
+      expect(lenient.getPixel(1, 0).a.toInt(), 0);
+      expect(lenient.getPixel(1, 0).g.toInt(), 0);
+      expect(lenient.getPixel(2, 0).r.toInt(), 255);
+      expect(lenient.getPixel(2, 0).a.toInt(), 128);
+    });
+
+    test('encodes chroma key images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        source.setPixelRgba(0, y, 0, 255, 0, 255);
+        source.setPixelRgba(1, y, 255, 0, 0, 255);
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageChromaKey.applyBytes(
+        pngBytes,
+        targetR: 0,
+        targetG: 255,
+        targetB: 0,
+        tolerance: 0,
+      );
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.getPixel(0, 0).a.toInt(), 0);
+      expect(decoded.getPixel(1, 0).r.toInt(), 255);
+      expect(decoded.getPixel(1, 0).a.toInt(), 255);
+
+      final jpgOut = ImageChromaKey.applyBytes(
+        pngBytes,
+        targetR: 0,
+        targetG: 255,
+        targetB: 0,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+
+      expect(
+        () => ImageChromaKey.apply(source, targetR: -1, targetG: 0, targetB: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            ImageChromaKey.apply(source, targetR: 0, targetG: 256, targetB: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.apply(
+          source,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          tolerance: -0.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.apply(
+          source,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          tolerance: 1.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.apply(
+          source,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          tolerance: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageChromaKey.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          outputFormat: 'bmp',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageChromaKey.applyBytes(
+          pngBytes,
+          targetR: 0,
+          targetG: 255,
+          targetB: 0,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('GitHub Badge Generator', () {
+    test('builds badge URLs, Markdown, and HTML with options', () {
+      expect(
+        buildBadgeSnippet(const BadgeOptions()),
+        '![build](https://img.shields.io/badge/build-passing-brightgreen?style=flat)',
+      );
+      expect(
+        buildBadgeSnippet(const BadgeOptions(format: 'url')),
+        'https://img.shields.io/badge/build-passing-brightgreen?style=flat',
+      );
+      const custom = BadgeOptions(
+        label: 'build status',
+        message: '95% passing',
+        color: '#2ea44f',
+        style: 'for-the-badge',
+        logo: 'github',
+        logoColor: 'white',
+        link: 'https://example.com',
+        format: 'markdown',
+      );
+      expect(
+        buildBadgeSnippet(custom),
+        '[![build status](https://img.shields.io/badge/build_status-95%25_passing-2ea44f?style=for-the-badge&logo=github&logoColor=white)](https://example.com)',
+      );
+      const html = BadgeOptions(
+        label: 'docs',
+        message: 'latest',
+        color: 'blue',
+        style: 'flat-square',
+        logo: 'gitbook',
+        logoColor: 'white',
+        link: 'https://example.com/docs',
+        format: 'html',
+      );
+      expect(
+        buildBadgeSnippet(html),
+        '<a href="https://example.com/docs"><img alt="docs" src="https://img.shields.io/badge/docs-latest-blue?style=flat-square&amp;logo=gitbook&amp;logoColor=white"></a>',
+      );
+      expect(
+        buildBadgeSnippet(const BadgeOptions(format: 'html')),
+        '<img alt="build" src="https://img.shields.io/badge/build-passing-brightgreen?style=flat">',
+      );
+    });
+
+    test('validates badge options', () {
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(label: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(message: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(label: 'bad[badge]')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(color: 'red color')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(color: '#')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(style: 'rounded')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(logo: 'bad logo')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(logoColor: 'bad color')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(link: 'ftp://example.com')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(link: 'https://a b')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(format: 'rst')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildBadgeSnippet(const BadgeOptions(label: 'a\nb')),
         throwsArgumentError,
       );
     });
