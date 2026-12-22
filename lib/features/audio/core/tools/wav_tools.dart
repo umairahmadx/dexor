@@ -4030,3 +4030,62 @@ WavSpectrumStats analyzeWavSpectrum(Uint8List bytes, {int maxFftSize = 4096}) {
     spectrum: List<double>.unmodifiable(spectrum),
   );
 }
+
+/// Adds leading and/or trailing silence to PCM or IEEE float WAV audio.
+Uint8List insertWavSilence(
+  Uint8List bytes, {
+  double leadingSeconds = 0,
+  double trailingSeconds = 0,
+}) {
+  if (!leadingSeconds.isFinite || leadingSeconds < 0 || leadingSeconds > 600) {
+    throw ArgumentError('Leading silence must be between 0 and 600 seconds.');
+  }
+  if (!trailingSeconds.isFinite ||
+      trailingSeconds < 0 ||
+      trailingSeconds > 600) {
+    throw ArgumentError('Trailing silence must be between 0 and 600 seconds.');
+  }
+  if (leadingSeconds == 0 && trailingSeconds == 0) {
+    throw ArgumentError(
+      'Enter leading or trailing silence greater than 0 seconds.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Silence insertion supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final leadingFrames = (leadingSeconds * parsed.sampleRate).round();
+  final trailingFrames = (trailingSeconds * parsed.sampleRate).round();
+  if (leadingFrames == 0 && trailingFrames == 0) {
+    throw ArgumentError('Silence duration is too short for this sample rate.');
+  }
+  final silenceFrame = Uint8List(parsed.blockAlign);
+  if (parsed.audioFormat == 1 && parsed.bitsPerSample == 8) {
+    silenceFrame.fillRange(0, silenceFrame.length, 128);
+  }
+  final builder = BytesBuilder(copy: false);
+  for (var frame = 0; frame < leadingFrames; frame++) {
+    builder.add(silenceFrame);
+  }
+  builder.add(parsed.dataBytes);
+  for (var frame = 0; frame < trailingFrames; frame++) {
+    builder.add(silenceFrame);
+  }
+  final dataBytes = builder.toBytes();
+  final padded = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: dataBytes,
+  );
+  return _buildWav(padded, dataBytes);
+}

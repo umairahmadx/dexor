@@ -298,6 +298,11 @@ import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_s
 import 'package:dexor/features/image/image_reflection/image_reflection_screen.dart';
 import 'package:dexor/features/audio/wav_spectrum_analyzer/wav_spectrum_analyzer_screen.dart';
 import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_service/systemd_service_screen.dart';
+import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler_screen.dart';
+import 'package:dexor/features/image/image_drop_shadow/image_drop_shadow_screen.dart';
+import 'package:dexor/features/audio/wav_silence_inserter/wav_silence_inserter_screen.dart';
+import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3805,6 +3810,72 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Converted duration'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Systemd service, Unicode text styler, drop shadow, WAV silence, and OpenSSL command screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SystemdServiceScreen()));
+      expect(find.text('Systemd Service Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Service name'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Systemd unit file'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Systemd unit file'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: UnicodeTextStylerScreen()),
+      );
+      expect(find.text('Unicode Text Styler'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Style'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Styled text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Styled text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageDropShadowScreen()));
+      expect(find.text('Image Drop Shadow'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Drop Shadow'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Drop Shadow'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavSilenceInserterScreen()),
+      );
+      expect(find.text('WAV Silence Inserter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Insert Silence'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Insert Silence'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OpensslCommandScreen()));
+      expect(find.text('OpenSSL Command Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Common name'), findsOneWidget);
+      expect(find.text('Key type'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('OpenSSL command'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('OpenSSL command'), findsOneWidget);
     },
   );
 

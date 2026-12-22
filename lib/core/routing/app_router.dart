@@ -272,6 +272,11 @@ import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_s
 import 'package:dexor/features/image/image_reflection/image_reflection_screen.dart';
 import 'package:dexor/features/audio/wav_spectrum_analyzer/wav_spectrum_analyzer_screen.dart';
 import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_service/systemd_service_screen.dart';
+import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler_screen.dart';
+import 'package:dexor/features/image/image_drop_shadow/image_drop_shadow_screen.dart';
+import 'package:dexor/features/audio/wav_silence_inserter/wav_silence_inserter_screen.dart';
+import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2813,6 +2818,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const IsoDurationScreen(),
+      );
+    }
+
+    if (name == '/developer/systemd-service') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SystemdServiceScreen(),
+      );
+    }
+
+    if (name == '/text/unicode-styler') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnicodeTextStylerScreen(),
+      );
+    }
+
+    if (name == '/image/drop-shadow') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageDropShadowScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-silence-insert') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSilenceInserterScreen(),
+      );
+    }
+
+    if (name == '/security/openssl-command') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OpensslCommandScreen(),
       );
     }
 

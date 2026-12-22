@@ -252,6 +252,10 @@ import 'package:dexor/features/developer_tools/gitattributes/gitattributes_scree
 import 'package:dexor/features/text_data/text_line_numberer/text_line_numberer_screen.dart';
 import 'package:dexor/features/image/core/tools/image_reflection.dart';
 import 'package:dexor/features/converters/iso_duration/iso_duration_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_service/systemd_service_screen.dart';
+import 'package:dexor/features/text_data/unicode_text_styler/unicode_text_styler_screen.dart';
+import 'package:dexor/features/image/core/tools/image_drop_shadow.dart';
+import 'package:dexor/features/security/openssl_command/openssl_command_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10862,6 +10866,109 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => analyzeWavSpectrum(wav, maxFftSize: 1000),
         throwsArgumentError,
+      );
+    });
+    test('inserts leading and trailing silence into WAV files', () {
+      List<int> encode16Silence(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final input = buildWav(
+        sampleRate: 1000,
+        data: encode16Silence(const [1000, 2000, 3000, 4000]),
+      );
+      final padded = insertWavSilence(
+        input,
+        leadingSeconds: 0.01,
+        trailingSeconds: 0.02,
+      );
+      final info = inspectWav(padded);
+      expect(info.sampleRate, 1000);
+      expect(info.bitsPerSample, 16);
+      expect(info.channels, 1);
+      expect(info.frameCount, 34);
+      expect(info.dataSizeBytes, 68);
+      expect(padded.sublist(44, 64).every((byte) => byte == 0), isTrue);
+      final view = ByteData.sublistView(padded);
+      expect(view.getInt16(64, Endian.little), 1000);
+      expect(view.getInt16(70, Endian.little), 4000);
+      expect(padded.sublist(72).every((byte) => byte == 0), isTrue);
+      final trimmed = trimWavSilence(padded, thresholdDb: -80);
+      expect(inspectWav(trimmed).frameCount, 4);
+
+      final input8 = buildWav(sampleRate: 1000, bits: 8, data: const [10, 20]);
+      final padded8 = insertWavSilence(input8, leadingSeconds: 0.002);
+      final info8 = inspectWav(padded8);
+      expect(info8.frameCount, 4);
+      expect(padded8.sublist(44, 46), orderedEquals([128, 128]));
+      expect(padded8[46], 10);
+      expect(padded8[47], 20);
+
+      final floatData = ByteData(2 * 4);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.5, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final paddedFloat = insertWavSilence(floatWav, trailingSeconds: 0.001);
+      final floatInfo = inspectWav(paddedFloat);
+      expect(floatInfo.audioFormat, 3);
+      expect(floatInfo.frameCount, 3);
+      expect(paddedFloat.sublist(52).every((byte) => byte == 0), isTrue);
+
+      final stereo = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16Silence(const [1000, 2000, 3000, 4000]),
+      );
+      final paddedStereo = insertWavSilence(stereo, trailingSeconds: 0.002);
+      final stereoInfo = inspectWav(paddedStereo);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 4);
+      expect(stereoInfo.dataSizeBytes, 16);
+
+      expect(
+        () => insertWavSilence(input, leadingSeconds: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => insertWavSilence(input, trailingSeconds: 601),
+        throwsArgumentError,
+      );
+      expect(
+        () => insertWavSilence(input, leadingSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => insertWavSilence(input), throwsArgumentError);
+      expect(
+        () => insertWavSilence(input, leadingSeconds: 0.0001),
+        throwsArgumentError,
+      );
+      expect(
+        () => insertWavSilence(buildWav(data: const []), leadingSeconds: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => insertWavSilence(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          leadingSeconds: 1,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => insertWavSilence(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+          leadingSeconds: 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            insertWavSilence(Uint8List.fromList([1, 2, 3]), leadingSeconds: 1),
+        throwsFormatException,
       );
     });
   });
@@ -25427,6 +25534,415 @@ nested.value = raw key
       );
       expect(
         () => formatIsoDuration(const IsoDuration(days: 1000001)),
+        throwsArgumentError,
+      );
+    });
+  });
+  group('Systemd Service Generator', () {
+    test('builds systemd unit files with service and install sections', () {
+      const options = SystemdServiceOptions(
+        serviceName: 'myapp',
+        description: 'My App',
+        execStart: '/opt/myapp/bin/server --port 8080',
+        workingDirectory: '/opt/myapp',
+        user: 'app',
+        group: 'app',
+        environment: ['PORT=8080', 'GREETING=Hello world'],
+        restart: 'on-failure',
+        afterNetwork: true,
+        enableOnBoot: true,
+      );
+      final unit = buildSystemdServiceUnit(options);
+      expect(unit, contains('# myapp.service'));
+      expect(unit, contains('[Unit]'));
+      expect(unit, contains('Description=My App'));
+      expect(unit, contains('After=network.target'));
+      expect(unit, contains('[Service]'));
+      expect(unit, contains('Type=simple'));
+      expect(unit, contains('ExecStart=/opt/myapp/bin/server --port 8080'));
+      expect(unit, contains('WorkingDirectory=/opt/myapp'));
+      expect(unit, contains('User=app'));
+      expect(unit, contains('Group=app'));
+      expect(unit, contains('Environment="PORT=8080"'));
+      expect(unit, contains('Environment="GREETING=Hello world"'));
+      expect(unit, contains('Restart=on-failure'));
+      expect(unit, contains('RestartSec=5'));
+      expect(unit, contains('[Install]'));
+      expect(unit, contains('WantedBy=multi-user.target'));
+
+      final minimal = buildSystemdServiceUnit(
+        const SystemdServiceOptions(
+          serviceName: 'worker.service',
+          description: 'Worker',
+          execStart: '/usr/bin/worker',
+          environment: ['URL=https://example.com/100%'],
+          restart: 'no',
+          afterNetwork: false,
+          enableOnBoot: false,
+        ),
+      );
+      expect(minimal, contains('# worker.service'));
+      expect(minimal, contains('Environment="URL=https://example.com/100%%"'));
+      expect(minimal, contains('Restart=no'));
+      expect(minimal, isNot(contains('RestartSec=')));
+      expect(minimal, isNot(contains('After=')));
+      expect(minimal, isNot(contains('WorkingDirectory=')));
+      expect(minimal, isNot(contains('[Install]')));
+    });
+
+    test('validates systemd unit options', () {
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(
+            serviceName: 'bad name',
+            description: 'x',
+            execStart: '/bin/x',
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(description: ' ', execStart: '/bin/x'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildSystemdServiceUnit(const SystemdServiceOptions(execStart: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(execStart: '/bin/x\n/bin/y'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(restart: 'sometimes'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(environment: ['NOEQUALS']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(environment: ['1BAD=x']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(environment: ['A=x\nB=y']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(user: 'bad user'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdServiceUnit(
+          const SystemdServiceOptions(group: 'bad group'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Unicode Text Styler', () {
+    test('maps letters and digits into Unicode styled variants', () {
+      expect(
+        stylifyText('Abz09', style: 'bold'),
+        '\u{1D400}\u{1D41B}\u{1D433}\u{1D7CE}\u{1D7D7}',
+      );
+      expect(stylifyText('Ah', style: 'italic'), '\u{1D434}\u210E');
+      expect(stylifyText('A', style: 'boldItalic'), '\u{1D468}');
+      expect(stylifyText('A1', style: 'monospace'), '\u{1D670}\u{1D7F7}');
+      expect(stylifyText('Be', style: 'script'), '\u212C\u212F');
+      expect(stylifyText('A', style: 'boldScript'), '\u{1D4D0}');
+      expect(stylifyText('CZ', style: 'fraktur'), '\u212D\u2128');
+      expect(stylifyText('C0', style: 'doubleStruck'), '\u2102\u{1D7D8}');
+      expect(stylifyText('A01', style: 'circled'), '\u24B6\u24EA\u2460');
+      expect(stylifyText('A1', style: 'fullwidth'), '\uFF21\uFF11');
+      expect(stylifyText('Abx', style: 'smallCaps'), '\u1D00\u0299x');
+      expect(
+        stylifyText('é! 123', style: 'bold'),
+        'é! \u{1D7CF}\u{1D7D0}\u{1D7D1}',
+      );
+      expect(stylifyText('', style: 'bold'), '');
+    });
+
+    test('validates unicode text styles', () {
+      expect(() => stylifyText('x', style: 'sparkle'), throwsArgumentError);
+    });
+  });
+
+  group('Image Drop Shadow', () {
+    test('adds an offset drop shadow and blurs its alpha edge', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 200, 50, 25, 255);
+        }
+      }
+      final shadow = ImageDropShadow.apply(
+        source,
+        offsetX: 2,
+        offsetY: 2,
+        blurRadius: 0,
+        opacity: 0.5,
+        padding: 0,
+      );
+      expect(shadow.width, 6);
+      expect(shadow.height, 6);
+      expect(shadow.getPixel(0, 0).a.toInt(), 0);
+      expect(shadow.getPixel(2, 2).r.toInt(), 200);
+      expect(shadow.getPixel(3, 3).a.toInt(), 255);
+      final shadowPixel = shadow.getPixel(4, 4);
+      expect(shadowPixel.a.toInt(), 128);
+      expect(shadowPixel.r.toInt(), 0);
+      expect(shadowPixel.g.toInt(), 0);
+      expect(shadowPixel.b.toInt(), 0);
+      expect(shadow.getPixel(5, 5).a.toInt(), 128);
+
+      final blurred = ImageDropShadow.apply(
+        source,
+        offsetX: 0,
+        offsetY: 0,
+        blurRadius: 1,
+        opacity: 1,
+        padding: 0,
+      );
+      expect(blurred.width, 4);
+      expect(blurred.height, 4);
+      final edgeAlpha = blurred.getPixel(0, 1).a.toInt();
+      expect(edgeAlpha, greaterThan(0));
+      expect(edgeAlpha, lessThan(255));
+
+      final transparent = img.Image(width: 2, height: 2, numChannels: 4);
+      transparent.setPixelRgba(0, 0, 100, 100, 100, 0);
+      final transparentOut = ImageDropShadow.apply(
+        transparent,
+        offsetX: 0,
+        offsetY: 0,
+        blurRadius: 0,
+        opacity: 1,
+        padding: 0,
+      );
+      expect(transparentOut.getPixel(0, 0).a.toInt(), 0);
+    });
+
+    test('encodes shadowed images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 200, 100, 50, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageDropShadow.applyBytes(pngBytes);
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 50);
+      expect(decoded.height, 50);
+      expect(decoded.getPixel(0, 0).a.toInt(), 0);
+      expect(decoded.getPixel(24, 24).a.toInt(), 255);
+
+      final jpgOut = ImageDropShadow.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 50);
+      expect(decodedJpg.height, 50);
+
+      expect(
+        () => ImageDropShadow.apply(source, offsetX: 201),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, offsetY: -201),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, blurRadius: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, blurRadius: 51),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, opacity: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, opacity: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, opacity: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, padding: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.apply(source, padding: 201),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageDropShadow.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageDropShadow.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('OpenSSL Command Generator', () {
+    test('builds RSA and ECDSA self-signed certificate commands', () {
+      const rsa = OpensslCommandOptions(
+        commonName: 'example.com',
+        sanEntries: ['example.com', 'www.example.com', '127.0.0.1', '::1'],
+        days: 365,
+        keyType: 'rsa2048',
+        keyFile: 'server.key',
+        certFile: 'server.crt',
+      );
+      final rsaCommand = buildOpensslCommand(rsa);
+      expect(
+        rsaCommand,
+        startsWith('openssl req -x509 -newkey rsa:2048 -sha256 -nodes'),
+      );
+      expect(rsaCommand, contains('-days 365'));
+      expect(rsaCommand, contains('-keyout server.key -out server.crt'));
+      expect(rsaCommand, contains('-subj "/CN=example.com"'));
+      expect(
+        rsaCommand,
+        contains(
+          '-addext "subjectAltName=DNS:example.com,DNS:www.example.com,IP:127.0.0.1,IP:::1"',
+        ),
+      );
+
+      const ec = OpensslCommandOptions(
+        commonName: 'localhost',
+        days: 30,
+        keyType: 'ec256',
+        keyFile: 'local key.pem',
+        certFile: 'local cert.pem',
+      );
+      final ecCommand = buildOpensslCommand(ec);
+      expect(
+        ecCommand,
+        contains('-newkey ec -pkeyopt ec_paramgen_curve:prime256v1'),
+      );
+      expect(
+        ecCommand,
+        contains("-keyout 'local key.pem' -out 'local cert.pem'"),
+      );
+      expect(ecCommand, contains('-addext "subjectAltName=DNS:localhost"'));
+
+      const noSan = OpensslCommandOptions(
+        commonName: 'internal',
+        includeSan: false,
+      );
+      final noSanCommand = buildOpensslCommand(noSan);
+      expect(noSanCommand, isNot(contains('-addext')));
+
+      const deduped = OpensslCommandOptions(
+        commonName: 'example.com',
+        sanEntries: ['example.com', 'EXAMPLE.com', 'www.example.com'],
+        keyType: 'rsa4096',
+      );
+      final dedupedCommand = buildOpensslCommand(deduped);
+      expect(dedupedCommand, contains('-newkey rsa:4096'));
+      expect(
+        dedupedCommand,
+        contains(
+          '-addext "subjectAltName=DNS:example.com,DNS:www.example.com"',
+        ),
+      );
+    });
+
+    test('validates OpenSSL command options', () {
+      expect(
+        () => buildOpensslCommand(const OpensslCommandOptions(commonName: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(
+          const OpensslCommandOptions(commonName: 'bad host'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(const OpensslCommandOptions(days: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(const OpensslCommandOptions(days: 3651)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(const OpensslCommandOptions(keyType: 'dsa')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(
+          const OpensslCommandOptions(sanEntries: ['bad host']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(
+          const OpensslCommandOptions(sanEntries: ['999.1.1.1']),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(
+          OpensslCommandOptions(
+            sanEntries: [for (var i = 0; i < 33; i++) 'host$i.example.com'],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(const OpensslCommandOptions(keyFile: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOpensslCommand(
+          const OpensslCommandOptions(certFile: 'server\n.crt'),
+        ),
         throwsArgumentError,
       );
     });
