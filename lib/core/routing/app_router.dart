@@ -232,6 +232,11 @@ import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.da
 import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
 import 'package:dexor/features/audio/wav_ping_pong_delay/wav_ping_pong_delay_screen.dart';
 import 'package:dexor/features/converters/temperature/temperature_screen.dart';
+import 'package:dexor/features/developer_tools/css_grid/css_grid_screen.dart';
+import 'package:dexor/features/text_data/text_reverser/text_reverser_screen.dart';
+import 'package:dexor/features/image/image_curves/image_curves_screen.dart';
+import 'package:dexor/features/audio/wav_phase_inverter/wav_phase_inverter_screen.dart';
+import 'package:dexor/features/converters/paper_size/paper_size_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2493,6 +2498,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TemperatureScreen(),
+      );
+    }
+
+    if (name == '/developer/css-grid') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssGridScreen(),
+      );
+    }
+
+    if (name == '/text/reverser') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextReverserScreen(),
+      );
+    }
+
+    if (name == '/image/curves') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageCurvesScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-phase-inverter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavPhaseInverterScreen(),
+      );
+    }
+
+    if (name == '/converters/paper-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PaperSizeScreen(),
       );
     }
 

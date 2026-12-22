@@ -219,6 +219,10 @@ import 'package:dexor/features/text_data/csv_transpose/csv_transpose_screen.dart
 import 'package:dexor/features/image/core/tools/image_threshold.dart';
 import 'package:dexor/features/security/hmac/hmac_screen.dart';
 import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
+import 'package:dexor/features/developer_tools/css_grid/css_grid_screen.dart';
+import 'package:dexor/features/text_data/text_reverser/text_reverser_screen.dart';
+import 'package:dexor/features/image/core/tools/image_curves.dart';
+import 'package:dexor/features/converters/paper_size/paper_size_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10083,6 +10087,102 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => applyWavPingPongDelay(stereoWav, mix: double.nan),
         throwsArgumentError,
+      );
+    });
+    test('inverts mono and stereo WAV channel polarity', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      final stereo = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        data: encode16(const [1000, -2000, 3000, -4000]),
+      );
+      final leftOnly = applyWavPhaseInvert(
+        stereo,
+        invertLeft: true,
+        invertRight: false,
+      );
+      expect(decode16(leftOnly), [-1000, -2000, -3000, -4000]);
+      final rightOnly = applyWavPhaseInvert(
+        stereo,
+        invertLeft: false,
+        invertRight: true,
+      );
+      expect(decode16(rightOnly), [1000, 2000, 3000, 4000]);
+      final both = applyWavPhaseInvert(stereo);
+      expect(decode16(both), [-1000, 2000, -3000, 4000]);
+      expect(inspectWav(both).formatLabel, '16-bit PCM');
+
+      final mono = buildWav(
+        sampleRate: 1000,
+        channels: 1,
+        data: encode16(const [1500, -2500]),
+      );
+      expect(decode16(applyWavPhaseInvert(mono)), [-1500, 2500]);
+      expect(
+        decode16(
+          applyWavPhaseInvert(mono, invertLeft: false, invertRight: true),
+        ),
+        [-1500, 2500],
+      );
+
+      final floatData = ByteData(8);
+      floatData.setFloat32(0, 0.5, Endian.little);
+      floatData.setFloat32(4, -0.25, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 1000,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOut = applyWavPhaseInvert(floatWav);
+      expect(inspectWav(floatOut).formatName, 'IEEE Float');
+      final floatView = ByteData.sublistView(
+        Uint8List.fromList(floatOut.sublist(44)),
+      );
+      expect(floatView.getFloat32(0, Endian.little), closeTo(-0.5, 1e-4));
+      expect(floatView.getFloat32(4, Endian.little), closeTo(0.25, 1e-4));
+
+      expect(
+        () =>
+            applyWavPhaseInvert(stereo, invertLeft: false, invertRight: false),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaseInvert(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaseInvert(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavPhaseInvert(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaseInvert(
+          buildWav(channels: 3, data: encode16(const [1, 2, 3, 4, 5, 6])),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavPhaseInvert(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });
@@ -21699,6 +21799,402 @@ nested.value = raw key
       expect(formatTemperature(1e12), '1e+12');
       expect(formatTemperature(double.nan), '');
       expect(formatTemperature(double.infinity), '');
+    });
+  });
+
+  group('CSS Grid Generator', () {
+    test('builds grid CSS from options', () {
+      final defaultCss = buildGridCss(const GridOptions());
+      expect(
+        defaultCss,
+        '.grid-container {\n'
+        '  display: grid;\n'
+        '  grid-template-columns: repeat(3, 1fr);\n'
+        '  justify-items: stretch;\n'
+        '  align-items: stretch;\n'
+        '  grid-auto-flow: row;\n'
+        '  gap: 16px;\n'
+        '}',
+      );
+      final custom = buildGridCss(
+        const GridOptions(
+          columns: 4,
+          justifyItems: 'center',
+          alignItems: 'start',
+          autoFlow: 'column dense',
+          gap: 0,
+        ),
+      );
+      expect(custom, contains('grid-template-columns: repeat(4, 1fr);'));
+      expect(custom, contains('justify-items: center;'));
+      expect(custom, contains('align-items: start;'));
+      expect(custom, contains('grid-auto-flow: column dense;'));
+      expect(custom, contains('gap: 0px;'));
+      final fractional = buildGridCss(
+        const GridOptions(columns: 12, autoFlow: 'row dense', gap: 12.5),
+      );
+      expect(fractional, contains('repeat(12, 1fr)'));
+      expect(fractional, contains('gap: 12.5px;'));
+    });
+
+    test('validates grid options', () {
+      expect(
+        () => buildGridCss(const GridOptions(columns: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(columns: 13)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(justifyItems: 'nope')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(alignItems: 'nope')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(autoFlow: 'diagonal')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(gap: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGridCss(const GridOptions(gap: double.infinity)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Reverser', () {
+    test('reverses characters, words, and lines', () {
+      expect(reverseTextCharacters(''), '');
+      expect(reverseTextCharacters('abc'), 'cba');
+      expect(reverseTextCharacters('a😀b'), 'b😀a');
+      expect(reverseTextCharacters('ab\ncd'), 'dc\nba');
+
+      expect(reverseTextWords(''), '');
+      expect(reverseTextWords('one two three'), 'three two one');
+      expect(reverseTextWords('  one  two '), '  two  one ');
+      expect(reverseTextWords('single'), 'single');
+      expect(reverseTextWords('   '), '   ');
+      expect(reverseTextWords('one\ntwo\tthree'), 'three\ntwo\tone');
+
+      expect(reverseTextLines(''), '');
+      expect(reverseTextLines('a\nb\nc'), 'c\nb\na');
+      expect(reverseTextLines('a\r\nb\rc'), 'c\nb\na');
+      expect(reverseTextLines('single'), 'single');
+    });
+
+    test('preserves surrounding whitespace and Unicode words', () {
+      expect(reverseTextWords('\n  alpha   beta  \n'), '\n  beta   alpha  \n');
+      expect(reverseTextCharacters('Dexor 😀'), '😀 roxeD');
+      expect(reverseTextLines('first\n\nlast'), 'last\n\nfirst');
+    });
+  });
+
+  group('Image Curves', () {
+    test('builds LUTs and parses control points', () {
+      final linear = buildCurveLut(const [
+        CurvePoint(0, 0),
+        CurvePoint(255, 255),
+      ]);
+      expect(linear.length, 256);
+      for (var value = 0; value <= 255; value++) {
+        expect(linear[value], value);
+      }
+      final bright = buildCurveLut(const [
+        CurvePoint(0, 0),
+        CurvePoint(128, 160),
+        CurvePoint(255, 255),
+      ]);
+      expect(bright[0], 0);
+      expect(bright[64], 80);
+      expect(bright[128], 160);
+      expect(bright[192], 208);
+      expect(bright[255], 255);
+      final invert = buildCurveLut(const [
+        CurvePoint(0, 255),
+        CurvePoint(255, 0),
+      ]);
+      expect(invert[0], 255);
+      expect(invert[128], 127);
+      expect(invert[255], 0);
+      final clippedStart = buildCurveLut(const [
+        CurvePoint(64, 20),
+        CurvePoint(192, 220),
+      ]);
+      expect(clippedStart[0], 20);
+      expect(clippedStart[64], 20);
+      expect(clippedStart[128], 120);
+      expect(clippedStart[192], 220);
+      expect(clippedStart[255], 220);
+
+      final parsed = parseCurvePoints('0,0; 128,160; 255,255');
+      expect(parsed.length, 3);
+      expect(parsed[1].input, 128);
+      expect(parsed[1].output, 160);
+      expect(parseCurvePoints('0:0\n128 148\n255:223').length, 3);
+      expect(formatCurvePoints(parsed), '0,0; 128,160; 255,255');
+      expect(
+        formatCurvePoints(const [CurvePoint(0, 0), CurvePoint(255, 255)]),
+        '0,0; 255,255',
+      );
+
+      expect(() => parseCurvePoints(''), throwsFormatException);
+      expect(() => parseCurvePoints('0,0'), throwsFormatException);
+      expect(() => parseCurvePoints('0,0; 0,255'), throwsFormatException);
+      expect(() => parseCurvePoints('300,0; 255,255'), throwsFormatException);
+      expect(() => parseCurvePoints('0,-1; 255,255'), throwsFormatException);
+      expect(() => parseCurvePoints('a,b; 255,255'), throwsFormatException);
+      expect(() => parseCurvePoints('1,2,3; 255,255'), throwsFormatException);
+      expect(
+        () => buildCurveLut(const [CurvePoint(0, 0)]),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCurveLut(const [CurvePoint(0, 0), CurvePoint(256, 255)]),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCurveLut(const [CurvePoint(0, 0), CurvePoint(128, 256)]),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildCurveLut(const [CurvePoint(128, 0), CurvePoint(128, 255)]),
+        throwsArgumentError,
+      );
+    });
+
+    test('applies curves to RGB or single channels and encodes images', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 64, 128, 192, 77);
+      source.setPixelRgba(1, 0, 0, 255, 10, 200);
+      final brightPoints = const [
+        CurvePoint(0, 0),
+        CurvePoint(128, 160),
+        CurvePoint(255, 255),
+      ];
+      final rgb = ImageCurves.apply(source, points: brightPoints);
+      expect(rgb.getPixel(0, 0).r.toInt(), 80);
+      expect(rgb.getPixel(0, 0).g.toInt(), 160);
+      expect(rgb.getPixel(0, 0).b.toInt(), 208);
+      expect(rgb.getPixel(0, 0).a.toInt(), 77);
+      expect(rgb.getPixel(1, 0).r.toInt(), 0);
+      expect(rgb.getPixel(1, 0).g.toInt(), 255);
+      expect(rgb.getPixel(1, 0).b.toInt(), 13);
+      expect(rgb.getPixel(1, 0).a.toInt(), 200);
+      expect(source.getPixel(0, 0).r.toInt(), 64);
+
+      final invertPoints = const [CurvePoint(0, 255), CurvePoint(255, 0)];
+      final redOnly = ImageCurves.apply(
+        source,
+        points: invertPoints,
+        channel: 'red',
+      );
+      expect(redOnly.getPixel(0, 0).r.toInt(), 191);
+      expect(redOnly.getPixel(0, 0).g.toInt(), 128);
+      expect(redOnly.getPixel(0, 0).b.toInt(), 192);
+      expect(redOnly.getPixel(0, 0).a.toInt(), 77);
+      expect(redOnly.getPixel(1, 0).r.toInt(), 255);
+      expect(redOnly.getPixel(1, 0).b.toInt(), 10);
+
+      final greenOnly = ImageCurves.apply(
+        source,
+        points: brightPoints,
+        channel: 'green',
+      );
+      expect(greenOnly.getPixel(0, 0).r.toInt(), 64);
+      expect(greenOnly.getPixel(0, 0).g.toInt(), 160);
+      expect(greenOnly.getPixel(0, 0).b.toInt(), 192);
+      final blueOnly = ImageCurves.apply(
+        source,
+        points: brightPoints,
+        channel: 'blue',
+      );
+      expect(blueOnly.getPixel(0, 0).r.toInt(), 64);
+      expect(blueOnly.getPixel(0, 0).g.toInt(), 128);
+      expect(blueOnly.getPixel(0, 0).b.toInt(), 208);
+      expect(
+        () => ImageCurves.apply(source, points: brightPoints, channel: 'nope'),
+        throwsArgumentError,
+      );
+
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageCurves.applyBytes(pngBytes, points: brightPoints);
+      final decodedPng = img.decodePng(pngOut)!;
+      expect(decodedPng.getPixel(0, 0).r.toInt(), 80);
+      expect(decodedPng.getPixel(0, 0).g.toInt(), 160);
+      expect(decodedPng.getPixel(0, 0).b.toInt(), 208);
+      expect(decodedPng.getPixel(0, 0).a.toInt(), 77);
+
+      final jpgOut = ImageCurves.applyBytes(
+        pngBytes,
+        points: const [CurvePoint(0, 0), CurvePoint(255, 255)],
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 1);
+
+      expect(
+        () => ImageCurves.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          points: const [CurvePoint(0, 0), CurvePoint(255, 255)],
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageCurves.applyBytes(
+          pngBytes,
+          points: const [CurvePoint(0, 0), CurvePoint(255, 255)],
+          outputFormat: 'bmp',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCurves.applyBytes(
+          pngBytes,
+          points: const [CurvePoint(0, 0), CurvePoint(255, 255)],
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCurves.applyBytes(
+          pngBytes,
+          points: const [CurvePoint(0, 0), CurvePoint(255, 255)],
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Paper Size Converter', () {
+    test('looks up paper sizes and converts dimensions', () {
+      expect(paperSizeCatalog.length, 40);
+      final a4 = paperSizeById('a4');
+      expect(a4.name, 'A4');
+      expect(a4.widthMm, 210);
+      expect(a4.heightMm, 297);
+      expect(a4.label, 'A4 (210 × 297 mm)');
+      final portrait = paperDimensionsMm('a4');
+      expect(portrait.width, 210);
+      expect(portrait.height, 297);
+      final landscape = paperDimensionsMm('a4', orientation: 'landscape');
+      expect(landscape.width, 297);
+      expect(landscape.height, 210);
+      expect(paperDimensionsMm('a0').width, 841);
+      expect(paperDimensionsMm('a0').height, 1189);
+      expect(paperDimensionsMm('letter').width, closeTo(215.9, 1e-9));
+      expect(paperDimensionsMm('letter').height, closeTo(279.4, 1e-9));
+      expect(paperDimensionsMm('ledger').width, closeTo(431.8, 1e-9));
+      expect(paperDimensionsMm('executive').width, closeTo(184.15, 1e-9));
+      expect(paperAreaMm2('a4'), 62370);
+
+      expect(
+        paperDimensionsInUnit('a4', unitId: 'cm').width,
+        closeTo(21, 1e-9),
+      );
+      expect(
+        paperDimensionsInUnit('a4', unitId: 'in').height,
+        closeTo(297 / 25.4, 1e-9),
+      );
+      expect(
+        paperDimensionsInUnit('a4', unitId: 'pt').width,
+        closeTo(210 * 72 / 25.4, 1e-9),
+      );
+      final px300 = paperDimensionsInUnit('a4', unitId: 'px', dpi: 300);
+      expect(px300.width.round(), 2480);
+      expect(px300.height.round(), 3508);
+      final px150Landscape = paperDimensionsInUnit(
+        'a4',
+        orientation: 'landscape',
+        unitId: 'px',
+        dpi: 150,
+      );
+      expect(px150Landscape.width.round(), 1754);
+      expect(px150Landscape.height.round(), 1240);
+
+      expect(
+        convertPaperLength(value: 1, fromUnitId: 'in', toUnitId: 'pt'),
+        closeTo(72, 1e-9),
+      );
+      expect(
+        convertPaperLength(value: 25.4, fromUnitId: 'mm', toUnitId: 'in'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertPaperLength(
+          value: 300,
+          fromUnitId: 'px',
+          toUnitId: 'in',
+          dpi: 300,
+        ),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertPaperLength(value: 1, fromUnitId: 'cm', toUnitId: 'mm'),
+        closeTo(10, 1e-9),
+      );
+
+      expect(() => paperSizeById('nope'), throwsArgumentError);
+      expect(
+        () => paperDimensionsMm('a4', orientation: 'sideways'),
+        throwsArgumentError,
+      );
+      expect(
+        () => paperDimensionsInUnit('a4', unitId: 'nope'),
+        throwsArgumentError,
+      );
+      expect(
+        () => paperDimensionsInUnit('a4', unitId: 'px', dpi: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => paperDimensionsInUnit('a4', unitId: 'px', dpi: 2401),
+        throwsArgumentError,
+      );
+      expect(
+        () => paperDimensionsInUnit('a4', unitId: 'px', dpi: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertPaperLength(
+          value: double.infinity,
+          fromUnitId: 'mm',
+          toUnitId: 'cm',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats paper values and validates units', () {
+      expect(formatPaperValue(0), '0');
+      expect(formatPaperValue(-0.0), '0');
+      expect(formatPaperValue(210), '210');
+      expect(formatPaperValue(215.9), '215.9');
+      expect(formatPaperValue(8.267716), '8.27');
+      expect(formatPaperValue(210, decimals: 0), '210');
+      expect(formatPaperValue(1, decimals: 0), '1');
+      expect(formatPaperValue(0.004), '0');
+      expect(formatPaperValue(double.nan), '');
+      expect(formatPaperValue(double.infinity), '');
+      expect(() => paperLengthToMm(1, 'nope'), throwsArgumentError);
+      expect(() => paperLengthToMm(1, 'px', dpi: 0), throwsArgumentError);
+      expect(() => paperMmToUnit(1, 'nope'), throwsArgumentError);
+      expect(() => paperMmToUnit(1, 'px', dpi: 0), throwsArgumentError);
+      expect(
+        () => convertPaperLength(value: 1, fromUnitId: 'mm', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
     });
   });
 }

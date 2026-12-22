@@ -3339,3 +3339,65 @@ Uint8List applyWavPingPongDelay(
   );
   return _buildWav(processedWav, output);
 }
+
+/// Inverts the polarity of the left and/or right channels of mono or stereo WAV audio.
+Uint8List applyWavPhaseInvert(
+  Uint8List bytes, {
+  bool invertLeft = true,
+  bool invertRight = true,
+}) {
+  if (!invertLeft && !invertRight) {
+    throw ArgumentError('Select at least one channel to invert.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Phase inversion supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.channels > 2) {
+    throw ArgumentError('Phase inverter supports mono or stereo WAV files.');
+  }
+  final mono = parsed.channels == 1;
+  final flipLeft = mono ? (invertLeft || invertRight) : invertLeft;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.frameCount * parsed.blockAlign);
+  final outputView = ByteData.sublistView(output);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final input = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final flip = channel == 0 ? flipLeft : invertRight;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        flip ? -input : input,
+      );
+    }
+  }
+  final processedWav = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(processedWav, output);
+}

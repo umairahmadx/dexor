@@ -253,6 +253,11 @@ import 'package:dexor/features/image/image_threshold/image_threshold_screen.dart
 import 'package:dexor/features/audio/wav_compressor/wav_compressor_screen.dart';
 import 'package:dexor/features/security/hmac/hmac_screen.dart';
 import 'package:dexor/features/developer_tools/json_patch/json_patch_screen.dart';
+import 'package:dexor/features/developer_tools/css_grid/css_grid_screen.dart';
+import 'package:dexor/features/text_data/text_reverser/text_reverser_screen.dart';
+import 'package:dexor/features/image/image_curves/image_curves_screen.dart';
+import 'package:dexor/features/audio/wav_phase_inverter/wav_phase_inverter_screen.dart';
+import 'package:dexor/features/converters/paper_size/paper_size_screen.dart';
 import 'package:dexor/features/developer_tools/ascii_table/ascii_table_screen.dart';
 import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.dart';
 import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
@@ -3231,6 +3236,76 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Equivalent temperature'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CSS grid, text reverser, image curves, WAV phase inverter, and paper size screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CssGridScreen()));
+      expect(find.text('CSS Grid Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Columns'), findsOneWidget);
+      expect(find.text('Auto flow'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Grid CSS'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Grid CSS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextReverserScreen()));
+      expect(find.text('Text Reverser'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Reversed text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Reversed text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageCurvesScreen()));
+      expect(find.text('Image Curves'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Preset'), findsOneWidget);
+      expect(find.text('Control points'), findsOneWidget);
+      expect(find.text('Channel'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Curves'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Curves'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavPhaseInverterScreen()),
+      );
+      expect(find.text('WAV Phase Inverter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Invert left channel'), findsOneWidget);
+      expect(find.text('Invert right channel'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Phase Inverter'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Phase Inverter'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PaperSizeScreen()));
+      expect(find.text('Paper Size Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Paper size'), findsOneWidget);
+      expect(find.text('Orientation'), findsOneWidget);
+      expect(find.text('DPI'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Paper dimensions'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Paper dimensions'), findsOneWidget);
     },
   );
 
