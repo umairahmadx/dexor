@@ -4188,3 +4188,87 @@ Uint8List applyWavEnvelope(
   );
   return _buildWav(shaped, output);
 }
+
+class WavDynamicsStats {
+  const WavDynamicsStats({
+    required this.peakLinear,
+    required this.rmsLinear,
+    required this.peakDbfs,
+    required this.rmsDbfs,
+    required this.crestFactorDb,
+    required this.clippedSamples,
+    required this.frameCount,
+    required this.sampleRate,
+    required this.channels,
+    required this.bitsPerSample,
+  });
+
+  final double peakLinear;
+  final double rmsLinear;
+  final double peakDbfs;
+  final double rmsDbfs;
+  final double crestFactorDb;
+  final int clippedSamples;
+  final int frameCount;
+  final int sampleRate;
+  final int channels;
+  final int bitsPerSample;
+}
+
+double _linearToDbfs(double linear) {
+  if (!linear.isFinite || linear <= 0) return -120.0;
+  final db = 20.0 * math.log(linear) / math.ln10;
+  return db < -120.0 ? -120.0 : db;
+}
+
+/// Measures peak, RMS, crest factor, and clipping for WAV audio.
+WavDynamicsStats analyzeWavDynamics(Uint8List bytes) {
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Dynamics analysis supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  var peak = 0.0;
+  var sumSquares = 0.0;
+  var sampleCount = 0;
+  var clipped = 0;
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        view,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final absolute = sample.abs();
+      if (absolute > peak) peak = absolute;
+      if (absolute >= 0.999) clipped++;
+      sumSquares += sample * sample;
+      sampleCount++;
+    }
+  }
+  final rms = sampleCount == 0 ? 0.0 : math.sqrt(sumSquares / sampleCount);
+  final peakDbfs = _linearToDbfs(peak);
+  final rmsDbfs = _linearToDbfs(rms);
+  final crestFactorDb = (peak > 0 && rms > 0) ? _linearToDbfs(peak / rms) : 0.0;
+  return WavDynamicsStats(
+    peakLinear: peak,
+    rmsLinear: rms,
+    peakDbfs: peakDbfs,
+    rmsDbfs: rmsDbfs,
+    crestFactorDb: crestFactorDb,
+    clippedSamples: clipped,
+    frameCount: parsed.frameCount,
+    sampleRate: parsed.sampleRate,
+    channels: parsed.channels,
+    bitsPerSample: parsed.bitsPerSample,
+  );
+}

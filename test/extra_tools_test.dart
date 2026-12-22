@@ -260,6 +260,10 @@ import 'package:dexor/features/developer_tools/ssh_config/ssh_config_screen.dart
 import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.dart';
 import 'package:dexor/features/image/core/tools/image_color_splash.dart';
 import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
+import 'package:dexor/features/developer_tools/dockerignore/dockerignore_screen.dart';
+import 'package:dexor/features/text_data/number_extractor/number_extractor_screen.dart';
+import 'package:dexor/features/image/core/tools/image_motion_blur.dart';
+import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11080,6 +11084,99 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => applyWavEnvelope(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('analyzes WAV dynamics levels, crest factor, and clipping', () {
+      List<int> encode16Dynamics(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      final constant = analyzeWavDynamics(
+        buildWav(
+          sampleRate: 1000,
+          data: encode16Dynamics(List<int>.filled(100, 10000)),
+        ),
+      );
+      expect(constant.frameCount, 100);
+      expect(constant.sampleRate, 1000);
+      expect(constant.channels, 1);
+      expect(constant.bitsPerSample, 16);
+      expect(constant.peakLinear, closeTo(10000 / 32768, 1e-4));
+      expect(constant.rmsLinear, closeTo(10000 / 32768, 1e-4));
+      expect(constant.peakDbfs, closeTo(-10.31, 0.05));
+      expect(constant.rmsDbfs, closeTo(-10.31, 0.05));
+      expect(constant.crestFactorDb, closeTo(0, 0.01));
+      expect(constant.clippedSamples, 0);
+
+      final sine = analyzeWavDynamics(
+        buildWav(
+          sampleRate: 1000,
+          data: encode16Dynamics([
+            for (var index = 0; index < 4000; index++)
+              (math.sin(2 * math.pi * 10 * index / 1000) * 16384).round(),
+          ]),
+        ),
+      );
+      expect(sine.peakDbfs, closeTo(-6.02, 0.05));
+      expect(sine.rmsDbfs, closeTo(-9.03, 0.05));
+      expect(sine.crestFactorDb, closeTo(3.01, 0.05));
+      expect(sine.clippedSamples, 0);
+
+      final stereoData = ByteData(8 * 4);
+      const stereoValues = [1.0, -0.5, 0.5, -1.0, 0.0, 0.0, 0.25, -0.25];
+      for (var index = 0; index < stereoValues.length; index++) {
+        stereoData.setFloat32(index * 4, stereoValues[index], Endian.little);
+      }
+      final stereo = analyzeWavDynamics(
+        buildWav(
+          sampleRate: 1000,
+          channels: 2,
+          bits: 32,
+          formatTag: 3,
+          data: stereoData.buffer.asUint8List(),
+        ),
+      );
+      expect(stereo.frameCount, 4);
+      expect(stereo.channels, 2);
+      expect(stereo.peakLinear, 1.0);
+      expect(stereo.peakDbfs, closeTo(0, 0.001));
+      expect(stereo.rmsLinear, closeTo(0.57282, 1e-4));
+      expect(stereo.rmsDbfs, closeTo(-4.84, 0.05));
+      expect(stereo.crestFactorDb, closeTo(4.84, 0.05));
+      expect(stereo.clippedSamples, 2);
+
+      final silent = analyzeWavDynamics(
+        buildWav(
+          sampleRate: 1000,
+          data: encode16Dynamics(List<int>.filled(64, 0)),
+        ),
+      );
+      expect(silent.peakLinear, 0);
+      expect(silent.rmsLinear, 0);
+      expect(silent.peakDbfs, -120);
+      expect(silent.rmsDbfs, -120);
+      expect(silent.crestFactorDb, 0);
+      expect(silent.clippedSamples, 0);
+
+      expect(
+        () => analyzeWavDynamics(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavDynamics(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeWavDynamics(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavDynamics(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -26490,6 +26587,350 @@ nested.value = raw key
           DateTime.utc(2026, 1, 1),
           DateTime.utc(2026, 1, 5),
           maxResults: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+  group('Dockerignore Generator', () {
+    test('builds dockerignore sections and custom patterns', () {
+      final defaultContent = buildDockerignoreContent(
+        const DockerignoreOptions(),
+      );
+      expect(defaultContent, contains('# Version control\n.git'));
+      expect(defaultContent, contains('node_modules'));
+      expect(defaultContent, contains('build'));
+      expect(defaultContent, contains('.idea'));
+      expect(defaultContent, contains('Dockerfile*'));
+      expect(defaultContent, isNot(contains('__pycache__')));
+
+      final custom = buildDockerignoreContent(
+        const DockerignoreOptions(
+          includeNode: false,
+          includePython: true,
+          extraPatterns: ['*.tmp', '', '!README.md'],
+        ),
+      );
+      expect(custom, contains('__pycache__'));
+      expect(custom, contains('.venv'));
+      expect(custom, isNot(contains('node_modules')));
+      expect(custom, contains('*.tmp'));
+      expect(custom, contains('!README.md'));
+      expect(custom, contains('# Extra patterns'));
+
+      final deduped = buildDockerignoreContent(
+        const DockerignoreOptions(extraPatterns: ['node_modules', '*.tmp']),
+      );
+      expect(RegExp(r'(^|\n)node_modules(\n|$)').allMatches(deduped).length, 1);
+      final minimal = buildDockerignoreContent(
+        const DockerignoreOptions(
+          includeGit: false,
+          includeNode: false,
+          includeBuild: false,
+          includeIde: false,
+          includeDocker: false,
+        ),
+      );
+      expect(minimal, isEmpty);
+    });
+
+    test('validates dockerignore extra patterns', () {
+      expect(
+        () => buildDockerignoreContent(
+          const DockerignoreOptions(extraPatterns: ['a\nb']),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Number Extractor', () {
+    test('extracts, formats, processes, and summarizes numbers', () {
+      const sample =
+          'Order #1024 total \$59.99, discount -5.50, qty 3, ref 2048';
+      final numbers = extractNumbers(sample);
+      expect(numbers, [1024, 59.99, -5.5, 3, 2048]);
+      expect(numbers.map(formatNumberValue).toList(), [
+        '1024',
+        '59.99',
+        '-5.5',
+        '3',
+        '2048',
+      ]);
+      expect(formatNumberValue(0), '0');
+      expect(formatNumberValue(-0.0), '0');
+      expect(processNumbers('1 2 2 3.5 -1', unique: true), [1, 2, 3.5, -1]);
+      expect(processNumbers('1 2 2 3.5 -1', unique: true, sort: 'ascending'), [
+        -1,
+        1,
+        2,
+        3.5,
+      ]);
+      expect(processNumbers('1 2 2 3.5 -1', unique: true, sort: 'descending'), [
+        3.5,
+        2,
+        1,
+        -1,
+      ]);
+      expect(processNumbers('no numbers here'), isEmpty);
+      final summary = summarizeNumbers([1, 2, 3, 4]);
+      expect(summary.count, 4);
+      expect(summary.sum, 10);
+      expect(summary.average, 2.5);
+      expect(summary.minimum, 1);
+      expect(summary.maximum, 4);
+      final empty = summarizeNumbers([]);
+      expect(empty.count, 0);
+      expect(empty.sum, 0);
+      expect(empty.average, 0);
+      expect(empty.minimum, 0);
+      expect(empty.maximum, 0);
+    });
+
+    test('validates number extraction sort order', () {
+      expect(() => processNumbers('1', sort: 'random'), throwsArgumentError);
+    });
+  });
+
+  group('Image Motion Blur', () {
+    test('blurs horizontally, vertically, and preserves alpha', () {
+      final horizontalSource = img.Image(width: 5, height: 1, numChannels: 4);
+      for (var x = 0; x < 5; x++) {
+        horizontalSource.setPixelRgba(x, 0, 0, 0, 0, 255);
+      }
+      horizontalSource.setPixelRgba(2, 0, 100, 100, 100, 255);
+      final horizontal = ImageMotionBlur.apply(
+        horizontalSource,
+        angleDegrees: 0,
+        distance: 4,
+        samples: 3,
+      );
+      expect(horizontal.getPixel(2, 0).r.toInt(), 33);
+      expect(horizontal.getPixel(2, 0).g.toInt(), 33);
+      expect(horizontal.getPixel(2, 0).b.toInt(), 33);
+      expect(horizontal.getPixel(2, 0).a.toInt(), 255);
+
+      final verticalSource = img.Image(width: 1, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        verticalSource.setPixelRgba(0, y, 0, 0, 0, 255);
+      }
+      verticalSource.setPixelRgba(0, 2, 90, 90, 90, 255);
+      final vertical = ImageMotionBlur.apply(
+        verticalSource,
+        angleDegrees: 90,
+        distance: 4,
+        samples: 3,
+      );
+      expect(vertical.getPixel(0, 2).r.toInt(), 30);
+      expect(vertical.getPixel(0, 2).a.toInt(), 255);
+
+      final alphaSource = img.Image(width: 2, height: 1, numChannels: 4);
+      alphaSource.setPixelRgba(0, 0, 200, 100, 50, 255);
+      alphaSource.setPixelRgba(1, 0, 0, 0, 0, 0);
+      final alphaOut = ImageMotionBlur.apply(
+        alphaSource,
+        angleDegrees: 0,
+        distance: 2,
+        samples: 3,
+      );
+      final edge = alphaOut.getPixel(0, 0);
+      expect(edge.r.toInt(), 200);
+      expect(edge.g.toInt(), 100);
+      expect(edge.b.toInt(), 50);
+      expect(edge.a.toInt(), 128);
+      expect(alphaOut.getPixel(1, 0).r.toInt(), 200);
+      expect(alphaOut.getPixel(1, 0).a.toInt(), 128);
+    });
+
+    test('encodes motion-blurred images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, 100, 150, 200, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageMotionBlur.applyBytes(
+        pngBytes,
+        angleDegrees: 45,
+        distance: 4,
+        samples: 5,
+      );
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 4);
+      expect(decoded.height, 4);
+
+      final jpgOut = ImageMotionBlur.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 4);
+      expect(decodedJpg.height, 4);
+
+      expect(
+        () => ImageMotionBlur.apply(source, angleDegrees: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, angleDegrees: 361),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, angleDegrees: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, distance: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, distance: 51),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, samples: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.apply(source, samples: 32),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageMotionBlur.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageMotionBlur.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Security.txt Generator', () {
+    test('builds security.txt fields in RFC 9116 order', () {
+      const options = SecurityTxtOptions(
+        contact: 'mailto:security@example.com',
+        expires: '2027-12-31',
+        preferredLanguages: 'en, de-DE',
+        canonical: 'https://example.com/.well-known/security.txt',
+        policy: 'https://example.com/security-policy',
+        acknowledgments: 'https://example.com/thanks',
+        encryption: 'https://example.com/pgp-key.txt',
+        hiring: 'https://example.com/jobs',
+      );
+      final content = buildSecurityTxt(options);
+      expect(content.split('\n'), [
+        'Contact: mailto:security@example.com',
+        'Expires: 2027-12-31',
+        'Preferred-Languages: en, de-DE',
+        'Canonical: https://example.com/.well-known/security.txt',
+        'Policy: https://example.com/security-policy',
+        'Acknowledgments: https://example.com/thanks',
+        'Hiring: https://example.com/jobs',
+        'Encryption: https://example.com/pgp-key.txt',
+      ]);
+
+      final minimal = buildSecurityTxt(
+        const SecurityTxtOptions(
+          contact: 'https://security.example.com/report',
+          expires: '2026-12-31',
+          preferredLanguages: '',
+        ),
+      );
+      expect(
+        minimal,
+        'Contact: https://security.example.com/report\nExpires: 2026-12-31',
+      );
+    });
+
+    test('validates security.txt options', () {
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(contact: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(contact: 'security@example.com'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(contact: 'mailto:')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(contact: 'mailto:a@b.com\n'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(expires: '2026-2-3')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(expires: '2026-02-30')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(expires: '0000-01-01')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(preferredLanguages: 'english'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(preferredLanguages: 'en_US'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(canonical: 'example.com/security.txt'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(const SecurityTxtOptions(policy: 'https://')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(acknowledgments: 'https://a b'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(encryption: 'http://x\n'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSecurityTxt(
+          const SecurityTxtOptions(hiring: 'ftp://example.com'),
         ),
         throwsArgumentError,
       );

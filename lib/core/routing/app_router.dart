@@ -282,6 +282,11 @@ import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.da
 import 'package:dexor/features/image/image_color_splash/image_color_splash_screen.dart';
 import 'package:dexor/features/audio/wav_envelope_shaper/wav_envelope_shaper_screen.dart';
 import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
+import 'package:dexor/features/developer_tools/dockerignore/dockerignore_screen.dart';
+import 'package:dexor/features/text_data/number_extractor/number_extractor_screen.dart';
+import 'package:dexor/features/image/image_motion_blur/image_motion_blur_screen.dart';
+import 'package:dexor/features/audio/wav_dynamics_analyzer/wav_dynamics_analyzer_screen.dart';
+import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2893,6 +2898,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const RecurringDateScreen(),
+      );
+    }
+
+    if (name == '/developer/dockerignore') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DockerignoreScreen(),
+      );
+    }
+
+    if (name == '/text/extract-numbers') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NumberExtractorScreen(),
+      );
+    }
+
+    if (name == '/image/motion-blur') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageMotionBlurScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-dynamics') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavDynamicsAnalyzerScreen(),
+      );
+    }
+
+    if (name == '/security/security-txt') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SecurityTxtScreen(),
       );
     }
 

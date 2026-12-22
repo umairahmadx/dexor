@@ -308,6 +308,11 @@ import 'package:dexor/features/text_data/text_truncator/text_truncator_screen.da
 import 'package:dexor/features/image/image_color_splash/image_color_splash_screen.dart';
 import 'package:dexor/features/audio/wav_envelope_shaper/wav_envelope_shaper_screen.dart';
 import 'package:dexor/features/datetime/recurring_dates/recurring_date_screen.dart';
+import 'package:dexor/features/developer_tools/dockerignore/dockerignore_screen.dart';
+import 'package:dexor/features/text_data/number_extractor/number_extractor_screen.dart';
+import 'package:dexor/features/image/image_motion_blur/image_motion_blur_screen.dart';
+import 'package:dexor/features/audio/wav_dynamics_analyzer/wav_dynamics_analyzer_screen.dart';
+import 'package:dexor/features/security/security_txt/security_txt_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3948,6 +3953,70 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Dates'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Dockerignore, number extractor, motion blur, WAV dynamics, and security.txt screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: DockerignoreScreen()));
+      expect(find.text('Dockerignore Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Git files'), findsOneWidget);
+      expect(find.text('Node.js dependencies'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Dockerignore file'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Dockerignore file'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: NumberExtractorScreen()));
+      expect(find.text('Number Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Sort order'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extracted numbers'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extracted numbers'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageMotionBlurScreen()));
+      expect(find.text('Image Motion Blur'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Motion Blur'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Motion Blur'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavDynamicsAnalyzerScreen()),
+      );
+      expect(find.text('WAV Dynamics Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Dynamics analysis'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Dynamics analysis'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SecurityTxtScreen()));
+      expect(find.text('Security.txt Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Contact'), findsOneWidget);
+      expect(find.text('Expires'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Security.txt file'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Security.txt file'), findsOneWidget);
     },
   );
 
