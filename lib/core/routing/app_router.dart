@@ -247,6 +247,11 @@ import 'package:dexor/features/encoding_tools/base36/base36_screen.dart';
 import 'package:dexor/features/image/image_gaussian_blur/image_gaussian_blur_screen.dart';
 import 'package:dexor/features/audio/wav_sweep/wav_sweep_screen.dart';
 import 'package:dexor/features/security/recovery_codes/recovery_codes_screen.dart';
+import 'package:dexor/features/developer_tools/css_keyframes/css_keyframes_screen.dart';
+import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
+import 'package:dexor/features/image/image_solarize/image_solarize_screen.dart';
+import 'package:dexor/features/audio/wav_reverse_reverb/wav_reverse_reverb_screen.dart';
+import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -2613,6 +2618,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const RecoveryCodesScreen(),
+      );
+    }
+
+    if (name == '/developer/css-keyframes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssKeyframesScreen(),
+      );
+    }
+
+    if (name == '/text/smart-quotes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SmartQuotesScreen(),
+      );
+    }
+
+    if (name == '/image/solarize') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageSolarizeScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-reverse-reverb') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavReverseReverbScreen(),
+      );
+    }
+
+    if (name == '/converters/flow-rate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FlowRateScreen(),
       );
     }
 

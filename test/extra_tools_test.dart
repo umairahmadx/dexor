@@ -231,6 +231,10 @@ import 'package:dexor/features/developer_tools/sitemap/sitemap_generator_screen.
 import 'package:dexor/features/encoding_tools/base36/base36_screen.dart';
 import 'package:dexor/features/image/core/tools/image_gaussian_blur.dart';
 import 'package:dexor/features/security/recovery_codes/recovery_codes_screen.dart';
+import 'package:dexor/features/developer_tools/css_keyframes/css_keyframes_screen.dart';
+import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
+import 'package:dexor/features/image/core/tools/image_solarize.dart';
+import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -10424,6 +10428,129 @@ Colors: #fff, #3B82F6, #1234567.
           sampleRate: 1,
         ),
         throwsArgumentError,
+      );
+    });
+    test('applies reverse reverb with reverberated pre-echo', () {
+      List<int> encode16(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> decode16(Uint8List wav) {
+        final view = ByteData.sublistView(Uint8List.fromList(wav.sublist(44)));
+        return [
+          for (var offset = 0; offset + 1 < view.lengthInBytes; offset += 2)
+            view.getInt16(offset, Endian.little),
+        ];
+      }
+
+      const frameCount = 3000;
+      final samples = List<int>.filled(frameCount * 2, 0);
+      samples[2500 * 2] = 20000;
+      samples[2500 * 2 + 1] = 20000;
+      final stereo = buildWav(
+        sampleRate: 44100,
+        channels: 2,
+        data: encode16(samples),
+      );
+      final originalSamples = decode16(stereo);
+      final dry = applyWavReverseReverb(stereo, mix: 0);
+      expect(decode16(dry), orderedEquals(originalSamples));
+
+      final wet = applyWavReverseReverb(
+        stereo,
+        roomSize: 0.85,
+        damping: 0.2,
+        mix: 1,
+      );
+      expect(inspectWav(wet).formatLabel, '16-bit PCM');
+      final wetSamples = decode16(wet);
+      var preEnergy = 0;
+      for (var frame = 0; frame < 2500; frame++) {
+        preEnergy +=
+            wetSamples[frame * 2].abs() + wetSamples[frame * 2 + 1].abs();
+      }
+      expect(preEnergy, greaterThan(0));
+
+      final forward = applyWavReverb(
+        stereo,
+        roomSize: 0.85,
+        damping: 0.2,
+        mix: 1,
+      );
+      final forwardSamples = decode16(forward);
+      var forwardPreEnergy = 0;
+      for (var frame = 0; frame < 2500; frame++) {
+        forwardPreEnergy +=
+            forwardSamples[frame * 2].abs() +
+            forwardSamples[frame * 2 + 1].abs();
+      }
+      expect(forwardPreEnergy, 0);
+
+      final floatData = ByteData(20 * 2 * 4);
+      floatData.setFloat32(0, 0.8, Endian.little);
+      floatData.setFloat32(4, 0.8, Endian.little);
+      final floatWav = buildWav(
+        sampleRate: 44100,
+        channels: 2,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatOut = applyWavReverseReverb(floatWav, mix: 0.3);
+      expect(inspectWav(floatOut).formatName, 'IEEE Float');
+
+      expect(
+        () => applyWavReverseReverb(stereo, roomSize: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, roomSize: 0.96),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, damping: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, damping: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, mix: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, mix: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(stereo, roomSize: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(buildWav(channels: 2, data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => applyWavReverseReverb(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavReverseReverb(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        decode16(
+          applyWavReverseReverb(dry, roomSize: 0.75, damping: 0.4, mix: 0),
+        ),
+        orderedEquals(originalSamples),
       );
     });
   });
@@ -23150,6 +23277,438 @@ nested.value = raw key
       );
       expect(() => generateRecoveryCode(groups: 0), throwsArgumentError);
       expect(() => generateRecoveryCode(groupLength: 9), throwsArgumentError);
+    });
+  });
+
+  group('CSS Keyframes Generator', () {
+    test('builds animation and keyframes CSS', () {
+      final defaultCss = buildKeyframeCss(const KeyframeOptions());
+      expect(
+        defaultCss,
+        '.fadeIn {\n'
+        '  animation: fadeIn 1s ease 1 normal forwards;\n'
+        '}\n'
+        '\n'
+        '@keyframes fadeIn {\n'
+        '  from {\n'
+        '    opacity: 0;\n'
+        '  }\n'
+        '  to {\n'
+        '    opacity: 1;\n'
+        '  }\n'
+        '}',
+      );
+      final custom = buildKeyframeCss(
+        const KeyframeOptions(
+          name: 'slide',
+          durationSeconds: 0.75,
+          timingFunction: 'linear',
+          iterations: 'infinite',
+          direction: 'alternate',
+          fillMode: 'both',
+          startOpacity: 0.2,
+          endOpacity: 1,
+          startTranslateX: 12,
+          endTranslateX: 0,
+          startTranslateY: -8,
+          endTranslateY: 24,
+          startScale: 0.5,
+          endScale: 1.5,
+          startRotate: -45,
+          endRotate: 90,
+        ),
+      );
+      expect(custom, contains('.slide {'));
+      expect(
+        custom,
+        contains('animation: slide 0.75s linear infinite alternate both;'),
+      );
+      expect(
+        custom,
+        contains(
+          '  from {\n'
+          '    opacity: 0.2;\n'
+          '    transform: translate(12px, -8px) scale(0.5) rotate(-45deg);\n'
+          '  }',
+        ),
+      );
+      expect(
+        custom,
+        contains(
+          '  to {\n'
+          '    opacity: 1;\n'
+          '    transform: translate(0px, 24px) scale(1.5) rotate(90deg);\n'
+          '  }',
+        ),
+      );
+      expect(keyframePresets.length, 9);
+      final spinCss = buildKeyframeCss(
+        keyframePresets.firstWhere((preset) => preset.id == 'spin').options,
+      );
+      expect(
+        spinCss,
+        contains('animation: spin 1s linear infinite normal none;'),
+      );
+      expect(
+        spinCss,
+        contains(
+          '  from {\n'
+          '    opacity: 1;\n'
+          '  }\n'
+          '  to {\n'
+          '    opacity: 1;\n'
+          '    transform: rotate(360deg);\n'
+          '  }',
+        ),
+      );
+    });
+
+    test('validates keyframe options', () {
+      expect(
+        () => validateKeyframeOptions(const KeyframeOptions()),
+        returnsNormally,
+      );
+      expect(
+        () => validateKeyframeOptions(
+          const KeyframeOptions(iterations: 'infinite'),
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(name: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(name: '1bad')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(name: 'bad name')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(durationSeconds: 0.04)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(durationSeconds: 60.1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(
+          const KeyframeOptions(durationSeconds: double.nan),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(timingFunction: 'bounce')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(iterations: '0')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(iterations: '101')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(iterations: 'abc')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(direction: 'sideways')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(fillMode: 'auto')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startOpacity: -0.1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(endOpacity: 1.1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startOpacity: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startTranslateX: 1001)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(endTranslateY: -1001)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(
+          const KeyframeOptions(startTranslateX: double.nan),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startScale: 0.04)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(endScale: 5.1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startScale: double.nan)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startRotate: 3601)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(endRotate: -3601)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKeyframeCss(const KeyframeOptions(startRotate: double.nan)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Smart Quotes Converter', () {
+    test('converts straight punctuation to smart typography', () {
+      expect(smartenTypography(''), '');
+      expect(smartenTypography('"Hello," she said.'), '“Hello,” she said.');
+      expect(smartenTypography("It's John's book."), 'It’s John’s book.');
+      expect(smartenTypography("She said, 'hello'."), 'She said, ‘hello’.');
+      expect(smartenTypography('Wait... really?'), 'Wait… really?');
+      expect(smartenTypography('a -- b --- c'), 'a – b — c');
+      expect(smartenTypography("'90s"), '’90s');
+      expect(smartenTypography('("quoted")'), '(“quoted”)');
+      expect(smartenTypography('"Hello"', smartQuotes: false), '"Hello"');
+      expect(
+        smartenTypography('a... b -- c', ellipsis: false, smartDashes: false),
+        'a... b -- c',
+      );
+      expect(smartenTypography('a... b -- c', smartQuotes: false), 'a… b – c');
+    });
+
+    test('straightens typography back to ASCII', () {
+      expect(straightenTypography(''), '');
+      expect(
+        straightenTypography('“Hello,” she said — it’s fine…'),
+        '"Hello," she said --- it\'s fine...',
+      );
+      expect(straightenTypography('‘a’ – b'), "'a' -- b");
+      expect(straightenTypography('„x‟ ‛y‚'), '"x" \'y\'');
+      final sample = '"Hello," she said -- it\'s a fine day...';
+      expect(straightenTypography(smartenTypography(sample)), sample);
+    });
+  });
+
+  group('Image Solarize', () {
+    test('inverts channel values at or above threshold', () {
+      final source = img.Image(width: 2, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 127, 128, 200, 99);
+      source.setPixelRgba(1, 0, 0, 255, 255, 200);
+      final solarized = ImageSolarize.apply(source, threshold: 128);
+      expect(solarized.getPixel(0, 0).r.toInt(), 127);
+      expect(solarized.getPixel(0, 0).g.toInt(), 127);
+      expect(solarized.getPixel(0, 0).b.toInt(), 55);
+      expect(solarized.getPixel(0, 0).a.toInt(), 99);
+      expect(solarized.getPixel(1, 0).r.toInt(), 0);
+      expect(solarized.getPixel(1, 0).g.toInt(), 0);
+      expect(solarized.getPixel(1, 0).b.toInt(), 0);
+      expect(solarized.getPixel(1, 0).a.toInt(), 200);
+      expect(source.getPixel(0, 0).g.toInt(), 128);
+
+      final invertedAll = ImageSolarize.apply(source, threshold: 0);
+      expect(invertedAll.getPixel(0, 0).r.toInt(), 128);
+      expect(invertedAll.getPixel(1, 0).r.toInt(), 255);
+      expect(invertedAll.getPixel(1, 0).g.toInt(), 0);
+      final highThreshold = ImageSolarize.apply(source, threshold: 255);
+      expect(highThreshold.getPixel(0, 0).b.toInt(), 200);
+      expect(highThreshold.getPixel(1, 0).g.toInt(), 0);
+
+      expect(
+        () => ImageSolarize.apply(source, threshold: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSolarize.apply(source, threshold: 256),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes solarized images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          source.setPixelRgba(x, y, 200, 50, 255, 128);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageSolarize.applyBytes(pngBytes);
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.getPixel(0, 0).r.toInt(), 55);
+      expect(decoded.getPixel(0, 0).g.toInt(), 50);
+      expect(decoded.getPixel(0, 0).b.toInt(), 0);
+      expect(decoded.getPixel(0, 0).a.toInt(), 128);
+
+      final jpgOut = ImageSolarize.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 2);
+      expect(decodedJpg.height, 2);
+
+      expect(
+        () => ImageSolarize.applyBytes(pngBytes, threshold: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSolarize.applyBytes(pngBytes, threshold: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSolarize.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageSolarize.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSolarize.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageSolarize.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Flow Rate Converter', () {
+    test('converts flow rates across units', () {
+      expect(flowConversionUnits.length, 9);
+      expect(
+        convertFlow(value: 1, fromUnitId: 'm3s', toUnitId: 'ls'),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'm3s', toUnitId: 'lmin'),
+        closeTo(60000, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'm3s', toUnitId: 'm3h'),
+        closeTo(3600, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'm3s', toUnitId: 'lh'),
+        closeTo(3600000, 1e-6),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'lmin', toUnitId: 'lh'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'lh', toUnitId: 'lmin'),
+        closeTo(1 / 60, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'm3h', toUnitId: 'lmin'),
+        closeTo(1000 / 60, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'lmin', toUnitId: 'm3h'),
+        closeTo(0.06, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'cfs', toUnitId: 'cfm'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'cfm', toUnitId: 'lmin'),
+        closeTo(28.316846592, 1e-6),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'gpm', toUnitId: 'lmin'),
+        closeTo(3.785411784, 1e-6),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'gpm', toUnitId: 'gph'),
+        closeTo(60, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'gpm', toUnitId: 'cfm'),
+        closeTo(3.785411784 / 28.316846592, 1e-9),
+      );
+      expect(
+        convertFlow(value: 1, fromUnitId: 'lmin', toUnitId: 'gpm'),
+        closeTo(1 / 3.785411784, 1e-9),
+      );
+      expect(
+        convertFlow(value: 60, fromUnitId: 'lmin', toUnitId: 'ls'),
+        closeTo(1, 1e-9),
+      );
+      expect(
+        convertFlow(value: -2, fromUnitId: 'ls', toUnitId: 'lmin'),
+        closeTo(-120, 1e-9),
+      );
+      expect(convertFlow(value: 0, fromUnitId: 'm3s', toUnitId: 'lmin'), 0);
+      expect(
+        () => convertFlow(
+          value: double.nan,
+          fromUnitId: 'lmin',
+          toUnitId: 'lmin',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFlow(
+          value: double.infinity,
+          fromUnitId: 'lmin',
+          toUnitId: 'lmin',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFlow(value: 1, fromUnitId: 'nope', toUnitId: 'lmin'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertFlow(value: 1, fromUnitId: 'lmin', toUnitId: 'nope'),
+        throwsArgumentError,
+      );
+    });
+
+    test('formats flow rate values', () {
+      expect(formatFlowValue(0), '0');
+      expect(formatFlowValue(-0.0), '0');
+      expect(formatFlowValue(1), '1');
+      expect(formatFlowValue(-1.5), '-1.5');
+      expect(formatFlowValue(12.34567), '12.3457');
+      expect(formatFlowValue(0.0001), '0.0001');
+      expect(formatFlowValue(0.00001), '1e-5');
+      expect(formatFlowValue(2.5e-5), '2.5e-5');
+      expect(formatFlowValue(1e12), '1e+12');
+      expect(formatFlowValue(2.5e12), '2.5e+12');
+      expect(formatFlowValue(1 / 3), '0.3333');
+      expect(formatFlowValue(double.nan), '');
+      expect(formatFlowValue(double.infinity), '');
     });
   });
 }

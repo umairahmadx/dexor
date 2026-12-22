@@ -273,6 +273,11 @@ import 'package:dexor/features/image/image_color_tint/image_color_tint_screen.da
 import 'package:dexor/features/security/password_policy/password_policy_screen.dart';
 import 'package:dexor/features/audio/wav_ping_pong_delay/wav_ping_pong_delay_screen.dart';
 import 'package:dexor/features/converters/temperature/temperature_screen.dart';
+import 'package:dexor/features/developer_tools/css_keyframes/css_keyframes_screen.dart';
+import 'package:dexor/features/text_data/smart_quotes/smart_quotes_screen.dart';
+import 'package:dexor/features/image/image_solarize/image_solarize_screen.dart';
+import 'package:dexor/features/audio/wav_reverse_reverb/wav_reverse_reverb_screen.dart';
+import 'package:dexor/features/converters/flow_rate/flow_rate_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -3444,6 +3449,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Recovery codes'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CSS keyframes, smart quotes, image solarize, WAV reverse reverb, and flow rate screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CssKeyframesScreen()));
+      expect(find.text('CSS Keyframes Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Preset'), findsOneWidget);
+      expect(find.text('Animation name'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Keyframes CSS'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Keyframes CSS'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SmartQuotesScreen()));
+      expect(find.text('Smart Quotes Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted text'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageSolarizeScreen()));
+      expect(find.text('Image Solarize'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Threshold:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Solarize'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Solarize'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavReverseReverbScreen()),
+      );
+      expect(find.text('WAV Reverse Reverb'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Room size:'), findsOneWidget);
+      expect(find.textContaining('Mix:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Reverse Reverb'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Reverse Reverb'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: FlowRateScreen()));
+      expect(find.text('Flow Rate Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Equivalent flow rate'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Equivalent flow rate'), findsOneWidget);
     },
   );
 

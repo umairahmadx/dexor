@@ -3571,3 +3571,29 @@ Uint8List generateSweepWav({
   );
   return _buildWav(sweep, data);
 }
+
+/// Applies a reverse reverb effect so the reverberated tail precedes transients.
+Uint8List applyWavReverseReverb(
+  Uint8List bytes, {
+  double roomSize = 0.75,
+  double damping = 0.4,
+  double mix = 0.35,
+}) {
+  if (!roomSize.isFinite || roomSize < 0 || roomSize > 0.95) {
+    throw ArgumentError('Room size must be between 0 and 0.95.');
+  }
+  if (!damping.isFinite || damping < 0 || damping > 1) {
+    throw ArgumentError('Damping must be between 0 and 1.');
+  }
+  if (!mix.isFinite || mix < 0 || mix > 1) {
+    throw ArgumentError('Mix must be between 0 and 1.');
+  }
+  final reversed = reverseWav(bytes);
+  final reverberated = applyWavReverb(
+    reversed,
+    roomSize: roomSize,
+    damping: damping,
+    mix: mix,
+  );
+  return reverseWav(reverberated);
+}
