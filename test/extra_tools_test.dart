@@ -297,6 +297,10 @@ import 'package:dexor/features/text_data/template_renderer/template_renderer_scr
 import 'package:dexor/features/image/core/tools/image_comic_filter.dart';
 import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
 import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
+import 'package:dexor/features/developer_tools/commit_validator/commit_validator_screen.dart';
+import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
+import 'package:dexor/features/image/core/tools/image_pixel_art.dart';
+import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -12051,6 +12055,106 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => analyzeWavKey(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+    test('generates accented WAV metronome click tracks', () {
+      final wav = generateMetronomeWav(
+        bpm: 120,
+        beatsPerBar: 4,
+        durationSeconds: 2,
+        sampleRate: 8000,
+        channels: 1,
+        bitsPerSample: 16,
+        clickMilliseconds: 20,
+      );
+      final info = inspectWav(wav);
+      expect(info.frameCount, 16000);
+      expect(info.sampleRate, 8000);
+      expect(info.channels, 1);
+      expect(info.bitsPerSample, 16);
+      expect(info.durationSeconds, closeTo(2, 1e-9));
+      final view = ByteData.sublistView(wav);
+      int readFrame(int frame) => view.getInt16(44 + frame * 2, Endian.little);
+      int peakInClick(int start) {
+        var peak = 0;
+        for (var frame = start; frame < start + 160 && frame < 16000; frame++) {
+          final value = readFrame(frame).abs();
+          if (value > peak) peak = value;
+        }
+        return peak;
+      }
+
+      expect(peakInClick(0), greaterThan(1000));
+      expect(peakInClick(4000), greaterThan(1000));
+      expect(peakInClick(8000), greaterThan(1000));
+      expect(peakInClick(12000), greaterThan(1000));
+      expect(readFrame(2000), 0);
+      expect(readFrame(6000), 0);
+      expect(readFrame(10000), 0);
+      expect(readFrame(14000), 0);
+
+      final stereo = inspectWav(
+        generateMetronomeWav(
+          bpm: 100,
+          beatsPerBar: 3,
+          durationSeconds: 1,
+          sampleRate: 8000,
+          channels: 2,
+          bitsPerSample: 8,
+        ),
+      );
+      expect(stereo.channels, 2);
+      expect(stereo.bitsPerSample, 8);
+      expect(stereo.frameCount, 8000);
+
+      expect(() => generateMetronomeWav(bpm: 19), throwsArgumentError);
+      expect(() => generateMetronomeWav(bpm: 301), throwsArgumentError);
+      expect(() => generateMetronomeWav(bpm: double.nan), throwsArgumentError);
+      expect(() => generateMetronomeWav(beatsPerBar: 0), throwsArgumentError);
+      expect(() => generateMetronomeWav(beatsPerBar: 17), throwsArgumentError);
+      expect(
+        () => generateMetronomeWav(durationSeconds: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(durationSeconds: 301),
+        throwsArgumentError,
+      );
+      expect(() => generateMetronomeWav(sampleRate: 0), throwsArgumentError);
+      expect(
+        () => generateMetronomeWav(sampleRate: 1000001),
+        throwsArgumentError,
+      );
+      expect(() => generateMetronomeWav(channels: 3), throwsArgumentError);
+      expect(
+        () => generateMetronomeWav(bitsPerSample: 12),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(sampleRate: 8000, accentFrequency: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(sampleRate: 8000, accentFrequency: 4000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(sampleRate: 8000, clickFrequency: 4000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(clickMilliseconds: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMetronomeWav(clickMilliseconds: 501),
+        throwsArgumentError,
+      );
+      expect(() => generateMetronomeWav(amplitude: -0.1), throwsArgumentError);
+      expect(() => generateMetronomeWav(amplitude: 1.1), throwsArgumentError);
+      expect(
+        () => generateMetronomeWav(durationSeconds: 0.0001, sampleRate: 1),
+        throwsArgumentError,
       );
     });
   });
@@ -30674,6 +30778,369 @@ nested.value = raw key
         () => buildLicense(const LicenseOptions(year: 2201)),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('Conventional Commit Validator', () {
+    test('validates and parses conventional commits', () {
+      final basic = validateConventionalCommit('feat: add feature');
+      expect(basic.valid, isTrue);
+      expect(basic.type, 'feat');
+      expect(basic.scope, isNull);
+      expect(basic.description, 'add feature');
+      expect(basic.breaking, isFalse);
+      expect(basic.errors, isEmpty);
+      expect(basic.footers, isEmpty);
+
+      final scoped = validateConventionalCommit('fix(api)!: drop legacy route');
+      expect(scoped.valid, isTrue);
+      expect(scoped.type, 'fix');
+      expect(scoped.scope, 'api');
+      expect(scoped.description, 'drop legacy route');
+      expect(scoped.breaking, isTrue);
+
+      final body = validateConventionalCommit(
+        'feat(ui): add button\n\nSome body text.\n\n'
+        'BREAKING CHANGE: removes old API',
+      );
+      expect(body.valid, isTrue);
+      expect(body.type, 'feat');
+      expect(body.scope, 'ui');
+      expect(body.description, 'add button');
+      expect(body.breaking, isTrue);
+      expect(body.breakingDescription, 'removes old API');
+      expect(body.footers.length, 1);
+      expect(body.footers.first.token, 'BREAKING CHANGE');
+      expect(body.footers.first.value, 'removes old API');
+
+      final hyphen = validateConventionalCommit(
+        'docs(readme): update\n\nBREAKING-CHANGE: docs moved',
+      );
+      expect(hyphen.valid, isTrue);
+      expect(hyphen.breaking, isTrue);
+      expect(hyphen.breakingDescription, 'docs moved');
+      expect(hyphen.footers.first.token, 'BREAKING-CHANGE');
+
+      final closes = validateConventionalCommit('fix: issue\n\nCloses #123');
+      expect(closes.valid, isTrue);
+      expect(closes.footers.length, 1);
+      expect(closes.footers.first.token, 'Closes');
+      expect(closes.footers.first.value, '123');
+
+      for (final type in commitValidatorTypes) {
+        expect(validateConventionalCommit('$type: test').valid, isTrue);
+      }
+      final custom = validateConventionalCommit(
+        'hotfix: urgent',
+        allowedTypes: const ['hotfix'],
+      );
+      expect(custom.valid, isTrue);
+      expect(custom.type, 'hotfix');
+      final padded = validateConventionalCommit('  chore: x  ');
+      expect(padded.valid, isTrue);
+      expect(padded.description, 'x');
+    });
+
+    test('rejects invalid commit messages', () {
+      final empty = validateConventionalCommit('   ');
+      expect(empty.valid, isFalse);
+      expect(empty.errors.first, contains('empty'));
+
+      final noFormat = validateConventionalCommit('add feature');
+      expect(noFormat.valid, isFalse);
+      expect(noFormat.errors, isNotEmpty);
+
+      final unknownType = validateConventionalCommit('feature: add feature');
+      expect(unknownType.valid, isFalse);
+      expect(unknownType.type, 'feature');
+      expect(
+        unknownType.errors.any((error) => error.contains('Unknown type')),
+        isTrue,
+      );
+
+      final emptyScope = validateConventionalCommit('feat(): desc');
+      expect(emptyScope.valid, isFalse);
+      expect(emptyScope.errors.any((error) => error.contains('Scope')), isTrue);
+
+      final badScope = validateConventionalCommit('feat(bad scope): desc');
+      expect(badScope.valid, isFalse);
+      expect(badScope.errors.any((error) => error.contains('Scope')), isTrue);
+
+      final emptyDesc = validateConventionalCommit('feat: ');
+      expect(emptyDesc.valid, isFalse);
+
+      final noBlank = validateConventionalCommit('feat: desc\nbody');
+      expect(noBlank.valid, isFalse);
+      expect(
+        noBlank.errors.any((error) => error.contains('blank line')),
+        isTrue,
+      );
+
+      expect(
+        () => validateConventionalCommit(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Line Length Checker', () {
+    test('detects long lines and computes visual tab widths', () {
+      final longLine = List.filled(81, 'x').join();
+      final shortLine = List.filled(80, 'y').join();
+      final report = checkLineLengths(
+        'short\n$longLine\n$shortLine\n',
+        maxLength: 80,
+      );
+      expect(report.totalLines, 3);
+      expect(report.checkedLines, 3);
+      expect(report.limit, 80);
+      expect(report.tooLongCount, 1);
+      expect(report.violations.first.lineNumber, 2);
+      expect(report.violations.first.length, 81);
+      expect(report.violations.first.text, longLine);
+      expect(report.violations.first.reportLine, contains('2 (81 chars)'));
+      expect(report.longestLength, 81);
+      expect(report.longestLineNumber, 2);
+      expect(report.averageLength, closeTo((5 + 81 + 80) / 3, 1e-9));
+
+      expect(visualLineLength('a\tb'), 5);
+      expect(visualLineLength('a\tb', tabWidth: 2), 3);
+      expect(visualLineLength('abcd\te'), 9);
+      expect(visualLineLength('\t'), 4);
+      final tabbed = checkLineLengths('a\tb', maxLength: 4);
+      expect(tabbed.longestLength, 5);
+      expect(tabbed.violations.single.lineNumber, 1);
+
+      final blanks = checkLineLengths('a\n\n   \nlongline', maxLength: 10);
+      expect(blanks.totalLines, 4);
+      expect(blanks.checkedLines, 2);
+      final keepBlanks = checkLineLengths(
+        'a\n\n   \nlongline',
+        maxLength: 10,
+        ignoreBlankLines: false,
+      );
+      expect(keepBlanks.checkedLines, 4);
+      expect(keepBlanks.tooLongCount, 0);
+
+      final crlf = checkLineLengths('ab\r\nlonger\r\n', maxLength: 3);
+      expect(crlf.totalLines, 2);
+      expect(crlf.violations.single.lineNumber, 2);
+      expect(crlf.violations.single.length, 6);
+
+      final empty = checkLineLengths('');
+      expect(empty.totalLines, 0);
+      expect(empty.checkedLines, 0);
+      expect(empty.longestLength, 0);
+      expect(empty.longestLineNumber, 0);
+      expect(empty.averageLength, 0);
+      expect(empty.violations, isEmpty);
+    });
+
+    test('validates line length options', () {
+      expect(() => checkLineLengths('a', maxLength: 0), throwsArgumentError);
+      expect(() => checkLineLengths('a', maxLength: 1001), throwsArgumentError);
+      expect(() => checkLineLengths('a', tabWidth: 0), throwsArgumentError);
+      expect(() => checkLineLengths('a', tabWidth: 17), throwsArgumentError);
+      expect(() => visualLineLength('a', tabWidth: 0), throwsArgumentError);
+      expect(() => visualLineLength('a', tabWidth: 17), throwsArgumentError);
+      final long = List.filled(500001, 'a').join();
+      expect(() => checkLineLengths(long), throwsArgumentError);
+    });
+  });
+
+  group('Image Pixel Art', () {
+    test('averages blocks and quantizes colors', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          if (x < 2) {
+            source.setPixelRgba(x, y, 100, 150, 200, 128);
+          } else {
+            source.setPixelRgba(x, y, 200, 100, 50, 255);
+          }
+        }
+      }
+      final art = ImagePixelArt.apply(source, blockSize: 2, colorLevels: 4);
+      expect(art.width, 4);
+      expect(art.height, 4);
+      final left = art.getPixel(0, 0);
+      expect(left.r.toInt(), 85);
+      expect(left.g.toInt(), 170);
+      expect(left.b.toInt(), 170);
+      expect(left.a.toInt(), 128);
+      expect(art.getPixel(1, 1).r.toInt(), 85);
+      final right = art.getPixel(2, 0);
+      expect(right.r.toInt(), 170);
+      expect(right.g.toInt(), 85);
+      expect(right.b.toInt(), 85);
+      expect(right.a.toInt(), 255);
+      expect(art.getPixel(3, 3).r.toInt(), 170);
+
+      final whole = ImagePixelArt.apply(source, blockSize: 4, colorLevels: 2);
+      final averaged = whole.getPixel(0, 0);
+      expect(averaged.r.toInt(), 255);
+      expect(averaged.g.toInt(), 0);
+      expect(averaged.b.toInt(), 0);
+      expect(averaged.a.toInt(), 192);
+      expect(whole.getPixel(3, 3).r.toInt(), 255);
+    });
+
+    test('encodes pixel art images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, x * 60, y * 60, 120, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImagePixelArt.applyBytes(pngSource);
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 4);
+      expect(decodedPng.height, 4);
+
+      final jpgOutput = ImagePixelArt.applyBytes(
+        pngSource,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 4);
+
+      expect(
+        () => ImagePixelArt.apply(source, blockSize: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.apply(source, blockSize: 65),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.apply(source, colorLevels: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.apply(source, colorLevels: 9),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelArt.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('JSON Secret Redactor', () {
+    test('redacts matching keys recursively while preserving structure', () {
+      const source =
+          '{"user":{"name":"Ada","password":"hunter2","apiKey":"sk-123"},'
+          '"nested":[{"access_token":"xyz","safe":true}],'
+          '"secret_config":{"a":1},"nullKey":null}';
+      final result = redactJsonSecrets(source);
+      expect(result.redactedCount, 4);
+      expect(result.redactedPaths, [
+        'user.password',
+        'user.apiKey',
+        'nested[0].access_token',
+        'secret_config',
+      ]);
+      final decoded = jsonDecode(result.output) as Map<String, dynamic>;
+      final user = decoded['user'] as Map<String, dynamic>;
+      expect(user['name'], 'Ada');
+      expect(user['password'], '[REDACTED]');
+      expect(user['apiKey'], '[REDACTED]');
+      final nested = decoded['nested'] as List<dynamic>;
+      final firstNested = nested.first as Map<String, dynamic>;
+      expect(firstNested['access_token'], '[REDACTED]');
+      expect(firstNested['safe'], isTrue);
+      expect(decoded['secret_config'], '[REDACTED]');
+      expect(decoded.containsKey('nullKey'), isTrue);
+      expect(decoded['nullKey'], isNull);
+      expect(result.output, contains('"[REDACTED]"'));
+
+      final arrayResult = redactJsonSecrets('[{"token":"a"},{"name":"b"}]');
+      expect(arrayResult.redactedCount, 1);
+      expect(arrayResult.redactedPaths, ['[0].token']);
+      final arrayDecoded = jsonDecode(arrayResult.output) as List<dynamic>;
+      expect((arrayDecoded[0] as Map<String, dynamic>)['token'], '[REDACTED]');
+      expect((arrayDecoded[1] as Map<String, dynamic>)['name'], 'b');
+
+      final wholeObject = redactJsonSecrets(
+        '{"secret":{"password":"x","safe":1}}',
+      );
+      expect(wholeObject.redactedCount, 1);
+      expect(wholeObject.redactedPaths, ['secret']);
+      final wholeDecoded =
+          jsonDecode(wholeObject.output) as Map<String, dynamic>;
+      expect(wholeDecoded['secret'], '[REDACTED]');
+
+      final custom = redactJsonSecrets(
+        '{"pin":"1234","name":"Ada"}',
+        patterns: const ['pin'],
+      );
+      expect(custom.redactedCount, 1);
+      final customDecoded = jsonDecode(custom.output) as Map<String, dynamic>;
+      expect(customDecoded['pin'], '[REDACTED]');
+      expect(customDecoded['name'], 'Ada');
+
+      final normalized = redactJsonSecrets(
+        '{"access-token":"x","api_key":"y","safe":"z"}',
+        patterns: const ['access_token', 'api-key'],
+      );
+      expect(normalized.redactedCount, 2);
+      final normalizedDecoded =
+          jsonDecode(normalized.output) as Map<String, dynamic>;
+      expect(normalizedDecoded['access-token'], '[REDACTED]');
+      expect(normalizedDecoded['api_key'], '[REDACTED]');
+      expect(normalizedDecoded['safe'], 'z');
+
+      final caseSensitive = redactJsonSecrets(
+        '{"apiKey":"x","APIKEY":"y"}',
+        patterns: const ['apiKey'],
+        caseInsensitive: false,
+      );
+      expect(caseSensitive.redactedCount, 1);
+      final sensitiveDecoded =
+          jsonDecode(caseSensitive.output) as Map<String, dynamic>;
+      expect(sensitiveDecoded['apiKey'], '[REDACTED]');
+      expect(sensitiveDecoded['APIKEY'], 'y');
+
+      final emptyPatterns = redactJsonSecrets(
+        '{"token":"a"}',
+        patterns: const ['', '  '],
+      );
+      expect(emptyPatterns.redactedCount, 0);
+      expect(jsonDecode(emptyPatterns.output)['token'], 'a');
+
+      final nullValue = redactJsonSecrets('{"token":null}');
+      expect(nullValue.redactedCount, 1);
+      expect(nullValue.output, contains('"token": "[REDACTED]"'));
+
+      expect(redactJsonSecrets('42').redactedCount, 0);
+      expect(redactJsonSecrets('"hello"').output, '"hello"');
+      expect(redactJsonSecrets('null').output, 'null');
+    });
+
+    test('validates JSON redactor input', () {
+      expect(() => redactJsonSecrets(''), throwsFormatException);
+      expect(() => redactJsonSecrets('   '), throwsFormatException);
+      expect(() => redactJsonSecrets('{'), throwsFormatException);
+      expect(() => redactJsonSecrets('{"a":}'), throwsFormatException);
+      final long = List.filled(500001, 'a').join();
+      expect(() => redactJsonSecrets(long), throwsArgumentError);
     });
   });
 }

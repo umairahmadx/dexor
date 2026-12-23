@@ -5313,3 +5313,126 @@ WavKeyResult analyzeWavKey(Uint8List bytes, {int maxFftSize = 2048}) {
     chroma: normalizedChroma,
   );
 }
+
+/// Generates a WAV metronome click track with accented downbeats.
+Uint8List generateMetronomeWav({
+  double bpm = 120,
+  int beatsPerBar = 4,
+  double durationSeconds = 10,
+  int sampleRate = 44100,
+  int channels = 1,
+  int bitsPerSample = 16,
+  double accentFrequency = 1000,
+  double clickFrequency = 600,
+  double clickMilliseconds = 20,
+  double amplitude = 0.8,
+}) {
+  if (!bpm.isFinite || bpm < 20 || bpm > 300) {
+    throw ArgumentError('BPM must be between 20 and 300.');
+  }
+  if (beatsPerBar < 1 || beatsPerBar > 16) {
+    throw ArgumentError('Beats per bar must be between 1 and 16.');
+  }
+  if (!durationSeconds.isFinite ||
+      durationSeconds <= 0 ||
+      durationSeconds > 300) {
+    throw ArgumentError('Duration must be between 0 and 300 seconds.');
+  }
+  if (sampleRate <= 0 || sampleRate > 1000000) {
+    throw ArgumentError('Sample rate must be between 1 and 1000000 Hz.');
+  }
+  if (channels != 1 && channels != 2) {
+    throw ArgumentError('Channels must be 1 (mono) or 2 (stereo).');
+  }
+  if (bitsPerSample != 8 &&
+      bitsPerSample != 16 &&
+      bitsPerSample != 24 &&
+      bitsPerSample != 32) {
+    throw ArgumentError('Bit depth must be 8, 16, 24, or 32-bit PCM.');
+  }
+  if (!amplitude.isFinite || amplitude < 0 || amplitude > 1) {
+    throw ArgumentError('Amplitude must be between 0 and 1.');
+  }
+  if (!accentFrequency.isFinite ||
+      accentFrequency <= 0 ||
+      accentFrequency >= sampleRate / 2) {
+    throw ArgumentError('Accent frequency must be between 0 and Nyquist.');
+  }
+  if (!clickFrequency.isFinite ||
+      clickFrequency <= 0 ||
+      clickFrequency >= sampleRate / 2) {
+    throw ArgumentError('Click frequency must be between 0 and Nyquist.');
+  }
+  if (!clickMilliseconds.isFinite ||
+      clickMilliseconds < 1 ||
+      clickMilliseconds > 500) {
+    throw ArgumentError('Click length must be between 1 and 500 ms.');
+  }
+  final frameCount = (durationSeconds * sampleRate).round();
+  if (frameCount < 1) {
+    throw ArgumentError(
+      'Duration is too short to produce a sample at this sample rate.',
+    );
+  }
+  final bytesPerSample = bitsPerSample ~/ 8;
+  final blockAlign = channels * bytesPerSample;
+  final data = Uint8List(frameCount * blockAlign);
+  final view = ByteData.sublistView(data);
+  final clickSamples = math.max(
+    1,
+    (clickMilliseconds / 1000 * sampleRate).round(),
+  );
+  for (var beat = 0; ; beat++) {
+    final beatSeconds = beat * 60 / bpm;
+    final startFrame = (beatSeconds * sampleRate).round();
+    if (startFrame >= frameCount) break;
+    final isAccent = beat % beatsPerBar == 0;
+    final frequency = isAccent ? accentFrequency : clickFrequency;
+    for (var offset = 0; offset < clickSamples; offset++) {
+      final frameIndex = startFrame + offset;
+      if (frameIndex >= frameCount) break;
+      final progress = offset / clickSamples;
+      final envelope = (1 - progress) * (1 - progress);
+      final sample =
+          amplitude *
+          envelope *
+          math.sin(2 * math.pi * frequency * offset / sampleRate);
+      final frameOffset = frameIndex * blockAlign;
+      for (var channel = 0; channel < channels; channel++) {
+        final sampleOffset = frameOffset + channel * bytesPerSample;
+        final existing = _readNormalizedSample(
+          data,
+          view,
+          sampleOffset,
+          1,
+          bitsPerSample,
+        );
+        _writeNormalizedSample(
+          data,
+          view,
+          sampleOffset,
+          1,
+          bitsPerSample,
+          existing + sample,
+        );
+      }
+    }
+  }
+  final fmtPayload = _buildPcmFmtPayload(
+    1,
+    channels,
+    sampleRate,
+    bitsPerSample,
+  );
+  final metronome = _ParsedWav(
+    audioFormat: 1,
+    channels: channels,
+    sampleRate: sampleRate,
+    bitsPerSample: bitsPerSample,
+    blockAlign: blockAlign,
+    byteRate: sampleRate * blockAlign,
+    fmtPayload: fmtPayload,
+    dataBytes: data,
+  );
+  return _buildWav(metronome, data);
+}

@@ -353,6 +353,11 @@ import 'package:dexor/features/text_data/template_renderer/template_renderer_scr
 import 'package:dexor/features/image/image_comic_filter/image_comic_filter_screen.dart';
 import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
 import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
+import 'package:dexor/features/developer_tools/commit_validator/commit_validator_screen.dart';
+import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
+import 'package:dexor/features/image/image_pixel_art/image_pixel_art_screen.dart';
+import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
+import 'package:dexor/features/audio/wav_metronome/wav_metronome_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4606,6 +4611,72 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('License text'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Commit validator, line length, pixel art, JSON redactor, and metronome screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CommitValidatorScreen()));
+      expect(
+        find.text('Conventional Commit Validator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Commit message'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Validation result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Validation result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: LineLengthScreen()));
+      expect(find.text('Line Length Checker'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Max line length'), findsOneWidget);
+      expect(find.text('Tab width'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Long lines'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Long lines'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImagePixelArtScreen()));
+      expect(find.text('Image Pixel Art'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Block size:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Pixel Art'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Pixel Art'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonRedactorScreen()));
+      expect(find.text('JSON Secret Redactor'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Redacted JSON'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Redacted JSON'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavMetronomeScreen()));
+      expect(find.text('WAV Metronome Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('BPM'), findsOneWidget);
+      expect(find.text('Beats per bar'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Metronome'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Metronome'), findsOneWidget);
     },
   );
 

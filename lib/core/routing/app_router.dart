@@ -327,6 +327,11 @@ import 'package:dexor/features/text_data/template_renderer/template_renderer_scr
 import 'package:dexor/features/image/image_comic_filter/image_comic_filter_screen.dart';
 import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
 import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
+import 'package:dexor/features/developer_tools/commit_validator/commit_validator_screen.dart';
+import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
+import 'package:dexor/features/image/image_pixel_art/image_pixel_art_screen.dart';
+import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
+import 'package:dexor/features/audio/wav_metronome/wav_metronome_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3253,6 +3258,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const LicenseGeneratorScreen(),
+      );
+    }
+
+    if (name == '/developer/commit-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CommitValidatorScreen(),
+      );
+    }
+
+    if (name == '/text/line-length') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LineLengthScreen(),
+      );
+    }
+
+    if (name == '/image/pixel-art') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImagePixelArtScreen(),
+      );
+    }
+
+    if (name == '/security/json-redactor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonRedactorScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-metronome') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavMetronomeScreen(),
       );
     }
 
