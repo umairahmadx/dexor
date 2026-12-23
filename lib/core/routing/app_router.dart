@@ -372,6 +372,11 @@ import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart
 import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
 import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
 import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
+import 'package:dexor/features/audio/mp3_cue_splitter/mp3_cue_splitter_screen.dart';
+import 'package:dexor/features/converters/roman_calculator/roman_calculator_screen.dart';
+import 'package:dexor/features/image/image_tiler/image_tiler_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
+import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3613,6 +3618,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const IcsParserScreen(),
+      );
+    }
+
+    if (name == '/audio/mp3-cue-splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp3CueSplitterScreen(),
+      );
+    }
+
+    if (name == '/converters/roman-calculator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RomanCalculatorScreen(),
+      );
+    }
+
+    if (name == '/image/tiler') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageTilerScreen(),
+      );
+    }
+
+    if (name == '/developer/openapi-endpoints') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OpenApiEndpointsScreen(),
+      );
+    }
+
+    if (name == '/text/html-table-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlTableJsonScreen(),
       );
     }
 

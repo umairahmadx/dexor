@@ -398,6 +398,11 @@ import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart
 import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
 import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
 import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
+import 'package:dexor/features/audio/mp3_cue_splitter/mp3_cue_splitter_screen.dart';
+import 'package:dexor/features/converters/roman_calculator/roman_calculator_screen.dart';
+import 'package:dexor/features/image/image_tiler/image_tiler_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
+import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5242,6 +5247,64 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Parsed events'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Mp3CueSplitterScreen()));
+      expect(find.text('MP3 CUE Splitter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick MP3'), findsOneWidget);
+      expect(find.text('CUE sheet'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Split by CUE'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Split by CUE'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RomanCalculatorScreen()));
+      expect(find.text('Roman Numeral Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Roman expression'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
+      expect(find.text('XXIII'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageTilerScreen()));
+      expect(find.text('Image Tiler'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Columns: 2'), findsOneWidget);
+      expect(find.text('Rows: 2'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Tile'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Tile'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: OpenApiEndpointsScreen()),
+      );
+      expect(find.text('OpenAPI Endpoint Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('OpenAPI JSON'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extracted endpoints'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extracted endpoints'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HtmlTableJsonScreen()));
+      expect(find.text('HTML Table ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('HTML to JSON'), findsOneWidget);
+      expect(find.text('JSON to HTML'), findsOneWidget);
+      expect(find.text('HTML input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('JSON output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('JSON output'), findsOneWidget);
     },
   );
 

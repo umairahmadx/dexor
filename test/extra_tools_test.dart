@@ -25,6 +25,11 @@ import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart
 import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
 import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
 import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
+import 'package:dexor/features/audio/core/tools/mp3_cue_tools.dart';
+import 'package:dexor/features/converters/roman_calculator/roman_calculator_screen.dart';
+import 'package:dexor/features/image/core/tools/image_tiler.dart';
+import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
+import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -34083,6 +34088,451 @@ nested.value = raw key
       );
       expect(
         () => parseIcsEvents(List.filled(200001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MP3 CUE Splitter', () {
+    Uint8List frame({int marker = 0}) {
+      const headerVersion = 0xE3;
+      const bitrateIndex = 8;
+      const sampleRateIndex = 2;
+      const channelMode = 3;
+      final b2 = (bitrateIndex << 4) | (sampleRateIndex << 2);
+      final b3 = channelMode << 6;
+      const bitrates = [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        80,
+        96,
+        112,
+        128,
+        144,
+        160,
+        0,
+      ];
+      final frameLength = 72 * bitrates[bitrateIndex] * 1000 ~/ 8000;
+      final bytes = Uint8List(frameLength);
+      bytes.setRange(0, 4, [0xFF, headerVersion, b2, b3]);
+      if (marker != 0) bytes[4] = marker;
+      return bytes;
+    }
+
+    Uint8List joinFrames(List<Uint8List> frames) {
+      final builder = BytesBuilder();
+      for (final item in frames) {
+        builder.add(item);
+      }
+      return builder.toBytes();
+    }
+
+    const cueText =
+        'REM GENRE Electronic\n'
+        'REM DATE 2026\n'
+        'PERFORMER "Album Artist"\n'
+        'TITLE "Test Album"\n'
+        'FILE "album.mp3" MP3\n'
+        '  TRACK 01 AUDIO\n'
+        '    TITLE "First Song"\n'
+        '    PERFORMER "Lead"\n'
+        '    INDEX 01 00:00:00\n'
+        '  TRACK 02 AUDIO\n'
+        '    TITLE "Second Song"\n'
+        '    INDEX 01 00:00:21\n';
+
+    test('parses CUE metadata, tracks, and times', () {
+      final cue = parseCueSheet(cueText);
+      expect(cue.title, 'Test Album');
+      expect(cue.performer, 'Album Artist');
+      expect(cue.genre, 'Electronic');
+      expect(cue.year, '2026');
+      expect(cue.tracks.length, 2);
+      expect(cue.tracks[0].number, 1);
+      expect(cue.tracks[0].title, 'First Song');
+      expect(cue.tracks[0].performer, 'Lead');
+      expect(cue.tracks[0].startSeconds, closeTo(0, 1e-9));
+      expect(cue.tracks[1].number, 2);
+      expect(cue.tracks[1].title, 'Second Song');
+      expect(cue.tracks[1].performer, '');
+      expect(cue.tracks[1].startSeconds, closeTo(0.28, 1e-9));
+    });
+
+    test('splits MP3 frames and writes per-track ID3 tags', () {
+      final data = joinFrames([
+        for (var index = 1; index <= 6; index++) frame(marker: index),
+      ]);
+      final tracks = splitMp3ByCue(data, cueText);
+      expect(tracks.length, 2);
+      final firstParsed = parseMp3(tracks[0]);
+      final secondParsed = parseMp3(tracks[1]);
+      expect(firstParsed.frames, hasLength(4));
+      expect(secondParsed.frames, hasLength(2));
+      expect(tracks[0][firstParsed.frames[0].offset + 4], 1);
+      expect(tracks[0][firstParsed.frames[3].offset + 4], 4);
+      expect(tracks[1][secondParsed.frames[0].offset + 4], 5);
+      expect(tracks[1][secondParsed.frames[1].offset + 4], 6);
+      final firstTags = readMp3Tags(tracks[0]);
+      expect(firstTags.title, 'First Song');
+      expect(firstTags.artist, 'Lead');
+      expect(firstTags.album, 'Test Album');
+      expect(firstTags.genre, 'Electronic');
+      expect(firstTags.year, '2026');
+      expect(firstTags.track, '01');
+      final secondTags = readMp3Tags(tracks[1]);
+      expect(secondTags.title, 'Second Song');
+      expect(secondTags.artist, 'Album Artist');
+      expect(secondTags.album, 'Test Album');
+      expect(secondTags.track, '02');
+    });
+
+    test('validates CUE syntax and split bounds', () {
+      expect(() => parseCueSheet(''), throwsFormatException);
+      expect(
+        () => parseCueSheet('TRACK 01 AUDIO\nINDEX 01 00:60:00'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet('TRACK 01 AUDIO\nINDEX 01 00:00:75'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet('TRACK 01 AUDIO\nTITLE "No Index"'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet(
+          'TRACK 01 AUDIO\nINDEX 01 00:05:00\n'
+          'TRACK 02 AUDIO\nINDEX 01 00:04:00',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet('TRACK 01 DATA\nINDEX 01 00:00:00'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet('TRACK xx AUDIO\nINDEX 01 00:00:00'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCueSheet(
+          'TRACK 01 AUDIO\nTITLE "Unterminated\nINDEX 01 00:00:00',
+        ),
+        throwsFormatException,
+      );
+      final data = joinFrames([
+        for (var index = 1; index <= 6; index++) frame(marker: index),
+      ]);
+      expect(
+        () => splitMp3ByCue(data, 'TRACK 01 AUDIO\nINDEX 01 10:00:00'),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitMp3ByCue(
+          data,
+          'TRACK 01 AUDIO\nINDEX 01 00:00:20\n'
+          'TRACK 02 AUDIO\nINDEX 01 00:00:21',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => splitMp3ByCue(Uint8List.fromList([1, 2, 3]), cueText),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Roman Numeral Calculator', () {
+    test('evaluates arithmetic expressions and converts results', () {
+      expect(calculateRomanExpression('XIV + IX').value, 23);
+      expect(calculateRomanExpression('XIV + IX').roman, 'XXIII');
+      expect(calculateRomanExpression('MMXXVI - I').value, 2025);
+      expect(calculateRomanExpression('MMXXVI - I').roman, 'MMXXV');
+      expect(calculateRomanExpression('X * X').roman, 'C');
+      expect(calculateRomanExpression('C / IV').value, 25);
+      expect(calculateRomanExpression('C / IV').roman, 'XXV');
+      expect(calculateRomanExpression('(X + V) * II').roman, 'XXX');
+      expect(calculateRomanExpression('14 + IX').roman, 'XXIII');
+      expect(calculateRomanExpression('xiv + ix').roman, 'XXIII');
+      expect(calculateRomanExpression('X × IV').roman, 'XL');
+      expect(calculateRomanExpression('C ÷ IV').roman, 'XXV');
+      expect(calculateRomanExpression('X / III').roman, 'III');
+      final negative = calculateRomanExpression('I - II');
+      expect(negative.value, -1);
+      expect(negative.roman, isNull);
+      expect(negative.representable, isFalse);
+      expect(calculateRomanExpression('-(V)').value, -5);
+      final zero = calculateRomanExpression('II / III');
+      expect(zero.value, 0);
+      expect(zero.roman, isNull);
+      final large = calculateRomanExpression('4000');
+      expect(large.value, 4000);
+      expect(large.roman, isNull);
+    });
+
+    test('reports malformed expressions and division by zero', () {
+      expect(() => calculateRomanExpression(''), throwsFormatException);
+      expect(() => calculateRomanExpression('   '), throwsFormatException);
+      expect(() => calculateRomanExpression('X +'), throwsFormatException);
+      expect(() => calculateRomanExpression('X 2'), throwsFormatException);
+      expect(() => calculateRomanExpression('(X'), throwsFormatException);
+      expect(() => calculateRomanExpression('X \$ Y'), throwsFormatException);
+      expect(() => calculateRomanExpression('IIII'), throwsFormatException);
+      expect(() => calculateRomanExpression('X / 0'), throwsArgumentError);
+      expect(
+        () => calculateRomanExpression(List.filled(10001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Tiler', () {
+    img.Image sample() {
+      final image = img.Image(width: 3, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 3; x++) {
+          image.setPixelRgba(
+            x,
+            y,
+            x * 40,
+            y * 50,
+            x * 7 + y * 13,
+            x == 1 && y == 1 ? 123 : 255,
+          );
+        }
+      }
+      return image;
+    }
+
+    test('repeats an image in a grid and preserves alpha', () {
+      final tiled = ImageTiler.apply(sample(), columns: 2, rows: 3);
+      expect(tiled.width, 6);
+      expect(tiled.height, 6);
+      expect(tiled.getPixel(0, 0).r.toInt(), 0);
+      expect(tiled.getPixel(0, 0).g.toInt(), 0);
+      expect(tiled.getPixel(3, 0).r.toInt(), 0);
+      expect(tiled.getPixel(0, 2).b.toInt(), 0);
+      final corner = tiled.getPixel(5, 5);
+      expect(corner.r.toInt(), 80);
+      expect(corner.g.toInt(), 50);
+      expect(corner.b.toInt(), 27);
+      final alphaPixel = tiled.getPixel(4, 5);
+      expect(alphaPixel.r.toInt(), 40);
+      expect(alphaPixel.g.toInt(), 50);
+      expect(alphaPixel.b.toInt(), 20);
+      expect(alphaPixel.a.toInt(), 123);
+      expect(tiled.getPixel(1, 5).a.toInt(), 123);
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageTiler.applyBytes(
+        Uint8List.fromList(img.encodePng(sample())),
+        columns: 3,
+        rows: 2,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 9);
+      expect(decoded.height, 4);
+      final jpg = ImageTiler.applyBytes(
+        Uint8List.fromList(img.encodePng(sample())),
+        columns: 2,
+        rows: 2,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 6);
+      expect(
+        () => ImageTiler.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(() => ImageTiler.apply(sample(), columns: 0), throwsArgumentError);
+      expect(
+        () => ImageTiler.apply(sample(), columns: 11),
+        throwsArgumentError,
+      );
+      expect(() => ImageTiler.apply(sample(), rows: 0), throwsArgumentError);
+      expect(() => ImageTiler.apply(sample(), rows: 11), throwsArgumentError);
+      expect(
+        () => ImageTiler.apply(
+          img.Image(width: 900, height: 1, numChannels: 4),
+          columns: 10,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiler.validate(
+          columns: 2,
+          rows: 2,
+          outputFormat: 'gif',
+          jpegQuality: 92,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiler.validate(
+          columns: 2,
+          rows: 2,
+          outputFormat: 'png',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('OpenAPI Endpoint Extractor', () {
+    test('extracts endpoints, summaries, IDs, and tags', () {
+      final endpoints = extractOpenApiEndpoints(
+        '{"openapi":"3.0.0","paths":{'
+        '"/users":{"get":{"summary":"List users","tags":["users","admin"]},'
+        '"post":{"summary":"Create user"},"parameters":[]},'
+        '"/users/{id}":{"get":{"summary":"Get user","operationId":"getUser"}},'
+        '"/health":{"head":{}}}}',
+      );
+      expect(endpoints.length, 4);
+      expect(endpoints[0].method, 'GET');
+      expect(endpoints[0].path, '/users');
+      expect(endpoints[0].summary, 'List users');
+      expect(endpoints[0].tags, ['users', 'admin']);
+      expect(
+        endpoints[0].reportLine,
+        'GET    /users — List users · tags: users, admin',
+      );
+      expect(endpoints[1].method, 'POST');
+      expect(endpoints[1].summary, 'Create user');
+      expect(endpoints[1].reportLine, 'POST   /users — Create user');
+      expect(endpoints[2].operationId, 'getUser');
+      expect(
+        endpoints[2].reportLine,
+        'GET    /users/{id} — Get user · id: getUser',
+      );
+      expect(endpoints[3].method, 'HEAD');
+      expect(endpoints[3].reportLine, 'HEAD   /health');
+      expect(extractOpenApiEndpoints('{"swagger":"2.0","paths":{}}'), isEmpty);
+    });
+
+    test('validates OpenAPI structure and input bounds', () {
+      expect(() => extractOpenApiEndpoints('[]'), throwsFormatException);
+      expect(() => extractOpenApiEndpoints('{}'), throwsFormatException);
+      expect(
+        () => extractOpenApiEndpoints('{"paths":[]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractOpenApiEndpoints('{"paths":{"users":{}}}'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractOpenApiEndpoints('{"paths":{"/x":[]}}'),
+        throwsFormatException,
+      );
+      expect(
+        () => extractOpenApiEndpoints('{"paths":{"/x":{"get":"bad"}}}'),
+        throwsFormatException,
+      );
+      expect(() => extractOpenApiEndpoints('{'), throwsFormatException);
+      expect(
+        () => extractOpenApiEndpoints(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('HTML Table ↔ JSON', () {
+    test('converts HTML tables to JSON with header handling', () {
+      final output = htmlTableToJson(
+        '<table><tr><th>Name</th><th>Age</th></tr>'
+        '<tr><td>Ada</td><td>36</td></tr>'
+        '<tr><td>Bob</td></tr></table>',
+      );
+      expect(jsonDecode(output), [
+        {'Name': 'Ada', 'Age': '36'},
+        {'Name': 'Bob', 'Age': ''},
+      ]);
+      final headers = htmlTableToJson(
+        '<table><tr><th></th><th>Name</th><th>Name</th></tr>'
+        '<tr><td>a</td><td>b</td><td>c</td></tr></table>',
+      );
+      expect((jsonDecode(headers) as List).single, {
+        'column1': 'a',
+        'Name': 'b',
+        'Name2': 'c',
+      });
+      final multiple = htmlTableToJson(
+        '<table><tr><th>First</th></tr><tr><td>1</td></tr></table>'
+        '<table><tr><th>Second</th></tr><tr><td>2</td></tr></table>',
+        tableIndex: 1,
+      );
+      expect(jsonDecode(multiple), [
+        {'Second': '2'},
+      ]);
+      expect(
+        htmlTableToJson(
+          '<table><tr><th>Name</th></tr><tr><td>A &amp; B</td></tr></table>',
+        ),
+        contains('"A & B"'),
+      );
+      final noData = htmlTableToJson('<table><tr><th>Only</th></tr></table>');
+      expect(jsonDecode(noData), isEmpty);
+    });
+
+    test('converts JSON arrays to escaped HTML tables', () {
+      final html = jsonToHtmlTable(
+        '[{"Name":"Ada","Age":36},'
+        '{"Name":"Bob & <Co>","Age":null,"City":"Paris","Meta":{"a":1}}]',
+      );
+      expect(html, startsWith('<table>\n  <thead>\n    <tr>\n'));
+      expect(html, contains('      <th>Name</th>\n'));
+      expect(html, contains('      <th>Age</th>\n'));
+      expect(html, contains('      <th>City</th>\n'));
+      expect(html, contains('      <th>Meta</th>\n'));
+      expect(html, contains('      <td>Ada</td>\n'));
+      expect(html, contains('      <td>36</td>\n'));
+      expect(html, contains('      <td>Bob &amp; &lt;Co&gt;</td>\n'));
+      expect(html, contains('      <td></td>\n'));
+      expect(html, contains('<td>{&quot;a&quot;:1}</td>'));
+      final roundTrip = htmlTableToJson(
+        jsonToHtmlTable('[{"Name":"Ada","Age":"36"}]'),
+      );
+      expect(jsonDecode(roundTrip), [
+        {'Name': 'Ada', 'Age': '36'},
+      ]);
+    });
+
+    test('validates HTML and JSON inputs and bounds', () {
+      expect(() => htmlTableToJson('<p>no table</p>'), throwsFormatException);
+      expect(
+        () => htmlTableToJson(
+          '<table><tr><th>A</th></tr></table>',
+          tableIndex: 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => htmlTableToJson(
+          '<table><tr><th>A</th></tr></table>',
+          tableIndex: -1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => htmlTableToJson(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+      expect(() => jsonToHtmlTable('{}'), throwsFormatException);
+      expect(() => jsonToHtmlTable('[]'), throwsFormatException);
+      expect(() => jsonToHtmlTable('[1, 2]'), throwsFormatException);
+      expect(() => jsonToHtmlTable('{'), throwsFormatException);
+      expect(
+        () => jsonToHtmlTable(List.filled(500001, ' ').join()),
         throwsArgumentError,
       );
     });
