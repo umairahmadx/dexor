@@ -348,6 +348,11 @@ import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
 import 'package:dexor/features/image/image_crt_effect/image_crt_effect_screen.dart';
 import 'package:dexor/features/audio/wav_key_detector/wav_key_detector_screen.dart';
 import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_manifest/kubernetes_manifest_screen.dart';
+import 'package:dexor/features/text_data/template_renderer/template_renderer_screen.dart';
+import 'package:dexor/features/image/image_comic_filter/image_comic_filter_screen.dart';
+import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
+import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4525,6 +4530,82 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Contrast pairs'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Kubernetes manifest, template renderer, comic filter, UUencode, and license screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: KubernetesManifestScreen()),
+      );
+      expect(
+        find.text('Kubernetes Manifest Generator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Name'), findsOneWidget);
+      expect(find.text('Image'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Manifest'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Manifest'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: TemplateRendererScreen()),
+      );
+      expect(find.text('Template Renderer'), findsAtLeastNWidgets(1));
+      expect(find.text('Template'), findsOneWidget);
+      expect(find.text('Variables'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Rendered output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Rendered output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageComicFilterScreen()),
+      );
+      expect(find.text('Image Comic Filter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Color levels:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Comic Filter'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Comic Filter'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UuencodeScreen()));
+      expect(find.text('UUencode / Uudecode'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Filename'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('UUencoded text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('UUencoded text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: LicenseGeneratorScreen()),
+      );
+      expect(find.text('License Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('License'), findsOneWidget);
+      expect(find.text('Copyright holder'), findsOneWidget);
+      expect(find.text('Year'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('License text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('License text'), findsOneWidget);
     },
   );
 

@@ -322,6 +322,11 @@ import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
 import 'package:dexor/features/image/image_crt_effect/image_crt_effect_screen.dart';
 import 'package:dexor/features/audio/wav_key_detector/wav_key_detector_screen.dart';
 import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_manifest/kubernetes_manifest_screen.dart';
+import 'package:dexor/features/text_data/template_renderer/template_renderer_screen.dart';
+import 'package:dexor/features/image/image_comic_filter/image_comic_filter_screen.dart';
+import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
+import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3213,6 +3218,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PaletteContrastScreen(),
+      );
+    }
+
+    if (name == '/developer/kubernetes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const KubernetesManifestScreen(),
+      );
+    }
+
+    if (name == '/text/template') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TemplateRendererScreen(),
+      );
+    }
+
+    if (name == '/image/comic-filter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageComicFilterScreen(),
+      );
+    }
+
+    if (name == '/encoding/uuencode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UuencodeScreen(),
+      );
+    }
+
+    if (name == '/developer/license') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LicenseGeneratorScreen(),
       );
     }
 

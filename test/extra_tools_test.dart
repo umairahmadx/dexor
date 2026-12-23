@@ -292,6 +292,11 @@ import 'package:dexor/features/developer_tools/systemd_timer/systemd_timer_scree
 import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
 import 'package:dexor/features/image/core/tools/image_crt_effect.dart';
 import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_manifest/kubernetes_manifest_screen.dart';
+import 'package:dexor/features/text_data/template_renderer/template_renderer_screen.dart';
+import 'package:dexor/features/image/core/tools/image_comic_filter.dart';
+import 'package:dexor/features/encoding_tools/uuencode/uuencode_screen.dart';
+import 'package:dexor/features/developer_tools/license_generator/license_generator_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -30182,6 +30187,493 @@ nested.value = raw key
       expect(() => parsePalette(many), throwsArgumentError);
       final long = List.filled(20001, '#').join();
       expect(() => parsePalette(long), throwsArgumentError);
+    });
+  });
+
+  group('Kubernetes Manifest Generator', () {
+    test('builds Deployment and Service YAML manifests', () {
+      final manifest = buildKubernetesManifest(
+        const KubernetesManifestOptions(),
+      );
+      expect(
+        manifest,
+        contains(
+          'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n'
+          '  name: web\nspec:\n  replicas: 2\n',
+        ),
+      );
+      expect(manifest, contains('      app: web'));
+      expect(manifest, contains('        - name: web'));
+      expect(manifest, contains('          image: nginx:1.27'));
+      expect(manifest, contains('            - containerPort: 8080'));
+      expect(
+        manifest,
+        contains(
+          '          env:\n'
+          '            - name: APP_ENV\n'
+          '              value: "production"\n'
+          '            - name: LOG_LEVEL\n'
+          '              value: "info"\n',
+        ),
+      );
+      expect(
+        manifest,
+        contains(
+          '---\napiVersion: v1\nkind: Service\nmetadata:\n'
+          '  name: web\nspec:\n  selector:\n    app: web\n  ports:\n'
+          '    - port: 80\n      targetPort: 8080\n      protocol: TCP\n'
+          '  type: ClusterIP\n',
+        ),
+      );
+      expect(manifest, endsWith('\n'));
+
+      final custom = buildKubernetesManifest(
+        const KubernetesManifestOptions(
+          name: 'api',
+          image: 'ghcr.io/acme/api:1.2',
+          namespace: 'prod',
+          replicas: 0,
+          containerPort: 9000,
+          servicePort: 443,
+          includeService: false,
+          env: 'TOKEN=abc=def\nGREETING=hello "world"',
+        ),
+      );
+      expect(custom, contains('metadata:\n  name: api\n  namespace: prod\n'));
+      expect(custom, contains('  replicas: 0'));
+      expect(custom, contains('          image: ghcr.io/acme/api:1.2'));
+      expect(custom, contains('            - containerPort: 9000'));
+      expect(custom, contains('              value: "abc=def"'));
+      expect(custom, contains('              value: "hello \\"world\\""'));
+      expect(custom, isNot(contains('kind: Service')));
+      expect(custom, isNot(contains('---')));
+
+      final noEnv = buildKubernetesManifest(
+        const KubernetesManifestOptions(env: '\n\n'),
+      );
+      expect(noEnv, isNot(contains('env:')));
+    });
+
+    test('validates Kubernetes manifest fields', () {
+      expect(
+        () =>
+            buildKubernetesManifest(const KubernetesManifestOptions(name: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(name: 'Web'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(name: '-web'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(name: 'web-'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          KubernetesManifestOptions(name: List.filled(64, 'a').join()),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildKubernetesManifest(const KubernetesManifestOptions(image: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(image: 'nginx latest'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(namespace: 'Bad'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(replicas: -1),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(replicas: 1001),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(containerPort: 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(containerPort: 65536),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(servicePort: 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(servicePort: 65536),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(env: 'BROKEN'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(env: '=value'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesManifest(
+          const KubernetesManifestOptions(env: '1BAD=x'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Template Renderer', () {
+    test('parses variables and renders placeholders', () {
+      final variables = parseTemplateVariables(
+        '# comment\nname=Ada\n order_id = DX-1042 \nURL=https://x?a=b\n\nname=Grace',
+      );
+      expect(variables['name'], 'Grace');
+      expect(variables['order_id'], 'DX-1042');
+      expect(variables['URL'], 'https://x?a=b');
+      expect(parseTemplateVariables('  \n# only comment'), isEmpty);
+
+      final result = renderTemplate(
+        'Hi {{ name }}, {{name}}! {{missing}}',
+        const {'name': 'Ada'},
+      );
+      expect(result.output, 'Hi Ada, Ada! {{missing}}');
+      expect(result.replaced, 2);
+      expect(result.missingCount, 1);
+      expect(result.missingKeys, ['missing']);
+
+      final missingRepeated = renderTemplate('{{a}} {{a}} {{b}}', const {
+        'a': 'one',
+      });
+      expect(missingRepeated.output, 'one one {{b}}');
+      expect(missingRepeated.missingKeys, ['b']);
+      expect(missingRepeated.missingCount, 1);
+
+      final literal = renderTemplate('{{v}}', const {'v': r'$5 {{v}}'});
+      expect(literal.output, r'$5 {{v}}');
+      expect(literal.replaced, 1);
+      expect(renderTemplate('plain', const {}).output, 'plain');
+      expect(renderTemplate('', const {}).output, '');
+      expect(
+        renderTemplate('{{unused}}', const {'x': 'y'}).output,
+        '{{unused}}',
+      );
+    });
+
+    test('validates template variables and strict rendering', () {
+      expect(() => parseTemplateVariables('noequals'), throwsFormatException);
+      expect(() => parseTemplateVariables('=value'), throwsFormatException);
+      expect(() => parseTemplateVariables('1bad=value'), throwsFormatException);
+      expect(
+        () => parseTemplateVariables('bad key=value'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTemplateVariables(List.filled(50001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => renderTemplate('Hello {{name}}', const {}, strict: true),
+        throwsFormatException,
+      );
+      expect(
+        () => renderTemplate(List.filled(200001, 'a').join(), const {}),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Comic Filter', () {
+    test('posterizes colors and adds Sobel ink edges', () {
+      final constant = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          constant.setPixelRgba(x, y, 100, 150, 200, 128);
+        }
+      }
+      final posterized = ImageComicFilter.apply(
+        constant,
+        colorLevels: 4,
+        edgeStrength: 0,
+        saturation: 0,
+      );
+      final first = posterized.getPixel(0, 0);
+      expect(first.r.toInt(), 85);
+      expect(first.g.toInt(), 170);
+      expect(first.b.toInt(), 170);
+      expect(first.a.toInt(), 128);
+
+      final split = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          final value = x < 2 ? 0 : 255;
+          split.setPixelRgba(x, y, value, value, value, 255);
+        }
+      }
+      final comic = ImageComicFilter.apply(
+        split,
+        colorLevels: 2,
+        edgeStrength: 1,
+        saturation: 0,
+      );
+      expect(comic.getPixel(0, 2).r.toInt(), 0);
+      expect(comic.getPixel(2, 2).r.toInt(), 0);
+      expect(comic.getPixel(4, 2).r.toInt(), 255);
+      expect(comic.getPixel(4, 2).a.toInt(), 255);
+      final noEdges = ImageComicFilter.apply(
+        split,
+        colorLevels: 2,
+        edgeStrength: 0,
+        saturation: 0,
+      );
+      expect(noEdges.getPixel(2, 2).r.toInt(), 255);
+    });
+
+    test('encodes comic-filtered images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, x * 60, y * 60, 120, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImageComicFilter.applyBytes(pngSource);
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 4);
+      expect(decodedPng.height, 4);
+
+      final jpgOutput = ImageComicFilter.applyBytes(
+        pngSource,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 4);
+
+      expect(
+        () => ImageComicFilter.apply(source, colorLevels: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.apply(source, colorLevels: 9),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.apply(source, edgeStrength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.apply(source, edgeStrength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.apply(source, saturation: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.apply(source, saturation: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageComicFilter.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('UUencode / Uudecode', () {
+    test('encodes and decodes classic uuencode text', () {
+      expect(
+        uuencodeText('Cat', filename: 'test.txt'),
+        'begin 644 test.txt\n#0V%T\nend\n',
+      );
+      final decoded = uudecodeText('begin 644 test.txt\n#0V%T\nend\n');
+      expect(decoded.filename, 'test.txt');
+      expect(decoded.mode, '644');
+      expect(decoded.text, 'Cat');
+
+      const unicodeText = 'Dexor offline tools 🚀\nsecond line';
+      final encodedUnicode = uuencodeText(unicodeText, filename: 'note.txt');
+      expect(encodedUnicode, startsWith('begin 644 note.txt\n'));
+      expect(encodedUnicode, endsWith('\nend\n'));
+      final decodedUnicode = uudecodeText(encodedUnicode);
+      expect(decodedUnicode.text, unicodeText);
+      expect(decodedUnicode.filename, 'note.txt');
+
+      for (final partial in ['C', 'Ca']) {
+        expect(uudecodeText(uuencodeText(partial)).text, partial);
+      }
+      final emptyEncoded = uuencodeText('', filename: 'empty.txt');
+      expect(emptyEncoded, 'begin 644 empty.txt\nend\n');
+      expect(uudecodeText(emptyEncoded).text, '');
+
+      final longText = List.filled(50, 'a').join();
+      final longEncoded = uuencodeText(longText, filename: 'long.txt');
+      final lines = longEncoded
+          .split('\n')
+          .where((line) => line.isNotEmpty)
+          .toList();
+      expect(lines.length, 4);
+      expect(uudecodeText(longEncoded).text, longText);
+      expect(
+        uudecodeText('begin 644 test.txt\r\n#0V%T\r\nend\r\n').text,
+        'Cat',
+      );
+    });
+
+    test('validates uuencode input and output', () {
+      expect(() => uuencodeText('x', filename: '  '), throwsArgumentError);
+      expect(() => uuencodeText('x', filename: 'a\nb'), throwsArgumentError);
+      expect(
+        () => uuencodeText(List.filled(200001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => uudecodeText('not encoded'), throwsFormatException);
+      expect(() => uudecodeText('begin 644 x\n#0V%T\n'), throwsFormatException);
+      expect(
+        () => uudecodeText('begin 644 x\nz\nend\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => uudecodeText('begin 644 x\nM0V%T\nend\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => uudecodeText('begin 644 x\n#\u0001\u0001\u0001\nend\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => uudecodeText('begin 644 bin\n!_P\nend\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => uudecodeText(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('License Generator', () {
+    test('generates MIT, BSD-3-Clause, and ISC license texts', () {
+      final mit = buildLicense(
+        const LicenseOptions(
+          licenseType: 'MIT',
+          holder: 'Ada Lovelace',
+          year: 2026,
+        ),
+      );
+      expect(
+        mit,
+        startsWith('MIT License\n\nCopyright (c) 2026 Ada Lovelace\n\n'),
+      );
+      expect(mit, contains('Permission is hereby granted'));
+      expect(mit, contains('THE SOFTWARE IS PROVIDED "AS IS"'));
+      expect(mit, endsWith('SOFTWARE.\n'));
+      expect(mit, isNot(contains('{year}')));
+      expect(mit, isNot(contains('{holder}')));
+
+      final bsd = buildLicense(
+        const LicenseOptions(
+          licenseType: 'BSD-3-Clause',
+          holder: 'Ada & Co.',
+          year: 2026,
+        ),
+      );
+      expect(bsd, startsWith('BSD 3-Clause License\n\n'));
+      expect(bsd, contains('Copyright (c) 2026, Ada & Co.\n'));
+      expect(bsd, contains('All rights reserved.'));
+      expect(bsd, contains('Neither the name of the copyright holder'));
+
+      final isc = buildLicense(
+        const LicenseOptions(
+          licenseType: 'ISC',
+          holder: '  Grace Hopper  ',
+          year: 2026,
+        ),
+      );
+      expect(isc, startsWith('ISC License\n\n'));
+      expect(isc, contains('Copyright (c) 2026, Grace Hopper\n'));
+      expect(isc, contains('Permission to use, copy, modify'));
+
+      final current = buildLicense(
+        const LicenseOptions(holder: 'Default Holder'),
+      );
+      expect(
+        current,
+        contains('Copyright (c) ${DateTime.now().year} Default Holder'),
+      );
+    });
+
+    test('validates license options', () {
+      expect(
+        () => buildLicense(const LicenseOptions(licenseType: 'Apache-2.0')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildLicense(const LicenseOptions(holder: '   ')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildLicense(const LicenseOptions(holder: 'Ada\nLovelace')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildLicense(const LicenseOptions(year: 1899)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildLicense(const LicenseOptions(year: 2201)),
+        throwsArgumentError,
+      );
     });
   });
 }
