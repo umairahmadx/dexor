@@ -408,6 +408,11 @@ import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_lint
 import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
 import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
 import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
+import 'package:dexor/features/encoding_tools/trifid/trifid_screen.dart';
+import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
+import 'package:dexor/features/converters/decibel/decibel_screen.dart';
+import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
+import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5375,6 +5380,77 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Chinese numeral'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TrifidCipherScreen()));
+      expect(find.text('Trifid Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Keyword'), findsOneWidget);
+      expect(find.text('Period'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Trifid output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Trifid output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: HijriDateConverterScreen()),
+      );
+      expect(find.text('Hijri Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hijri date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hijri date'), findsOneWidget);
+      expect(find.text('1420-09-24'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DecibelConverterScreen()),
+      );
+      expect(find.text('Decibel Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Conversion'), findsOneWidget);
+      expect(find.text('To dB'), findsOneWidget);
+      expect(find.text('Ratio'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Result'), findsOneWidget);
+      expect(find.text('10'), findsNWidgets(2));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MacAddressToolkitScreen()),
+      );
+      expect(find.text('MAC Address Toolkit'), findsAtLeastNWidgets(1));
+      expect(find.text('MAC address'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MAC address details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MAC address details'), findsOneWidget);
+      expect(find.text('EUI-64'), findsOneWidget);
+      expect(find.text('fe80::21a:2bff:fe3c:4d5e'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SubtitleMergerScreen()));
+      expect(find.text('Subtitle Merger'), findsAtLeastNWidgets(1));
+      expect(find.text('First subtitle'), findsOneWidget);
+      expect(find.text('Second subtitle'), findsOneWidget);
+      expect(find.text('Second offset (seconds)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Merged subtitles'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Merged subtitles'), findsOneWidget);
     },
   );
 

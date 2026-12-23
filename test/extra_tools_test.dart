@@ -35,6 +35,11 @@ import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_lint
 import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
 import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
 import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
+import 'package:dexor/features/encoding_tools/trifid/trifid_screen.dart';
+import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
+import 'package:dexor/features/converters/decibel/decibel_screen.dart';
+import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
+import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -35000,6 +35005,332 @@ CMD ["true"]
       expect(() => formatChineseNumeral(1000000000000), throwsArgumentError);
       expect(
         () => parseChineseNumeral(List.filled(101, '一').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Trifid Cipher', () {
+    test('encodes known vectors with cube and period', () {
+      expect(encodeTrifidText('ABC'), 'AAF');
+      expect(encodeTrifidText('HELLO', keyword: 'FELIX'), 'GIFVY');
+      expect(
+        encodeTrifidText('FLEE AT ONCE', keyword: 'FELIX', period: 5),
+        'FFFJNVFWBV',
+      );
+    });
+
+    test('decodes and round-trips with keywords and periods', () {
+      expect(decodeTrifidText('GIFVY', keyword: 'FELIX'), 'HELLO');
+      expect(
+        decodeTrifidText('fffjn vfwbv', keyword: 'felix', period: 5),
+        'FLEEATONCE',
+      );
+      final encrypted = encodeTrifidText(
+        'THE QUICK BROWN FOX',
+        keyword: 'SECRET',
+        period: 3,
+      );
+      expect(encrypted, 'RGKZSORAVANDH+OX');
+      expect(
+        decodeTrifidText(encrypted, keyword: 'SECRET', period: 3),
+        'THEQUICKBROWNFOX',
+      );
+    });
+
+    test('handles punctuation, plus symbol, and empty input', () {
+      expect(encodeTrifidText('A-B C'), encodeTrifidText('ABC'));
+      final plus = encodeTrifidText('A+B', keyword: 'CUBE');
+      expect(decodeTrifidText(plus, keyword: 'CUBE'), 'A+B');
+      expect(encodeTrifidText('123 !?'), '');
+      expect(decodeTrifidText('   '), '');
+    });
+
+    test('rejects invalid keys, periods, ciphertext, and sizes', () {
+      expect(
+        () => encodeTrifidText('ABC', keyword: 'A1'),
+        throwsFormatException,
+      );
+      expect(() => decodeTrifidText('ABC!'), throwsFormatException);
+      expect(() => encodeTrifidText('ABC', period: -1), throwsArgumentError);
+      expect(() => encodeTrifidText('ABC', period: 10001), throwsArgumentError);
+      expect(
+        () => encodeTrifidText(List.filled(100001, 'A').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeTrifidText('ABC', keyword: List.filled(201, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Hijri Date Converter', () {
+    test('converts known Gregorian and Hijri dates', () {
+      final hijri = gregorianToHijri(DateTime.utc(2000, 1, 1));
+      expect(hijri.year, 1420);
+      expect(hijri.month, 9);
+      expect(hijri.day, 24);
+      expect(hijri.numeric, '1420-09-24');
+      expect(hijri.monthName, 'Ramadan');
+      expect(hijri.longName, '24 Ramadan 1420 AH');
+
+      expect(hijriToGregorian(1420, 9, 24), DateTime.utc(2000, 1, 1));
+      expect(hijriToGregorian(1445, 7, 30), DateTime.utc(2024, 2, 10));
+      expect(hijriToGregorian(1446, 9, 1), DateTime.utc(2025, 3, 1));
+      expect(hijriToGregorian(1, 1, 1), DateTime.utc(622, 7, 19));
+    });
+
+    test('round-trips dates and handles leap years and month lengths', () {
+      expect(isHijriLeapYear(1445), isTrue);
+      expect(isHijriLeapYear(1446), isFalse);
+      expect(hijriDaysInMonth(1445, 1), 30);
+      expect(hijriDaysInMonth(1445, 2), 29);
+      expect(hijriDaysInMonth(1445, 12), 30);
+      expect(hijriDaysInMonth(1446, 12), 29);
+      for (final gregorian in [
+        DateTime.utc(2000, 1, 1),
+        DateTime.utc(2024, 2, 10),
+        DateTime.utc(2025, 1, 1),
+        DateTime.utc(2030, 6, 15),
+        DateTime.utc(622, 7, 19),
+      ]) {
+        final hijri = gregorianToHijri(gregorian);
+        expect(hijriToGregorian(hijri.year, hijri.month, hijri.day), gregorian);
+      }
+    });
+
+    test('parses and formats dates and rejects invalid values', () {
+      expect(parseGregorianDate('2024-02-29'), DateTime.utc(2024, 2, 29));
+      expect(() => parseGregorianDate('2024-02-30'), throwsFormatException);
+      expect(() => parseGregorianDate('2024/02/29'), throwsFormatException);
+      expect(formatGregorianDate(DateTime.utc(2024, 1, 5)), '2024-01-05');
+
+      final hijri = parseHijriDate('1445-07-30');
+      expect(hijri.numeric, '1445-07-30');
+      expect(formatHijriDate(hijri), '1445-07-30');
+      expect(parseHijriDate('1445-12-30').day, 30);
+      for (final invalid in [
+        '',
+        '1445-13-01',
+        '1445-00-01',
+        '1445-01-31',
+        '1445-02-30',
+        '1446-12-30',
+        '0000-01-01',
+        '1445/01/01',
+      ]) {
+        expect(
+          () => parseHijriDate(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(
+        () => gregorianToHijri(DateTime.utc(622, 7, 18)),
+        throwsFormatException,
+      );
+      expect(() => hijriToGregorian(0, 1, 1), throwsArgumentError);
+      expect(() => hijriToGregorian(1446, 1, 1), isNot(throwsA(anything)));
+      expect(() => hijriToGregorian(1446, 13, 1), throwsArgumentError);
+      expect(() => hijriToGregorian(1446, 2, 30), throwsArgumentError);
+    });
+  });
+
+  group('Decibel Converter', () {
+    test('converts power and voltage ratios', () {
+      expect(ratioToDecibels(10), closeTo(10, 1e-9));
+      expect(ratioToDecibels(0.01), closeTo(-20, 1e-9));
+      expect(ratioToDecibels(10, amplitude: true), closeTo(20, 1e-9));
+      expect(decibelsToRatio(10), closeTo(10, 1e-9));
+      expect(decibelsToRatio(-20), closeTo(0.01, 1e-9));
+      expect(decibelsToRatio(20, amplitude: true), closeTo(10, 1e-9));
+      expect(decibelsToRatio(0), 1);
+    });
+
+    test('converts power and voltage levels', () {
+      expect(dbmToMilliwatts(0), closeTo(1, 1e-9));
+      expect(dbmToMilliwatts(30), closeTo(1000, 1e-6));
+      expect(milliwattsToDbm(1000), closeTo(30, 1e-9));
+      expect(milliwattsToDbm(0.1), closeTo(-10, 1e-9));
+      expect(dbwToWatts(0), closeTo(1, 1e-9));
+      expect(wattsToDbw(100), closeTo(20, 1e-9));
+      expect(dbvToVolts(0), closeTo(1, 1e-9));
+      expect(voltsToDbv(10), closeTo(20, 1e-9));
+      expect(dbuToVolts(0), closeTo(0.775, 1e-9));
+      expect(dbuToVolts(20), closeTo(7.75, 1e-9));
+      expect(voltsToDbu(0.775), closeTo(0, 1e-9));
+      expect(voltsToDbu(7.75), closeTo(20, 1e-9));
+    });
+
+    test('rejects invalid ratios, levels, and overflow values', () {
+      expect(() => ratioToDecibels(0), throwsArgumentError);
+      expect(() => ratioToDecibels(-1), throwsArgumentError);
+      expect(() => ratioToDecibels(double.nan), throwsArgumentError);
+      expect(() => decibelsToRatio(double.infinity), throwsArgumentError);
+      expect(() => decibelsToRatio(5000), throwsArgumentError);
+      expect(() => milliwattsToDbm(0), throwsArgumentError);
+      expect(() => wattsToDbw(-2), throwsArgumentError);
+      expect(() => voltsToDbv(0), throwsArgumentError);
+      expect(() => voltsToDbu(0), throwsArgumentError);
+      expect(() => dbmToMilliwatts(5000), throwsArgumentError);
+      expect(() => dbwToWatts(5000), throwsArgumentError);
+      expect(() => dbvToVolts(10000), throwsArgumentError);
+      expect(() => dbuToVolts(10000), throwsArgumentError);
+    });
+  });
+
+  group('MAC Address Toolkit', () {
+    test('normalizes common MAC address formats', () {
+      final expected = parseMacAddress('00:1A:2B:3C:4D:5E');
+      for (final input in [
+        '00:1a:2b:3c:4d:5e',
+        '00-1A-2B-3C-4D-5E',
+        '001A.2B3C.4D5E',
+        '001a2b3c4d5e',
+        '  001A2B3C4D5E  ',
+      ]) {
+        final info = parseMacAddress(input);
+        expect(info.normalized, expected.normalized);
+        expect(info.plain, '001A2B3C4D5E');
+      }
+      expect(expected.normalized, '00:1A:2B:3C:4D:5E');
+      expect(expected.dash, '00-1A-2B-3C-4D-5E');
+      expect(expected.dotted, '001A.2B3C.4D5E');
+      expect(expected.plain, '001A2B3C4D5E');
+      expect(expected.oui, '00:1A:2B');
+      expect(expected.typeLabel, 'Unicast');
+      expect(expected.administrationLabel, startsWith('Universally'));
+    });
+
+    test('derives EUI-64 and IPv6 link-local addresses', () {
+      final info = parseMacAddress('00:1A:2B:3C:4D:5E');
+      expect(info.eui64, '02:1A:2B:FF:FE:3C:4D:5E');
+      expect(info.linkLocalIpv6, 'fe80::21a:2bff:fe3c:4d5e');
+      final local = parseMacAddress('02:00:00:00:00:00');
+      expect(local.isLocallyAdministered, isTrue);
+      expect(local.administrationLabel, 'Locally administered');
+      expect(local.eui64, '00:00:00:FF:FE:00:00:00');
+      expect(local.linkLocalIpv6, 'fe80::ff:fe00:0');
+      final multicast = parseMacAddress('01:00:5E:00:00:01');
+      expect(multicast.linkLocalIpv6, 'fe80::300:5eff:fe00:1');
+    });
+
+    test('detects multicast, locally administered, and broadcast', () {
+      final multicast = parseMacAddress('01:00:5E:00:00:01');
+      expect(multicast.isMulticast, isTrue);
+      expect(multicast.isUnicast, isFalse);
+      expect(multicast.isLocallyAdministered, isFalse);
+      expect(multicast.typeLabel, 'Multicast');
+
+      final broadcast = parseMacAddress('FF:FF:FF:FF:FF:FF');
+      expect(broadcast.isBroadcast, isTrue);
+      expect(broadcast.isMulticast, isTrue);
+      expect(broadcast.isUnicast, isFalse);
+      expect(broadcast.typeLabel, 'Broadcast');
+    });
+
+    test('rejects invalid MAC addresses and oversized input', () {
+      for (final invalid in [
+        '',
+        '00:1A:2B:3C:4D',
+        '00:1A:2B:3C:4D:5E:6F',
+        'GG:1A:2B:3C:4D:5E',
+        '00:1A-2B:3C:4D:5E',
+        '001A.2B3C4D5E',
+        '001A2B3C4D5',
+      ]) {
+        expect(
+          () => parseMacAddress(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(
+        () => parseMacAddress(List.filled(65, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Subtitle Merger', () {
+    test('merges SRT tracks with offset and sorts by start time', () {
+      const first = '1\n00:00:01,000 --> 00:00:03,000\nOne';
+      const second = '1\n00:00:00,500 --> 00:00:02,000\nTwo';
+      expect(
+        mergeSubtitles(first, second, secondOffsetSeconds: 2),
+        '1\n'
+        '00:00:01,000 --> 00:00:03,000\n'
+        'One\n'
+        '\n'
+        '2\n'
+        '00:00:02,500 --> 00:00:04,000\n'
+        'Two',
+      );
+    });
+
+    test('preserves order for equal start times', () {
+      const first = '1\n00:00:00,000 --> 00:00:01,000\nFirst';
+      const second = '1\n00:00:00,000 --> 00:00:01,000\nSecond';
+      final merged = mergeSubtitles(first, second);
+      expect(merged.indexOf('First'), lessThan(merged.indexOf('Second')));
+      expect(merged, contains('1\n00:00:00,000 --> 00:00:01,000\nFirst'));
+      expect(merged, contains('2\n00:00:00,000 --> 00:00:01,000\nSecond'));
+    });
+
+    test('clamps and drops cues with negative offsets', () {
+      const first = '';
+      const second =
+          '1\n00:00:00,200 --> 00:00:00,400\nGone\n'
+          '\n'
+          '2\n00:00:00,200 --> 00:00:01,000\nClamped\n'
+          '\n'
+          '3\n00:00:02,000 --> 00:00:03,000\nKept';
+      final merged = mergeSubtitles(first, second, secondOffsetSeconds: -0.5);
+      expect(merged, isNot(contains('Gone')));
+      expect(merged, contains('00:00:01,500 --> 00:00:02,500\nKept'));
+      expect(merged, contains('00:00:00,000 --> 00:00:00,500\nClamped'));
+      expect(merged.indexOf('Clamped'), lessThan(merged.indexOf('Kept')));
+    });
+
+    test('supports WebVTT input and VTT output', () {
+      const vtt =
+          'WEBVTT\n\n'
+          '00:00:01.000 --> 00:00:02.000\n'
+          'VTT line';
+      const srt = '1\n00:00:03,000 --> 00:00:04,000\nSRT line';
+      final merged = mergeSubtitles(vtt, srt, outputFormat: 'vtt');
+      expect(merged, startsWith('WEBVTT\n\n'));
+      expect(merged, contains('00:00:01.000 --> 00:00:02.000\nVTT line'));
+      expect(merged, contains('00:00:03.000 --> 00:00:04.000\nSRT line'));
+      expect(merged, isNot(contains('00:00:01,000')));
+      expect(mergeSubtitles('', '', outputFormat: 'VTT'), '');
+    });
+
+    test('preserves multiline cue text', () {
+      const first =
+          '1\n00:00:01,000 --> 00:00:02,000\n'
+          'Line A\nLine B';
+      final merged = mergeSubtitles(first, '');
+      expect(merged, contains('Line A\nLine B'));
+    });
+
+    test('rejects invalid subtitles, formats, offsets, and sizes', () {
+      expect(() => mergeSubtitles('not subtitles', ''), throwsFormatException);
+      expect(
+        () => mergeSubtitles('', '1\n00:00:02,000 --> 00:00:01,000\nX'),
+        throwsFormatException,
+      );
+      expect(
+        () => mergeSubtitles('', '', outputFormat: 'ass'),
+        throwsArgumentError,
+      );
+      expect(
+        () => mergeSubtitles('', '', secondOffsetSeconds: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => mergeSubtitles(List.filled(1000001, 'a').join(), ''),
         throwsArgumentError,
       );
     });

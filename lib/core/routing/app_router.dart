@@ -382,6 +382,11 @@ import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_lint
 import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
 import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
 import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
+import 'package:dexor/features/encoding_tools/trifid/trifid_screen.dart';
+import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
+import 'package:dexor/features/converters/decibel/decibel_screen.dart';
+import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
+import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3693,6 +3698,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ChineseNumeralConverterScreen(),
+      );
+    }
+
+    if (name == '/encoding/trifid') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TrifidCipherScreen(),
+      );
+    }
+
+    if (name == '/datetime/hijri') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HijriDateConverterScreen(),
+      );
+    }
+
+    if (name == '/converters/decibel') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DecibelConverterScreen(),
+      );
+    }
+
+    if (name == '/developer/mac-address') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MacAddressToolkitScreen(),
+      );
+    }
+
+    if (name == '/text/subtitle-merger') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SubtitleMergerScreen(),
       );
     }
 
