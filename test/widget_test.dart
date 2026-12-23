@@ -388,6 +388,11 @@ import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secr
 import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
 import 'package:dexor/features/audio/morse_audio/morse_audio_screen.dart';
 import 'package:dexor/features/image/image_grid_overlay/image_grid_overlay_screen.dart';
+import 'package:dexor/features/encoding_tools/enigma/enigma_screen.dart';
+import 'package:dexor/features/converters/iban/iban_screen.dart';
+import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
+import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
+import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5111,6 +5116,66 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply Grid'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: EnigmaScreen()));
+      expect(find.text('Enigma Machine'), findsAtLeastNWidgets(1));
+      expect(find.text('Rotors'), findsOneWidget);
+      expect(find.text('Reflector'), findsOneWidget);
+      expect(find.text('Rotor positions'), findsOneWidget);
+      expect(find.text('Ring settings'), findsOneWidget);
+      expect(find.text('Plugboard'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Enigma output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Enigma output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IbanScreen()));
+      expect(find.text('IBAN Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('IBAN'), findsOneWidget);
+      expect(find.text('IBAN validation'), findsOneWidget);
+      expect(find.text('Valid IBAN'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: VCardGeneratorScreen()));
+      expect(find.text('vCard Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('First name'), findsOneWidget);
+      expect(find.text('Last name'), findsOneWidget);
+      expect(find.text('Organization'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('vCard output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('vCard output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SqlCreateTableScreen()));
+      expect(find.text('SQL CREATE TABLE Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Table name'), findsOneWidget);
+      expect(find.text('JSON sample'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SQL DDL'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SQL DDL'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OtpAuthUriScreen()));
+      expect(find.text('OTP Auth URI Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Issuer'), findsOneWidget);
+      expect(find.text('Account'), findsOneWidget);
+      expect(find.text('Base32 secret'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('otpauth URI'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('otpauth URI'), findsOneWidget);
     },
   );
 

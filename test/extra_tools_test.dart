@@ -15,6 +15,11 @@ import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secr
 import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
 import 'package:dexor/features/audio/core/tools/morse_audio.dart';
 import 'package:dexor/features/image/core/tools/image_grid_overlay.dart';
+import 'package:dexor/features/encoding_tools/enigma/enigma_screen.dart';
+import 'package:dexor/features/converters/iban/iban_screen.dart';
+import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
+import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
+import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -33405,6 +33410,330 @@ nested.value = raw key
           outputFormat: 'png',
           jpegQuality: 0,
         ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Enigma Machine', () {
+    test('matches known Enigma vectors and round-trips', () {
+      expect(transformEnigma('AAAAA'), 'BDZGO');
+      expect(transformEnigma('HELLO WORLD'), 'ILBDA AMTAZ');
+      expect(transformEnigma(transformEnigma('HELLO WORLD')), 'HELLO WORLD');
+      expect(transformEnigma('hello world'), 'ILBDA AMTAZ');
+      expect(transformEnigma(''), '');
+      expect(transformEnigma('AAAAA', startPositions: 'ADZ'), 'ODBBZ');
+      expect(
+        transformEnigma('AAAAA', reflector: 'C'),
+        isNot(transformEnigma('AAAAA')),
+      );
+      expect(
+        transformEnigma('AAAAA', ringSettings: 'BBB'),
+        isNot(transformEnigma('AAAAA')),
+      );
+      expect(
+        transformEnigma('AAAAA', rotors: 'I-II-IV'),
+        isNot(transformEnigma('AAAAA')),
+      );
+      final plugged = transformEnigma('AAAAA', plugboard: 'AB CD');
+      expect(plugged, isNot(transformEnigma('AAAAA')));
+      expect(transformEnigma(plugged, plugboard: 'AB CD'), 'AAAAA');
+      final mixed = transformEnigma('A-B 1!');
+      expect(mixed.length, 6);
+      expect(mixed[1], '-');
+      expect(mixed[4], '1');
+      expect(mixed[5], '!');
+    });
+
+    test('validates rotors, settings, plugboard, and input', () {
+      expect(() => transformEnigma('A', rotors: 'I-II'), throwsFormatException);
+      expect(
+        () => transformEnigma('A', rotors: 'I-II-IX'),
+        throwsFormatException,
+      );
+      expect(() => transformEnigma('A', reflector: 'X'), throwsFormatException);
+      expect(
+        () => transformEnigma('A', ringSettings: 'AB'),
+        throwsFormatException,
+      );
+      expect(
+        () => transformEnigma('A', startPositions: 'AA1'),
+        throwsFormatException,
+      );
+      expect(() => transformEnigma('A', plugboard: 'A'), throwsFormatException);
+      expect(
+        () => transformEnigma('A', plugboard: 'AA'),
+        throwsFormatException,
+      );
+      expect(
+        () => transformEnigma('A', plugboard: 'AB AC'),
+        throwsFormatException,
+      );
+      expect(
+        () => transformEnigma(List.filled(100001, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('IBAN Validator', () {
+    test('validates and formats known IBANs', () {
+      final de = validateIban('DE89 3704 0044 0532 0130 00');
+      expect(de.valid, isTrue);
+      expect(de.error, isNull);
+      expect(de.normalized, 'DE89370400440532013000');
+      expect(de.formatted, 'DE89 3704 0044 0532 0130 00');
+      expect(de.countryCode, 'DE');
+      expect(de.checkDigits, '89');
+      expect(de.bban, '370400440532013000');
+      expect(validateIban('gb29 nwbk 6016 1331 9268 19').valid, isTrue);
+      expect(validateIban('FR1420041010050500013M02606').valid, isTrue);
+      expect(validateIban('NL91ABNA0417164300').valid, isTrue);
+    });
+
+    test('reports invalid checksums, lengths, and characters', () {
+      final badChecksum = validateIban('DE89 3704 0044 0532 0130 01');
+      expect(badChecksum.valid, isFalse);
+      expect(badChecksum.error, contains('checksum'));
+      final badLength = validateIban('DE8937040044053201300');
+      expect(badLength.valid, isFalse);
+      expect(badLength.error, contains('22'));
+      final badCheckDigits = validateIban('DE00370400440532013000');
+      expect(badCheckDigits.valid, isFalse);
+      expect(badCheckDigits.error, contains('check digits'));
+      final unsupported = validateIban('XX1234567890123456');
+      expect(unsupported.valid, isFalse);
+      expect(unsupported.error, contains('Unsupported'));
+      expect(validateIban('').valid, isFalse);
+      expect(validateIban('1234').valid, isFalse);
+      expect(validateIban('DE89-3704').valid, isFalse);
+      expect(
+        () => validateIban(List.filled(1001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('vCard Generator', () {
+    test('builds escaped vCard 3.0 output', () {
+      final output = buildVCard(const VCardOptions());
+      expect(
+        output,
+        'BEGIN:VCARD\r\n'
+        'VERSION:3.0\r\n'
+        'N:Doe;Jane;;;\r\n'
+        'FN:Jane Doe\r\n'
+        'ORG:Dexor Labs\r\n'
+        'TITLE:Engineer\r\n'
+        'TEL;TYPE=CELL:+1 555 0100\r\n'
+        'EMAIL;TYPE=INTERNET:jane@example.com\r\n'
+        'URL:https://example.com\r\n'
+        'END:VCARD\r\n',
+      );
+      final escaped = buildVCard(
+        const VCardOptions(
+          firstName: 'Jane;A',
+          lastName: 'Doe, B',
+          organization: r'Org\Co',
+          jobTitle: 'Lead',
+          phone: '+1 555',
+          email: 'jane@example.com',
+          website: '',
+          address: '123 Main St',
+          notes: 'Line1\nLine2, x;y',
+        ),
+      );
+      expect(
+        escaped,
+        contains(
+          r'N:Doe\, B;Jane\;A;;;'
+          '\r\n',
+        ),
+      );
+      expect(
+        escaped,
+        contains(
+          r'FN:Jane\;A Doe\, B'
+          '\r\n',
+        ),
+      );
+      expect(
+        escaped,
+        contains(
+          r'ORG:Org\\Co'
+          '\r\n',
+        ),
+      );
+      expect(escaped, contains('ADR;TYPE=WORK:;;123 Main St;;;;\r\n'));
+      expect(
+        escaped,
+        contains(
+          r'NOTE:Line1\nLine2\, x\;y'
+          '\r\n',
+        ),
+      );
+      expect(escaped, isNot(contains('URL:')));
+      final minimal = buildVCard(
+        const VCardOptions(
+          firstName: 'Ada',
+          lastName: '',
+          organization: '',
+          jobTitle: '',
+          phone: '',
+          email: '',
+          website: '',
+          address: '',
+          notes: '',
+        ),
+      );
+      expect(
+        minimal,
+        'BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Ada;;;\r\nFN:Ada\r\nEND:VCARD\r\n',
+      );
+    });
+
+    test('validates names and single-line fields', () {
+      expect(
+        () => buildVCard(const VCardOptions(firstName: '', lastName: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildVCard(const VCardOptions(firstName: 'A\nB')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildVCard(const VCardOptions(phone: '1\r2')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildVCard(const VCardOptions(address: 'a\nb')),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('SQL CREATE TABLE Generator', () {
+    test('infers columns and types from JSON objects and arrays', () {
+      expect(
+        buildSqlCreateTable(
+          '{"id": 1, "name": "Ada", "active": true, "score": 9.5}',
+          tableName: 'users',
+        ),
+        'CREATE TABLE "users" (\n'
+        '  "id" INTEGER,\n'
+        '  "name" TEXT,\n'
+        '  "active" BOOLEAN,\n'
+        '  "score" REAL\n'
+        ');\n',
+      );
+      final array = buildSqlCreateTable(
+        '[{"id":1,"price":2.5},'
+        '{"id":2,"price":3,"note":null,"meta":{"a":1},"tags":["x"],"v":1},'
+        '{"v":"x"}]',
+        tableName: 'orders',
+      );
+      expect(
+        array,
+        'CREATE TABLE "orders" (\n'
+        '  "id" INTEGER,\n'
+        '  "price" REAL,\n'
+        '  "note" TEXT,\n'
+        '  "meta" TEXT,\n'
+        '  "tags" TEXT,\n'
+        '  "v" TEXT\n'
+        ');\n',
+      );
+      final quoted = buildSqlCreateTable(
+        '{"weird \\"key\\"": "x"}',
+        tableName: 'user_data',
+      );
+      expect(quoted, contains('"weird ""key""" TEXT'));
+    });
+
+    test('validates JSON structure and table names', () {
+      expect(
+        () => buildSqlCreateTable('{"a":1}', tableName: ''),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlCreateTable('{"a":1}', tableName: '1bad'),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlCreateTable('{"a":1}', tableName: 'bad-name'),
+        throwsFormatException,
+      );
+      expect(() => buildSqlCreateTable('[]'), throwsFormatException);
+      expect(() => buildSqlCreateTable('[1, 2]'), throwsFormatException);
+      expect(() => buildSqlCreateTable('123'), throwsFormatException);
+      expect(() => buildSqlCreateTable('{}'), throwsFormatException);
+      expect(() => buildSqlCreateTable('{bad}'), throwsFormatException);
+      expect(
+        () => buildSqlCreateTable(List.filled(200001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('OTP Auth URI Generator', () {
+    test('builds encoded otpauth URIs', () {
+      expect(
+        buildOtpAuthUri(),
+        'otpauth://totp/Dexor:user%40example.com?secret=JBSWY3DPEHPK3PXP'
+        '&issuer=Dexor&algorithm=SHA1&digits=6&period=30',
+      );
+      final custom = buildOtpAuthUri(
+        issuer: 'ACME Co',
+        account: 'john.doe@email.com',
+        secret: 'jbsw y3dp ehpk 3pxp',
+        algorithm: 'sha256',
+        digits: 8,
+        period: 60,
+      );
+      expect(
+        custom,
+        'otpauth://totp/ACME%20Co:john.doe%40email.com?secret=JBSWY3DPEHPK3PXP'
+        '&issuer=ACME%20Co&algorithm=SHA256&digits=8&period=60',
+      );
+      final escaped = buildOtpAuthUri(
+        issuer: 'R&D / Ops',
+        account: 'a+b',
+        secret: 'JBSWY3DPEHPK3PXP',
+        algorithm: 'SHA512',
+        digits: 6,
+        period: 15,
+      );
+      expect(escaped, contains('/R%26D%20%2F%20Ops:a%2Bb?'));
+      expect(escaped, contains('algorithm=SHA512&digits=6&period=15'));
+      expect(Uri.parse(custom).scheme, 'otpauth');
+      expect(Uri.parse(custom).host, 'totp');
+    });
+
+    test('validates parameters and Base32 secrets', () {
+      expect(() => buildOtpAuthUri(issuer: ''), throwsArgumentError);
+      expect(() => buildOtpAuthUri(issuer: '  '), throwsArgumentError);
+      expect(() => buildOtpAuthUri(account: ''), throwsArgumentError);
+      expect(() => buildOtpAuthUri(issuer: 'a\nb'), throwsFormatException);
+      expect(() => buildOtpAuthUri(secret: ''), throwsArgumentError);
+      expect(
+        () => buildOtpAuthUri(secret: 'NOT-BASE32!'),
+        throwsFormatException,
+      );
+      expect(() => buildOtpAuthUri(secret: 'A'), throwsFormatException);
+      expect(() => buildOtpAuthUri(algorithm: 'MD5'), throwsArgumentError);
+      expect(() => buildOtpAuthUri(digits: 7), throwsArgumentError);
+      expect(() => buildOtpAuthUri(period: 14), throwsArgumentError);
+      expect(() => buildOtpAuthUri(period: 121), throwsArgumentError);
+      expect(
+        () => buildOtpAuthUri(issuer: List.filled(201, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOtpAuthUri(account: List.filled(201, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildOtpAuthUri(secret: List.filled(201, 'A').join()),
         throwsArgumentError,
       );
     });

@@ -362,6 +362,11 @@ import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secr
 import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
 import 'package:dexor/features/audio/morse_audio/morse_audio_screen.dart';
 import 'package:dexor/features/image/image_grid_overlay/image_grid_overlay_screen.dart';
+import 'package:dexor/features/encoding_tools/enigma/enigma_screen.dart';
+import 'package:dexor/features/converters/iban/iban_screen.dart';
+import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
+import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
+import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3533,6 +3538,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageGridOverlayScreen(),
+      );
+    }
+
+    if (name == '/encoding/enigma') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EnigmaScreen(),
+      );
+    }
+
+    if (name == '/converters/iban') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IbanScreen(),
+      );
+    }
+
+    if (name == '/text/vcard') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const VCardGeneratorScreen(),
+      );
+    }
+
+    if (name == '/developer/sql-create-table') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SqlCreateTableScreen(),
+      );
+    }
+
+    if (name == '/security/otp-auth-uri') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OtpAuthUriScreen(),
       );
     }
 
