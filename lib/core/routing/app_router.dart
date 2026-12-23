@@ -392,6 +392,11 @@ import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
 import 'package:dexor/features/datetime/maya/maya_screen.dart';
 import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
 import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
+import 'package:dexor/features/developer_tools/shell_linter/shell_linter_screen.dart';
+import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
+import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
+import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
+import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3773,6 +3778,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TextBannerScreen(),
+      );
+    }
+
+    if (name == '/developer/shell-linter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ShellScriptLinterScreen(),
+      );
+    }
+
+    if (name == '/text/diff-apply') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnifiedDiffApplierScreen(),
+      );
+    }
+
+    if (name == '/security/xor-cracker') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SingleByteXorCrackerScreen(),
+      );
+    }
+
+    if (name == '/converters/awg-wire') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AwgWireGaugeScreen(),
+      );
+    }
+
+    if (name == '/datetime/japanese-era') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JapaneseEraConverterScreen(),
       );
     }
 

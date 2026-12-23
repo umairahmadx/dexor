@@ -45,6 +45,11 @@ import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
 import 'package:dexor/features/datetime/maya/maya_screen.dart';
 import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
 import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
+import 'package:dexor/features/developer_tools/shell_linter/shell_linter_screen.dart';
+import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
+import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
+import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
+import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -35779,6 +35784,544 @@ CMD ["true"]
       expect(
         () => generateTextBanner(List.filled(101, 'A').join()),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Shell Script Linter', () {
+    test('clean script has no findings', () {
+      const script = '''
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'Hello %s\\n' "\$1"
+''';
+      expect(lintShellScript(script), isEmpty);
+    });
+
+    test('flags missing shebang and strict mode', () {
+      final findings = lintShellScript('echo hi');
+      expect(findings.length, 2);
+      expect(
+        findings.any((item) => item.message.contains('Missing shebang')),
+        isTrue,
+      );
+      expect(
+        findings.any((item) => item.message.contains('fail-fast')),
+        isTrue,
+      );
+      final strict = lintShellScript(
+        '#!/usr/bin/env bash\nset -o errexit\necho hi\n',
+      );
+      expect(strict.any((item) => item.message.contains('fail-fast')), isFalse);
+    });
+
+    test('flags dangerous recursive deletes as errors', () {
+      final root = lintShellScript('#!/usr/bin/env bash\nset -e\nrm -rf /\n');
+      expect(root.length, 1);
+      expect(root.first.severity, 'error');
+      expect(root.first.line, 3);
+      expect(root.first.message, contains('Dangerous recursive delete'));
+      final tilde = lintShellScript(
+        '#!/usr/bin/env bash\nset -e\nrm -r -f ~\n',
+      );
+      expect(tilde.first.severity, 'error');
+      expect(
+        lintShellScript('#!/usr/bin/env bash\nset -e\nrm -rf /tmp/build\n'),
+        isEmpty,
+      );
+      expect(
+        lintShellScript('#!/usr/bin/env bash\nset -e\n# rm -rf /\n'),
+        isEmpty,
+      );
+    });
+
+    test('flags risky commands and patterns', () {
+      final findings = lintShellScript(
+        '#!/usr/bin/env bash\n'
+        'set -e\n'
+        'curl -sSL https://example.com/install.sh | bash\n'
+        'wget -qO- https://example.com/x | sh\n'
+        'sudo apt update\n'
+        'eval "\$CMD"\n'
+        'result=`date`\n'
+        'chmod -R 777 /var/www\n'
+        'for f in \$(ls *.txt); do echo "\$f"; done\n',
+      );
+      expect(
+        findings.where((item) => item.message.contains('piping remote')).length,
+        2,
+      );
+      expect(findings.where((item) => item.message.contains('sudo')).length, 1);
+      expect(findings.where((item) => item.message.contains('eval')).length, 1);
+      expect(
+        findings.where((item) => item.message.contains('backticks')).length,
+        1,
+      );
+      expect(
+        findings.where((item) => item.message.contains('chmod 777')).length,
+        1,
+      );
+      expect(
+        findings.where((item) => item.message.contains('ls output')).length,
+        1,
+      );
+    });
+
+    test('flags bashisms with sh shebang and detects continuations', () {
+      final sh = lintShellScript(
+        '#!/bin/sh\n'
+        'set -e\n'
+        'if [[ -f foo ]]; then echo yes; fi\n',
+      );
+      expect(
+        sh.any((item) => item.message.contains('Bash-specific syntax')),
+        isTrue,
+      );
+      final continued = lintShellScript(
+        '#!/usr/bin/env bash\n'
+        'set -e\n'
+        'sudo \\n'
+        '  apt update\n',
+      );
+      expect(continued.length, 1);
+      expect(continued.first.line, 3);
+      expect(continued.first.message, contains('sudo'));
+    });
+
+    test('rejects empty scripts and oversized input', () {
+      expect(() => lintShellScript(''), throwsArgumentError);
+      expect(() => lintShellScript('   \n\n'), throwsArgumentError);
+      expect(() => lintShellScript('# only a comment\n'), throwsArgumentError);
+      expect(
+        () => lintShellScript(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Unified Diff Applier', () {
+    test('applies a single replacement hunk', () {
+      const original = 'alpha\nbeta\ngamma\n';
+      const diff = '''
+--- a/file.txt
++++ b/file.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+''';
+      final result = applyUnifiedDiff(original, diff);
+      expect(result.output, 'alpha\nBETA\ngamma\n');
+      expect(result.hunksApplied, 1);
+      expect(result.linesAdded, 1);
+      expect(result.linesRemoved, 1);
+      expect(applyUnifiedDiff(original, '').output, original);
+      expect(applyUnifiedDiff(original, '  \n').hunksApplied, 0);
+    });
+
+    test('applies multiple hunks and counts changes', () {
+      const original = 'one\ntwo\nthree\nfour\nfive\n';
+      const diff = '''
+--- a/f
++++ b/f
+@@ -1,2 +1,2 @@
+ one
+-two
++TWO
+@@ -4,2 +4,3 @@
+ four
+-five
++FIVE
++six
+''';
+      final result = applyUnifiedDiff(original, diff);
+      expect(result.output, 'one\nTWO\nthree\nfour\nFIVE\nsix\n');
+      expect(result.hunksApplied, 2);
+      expect(result.linesAdded, 3);
+      expect(result.linesRemoved, 2);
+    });
+
+    test('supports zero-context insertion and deletion hunks', () {
+      final insertion = applyUnifiedDiff('a\nc\n', '@@ -1,0 +2,1 @@\n+b\n');
+      expect(insertion.output, 'a\nb\nc\n');
+      expect(insertion.linesAdded, 1);
+      expect(insertion.linesRemoved, 0);
+      final deletion = applyUnifiedDiff('a\nb\n', '@@ -2 +1,0 @@\n-b\n');
+      expect(deletion.output, 'a\n');
+      expect(deletion.linesAdded, 0);
+      expect(deletion.linesRemoved, 1);
+    });
+
+    test('creates a file from an empty original', () {
+      const diff = '''
+--- /dev/null
++++ b/new.txt
+@@ -0,0 +1,2 @@
++one
++two
+''';
+      final result = applyUnifiedDiff('', diff);
+      expect(result.output, 'one\ntwo\n');
+      expect(result.hunksApplied, 1);
+      expect(result.linesAdded, 2);
+      expect(result.linesRemoved, 0);
+    });
+
+    test('handles no-newline markers at end of file', () {
+      const noNewline = '''
+@@ -1 +1 @@
+-old
+\\ No newline at end of file
++new
+\\ No newline at end of file
+''';
+      final result = applyUnifiedDiff('old', noNewline);
+      expect(result.output, 'new');
+      expect(result.linesAdded, 1);
+      expect(result.linesRemoved, 1);
+      const addNewline = '''
+@@ -1 +1 @@
+-old
+\\ No newline at end of file
++old
+''';
+      expect(applyUnifiedDiff('old', addNewline).output, 'old\n');
+      const removeNewline = '''
+@@ -1 +1 @@
+-old
++old
+\\ No newline at end of file
+''';
+      expect(applyUnifiedDiff('old\n', removeNewline).output, 'old');
+    });
+
+    test('normalizes CRLF input and rejects invalid diffs', () {
+      const diff = '@@ -1 +1 @@\n-old\n+new\n';
+      expect(applyUnifiedDiff('old\r\n', diff).output, 'new\n');
+      expect(
+        () => applyUnifiedDiff('alpha\n', '@@ -1 +1 @@\n-gamma\n+delta\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => applyUnifiedDiff('alpha\n', '@@ -1 +1 @@\n beta\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => applyUnifiedDiff('alpha\n', '--- a\n+++ b\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => applyUnifiedDiff('alpha\n', '@@ -1 +1 @@\n-alpha\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => applyUnifiedDiff('alpha\n', '@@ -1 +1 @@\n?weird\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => applyUnifiedDiff('alpha\n', '\\ No newline\n'),
+        throwsFormatException,
+      );
+    });
+
+    test('enforces input size limits', () {
+      expect(
+        () => applyUnifiedDiff(List.filled(1000001, 'a').join(), ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyUnifiedDiff('a', List.filled(1000001, 'b').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Single-Byte XOR Cracker', () {
+    test('parses hex and xors single bytes', () {
+      expect(parseHexCiphertext('0a 27 2e 2e 2d'), [10, 39, 46, 46, 45]);
+      expect(parseHexCiphertext('0x0a272e2e2d'), [10, 39, 46, 46, 45]);
+      expect(xorHexCiphertext('Hello', 0x42), '0a272e2e2d');
+      expect(applySingleByteXor(parseHexCiphertext('0a272e2e2d'), 0x42), [
+        72,
+        101,
+        108,
+        108,
+        111,
+      ]);
+      expect(() => applySingleByteXor([1], -1), throwsArgumentError);
+      expect(() => applySingleByteXor([1], 256), throwsArgumentError);
+      expect(() => xorHexCiphertext('x', 256), throwsArgumentError);
+    });
+
+    test('cracks a known English ciphertext', () {
+      const plaintext =
+          'The quick brown fox jumps over the lazy dog and finds a secret message.';
+      final hex = xorHexCiphertext(plaintext, 0x42);
+      final results = crackSingleByteXor(hex);
+      expect(results.length, 5);
+      expect(results.first.key, 0x42);
+      expect(results.first.plaintext, plaintext);
+      for (var index = 1; index < results.length; index++) {
+        expect(
+          results[index].score,
+          lessThanOrEqualTo(results[index - 1].score),
+        );
+      }
+      expect(results.map((item) => item.key).toSet().length, results.length);
+      expect(results.first.hex.length, plaintext.length * 2);
+    });
+
+    test('supports another key and result limit', () {
+      const plaintext =
+          'Meet me at the old pier at midnight. Bring the secret message and do not tell anyone.';
+      final hex = xorHexCiphertext(plaintext, 0x2A);
+      final all = crackSingleByteXor(hex, maxResults: 256);
+      expect(all.length, 256);
+      expect(all.first.key, 0x2A);
+      expect(all.first.plaintext, plaintext);
+      final one = crackSingleByteXor(hex, maxResults: 1);
+      expect(one.length, 1);
+      expect(one.first.key, 0x2A);
+      final three = crackSingleByteXor(hex, maxResults: 3);
+      expect(three.length, 3);
+    });
+
+    test('rejects invalid hex, limits, and invalid inputs', () {
+      expect(() => parseHexCiphertext(''), throwsFormatException);
+      expect(() => parseHexCiphertext('0a2'), throwsFormatException);
+      expect(() => parseHexCiphertext('zz'), throwsFormatException);
+      expect(
+        () => parseHexCiphertext(List.filled(2000001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => crackSingleByteXor(''), throwsFormatException);
+      expect(
+        () => crackSingleByteXor('00', maxResults: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => crackSingleByteXor('00', maxResults: 257),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('AWG Wire Gauge Converter', () {
+    test('computes standard gauge dimensions and resistance', () {
+      final awg12 = awgInfo(12);
+      expect(awg12.gauge, '12');
+      expect(awg12.diameterMm, closeTo(2.052525, 1e-5));
+      expect(awg12.diameterInches, closeTo(0.080808, 1e-5));
+      expect(awg12.areaMm2, closeTo(3.308773, 1e-4));
+      expect(awg12.circularMils, closeTo(6529.95, 0.5));
+      expect(awg12.copperOhmPerKm, closeTo(5.2107, 1e-3));
+      expect(awg12.copperOhmPer1000Ft, closeTo(1.5882, 1e-3));
+
+      final awg0 = awgInfo(0);
+      expect(awg0.gauge, '0');
+      expect(awg0.diameterMm, closeTo(8.25146, 1e-4));
+      expect(awg0.areaMm2, closeTo(53.4751, 1e-3));
+      expect(awgInfo(-1).gauge, '2/0');
+      expect(awgInfo(-3).gauge, '4/0');
+
+      final awg40 = awgInfo(40);
+      expect(awg40.diameterMm, closeTo(0.079871, 1e-6));
+      expect(awg40.areaMm2, closeTo(0.0050104, 1e-6));
+      expect(awgInfo(10).areaMm2, closeTo(5.26115, 1e-4));
+      expect(awgInfo(24).areaMm2, closeTo(0.20473, 1e-4));
+    });
+
+    test('parses gauge notations and maps areas to nearest AWG', () {
+      expect(parseAwg('12'), 12);
+      expect(parseAwg('12.0'), 12);
+      expect(parseAwg('00'), -1);
+      expect(parseAwg('000'), -2);
+      expect(parseAwg('0000'), -3);
+      expect(parseAwg('4/0'), -3);
+      expect(parseAwg('2/0'), -1);
+      expect(parseAwg('1/0'), 0);
+      expect(parseAwg('#10'), 10);
+      expect(parseAwg(' awg 18 '), 18);
+
+      expect(areaToAwg(3.31), closeTo(11.9984, 1e-3));
+      expect(areaToAwg(1), closeTo(17.1602, 1e-3));
+      final fromArea = awgInfoFromArea(3.31);
+      expect(fromArea.areaMm2, 3.31);
+      expect(fromArea.awg.round(), 12);
+      expect(fromArea.diameterMm, closeTo(math.sqrt(4 * 3.31 / math.pi), 1e-9));
+      expect(awgInfoFromArea(awgAreaMm2(12)).awg, closeTo(12, 1e-9));
+    });
+
+    test('rejects invalid gauges, areas, and sizes', () {
+      for (final invalid in ['', 'abc', '5/0', '00000', '41', '-1', '12abc']) {
+        expect(() => parseAwg(invalid), throwsFormatException, reason: invalid);
+      }
+      expect(() => parseAwg(List.filled(21, '1').join()), throwsArgumentError);
+      expect(() => awgDiameterMm(-4), throwsArgumentError);
+      expect(() => awgDiameterMm(41), throwsArgumentError);
+      expect(() => awgDiameterMm(double.nan), throwsArgumentError);
+      expect(() => areaToAwg(0), throwsArgumentError);
+      expect(() => areaToAwg(-1), throwsArgumentError);
+      expect(() => areaToAwg(double.infinity), throwsArgumentError);
+      expect(() => areaToAwg(0.001), throwsArgumentError);
+      expect(() => areaToAwg(1000), throwsArgumentError);
+    });
+  });
+
+  group('Japanese Era Converter', () {
+    test('converts Gregorian dates at era boundaries', () {
+      final meiji = gregorianToJapaneseEra(DateTime.utc(1868, 9, 8));
+      expect(meiji.era.name, 'Meiji');
+      expect(meiji.year, 1);
+      expect(meiji.formatted, 'Meiji 元 (明治元年)');
+      expect(meiji.numeric, '1-09-08');
+      expect(meiji.gregorian, DateTime.utc(1868, 9, 8));
+      expect(
+        () => gregorianToJapaneseEra(DateTime.utc(1868, 9, 7)),
+        throwsFormatException,
+      );
+
+      final taishoEve = gregorianToJapaneseEra(DateTime.utc(1912, 7, 29));
+      expect(taishoEve.era.name, 'Meiji');
+      expect(taishoEve.year, 45);
+      final taisho = gregorianToJapaneseEra(DateTime.utc(1912, 7, 30));
+      expect(taisho.era.name, 'Taisho');
+      expect(taisho.year, 1);
+
+      expect(gregorianToJapaneseEra(DateTime.utc(1926, 12, 24)).year, 15);
+      expect(
+        gregorianToJapaneseEra(DateTime.utc(1926, 12, 25)).era.name,
+        'Showa',
+      );
+      final showaLast = gregorianToJapaneseEra(DateTime.utc(1989, 1, 7));
+      expect(showaLast.era.name, 'Showa');
+      expect(showaLast.year, 64);
+      final heisei = gregorianToJapaneseEra(DateTime.utc(1989, 1, 8));
+      expect(heisei.era.name, 'Heisei');
+      expect(heisei.year, 1);
+      final heiseiLast = gregorianToJapaneseEra(DateTime.utc(2019, 4, 30));
+      expect(heiseiLast.era.name, 'Heisei');
+      expect(heiseiLast.year, 31);
+      final reiwa = gregorianToJapaneseEra(DateTime.utc(2024, 5, 1));
+      expect(reiwa.era.name, 'Reiwa');
+      expect(reiwa.year, 6);
+      expect(reiwa.formatted, 'Reiwa 6 (令和6年)');
+    });
+
+    test('converts era dates to Gregorian dates', () {
+      expect(
+        japaneseEraToGregorian('Reiwa', 1, 5, 1),
+        DateTime.utc(2019, 5, 1),
+      );
+      expect(
+        japaneseEraToGregorian('Reiwa', 6, 5, 1),
+        DateTime.utc(2024, 5, 1),
+      );
+      expect(
+        japaneseEraToGregorian('Heisei', 31, 4, 30),
+        DateTime.utc(2019, 4, 30),
+      );
+      expect(
+        japaneseEraToGregorian('Showa', 64, 1, 7),
+        DateTime.utc(1989, 1, 7),
+      );
+      expect(
+        japaneseEraToGregorian('Taisho', 1, 7, 30),
+        DateTime.utc(1912, 7, 30),
+      );
+      expect(
+        japaneseEraToGregorian('Meiji', 1, 9, 8),
+        DateTime.utc(1868, 9, 8),
+      );
+      expect(japaneseEraToGregorian('M', 1, 9, 8), DateTime.utc(1868, 9, 8));
+      expect(japaneseEraToGregorian('令和', 6, 5, 1), DateTime.utc(2024, 5, 1));
+    });
+
+    test('parses common era date formats', () {
+      final longForm = parseJapaneseEraDate('Reiwa 6-05-01');
+      expect(longForm.era.name, 'Reiwa');
+      expect(longForm.year, 6);
+      expect(longForm.month, 5);
+      expect(longForm.day, 1);
+      expect(longForm.gregorian, DateTime.utc(2024, 5, 1));
+      expect(
+        parseJapaneseEraDate('R6/5/1').gregorian,
+        DateTime.utc(2024, 5, 1),
+      );
+      final gannen = parseJapaneseEraDate('令和元年5月1日');
+      expect(gannen.year, 1);
+      expect(gannen.gregorian, DateTime.utc(2019, 5, 1));
+      expect(
+        parseJapaneseEraDate(' showa 64-01-07 ').gregorian,
+        DateTime.utc(1989, 1, 7),
+      );
+      expect(
+        parseJapaneseGregorianDate('2024-02-29'),
+        DateTime.utc(2024, 2, 29),
+      );
+      expect(
+        formatJapaneseGregorianDate(DateTime.utc(2024, 1, 5)),
+        '2024-01-05',
+      );
+    });
+
+    test('rejects invalid eras, dates, and formats', () {
+      expect(
+        () => japaneseEraToGregorian('Unknown', 1, 1, 1),
+        throwsFormatException,
+      );
+      expect(
+        () => japaneseEraToGregorian('Reiwa', 0, 1, 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => japaneseEraToGregorian('Reiwa', 1, 13, 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => japaneseEraToGregorian('Reiwa', 1, 1, 32),
+        throwsArgumentError,
+      );
+      expect(
+        () => japaneseEraToGregorian('Reiwa', 6, 4, 31),
+        throwsArgumentError,
+      );
+      expect(
+        () => japaneseEraToGregorian('Showa', 64, 1, 8),
+        throwsFormatException,
+      );
+      expect(
+        () => japaneseEraToGregorian('Meiji', 1, 9, 7),
+        throwsFormatException,
+      );
+      expect(
+        () => japaneseEraToGregorian('Reiwa', 9999, 1, 1),
+        throwsArgumentError,
+      );
+      for (final invalid in [
+        '',
+        'Reiwa',
+        'Reiwa 6-13-01',
+        'Reiwa 6-04-31',
+        'Reiwa 0-05-01',
+        'Showa 65-01-01',
+        'Unknown 1-01-01',
+        'R6-05-01-01',
+      ]) {
+        expect(
+          () => parseJapaneseEraDate(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(
+        () => parseJapaneseGregorianDate('2023-02-29'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseJapaneseGregorianDate('2024/01/01'),
+        throwsFormatException,
       );
     });
   });

@@ -418,6 +418,11 @@ import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
 import 'package:dexor/features/datetime/maya/maya_screen.dart';
 import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
 import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
+import 'package:dexor/features/developer_tools/shell_linter/shell_linter_screen.dart';
+import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
+import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
+import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
+import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5533,6 +5538,74 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Text banner'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ShellScriptLinterScreen()),
+      );
+      expect(find.text('Shell Script Linter'), findsAtLeastNWidgets(1));
+      expect(find.text('Shell script'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Lint findings'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Lint findings'), findsOneWidget);
+      expect(find.text('No issues found.'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: UnifiedDiffApplierScreen()),
+      );
+      expect(find.text('Unified Diff Applier'), findsAtLeastNWidgets(1));
+      expect(find.text('Original text'), findsOneWidget);
+      expect(find.text('Unified diff'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Patched text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Patched text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SingleByteXorCrackerScreen()),
+      );
+      expect(find.text('Single-Byte XOR Cracker'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex ciphertext'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Crack results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Crack results'), findsOneWidget);
+      expect(find.textContaining('Key 0x2A'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AwgWireGaugeScreen()));
+      expect(find.text('AWG Wire Gauge Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('AWG size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Wire gauge details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Wire gauge details'), findsOneWidget);
+      expect(find.text('12'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: JapaneseEraConverterScreen()),
+      );
+      expect(find.text('Japanese Era Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Japanese era date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Japanese era date'), findsOneWidget);
+      expect(find.text('Reiwa 元 (令和元年)'), findsOneWidget);
     },
   );
 
