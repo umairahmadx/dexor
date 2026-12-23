@@ -317,6 +317,11 @@ import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_s
 import 'package:dexor/features/image/image_pencil_sketch/image_pencil_sketch_screen.dart';
 import 'package:dexor/features/audio/wav_tempo_detector/wav_tempo_detector_screen.dart';
 import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_timer/systemd_timer_screen.dart';
+import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
+import 'package:dexor/features/image/image_crt_effect/image_crt_effect_screen.dart';
+import 'package:dexor/features/audio/wav_key_detector/wav_key_detector_screen.dart';
+import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3173,6 +3178,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CommentStripperScreen(),
+      );
+    }
+
+    if (name == '/developer/systemd-timer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SystemdTimerScreen(),
+      );
+    }
+
+    if (name == '/text/unified-diff') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UnifiedDiffScreen(),
+      );
+    }
+
+    if (name == '/image/crt-effect') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageCrtEffectScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-key') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavKeyDetectorScreen(),
+      );
+    }
+
+    if (name == '/colors/palette-contrast') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PaletteContrastScreen(),
       );
     }
 

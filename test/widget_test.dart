@@ -343,6 +343,11 @@ import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_s
 import 'package:dexor/features/image/image_pencil_sketch/image_pencil_sketch_screen.dart';
 import 'package:dexor/features/audio/wav_tempo_detector/wav_tempo_detector_screen.dart';
 import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_timer/systemd_timer_screen.dart';
+import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
+import 'package:dexor/features/image/image_crt_effect/image_crt_effect_screen.dart';
+import 'package:dexor/features/audio/wav_key_detector/wav_key_detector_screen.dart';
+import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4458,6 +4463,68 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Stripped text'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Systemd timer, unified diff, CRT effect, WAV key, and palette contrast screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SystemdTimerScreen()));
+      expect(find.text('Systemd Timer Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Timer name'), findsOneWidget);
+      expect(find.text('OnCalendar'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Timer unit'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Timer unit'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UnifiedDiffScreen()));
+      expect(find.text('Unified Diff Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Old text'), findsOneWidget);
+      expect(find.text('New text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Unified diff'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Unified diff'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageCrtEffectScreen()));
+      expect(find.text('Image CRT Effect'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Scanline spacing:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply CRT Effect'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply CRT Effect'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavKeyDetectorScreen()));
+      expect(find.text('WAV Key Detector'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Detect Key'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Detect Key'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PaletteContrastScreen()));
+      expect(find.text('Palette Contrast Auditor'), findsAtLeastNWidgets(1));
+      expect(find.text('Palette colors'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Contrast pairs'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Contrast pairs'), findsOneWidget);
     },
   );
 

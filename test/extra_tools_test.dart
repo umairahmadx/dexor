@@ -288,6 +288,10 @@ import 'package:dexor/features/developer_tools/git_hook/git_hook_screen.dart';
 import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_screen.dart';
 import 'package:dexor/features/image/core/tools/image_pencil_sketch.dart';
 import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
+import 'package:dexor/features/developer_tools/systemd_timer/systemd_timer_screen.dart';
+import 'package:dexor/features/text_data/unified_diff/unified_diff_screen.dart';
+import 'package:dexor/features/image/core/tools/image_crt_effect.dart';
+import 'package:dexor/features/colors/palette_contrast/palette_contrast_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11935,6 +11939,112 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => analyzeWavTempo(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+    test('estimates WAV musical key from chord chroma', () {
+      List<int> encode16Key(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      const sampleRate = 8000;
+      const frames = 16000;
+      List<int> chord(List<double> frequencies) {
+        final samples = List<int>.filled(frames, 0);
+        for (var index = 0; index < frames; index++) {
+          var sum = 0.0;
+          for (final frequency in frequencies) {
+            sum += math.sin(2 * math.pi * frequency * index / sampleRate);
+          }
+          samples[index] = (sum / frequencies.length * 18000).round().clamp(
+            -32768,
+            32767,
+          );
+        }
+        return samples;
+      }
+
+      final cMajor = analyzeWavKey(
+        buildWav(
+          sampleRate: sampleRate,
+          data: encode16Key(chord([261.63, 329.63, 392.0])),
+        ),
+      );
+      expect(cMajor.key, 'C major');
+      expect(cMajor.tonicIndex, 0);
+      expect(cMajor.mode, 'major');
+      expect(cMajor.confidence, greaterThan(0.2));
+      expect(cMajor.chroma.length, 12);
+      expect(cMajor.chroma[0], greaterThan(cMajor.chroma[1]));
+      expect(cMajor.chroma[4], greaterThan(cMajor.chroma[5]));
+      expect(cMajor.chroma[7], greaterThan(cMajor.chroma[6]));
+
+      final aMinor = analyzeWavKey(
+        buildWav(
+          sampleRate: sampleRate,
+          data: encode16Key(chord([220.0, 261.63, 329.63])),
+        ),
+      );
+      expect(aMinor.key, 'A minor');
+      expect(aMinor.tonicIndex, 9);
+      expect(aMinor.mode, 'minor');
+      expect(aMinor.confidence, greaterThan(0.2));
+
+      final silent = analyzeWavKey(
+        buildWav(
+          sampleRate: sampleRate,
+          data: encode16Key(List<int>.filled(frames, 0)),
+        ),
+      );
+      expect(silent.key, 'Unknown');
+      expect(silent.tonicIndex, -1);
+      expect(silent.mode, '');
+      expect(silent.confidence, 0);
+      expect(silent.chroma.every((value) => value == 0), isTrue);
+
+      expect(
+        () => analyzeWavKey(
+          buildWav(sampleRate: sampleRate, data: encode16Key(chord([440.0]))),
+          maxFftSize: 32,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(
+          buildWav(sampleRate: sampleRate, data: encode16Key(chord([440.0]))),
+          maxFftSize: 100,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(
+          buildWav(sampleRate: sampleRate, data: encode16Key(chord([440.0]))),
+          maxFftSize: 16384,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(
+          buildWav(
+            sampleRate: sampleRate,
+            data: encode16Key(List<int>.filled(32, 0)),
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeWavKey(buildWav(bits: 64, data: List<int>.filled(16, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavKey(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
@@ -29708,6 +29818,370 @@ nested.value = raw key
       expect(() => stripComments('code', mode: ''), throwsArgumentError);
       final long = List<String>.filled(500001, 'a').join();
       expect(() => stripComments(long), throwsArgumentError);
+    });
+  });
+
+  group('Systemd Timer Generator', () {
+    test('builds timer units with schedules and optional settings', () {
+      final unit = buildSystemdTimer(const SystemdTimerOptions());
+      expect(
+        unit,
+        '[Unit]\nDescription=Nightly backup\n\n[Timer]\n'
+        'OnCalendar=*-*-* 03:00:00\nPersistent=true\n'
+        'RandomizedDelaySec=5min\nUnit=backup.service\n\n[Install]\n'
+        'WantedBy=timers.target\n',
+      );
+      expect(unit, endsWith('\n'));
+
+      final custom = buildSystemdTimer(
+        const SystemdTimerOptions(
+          timerName: 'cleanup',
+          description: 'Weekly cleanup',
+          onCalendar: 'Mon *-*-* 02:30:00',
+          unit: '',
+          persistent: false,
+          randomizedDelaySec: '',
+        ),
+      );
+      expect(custom, contains('Description=Weekly cleanup'));
+      expect(custom, contains('OnCalendar=Mon *-*-* 02:30:00'));
+      expect(custom, isNot(contains('Persistent=true')));
+      expect(custom, isNot(contains('RandomizedDelaySec')));
+      expect(custom, contains('Unit=cleanup.service'));
+      expect(custom, contains('WantedBy=timers.target'));
+    });
+
+    test('validates timer unit fields', () {
+      expect(
+        () => buildSystemdTimer(const SystemdTimerOptions(timerName: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildSystemdTimer(const SystemdTimerOptions(timerName: 'bad name')),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildSystemdTimer(const SystemdTimerOptions(timerName: 'bad/name')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(const SystemdTimerOptions(description: '  ')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(
+          const SystemdTimerOptions(description: 'line\nbreak'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(const SystemdTimerOptions(onCalendar: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(
+          const SystemdTimerOptions(onCalendar: 'daily\nhourly'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildSystemdTimer(const SystemdTimerOptions(unit: 'backup.timer')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(const SystemdTimerOptions(unit: 'bad service')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSystemdTimer(
+          const SystemdTimerOptions(randomizedDelaySec: '5\nmin'),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Unified Diff Generator', () {
+    test('builds unified diff hunks with context and labels', () {
+      expect(
+        generateUnifiedDiff('a\nb\n', 'a\nb\nc\n'),
+        '--- a/file.txt\n+++ b/file.txt\n@@ -1,2 +1,3 @@\n a\n b\n+c\n',
+      );
+      expect(
+        generateUnifiedDiff(
+          'one\ntwo\nthree\nfour\nfive',
+          'one\ntwo\nTHREE\nfour\nfive',
+          contextLines: 0,
+        ),
+        '--- a/file.txt\n+++ b/file.txt\n@@ -3 +3 @@\n-three\n+THREE\n',
+      );
+      expect(
+        generateUnifiedDiff(
+          'one\ntwo\nthree\nfour\nfive',
+          'one\ntwo\nTHREE\nfour\nfive',
+          contextLines: 1,
+          oldLabel: 'old.txt',
+          newLabel: 'new.txt',
+        ),
+        '--- old.txt\n+++ new.txt\n@@ -2,3 +2,3 @@\n two\n-three\n'
+        '+THREE\n four\n',
+      );
+      expect(generateUnifiedDiff('same\ntext', 'same\ntext'), '');
+      expect(
+        generateUnifiedDiff('', 'hello', oldLabel: 'empty', newLabel: 'new'),
+        '--- empty\n+++ new\n@@ -0,0 +1 @@\n+hello\n',
+      );
+      expect(
+        generateUnifiedDiff('one\ntwo', '', oldLabel: 'old', newLabel: 'empty'),
+        '--- old\n+++ empty\n@@ -1,2 +0,0 @@\n-one\n-two\n',
+      );
+      expect(
+        generateUnifiedDiff(
+          'a\r\nb\r\nc\r\n',
+          'a\r\nB\r\nc\r\n',
+          contextLines: 2,
+        ),
+        '--- a/file.txt\n+++ b/file.txt\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n',
+      );
+      final oldLines = List.generate(12, (index) => 'L${index + 1}');
+      final newLines = [...oldLines];
+      newLines[1] = 'CHANGED2';
+      newLines[10] = 'CHANGED11';
+      final multi = generateUnifiedDiff(
+        oldLines.join('\n'),
+        newLines.join('\n'),
+        contextLines: 1,
+      );
+      expect(multi, contains('@@ -1,3 +1,3 @@'));
+      expect(multi, contains('@@ -10,3 +10,3 @@'));
+      expect(multi, contains('-L2\n+CHANGED2'));
+      expect(multi, contains('-L11\n+CHANGED11'));
+    });
+
+    test('validates unified diff options', () {
+      expect(
+        () => generateUnifiedDiff('a', 'b', oldLabel: '  '),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateUnifiedDiff('a', 'b', newLabel: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateUnifiedDiff('a', 'b', oldLabel: 'a\nb'),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateUnifiedDiff('a', 'b', newLabel: 'a\rb'),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateUnifiedDiff('a', 'b', contextLines: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateUnifiedDiff('a', 'b', contextLines: 101),
+        throwsArgumentError,
+      );
+      final tooManyLines = List.generate(2001, (index) => 'L$index').join('\n');
+      expect(() => generateUnifiedDiff(tooManyLines, 'a'), throwsArgumentError);
+      expect(
+        () => generateUnifiedDiff(List.filled(300001, 'a').join(), 'a'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image CRT Effect', () {
+    test('shifts color channels, draws scanlines, and applies vignette', () {
+      final source = img.Image(width: 3, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 10, 20, 30, 255);
+      source.setPixelRgba(1, 0, 100, 110, 120, 255);
+      source.setPixelRgba(2, 0, 200, 210, 220, 255);
+      final shifted = ImageCrtEffect.apply(
+        source,
+        scanlineStrength: 0,
+        chromaShift: 1,
+        vignette: 0,
+      );
+      expect(shifted.getPixel(0, 0).r.toInt(), 10);
+      expect(shifted.getPixel(0, 0).g.toInt(), 20);
+      expect(shifted.getPixel(0, 0).b.toInt(), 120);
+      expect(shifted.getPixel(1, 0).r.toInt(), 10);
+      expect(shifted.getPixel(1, 0).g.toInt(), 110);
+      expect(shifted.getPixel(1, 0).b.toInt(), 220);
+      expect(shifted.getPixel(2, 0).r.toInt(), 100);
+      expect(shifted.getPixel(2, 0).g.toInt(), 210);
+      expect(shifted.getPixel(2, 0).b.toInt(), 220);
+
+      final white = img.Image(width: 2, height: 2, numChannels: 4);
+      for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+          white.setPixelRgba(x, y, 255, 255, 255, 128);
+        }
+      }
+      final scanlines = ImageCrtEffect.apply(
+        white,
+        scanlineSpacing: 2,
+        scanlineStrength: 0.5,
+        chromaShift: 0,
+        vignette: 0,
+      );
+      expect(scanlines.getPixel(0, 0).r.toInt(), 128);
+      expect(scanlines.getPixel(0, 1).r.toInt(), 255);
+      expect(scanlines.getPixel(0, 0).a.toInt(), 128);
+
+      final vignetteSource = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          vignetteSource.setPixelRgba(x, y, 255, 255, 255, 255);
+        }
+      }
+      final vignette = ImageCrtEffect.apply(
+        vignetteSource,
+        scanlineStrength: 0,
+        chromaShift: 0,
+        vignette: 0.5,
+      );
+      expect(vignette.getPixel(1, 1).r.toInt(), 255);
+      expect(vignette.getPixel(0, 0).r.toInt(), 128);
+    });
+
+    test('encodes CRT images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, x * 60, y * 60, 120, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImageCrtEffect.applyBytes(pngSource);
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 4);
+      expect(decodedPng.height, 4);
+
+      final jpgOutput = ImageCrtEffect.applyBytes(
+        pngSource,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 4);
+
+      expect(
+        () => ImageCrtEffect.apply(source, scanlineSpacing: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, scanlineSpacing: 11),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, scanlineStrength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, scanlineStrength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, chromaShift: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, chromaShift: 13),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, vignette: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.apply(source, vignette: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageCrtEffect.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Palette Contrast Auditor', () {
+    test('parses palettes and audits WCAG contrast pairs', () {
+      final colors = parsePalette('#fff, #000000\nFFFFFF');
+      expect(colors.length, 2);
+      expect(colors[0].label, '#FFFFFF');
+      expect(colors[0].r, 255);
+      expect(colors[0].g, 255);
+      expect(colors[0].b, 255);
+      expect(colors[1].label, '#000000');
+      expect(colors[1].r, 0);
+
+      final white = parsePaletteColor('#FFFFFF');
+      final black = parsePaletteColor('#000');
+      final gray = parsePaletteColor('cccccc');
+      expect(relativeLuminance(black), 0);
+      expect(relativeLuminance(white), closeTo(1, 1e-9));
+      expect(contrastRatio(white, black), closeTo(21, 1e-9));
+      expect(contrastRatio(black, white), closeTo(21, 1e-9));
+
+      final pairs = auditPaletteContrast([white, black, gray]);
+      expect(pairs.length, 3);
+      expect(pairs.first.ratio, closeTo(21, 1e-9));
+      expect(pairs.first.passesAaNormal, isTrue);
+      expect(pairs.first.passesAaLarge, isTrue);
+      expect(pairs.first.passesAaa, isTrue);
+      final grayWhite = auditPaletteContrast([white, gray]).single;
+      expect(grayWhite.ratio, closeTo(1.61, 0.03));
+      expect(grayWhite.passesAaNormal, isFalse);
+      expect(grayWhite.passesAaLarge, isFalse);
+      expect(grayWhite.passesAaa, isFalse);
+      final midWhite = auditPaletteContrast([
+        white,
+        parsePaletteColor('#777777'),
+      ]).single;
+      expect(midWhite.ratio, closeTo(4.48, 0.05));
+      expect(midWhite.passesAaNormal, isFalse);
+      expect(midWhite.passesAaLarge, isTrue);
+    });
+
+    test('validates palette input and pair requirements', () {
+      expect(() => parsePaletteColor('red'), throwsFormatException);
+      expect(() => parsePaletteColor('#12'), throwsFormatException);
+      expect(() => parsePaletteColor('#12345'), throwsFormatException);
+      expect(() => parsePaletteColor('#GGGGGG'), throwsFormatException);
+      expect(() => parsePalette(''), throwsFormatException);
+      expect(() => parsePalette('#fff'), throwsFormatException);
+      expect(() => parsePalette('#fff\n#FFF'), throwsFormatException);
+      expect(() => parsePalette('#fff\ninvalid'), throwsFormatException);
+      final white = parsePaletteColor('#fff');
+      expect(() => auditPaletteContrast([]), throwsArgumentError);
+      expect(() => auditPaletteContrast([white]), throwsArgumentError);
+      final many = List.generate(
+        65,
+        (index) => '#${index.toRadixString(16).padLeft(6, '0')}',
+      ).join('\n');
+      expect(() => parsePalette(many), throwsArgumentError);
+      final long = List.filled(20001, '#').join();
+      expect(() => parsePalette(long), throwsArgumentError);
     });
   });
 }

@@ -5100,3 +5100,216 @@ WavTempoResult analyzeWavTempo(
     onsetCount: onsetCount,
   );
 }
+
+class WavKeyResult {
+  const WavKeyResult({
+    required this.key,
+    required this.tonicIndex,
+    required this.mode,
+    required this.confidence,
+    required this.chroma,
+  });
+
+  final String key;
+  final int tonicIndex;
+  final String mode;
+  final double confidence;
+  final List<double> chroma;
+}
+
+const _wavKeyNoteNames = <String>[
+  'C',
+  'C#',
+  'D',
+  'D#',
+  'E',
+  'F',
+  'F#',
+  'G',
+  'G#',
+  'A',
+  'A#',
+  'B',
+];
+
+const _majorKeyProfile = <double>[
+  6.35,
+  2.23,
+  3.48,
+  2.33,
+  4.38,
+  4.09,
+  2.52,
+  5.19,
+  2.39,
+  3.66,
+  2.29,
+  2.88,
+];
+
+const _minorKeyProfile = <double>[
+  6.33,
+  2.68,
+  3.52,
+  5.38,
+  2.60,
+  3.53,
+  2.54,
+  4.75,
+  3.98,
+  2.69,
+  3.34,
+  3.17,
+];
+
+double _pearsonCorrelation(List<double> first, List<double> second) {
+  var meanFirst = 0.0;
+  var meanSecond = 0.0;
+  for (var index = 0; index < first.length; index++) {
+    meanFirst += first[index];
+    meanSecond += second[index];
+  }
+  meanFirst /= first.length;
+  meanSecond /= second.length;
+  var numerator = 0.0;
+  var firstVariance = 0.0;
+  var secondVariance = 0.0;
+  for (var index = 0; index < first.length; index++) {
+    final a = first[index] - meanFirst;
+    final b = second[index] - meanSecond;
+    numerator += a * b;
+    firstVariance += a * a;
+    secondVariance += b * b;
+  }
+  final denominator = math.sqrt(firstVariance * secondVariance);
+  if (denominator <= 1e-12) return 0;
+  return numerator / denominator;
+}
+
+/// Estimates the musical key of a WAV file from its chroma spectrum.
+WavKeyResult analyzeWavKey(Uint8List bytes, {int maxFftSize = 2048}) {
+  if (maxFftSize < 64 ||
+      maxFftSize > 8192 ||
+      (maxFftSize & (maxFftSize - 1)) != 0) {
+    throw ArgumentError(
+      'FFT size must be a power of two between 64 and 8192 samples.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Key detection supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.frameCount < 64) {
+    throw ArgumentError('WAV must contain at least 64 samples.');
+  }
+  var fftSize = 64;
+  while (fftSize * 2 <= maxFftSize && fftSize * 2 <= parsed.frameCount) {
+    fftSize *= 2;
+  }
+  final half = fftSize ~/ 2;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final window = List<double>.generate(
+    fftSize,
+    (index) => 0.5 * (1 - math.cos(2 * math.pi * index / (fftSize - 1))),
+  );
+  final hop = math.max(1, fftSize ~/ 2);
+  final maxStart = parsed.frameCount - fftSize;
+  final availableFrames = maxStart <= 0 ? 1 : (maxStart ~/ hop + 1);
+  final analysisFrames = math.min(64, math.max(1, availableFrames));
+  final frameStarts = <int>[];
+  for (var index = 0; index < analysisFrames; index++) {
+    if (maxStart <= 0 || analysisFrames == 1) {
+      frameStarts.add(0);
+    } else {
+      frameStarts.add((maxStart * index / (analysisFrames - 1)).round());
+    }
+  }
+  final chroma = List<double>.filled(12, 0);
+  for (final start in frameStarts) {
+    final real = List<double>.filled(fftSize, 0);
+    final imag = List<double>.filled(fftSize, 0);
+    for (var index = 0; index < fftSize; index++) {
+      final frameIndex = start + index;
+      if (frameIndex >= parsed.frameCount) break;
+      final frameOffset = frameIndex * parsed.blockAlign;
+      var sample = 0.0;
+      for (var channel = 0; channel < parsed.channels; channel++) {
+        sample += _readNormalizedSample(
+          parsed.dataBytes,
+          view,
+          frameOffset + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+      }
+      real[index] = (sample / parsed.channels) * window[index];
+    }
+    _fftInPlace(real, imag);
+    for (var bin = 1; bin <= half; bin++) {
+      final frequency = bin * parsed.sampleRate / fftSize;
+      if (frequency < 65 || frequency > 2500) continue;
+      final midi = 69 + 12 * math.log(frequency / 440) / math.ln2;
+      if (!midi.isFinite) continue;
+      final note = midi.round();
+      final pitchClass = ((note % 12) + 12) % 12;
+      final magnitude = math.sqrt(
+        real[bin] * real[bin] + imag[bin] * imag[bin],
+      );
+      chroma[pitchClass] += magnitude;
+    }
+  }
+  var totalChroma = 0.0;
+  for (final value in chroma) {
+    totalChroma += value;
+  }
+  if (totalChroma <= 1e-12) {
+    return WavKeyResult(
+      key: 'Unknown',
+      tonicIndex: -1,
+      mode: '',
+      confidence: 0,
+      chroma: List<double>.unmodifiable(List<double>.filled(12, 0)),
+    );
+  }
+  var bestTonic = 0;
+  var bestMode = 'major';
+  var bestCorrelation = -double.infinity;
+  for (var tonic = 0; tonic < 12; tonic++) {
+    final majorProfile = List<double>.generate(
+      12,
+      (pitchClass) => _majorKeyProfile[(pitchClass - tonic + 12) % 12],
+    );
+    final minorProfile = List<double>.generate(
+      12,
+      (pitchClass) => _minorKeyProfile[(pitchClass - tonic + 12) % 12],
+    );
+    final majorCorrelation = _pearsonCorrelation(chroma, majorProfile);
+    if (majorCorrelation > bestCorrelation) {
+      bestCorrelation = majorCorrelation;
+      bestTonic = tonic;
+      bestMode = 'major';
+    }
+    final minorCorrelation = _pearsonCorrelation(chroma, minorProfile);
+    if (minorCorrelation > bestCorrelation) {
+      bestCorrelation = minorCorrelation;
+      bestTonic = tonic;
+      bestMode = 'minor';
+    }
+  }
+  final normalizedChroma = List<double>.unmodifiable(
+    chroma.map((value) => value / totalChroma).toList(),
+  );
+  return WavKeyResult(
+    key: '${_wavKeyNoteNames[bestTonic]} $bestMode',
+    tonicIndex: bestTonic,
+    mode: bestMode,
+    confidence: bestCorrelation.clamp(0.0, 1.0).toDouble(),
+    chroma: normalizedChroma,
+  );
+}
