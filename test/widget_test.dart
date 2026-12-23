@@ -378,6 +378,11 @@ import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_gener
 import 'package:dexor/features/image/image_wave_distortion/image_wave_distortion_screen.dart';
 import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
 import 'package:dexor/features/audio/wav_notch_filter/wav_notch_filter_screen.dart';
+import 'package:dexor/features/image/image_glitch/image_glitch_screen.dart';
+import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowchart_screen.dart';
+import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
+import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
+import 'package:dexor/features/audio/wav_stutter/wav_stutter_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4967,6 +4972,71 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply Notch'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageGlitchScreen()));
+      expect(find.text('Image Glitch Effect'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Slices: 12'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Glitch'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Glitch'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MermaidFlowchartScreen()),
+      );
+      expect(find.text('Mermaid Flowchart Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Direction'), findsOneWidget);
+      expect(find.text('Connections'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Mermaid flowchart'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Mermaid flowchart'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AnagramFinderScreen()));
+      expect(find.text('Anagram Finder'), findsAtLeastNWidgets(1));
+      expect(find.text('Words'), findsOneWidget);
+      expect(find.text('Minimum length'), findsOneWidget);
+      expect(find.text('Ignore case'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Anagram groups'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Anagram groups'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CssColorExtractorScreen()),
+      );
+      expect(find.text('CSS Color Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('CSS / HTML input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extracted colors'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extracted colors'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavStutterScreen()));
+      expect(find.text('WAV Stutter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Slice length: 100 ms'), findsOneWidget);
+      expect(find.text('Repeats per slice: 2'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Stutter'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Stutter'), findsOneWidget);
     },
   );
 

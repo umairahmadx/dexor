@@ -352,6 +352,11 @@ import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_gener
 import 'package:dexor/features/image/image_wave_distortion/image_wave_distortion_screen.dart';
 import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
 import 'package:dexor/features/audio/wav_notch_filter/wav_notch_filter_screen.dart';
+import 'package:dexor/features/image/image_glitch/image_glitch_screen.dart';
+import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowchart_screen.dart';
+import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
+import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
+import 'package:dexor/features/audio/wav_stutter/wav_stutter_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3453,6 +3458,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavNotchFilterScreen(),
+      );
+    }
+
+    if (name == '/image/glitch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageGlitchScreen(),
+      );
+    }
+
+    if (name == '/developer/mermaid-flowchart') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MermaidFlowchartScreen(),
+      );
+    }
+
+    if (name == '/text/anagram-finder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AnagramFinderScreen(),
+      );
+    }
+
+    if (name == '/colors/css-extractor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssColorExtractorScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-stutter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavStutterScreen(),
       );
     }
 

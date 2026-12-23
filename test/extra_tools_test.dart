@@ -6,6 +6,10 @@ import 'package:dexor/features/converters/excel_column/excel_column_screen.dart'
 import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_generator_screen.dart';
 import 'package:dexor/features/image/core/tools/image_wave_distortion.dart';
 import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
+import 'package:dexor/features/image/core/tools/image_glitch.dart';
+import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowchart_screen.dart';
+import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
+import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -32545,6 +32549,353 @@ nested.value = raw key
       expect(() => applyWavNotchFilter(tone, q: 51), throwsArgumentError);
       expect(
         () => applyWavNotchFilter(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Glitch Effect', () {
+    img.Image gradient() {
+      final image = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          image.setPixelRgba(x, y, x * 10, y * 10, x * 3 + y * 5, 255);
+        }
+      }
+      return image;
+    }
+
+    test('shifts slices deterministically and splits RGB channels', () {
+      final source = gradient();
+      final identity = ImageGlitch.apply(
+        source,
+        slices: 4,
+        maxShift: 0,
+        rgbShift: 0,
+      );
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          expect(
+            identity.getPixel(x, y).r.toInt(),
+            source.getPixel(x, y).r.toInt(),
+          );
+          expect(
+            identity.getPixel(x, y).g.toInt(),
+            source.getPixel(x, y).g.toInt(),
+          );
+          expect(
+            identity.getPixel(x, y).b.toInt(),
+            source.getPixel(x, y).b.toInt(),
+          );
+        }
+      }
+      final sliced = ImageGlitch.apply(
+        source,
+        slices: 4,
+        maxShift: 4,
+        rgbShift: 0,
+        seed: 1,
+      );
+      expect(sliced.getPixel(4, 0).r.toInt(), 40);
+      expect(sliced.getPixel(0, 2).r.toInt(), 30);
+      expect(sliced.getPixel(4, 2).r.toInt(), 70);
+      expect(sliced.getPixel(4, 4).r.toInt(), 10);
+      expect(sliced.getPixel(4, 6).r.toInt(), 40);
+      expect(sliced.getPixel(0, 2).g.toInt(), 20);
+      expect(sliced.getPixel(4, 4).g.toInt(), 40);
+      expect(
+        ImageGlitch.apply(
+          source,
+          slices: 4,
+          maxShift: 4,
+          rgbShift: 0,
+          seed: 1,
+        ).getPixel(4, 4).r.toInt(),
+        10,
+      );
+      final otherSeed = ImageGlitch.apply(
+        source,
+        slices: 4,
+        maxShift: 4,
+        rgbShift: 0,
+        seed: 2,
+      );
+      expect(otherSeed.getPixel(4, 4).r.toInt(), isNot(10));
+      final rgb = ImageGlitch.apply(
+        source,
+        slices: 4,
+        maxShift: 0,
+        rgbShift: 2,
+      );
+      final pixel = rgb.getPixel(4, 4);
+      expect(pixel.r.toInt(), 20);
+      expect(pixel.g.toInt(), 40);
+      expect(pixel.b.toInt(), 38);
+      expect(pixel.a.toInt(), 255);
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageGlitch.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        slices: 6,
+        maxShift: 2,
+        rgbShift: 1,
+        seed: 3,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 8);
+      expect(decoded.height, 8);
+      final jpg = ImageGlitch.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 8);
+      expect(
+        () => ImageGlitch.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), slices: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), slices: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), maxShift: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), maxShift: 201),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), rgbShift: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.apply(gradient(), rgbShift: 51),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.validate(
+          slices: 10,
+          maxShift: 4,
+          rgbShift: 2,
+          outputFormat: 'gif',
+          jpegQuality: 92,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGlitch.validate(
+          slices: 10,
+          maxShift: 4,
+          rgbShift: 2,
+          outputFormat: 'png',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Mermaid Flowchart Generator', () {
+    test('builds flowchart with labels, shapes, comments, and directions', () {
+      final output = buildMermaidFlowchart(
+        'Start[Start] -> Check{Ready?}\n'
+        'Check -> Run[Process] : yes\n'
+        '# comment\n'
+        '%% another comment\n'
+        'Check -> Stop[Abort] : no\n'
+        'Start -> Run\n',
+      );
+      expect(
+        output,
+        'flowchart LR\n'
+        '    Start["Start"]\n'
+        '    Check{"Ready?"}\n'
+        '    Run["Process"]\n'
+        '    Stop["Abort"]\n'
+        '    Start --> Check\n'
+        '    Check -->|yes| Run\n'
+        '    Check -->|no| Stop\n'
+        '    Start --> Run\n',
+      );
+      final round = buildMermaidFlowchart(
+        'A[Time: now] -> B(Round)\nB -> C',
+        direction: 'td',
+      );
+      expect(
+        round,
+        'flowchart TD\n'
+        '    A["Time: now"]\n'
+        '    B("Round")\n'
+        '    A --> B\n'
+        '    B --> C\n',
+      );
+      expect(buildMermaidFlowchart('A -> B'), 'flowchart LR\n    A --> B\n');
+    });
+
+    test('validates lines, nodes, labels, and direction', () {
+      expect(() => buildMermaidFlowchart(''), throwsArgumentError);
+      expect(
+        () => buildMermaidFlowchart('# only comments'),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildMermaidFlowchart('A -> B\nnot a connection'),
+        throwsFormatException,
+      );
+      expect(() => buildMermaidFlowchart('-> B'), throwsFormatException);
+      expect(() => buildMermaidFlowchart('A ->'), throwsFormatException);
+      expect(() => buildMermaidFlowchart('1bad -> B'), throwsFormatException);
+      expect(() => buildMermaidFlowchart('A[bad -> B'), throwsFormatException);
+      expect(() => buildMermaidFlowchart('A -> B : '), throwsFormatException);
+      expect(
+        () => buildMermaidFlowchart('A[X] -> B\nA[Y] -> B'),
+        throwsFormatException,
+      );
+      expect(
+        () => buildMermaidFlowchart('A[X] -> B\nA{Y} -> B'),
+        throwsFormatException,
+      );
+      expect(() => buildMermaidFlowchart('A -> B -> C'), throwsFormatException);
+      expect(
+        () => buildMermaidFlowchart('A -> B', direction: 'XY'),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildMermaidFlowchart(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Anagram Finder', () {
+    test('groups anagrams with case and length options', () {
+      const sample =
+          'Listen, SILENT! enlist inlets\ncat act tac\nDog god\nUnique';
+      final groups = findAnagramGroups(sample);
+      expect(groups.length, 3);
+      expect(groups[0].words, ['cat', 'act', 'tac']);
+      expect(groups[1].words, ['Dog', 'god']);
+      expect(groups[2].words, ['Listen', 'SILENT', 'enlist', 'inlets']);
+      expect(groups[0].reportLine, 'cat, act, tac');
+      final longOnly = findAnagramGroups(sample, minLength: 4);
+      expect(longOnly.length, 1);
+      expect(longOnly.single.words, ['Listen', 'SILENT', 'enlist', 'inlets']);
+      expect(findAnagramGroups('Listen silent', ignoreCase: false), isEmpty);
+      expect(findAnagramGroups('cat cat act').single.words, ['cat', 'act']);
+      expect(findAnagramGroups('Listen, silent! enlist-inlets').single.words, [
+        'Listen',
+        'silent',
+        'enlist',
+        'inlets',
+      ]);
+      expect(findAnagramGroups(''), isEmpty);
+    });
+
+    test('validates input length and minimum word length', () {
+      expect(
+        () => findAnagramGroups(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => findAnagramGroups('a', minLength: 0), throwsArgumentError);
+      expect(() => findAnagramGroups('a', minLength: 51), throwsArgumentError);
+    });
+  });
+
+  group('CSS Color Extractor', () {
+    test('normalizes and counts colors from CSS declarations', () {
+      final colors = extractCssColors(
+        'a { color: #fff; border: #FFFFFF; '
+        'background: rgb(255, 255, 255); '
+        'shadow: rgba(0, 0, 0, 0.5); '
+        'accent: hsl(0, 100%, 50%); bad: rgb(oops); }',
+      );
+      expect(colors.length, 3);
+      expect(colors[0].hex, '#FFFFFF');
+      expect(colors[0].rgb, 'rgb(255, 255, 255)');
+      expect(colors[0].count, 3);
+      expect(colors[0].reportLine, '#FFFFFF  rgb(255, 255, 255)  x3');
+      expect(colors[1].hex, '#000000');
+      expect(colors[1].count, 1);
+      expect(colors[2].hex, '#FF0000');
+      expect(colors[2].count, 1);
+      final shorthand = extractCssColors('#abc #aabbcc');
+      expect(shorthand.single.hex, '#AABBCC');
+      expect(shorthand.single.count, 2);
+      final tie = extractCssColors('#000 #fff');
+      expect(tie.map((color) => color.hex).toList(), ['#000000', '#FFFFFF']);
+      expect(extractCssColors('no colors here'), isEmpty);
+      expect(extractCssColors(''), isEmpty);
+    });
+
+    test('validates input length', () {
+      expect(
+        () => extractCssColors(List.filled(200001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('WAV Stutter', () {
+    int sampleAt(Uint8List wav, int frame) =>
+        ByteData.sublistView(wav).getInt16(44 + frame * 2, Endian.little);
+
+    test('repeats slices and preserves the final partial slice', () {
+      final tone = generateToneWav(
+        frequency: 100,
+        durationSeconds: 0.45,
+        sampleRate: 1000,
+        amplitude: 0.5,
+      );
+      expect(inspectWav(tone).frameCount, 450);
+      final output = applyWavStutter(tone, sliceMs: 100, repeats: 2);
+      final info = inspectWav(output);
+      expect(info.frameCount, 900);
+      expect(info.sampleRate, 1000);
+      expect(info.bitsPerSample, 16);
+      expect(info.channels, 1);
+      for (final frame in const [0, 1, 25, 50, 99]) {
+        expect(sampleAt(output, frame), sampleAt(tone, frame));
+        expect(sampleAt(output, frame + 100), sampleAt(tone, frame));
+      }
+      for (final frame in const [0, 50, 99]) {
+        expect(sampleAt(output, 200 + frame), sampleAt(tone, 100 + frame));
+      }
+      for (final frame in const [0, 25, 49]) {
+        expect(sampleAt(output, 800 + frame), sampleAt(tone, 400 + frame));
+        expect(sampleAt(output, 850 + frame), sampleAt(tone, 400 + frame));
+      }
+      final stereo = generateToneWav(
+        frequency: 100,
+        durationSeconds: 0.2,
+        sampleRate: 1000,
+        channels: 2,
+        amplitude: 0.5,
+      );
+      final stereoOutput = applyWavStutter(stereo, sliceMs: 50, repeats: 3);
+      final stereoInfo = inspectWav(stereoOutput);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 600);
+    });
+
+    test('validates slice length, repeats, and WAV input', () {
+      final tone = generateToneWav(
+        frequency: 100,
+        durationSeconds: 0.1,
+        sampleRate: 1000,
+      );
+      expect(() => applyWavStutter(tone, sliceMs: 2), throwsArgumentError);
+      expect(() => applyWavStutter(tone, sliceMs: 2500), throwsArgumentError);
+      expect(() => applyWavStutter(tone, repeats: 1), throwsArgumentError);
+      expect(() => applyWavStutter(tone, repeats: 17), throwsArgumentError);
+      expect(
+        () => applyWavStutter(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });

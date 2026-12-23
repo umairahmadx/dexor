@@ -5697,3 +5697,64 @@ Uint8List applyWavNotchFilter(
   );
   return _buildWav(result, output);
 }
+
+/// Repeats each fixed-length slice of WAV audio [repeats] times, producing a
+/// stutter effect. The final partial slice is also repeated as-is.
+Uint8List applyWavStutter(
+  Uint8List bytes, {
+  double sliceMs = 100,
+  int repeats = 2,
+}) {
+  if (!sliceMs.isFinite || sliceMs < 5 || sliceMs > 2000) {
+    throw ArgumentError('Slice length must be between 5 and 2000 ms.');
+  }
+  if (repeats < 2 || repeats > 16) {
+    throw ArgumentError('Repeats must be between 2 and 16.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Stutter supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final framesPerSlice = math.max(
+    1,
+    (parsed.sampleRate * sliceMs / 1000).round(),
+  );
+  final blockAlign = parsed.blockAlign;
+  var totalFrames = 0;
+  for (var start = 0; start < parsed.frameCount; start += framesPerSlice) {
+    final sliceFrames = math.min(framesPerSlice, parsed.frameCount - start);
+    totalFrames += sliceFrames * repeats;
+  }
+  final output = Uint8List(totalFrames * blockAlign);
+  var outputOffset = 0;
+  for (var start = 0; start < parsed.frameCount; start += framesPerSlice) {
+    final sliceFrames = math.min(framesPerSlice, parsed.frameCount - start);
+    final byteCount = sliceFrames * blockAlign;
+    final sourceOffset = start * blockAlign;
+    for (var repeat = 0; repeat < repeats; repeat++) {
+      output.setRange(
+        outputOffset,
+        outputOffset + byteCount,
+        parsed.dataBytes,
+        sourceOffset,
+      );
+      outputOffset += byteCount;
+    }
+  }
+  final result = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(result, output);
+}
