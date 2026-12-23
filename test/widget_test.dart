@@ -373,6 +373,11 @@ import 'package:dexor/features/image/image_fisheye/image_fisheye_screen.dart';
 import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
 import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
 import 'package:dexor/features/audio/wav_de_esser/wav_de_esser_screen.dart';
+import 'package:dexor/features/converters/excel_column/excel_column_screen.dart';
+import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_generator_screen.dart';
+import 'package:dexor/features/image/image_wave_distortion/image_wave_distortion_screen.dart';
+import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
+import 'package:dexor/features/audio/wav_notch_filter/wav_notch_filter_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4895,6 +4900,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply De-esser'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ExcelColumnScreen()));
+      expect(find.text('Excel Column Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Column label or number'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Excel column result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('16384'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: TsconfigGeneratorScreen()),
+      );
+      expect(find.text('tsconfig.json Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Target'), findsOneWidget);
+      expect(find.text('Module'), findsOneWidget);
+      expect(find.text('Module resolution'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('tsconfig.json'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('tsconfig.json'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageWaveDistortionScreen()),
+      );
+      expect(find.text('Image Wave Distortion'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Amplitude: 12 px'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Wave'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Wave'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ZalgoTextScreen()));
+      expect(find.text('Zalgo Text Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      expect(find.text('Above'), findsOneWidget);
+      expect(find.text('Below'), findsOneWidget);
+      expect(find.text('Middle'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Zalgo text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Zalgo text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavNotchFilterScreen()));
+      expect(find.text('WAV Notch Filter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Frequency (Hz)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Notch'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Notch'), findsOneWidget);
     },
   );
 

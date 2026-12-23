@@ -347,6 +347,11 @@ import 'package:dexor/features/image/image_fisheye/image_fisheye_screen.dart';
 import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
 import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
 import 'package:dexor/features/audio/wav_de_esser/wav_de_esser_screen.dart';
+import 'package:dexor/features/converters/excel_column/excel_column_screen.dart';
+import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_generator_screen.dart';
+import 'package:dexor/features/image/image_wave_distortion/image_wave_distortion_screen.dart';
+import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
+import 'package:dexor/features/audio/wav_notch_filter/wav_notch_filter_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3413,6 +3418,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavDeEsserScreen(),
+      );
+    }
+
+    if (name == '/converters/excel-column') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ExcelColumnScreen(),
+      );
+    }
+
+    if (name == '/developer/tsconfig') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TsconfigGeneratorScreen(),
+      );
+    }
+
+    if (name == '/image/wave-distortion') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageWaveDistortionScreen(),
+      );
+    }
+
+    if (name == '/text/zalgo') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ZalgoTextScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-notch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavNotchFilterScreen(),
       );
     }
 

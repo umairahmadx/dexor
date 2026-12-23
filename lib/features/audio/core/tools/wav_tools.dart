@@ -5620,3 +5620,80 @@ Uint8List applyWavDeEsser(
   );
   return _buildWav(result, output);
 }
+
+/// Applies a second-order biquad notch filter at [frequencyHz] with quality [q].
+/// Useful for removing hum or a narrow feedback tone while leaving other bands.
+Uint8List applyWavNotchFilter(
+  Uint8List bytes, {
+  double frequencyHz = 1000,
+  double q = 10,
+}) {
+  if (!frequencyHz.isFinite || frequencyHz <= 0) {
+    throw ArgumentError('Notch frequency must be greater than 0 Hz.');
+  }
+  if (!q.isFinite || q < 0.1 || q > 50) {
+    throw ArgumentError('Q must be between 0.1 and 50.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Notch filtering supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (frequencyHz >= parsed.sampleRate / 2) {
+    throw ArgumentError('Notch frequency must be below half the sample rate.');
+  }
+  final w0 = 2 * math.pi * frequencyHz / parsed.sampleRate;
+  final alpha = math.sin(w0) / (2 * q);
+  final cosW0 = math.cos(w0);
+  final a0 = 1 + alpha;
+  final b0 = 1 / a0;
+  final b1 = -2 * cosW0 / a0;
+  final b2 = 1 / a0;
+  final a1 = -2 * cosW0 / a0;
+  final a2 = (1 - alpha) / a0;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.dataBytes.length);
+  final outputView = ByteData.sublistView(output);
+  final state1 = List<double>.filled(parsed.channels, 0);
+  final state2 = List<double>.filled(parsed.channels, 0);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final filtered = b0 * sample + state1[channel];
+      state1[channel] = b1 * sample - a1 * filtered + state2[channel];
+      state2[channel] = b2 * sample - a2 * filtered;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        filtered,
+      );
+    }
+  }
+  final result = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(result, output);
+}

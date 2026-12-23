@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dexor/features/converters/excel_column/excel_column_screen.dart';
+import 'package:dexor/features/developer_tools/tsconfig_generator/tsconfig_generator_screen.dart';
+import 'package:dexor/features/image/core/tools/image_wave_distortion.dart';
+import 'package:dexor/features/text_data/zalgo_text/zalgo_text_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -32152,6 +32156,395 @@ nested.value = raw key
       expect(() => applyWavDeEsser(tone, releaseMs: 1001), throwsArgumentError);
       expect(
         () => applyWavDeEsser(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Excel Column Converter', () {
+    test('converts column labels and numbers both ways', () {
+      expect(excelColumnToNumber('A'), 1);
+      expect(excelColumnToNumber('Z'), 26);
+      expect(excelColumnToNumber('AA'), 27);
+      expect(excelColumnToNumber('AZ'), 52);
+      expect(excelColumnToNumber('BA'), 53);
+      expect(excelColumnToNumber('ZZ'), 702);
+      expect(excelColumnToNumber('AAA'), 703);
+      expect(excelColumnToNumber('XFD'), 16384);
+      expect(excelColumnToNumber('  aa '), 27);
+      expect(numberToExcelColumn(1), 'A');
+      expect(numberToExcelColumn(26), 'Z');
+      expect(numberToExcelColumn(27), 'AA');
+      expect(numberToExcelColumn(52), 'AZ');
+      expect(numberToExcelColumn(53), 'BA');
+      expect(numberToExcelColumn(702), 'ZZ');
+      expect(numberToExcelColumn(703), 'AAA');
+      expect(numberToExcelColumn(16384), 'XFD');
+      for (final number in const [1, 26, 27, 52, 53, 703, 16384, 1000000]) {
+        expect(excelColumnToNumber(numberToExcelColumn(number)), number);
+      }
+    });
+
+    test('validates labels and numbers', () {
+      expect(() => excelColumnToNumber(''), throwsFormatException);
+      expect(() => excelColumnToNumber('A1'), throwsFormatException);
+      expect(() => excelColumnToNumber('A B'), throwsFormatException);
+      expect(() => excelColumnToNumber('É'), throwsFormatException);
+      expect(
+        () => excelColumnToNumber(List.filled(11, 'A').join()),
+        throwsArgumentError,
+      );
+      expect(() => numberToExcelColumn(0), throwsArgumentError);
+      expect(() => numberToExcelColumn(-5), throwsArgumentError);
+    });
+  });
+
+  group('tsconfig.json Generator', () {
+    test('builds default and customized compiler configs', () {
+      final output = buildTsconfig(const TsconfigOptions());
+      expect(output, endsWith('\n'));
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      final compiler = decoded['compilerOptions'] as Map<String, dynamic>;
+      expect(compiler['target'], 'ES2020');
+      expect(compiler['module'], 'ESNext');
+      expect(compiler['moduleResolution'], 'bundler');
+      expect(compiler['jsx'], 'react-jsx');
+      expect(compiler['strict'], isTrue);
+      expect(compiler['declaration'], isFalse);
+      expect(compiler['sourceMap'], isTrue);
+      expect(compiler['esModuleInterop'], isTrue);
+      expect(compiler['skipLibCheck'], isTrue);
+      expect(compiler['resolveJsonModule'], isTrue);
+      expect(compiler['outDir'], 'dist');
+      expect(compiler['rootDir'], 'src');
+      expect(decoded['include'], ['src']);
+      expect(decoded['exclude'], ['node_modules', 'dist']);
+
+      final custom = buildTsconfig(
+        const TsconfigOptions(
+          target: 'esnext',
+          module: 'commonjs',
+          moduleResolution: 'node',
+          jsx: 'none',
+          outDir: '',
+          rootDir: '',
+          include: 'src, test\nscripts',
+          exclude: '',
+          strict: false,
+          declaration: true,
+          sourceMap: false,
+          esModuleInterop: false,
+          skipLibCheck: false,
+          resolveJsonModule: false,
+        ),
+      );
+      final customMap = jsonDecode(custom) as Map<String, dynamic>;
+      final customCompiler =
+          customMap['compilerOptions'] as Map<String, dynamic>;
+      expect(customCompiler['target'], 'ESNext');
+      expect(customCompiler['module'], 'CommonJS');
+      expect(customCompiler['moduleResolution'], 'node');
+      expect(customCompiler.containsKey('jsx'), isFalse);
+      expect(customCompiler.containsKey('outDir'), isFalse);
+      expect(customCompiler.containsKey('rootDir'), isFalse);
+      expect(customCompiler['strict'], isFalse);
+      expect(customCompiler['declaration'], isTrue);
+      expect(customCompiler['sourceMap'], isFalse);
+      expect(customMap['include'], ['src', 'test', 'scripts']);
+      expect(customMap.containsKey('exclude'), isFalse);
+    });
+
+    test('rejects invalid compiler options', () {
+      expect(
+        () => buildTsconfig(const TsconfigOptions(target: 'ES1999')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildTsconfig(const TsconfigOptions(module: 'amd')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildTsconfig(const TsconfigOptions(moduleResolution: 'vite')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildTsconfig(const TsconfigOptions(jsx: 'vue')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildTsconfig(const TsconfigOptions(outDir: 'a\nb')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildTsconfig(const TsconfigOptions(rootDir: 'a\nb')),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Image Wave Distortion', () {
+    img.Image gradient() {
+      final image = img.Image(width: 13, height: 13, numChannels: 4);
+      for (var y = 0; y < 13; y++) {
+        for (var x = 0; x < 13; x++) {
+          image.setPixelRgba(x, y, x * 10, y * 10, (x + y) * 4, 255);
+        }
+      }
+      return image;
+    }
+
+    test('shifts rows and columns sinusoidally by axis and phase', () {
+      final source = gradient();
+      final horizontal = ImageWaveDistortion.apply(
+        source,
+        amplitude: 2,
+        wavelength: 48,
+        phaseDegrees: 0,
+      );
+      expect(horizontal.width, 13);
+      expect(horizontal.height, 13);
+      expect(horizontal.getPixel(4, 0).r.toInt(), 40);
+      expect(horizontal.getPixel(4, 12).r.toInt(), 60);
+      expect(horizontal.getPixel(0, 12).r.toInt(), 20);
+      expect(horizontal.getPixel(4, 12).a.toInt(), 255);
+      final shiftedBack = ImageWaveDistortion.apply(
+        source,
+        amplitude: 2,
+        wavelength: 48,
+        phaseDegrees: 180,
+      );
+      expect(shiftedBack.getPixel(4, 12).r.toInt(), 20);
+      final vertical = ImageWaveDistortion.apply(
+        source,
+        amplitude: 2,
+        wavelength: 48,
+        axis: ImageWaveAxis.vertical,
+      );
+      expect(vertical.getPixel(0, 4).g.toInt(), 40);
+      expect(vertical.getPixel(12, 4).g.toInt(), 60);
+      expect(vertical.getPixel(12, 0).g.toInt(), 20);
+      final zero = ImageWaveDistortion.apply(
+        source,
+        amplitude: 0,
+        wavelength: 48,
+      );
+      expect(zero.getPixel(5, 5).r.toInt(), 50);
+      expect(zero.getPixel(5, 5).g.toInt(), 50);
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageWaveDistortion.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        amplitude: 3,
+        wavelength: 48,
+        phaseDegrees: 45,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 13);
+      expect(decoded.height, 13);
+      final jpg = ImageWaveDistortion.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        axis: ImageWaveAxis.vertical,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.height, 13);
+      expect(
+        () => ImageWaveDistortion.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageWaveDistortion.apply(gradient(), amplitude: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.apply(gradient(), amplitude: 101),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.apply(gradient(), wavelength: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.apply(gradient(), wavelength: 501),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.apply(gradient(), phaseDegrees: 361),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.validate(
+          amplitude: 1,
+          wavelength: 48,
+          phaseDegrees: 0,
+          outputFormat: 'gif',
+          jpegQuality: 92,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageWaveDistortion.validate(
+          amplitude: 1,
+          wavelength: 48,
+          phaseDegrees: 0,
+          outputFormat: 'png',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Zalgo Text Generator', () {
+    test('adds deterministic marks and strips them back', () {
+      final output = zalgoifyText('Hello World', intensity: 3, seed: 7);
+      expect(output.length, greaterThan('Hello World'.length));
+      expect(stripZalgo(output), 'Hello World');
+      expect(zalgoifyText('Hello World', intensity: 3, seed: 7), output);
+      expect(zalgoifyText('Hello World', intensity: 3, seed: 8), isNot(output));
+      expect(zalgoifyText('Hello', intensity: 0), 'Hello');
+      expect(
+        zalgoifyText(
+          'Hello',
+          intensity: 3,
+          above: false,
+          below: false,
+          middle: false,
+        ),
+        'Hello',
+      );
+      final aboveOnly = zalgoifyText(
+        'A',
+        intensity: 1,
+        above: true,
+        below: false,
+        middle: false,
+        seed: 1,
+      );
+      expect(aboveOnly.runes.length, 2);
+      final aboveMark = aboveOnly.runes.last;
+      expect(
+        (aboveMark >= 0x0300 && aboveMark <= 0x0315) ||
+            (aboveMark >= 0x033D && aboveMark <= 0x0344),
+        isTrue,
+      );
+      final belowOnly = zalgoifyText(
+        'A',
+        intensity: 1,
+        above: false,
+        below: true,
+        middle: false,
+        seed: 1,
+      );
+      expect(belowOnly.runes.last, inInclusiveRange(0x0316, 0x033C));
+      final middleOnly = zalgoifyText(
+        'A',
+        intensity: 1,
+        above: false,
+        below: false,
+        middle: true,
+        seed: 1,
+      );
+      expect(middleOnly.runes.last, inInclusiveRange(0x0345, 0x036F));
+      expect(stripZalgo('H\u0301i'), 'Hi');
+      expect(stripZalgo(''), '');
+    });
+
+    test('validates input, intensity, and stripping bounds', () {
+      expect(
+        () => zalgoifyText(List.filled(5001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => zalgoifyText('a', intensity: -1), throwsArgumentError);
+      expect(() => zalgoifyText('a', intensity: 11), throwsArgumentError);
+      expect(
+        () => stripZalgo(List.filled(200001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('WAV Notch Filter', () {
+    double rmsOf16(Uint8List wav, int startFrame) {
+      final info = inspectWav(wav);
+      final view = ByteData.sublistView(wav);
+      var sum = 0.0;
+      var count = 0;
+      for (var frame = startFrame; frame < info.frameCount; frame++) {
+        final value = view.getInt16(44 + frame * 2, Endian.little) / 32768.0;
+        sum += value * value;
+        count++;
+      }
+      return math.sqrt(sum / count);
+    }
+
+    test('attenuates the notch frequency and keeps other tones', () {
+      final high = generateToneWav(
+        frequency: 1000,
+        durationSeconds: 0.5,
+        sampleRate: 16000,
+        amplitude: 0.5,
+      );
+      final low = generateToneWav(
+        frequency: 300,
+        durationSeconds: 0.5,
+        sampleRate: 16000,
+        amplitude: 0.5,
+      );
+      final highOriginal = rmsOf16(high, 200);
+      final lowOriginal = rmsOf16(low, 200);
+      final highOutput = applyWavNotchFilter(high, frequencyHz: 1000, q: 10);
+      final lowOutput = applyWavNotchFilter(low, frequencyHz: 1000, q: 10);
+      final highInfo = inspectWav(highOutput);
+      expect(highInfo.frameCount, 8000);
+      expect(highInfo.sampleRate, 16000);
+      expect(highInfo.bitsPerSample, 16);
+      expect(highInfo.channels, 1);
+      expect(rmsOf16(highOutput, 200), lessThan(highOriginal * 0.1));
+      expect(rmsOf16(lowOutput, 200), closeTo(lowOriginal, 0.002));
+
+      final stereo = generateToneWav(
+        frequency: 1000,
+        durationSeconds: 0.2,
+        sampleRate: 16000,
+        channels: 2,
+        amplitude: 0.5,
+      );
+      final stereoOutput = applyWavNotchFilter(
+        stereo,
+        frequencyHz: 1000,
+        q: 20,
+      );
+      expect(inspectWav(stereoOutput).channels, 2);
+      expect(
+        inspectWav(stereoOutput).frameCount,
+        inspectWav(stereo).frameCount,
+      );
+    });
+
+    test('validates parameters and WAV input', () {
+      final tone = generateToneWav(
+        frequency: 1000,
+        durationSeconds: 0.1,
+        sampleRate: 16000,
+      );
+      expect(
+        () => applyWavNotchFilter(tone, frequencyHz: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNotchFilter(tone, frequencyHz: -10),
+        throwsArgumentError,
+      );
+      expect(
+        () => applyWavNotchFilter(tone, frequencyHz: 8000),
+        throwsArgumentError,
+      );
+      expect(() => applyWavNotchFilter(tone, q: 0.05), throwsArgumentError);
+      expect(() => applyWavNotchFilter(tone, q: 51), throwsArgumentError);
+      expect(
+        () => applyWavNotchFilter(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
       );
     });
