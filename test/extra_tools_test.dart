@@ -55,6 +55,11 @@ import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
 import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
 import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
+import 'package:dexor/features/security/hash_identifier/hash_identifier_screen.dart';
+import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dart';
+import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
+import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -2454,20 +2459,26 @@ Colors: #fff, #3B82F6, #1234567.
       final black = solidImage(0, 0, 0);
       final blackAscii = imageToAscii(black, width: 10);
       expect(blackAscii.split('\n').length, 5);
-      expect(blackAscii, List.filled(5, '@' * 10).join('\n'));
+      expect(
+        blackAscii,
+        List.filled(5, List.filled(10, '@').join()).join('\n'),
+      );
       final blackLines = blackAscii.split('\n');
       expect(blackLines.every((line) => line.length == 10), isTrue);
 
       final white = solidImage(255, 255, 255);
       final whiteAscii = imageToAscii(white, width: 10);
-      expect(whiteAscii, List.filled(5, ' ' * 10).join('\n'));
+      expect(
+        whiteAscii,
+        List.filled(5, List.filled(10, ' ').join()).join('\n'),
+      );
       expect(
         imageToAscii(white, width: 10, invert: true),
-        List.filled(5, '@' * 10).join('\n'),
+        List.filled(5, List.filled(10, '@').join()).join('\n'),
       );
       expect(
         imageToAscii(black, width: 10, ramp: '10 '),
-        List.filled(5, '1' * 10).join('\n'),
+        List.filled(5, List.filled(10, '1').join()).join('\n'),
       );
 
       final split = img.Image(width: 10, height: 10);
@@ -4208,7 +4219,7 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         lintMarkdown(
-          '${'a' * 20}\n',
+          '${List.filled(20, 'a').join()}\n',
           maxLineLength: 10,
         ).any((issue) => issue.rule == 'line-length'),
         isTrue,
@@ -36974,6 +36985,476 @@ printf 'Hello %s\\n' "\$1"
       expect(() => buildRustStructs('"hello"'), throwsFormatException);
       expect(
         () => buildRustStructs(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Hash Identifier', () {
+    test('identifies common hex hash lengths', () {
+      final md5 = identifyHash('5d41402abc4b2a76b9719d911017c592');
+      expect(md5.length, 4);
+      expect(md5.first.algorithm, 'MD5');
+      expect(md5.first.bits, 128);
+      expect(md5.any((item) => item.algorithm == 'NTLM'), isTrue);
+
+      final sha1 = identifyHash('a9993e364706816aba3e25717850c26c9cd0d89d');
+      expect(sha1.length, 2);
+      expect(sha1.first.algorithm, 'SHA-1');
+      expect(sha1.first.bits, 160);
+      expect(sha1.any((item) => item.algorithm == 'RIPEMD-160'), isTrue);
+
+      final sha256 = identifyHash(
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      );
+      expect(sha256.length, 5);
+      expect(sha256.first.algorithm, 'SHA-256');
+      expect(sha256.any((item) => item.algorithm == 'SHA3-256'), isTrue);
+      expect(sha256.any((item) => item.algorithm == 'BLAKE2s-256'), isTrue);
+      expect(sha256.any((item) => item.algorithm == 'Keccak-256'), isTrue);
+      expect(sha256.any((item) => item.algorithm == 'SM3'), isTrue);
+
+      final sha384 = identifyHash(List.filled(96, 'a').join());
+      expect(sha384.first.algorithm, 'SHA-384');
+      expect(sha384.any((item) => item.algorithm == 'SHA3-384'), isTrue);
+      final sha512 = identifyHash(List.filled(128, 'a').join());
+      expect(sha512.first.algorithm, 'SHA-512');
+      expect(sha512.any((item) => item.algorithm == 'Whirlpool'), isTrue);
+      expect(sha512.any((item) => item.algorithm == 'BLAKE2b-512'), isTrue);
+      expect(
+        identifyHash(List.filled(8, 'a').join()).first.algorithm,
+        'CRC-32',
+      );
+      expect(
+        identifyHash(List.filled(16, 'a').join()).first.algorithm,
+        'CRC-64',
+      );
+      expect(
+        identifyHash(List.filled(48, 'a').join()).first.algorithm,
+        'Tiger-192',
+      );
+      expect(
+        identifyHash(List.filled(56, 'a').join()).first.algorithm,
+        'SHA-224',
+      );
+      expect(
+        identifyHash(List.filled(80, 'a').join()).first.algorithm,
+        'RIPEMD-320',
+      );
+      expect(identifyHash(List.filled(2, 'a').join()), isEmpty);
+    });
+
+    test('accepts uppercase and 0x-prefixed hex', () {
+      final upper = identifyHash('0x5D41402ABC4B2A76B9719D911017C592');
+      expect(upper.first.algorithm, 'MD5');
+      expect(
+        identifyHash(
+          '  A9993E364706816ABA3E25717850C26C9CD0D89D  ',
+        ).first.algorithm,
+        'SHA-1',
+      );
+    });
+
+    test('identifies crypt password hash formats', () {
+      expect(
+        identifyHash(
+          r'$2b$12$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ12345',
+        ).single.algorithm,
+        'bcrypt',
+      );
+      expect(
+        identifyHash(
+          r'$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+        ).single.algorithm,
+        'bcrypt',
+      );
+      expect(
+        identifyHash(
+          r'$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA',
+        ).single.algorithm,
+        'Argon2id',
+      );
+      expect(
+        identifyHash(r'$6$rounds=5000$salt$hash').single.algorithm,
+        'SHA-512 crypt',
+      );
+      expect(identifyHash(r'$5$salt$hash').single.algorithm, 'SHA-256 crypt');
+      expect(identifyHash(r'$1$salt$hash').single.algorithm, 'MD5 crypt');
+      expect(
+        identifyHash(r'$apr1$salt$hash').single.algorithm,
+        'Apache APR1 MD5',
+      );
+      expect(
+        identifyHash(r'pbkdf2_sha256$390000$salt$hash').single.algorithm,
+        'Django PBKDF2-SHA256',
+      );
+    });
+
+    test('rejects invalid and oversized input', () {
+      expect(() => identifyHash(''), throwsFormatException);
+      expect(() => identifyHash('   '), throwsFormatException);
+      expect(() => identifyHash('hello'), throwsFormatException);
+      expect(() => identifyHash('abc'), throwsFormatException);
+      expect(() => identifyHash('zz'), throwsFormatException);
+      expect(() => identifyHash('0x'), throwsFormatException);
+      expect(() => identifyHash('de ad'), throwsFormatException);
+      expect(
+        () => identifyHash(List.filled(1001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Base58Check', () {
+    test('encodes and decodes the Bitcoin genesis address vector', () {
+      final version = parseBase58CheckHex('00');
+      final hash160 = parseBase58CheckHex(
+        '62e907b15cbf27d5425399ebf6f0fb50ebb88f18',
+      );
+      final encoded = base58CheckEncode([...version, ...hash160]);
+      expect(encoded, '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa');
+      final decoded = base58CheckDecode(encoded);
+      expect(decoded.length, 21);
+      expect(decoded.first, 0);
+      expect(
+        decoded
+            .sublist(1)
+            .map((b) => b.toRadixString(16).padLeft(2, '0'))
+            .join(),
+        '62e907b15cbf27d5425399ebf6f0fb50ebb88f18',
+      );
+    });
+
+    test('preserves leading zero bytes and round-trips payloads', () {
+      final payload = [0, 0, 1, 2, 3, 255];
+      final encoded = base58CheckEncode(payload);
+      expect(encoded, startsWith('11'));
+      expect(base58CheckDecode(encoded), payload);
+    });
+
+    test('detects checksum errors and malformed data', () {
+      expect(
+        () => base58CheckDecode('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb'),
+        throwsFormatException,
+      );
+      expect(() => base58CheckDecode('1'), throwsFormatException);
+      expect(() => base58CheckDecode(''), throwsFormatException);
+      expect(() => base58CheckDecode('10O'), throwsFormatException);
+      expect(() => base58CheckEncode([]), throwsArgumentError);
+      expect(
+        () => base58CheckEncode(List.filled(100001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => base58CheckDecode(List.filled(200001, '1').join()),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses hex payloads and validates input', () {
+      expect(parseBase58CheckHex('00'), [0]);
+      expect(parseBase58CheckHex('62E9'), [0x62, 0xE9]);
+      expect(parseBase58CheckHex(''), isEmpty);
+      expect(() => parseBase58CheckHex('0'), throwsFormatException);
+      expect(() => parseBase58CheckHex('zz'), throwsFormatException);
+      expect(
+        () => parseBase58CheckHex(
+          List.filled(200001, 'a').join(),
+          label: 'Payload',
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('HTML to Plain Text', () {
+    test('converts paragraphs, inline tags, and headings', () {
+      expect(htmlToPlainText('<p>Hello <b>world</b>!</p>'), 'Hello world!');
+      expect(
+        htmlToPlainText('<h1>Title</h1><p>First</p><p>Second</p>'),
+        'Title\n\nFirst\n\nSecond',
+      );
+      expect(
+        htmlToPlainText('<p>Line one<br>Line two</p>'),
+        'Line one\nLine two',
+      );
+      expect(htmlToPlainText('Plain text'), 'Plain text');
+      expect(htmlToPlainText('<p>Hello <b>world'), 'Hello world');
+    });
+
+    test('strips scripts, styles, and comments', () {
+      expect(
+        htmlToPlainText(
+          '<script>alert(1)</script><style>.x{}</style><!-- hidden --><p>Hello</p>',
+        ),
+        'Hello',
+      );
+      expect(
+        htmlToPlainText(
+          '<noscript>Enable JS</noscript><template><p>No</p></template><p>Yes</p>',
+        ),
+        'Yes',
+      );
+    });
+
+    test('decodes named and numeric HTML entities', () {
+      expect(
+        decodeHtmlEntities('&amp;&lt;&gt;&quot;&#39;&#x1F600;'),
+        '&<>"\'😀',
+      );
+      expect(decodeHtmlEntities('&nbsp;'), ' ');
+      expect(decodeHtmlEntities('&mdash;'), '—');
+      expect(decodeHtmlEntities('&unknown;'), '&unknown;');
+      expect(decodeHtmlEntities('&#x110000;'), '&#x110000;');
+      expect(htmlToPlainText('<p>A&nbsp;&amp;&nbsp;B</p>'), 'A & B');
+    });
+
+    test('renders lists, links, images, and tables', () {
+      expect(
+        htmlToPlainText('<ul><li>One</li><li>Two</li></ul>'),
+        '- One\n- Two',
+      );
+      expect(
+        htmlToPlainText(
+          '<p>See <a href="https://example.com/a?x=1&amp;y=2">docs</a></p>',
+        ),
+        'See docs',
+      );
+      expect(
+        htmlToPlainText(
+          '<p>See <a href="https://example.com/a?x=1&amp;y=2">docs</a></p>',
+          includeLinkUrls: true,
+        ),
+        'See docs (https://example.com/a?x=1&y=2)',
+      );
+      expect(
+        htmlToPlainText(
+          '<a href="/x"><b>Bold</b> link</a>',
+          includeLinkUrls: true,
+        ),
+        'Bold link (/x)',
+      );
+      expect(
+        htmlToPlainText('<p>Logo: <img src="x.png" alt="Dexor logo"></p>'),
+        'Logo: [Dexor logo]',
+      );
+      expect(
+        htmlToPlainText(
+          '<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>',
+        ),
+        'A B\n1 2',
+      );
+    });
+
+    test('collapses whitespace and handles empty or large input', () {
+      expect(htmlToPlainText('<p>a   b\tc</p>'), 'a b c');
+      expect(htmlToPlainText('<p>A</p>\n\n\n<p>B</p>'), 'A\n\nB');
+      expect(htmlToPlainText(''), '');
+      expect(htmlToPlainText('   '), '');
+      expect(
+        () => htmlToPlainText(List.filled(1000001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Shoe Size Converter', () {
+    test('converts men sizes between EU, US, UK, and centimetres', () {
+      final eu42 = convertShoeSize(42, system: 'eu', gender: 'men');
+      expect(eu42.euLabel, '42');
+      expect(eu42.usLabel, '8.5');
+      expect(eu42.ukLabel, '7.5');
+      expect(eu42.footLengthLabel, '26.5 cm');
+      expect(eu42.gender, 'men');
+      expect(eu42.system, 'eu');
+
+      final uk = convertShoeSize(8.5, system: 'uk', gender: 'men');
+      expect(uk.euLabel, '43');
+      expect(uk.usLabel, '9.5');
+      final us = convertShoeSize(10, system: 'us', gender: 'men');
+      expect(us.euLabel, '44');
+      expect(us.ukLabel, '9');
+      final cm = convertShoeSize(27, system: 'cm', gender: 'men');
+      expect(cm.euLabel, '43');
+      expect(cm.usLabel, '9.5');
+      expect(cm.ukLabel, '8.5');
+    });
+
+    test('converts women sizes and formats half sizes', () {
+      final women38 = convertShoeSize(38, system: 'eu', gender: 'women');
+      expect(women38.usLabel, '7.5');
+      expect(women38.ukLabel, '5');
+      expect(women38.footLengthLabel, '24.0 cm');
+      final womenUs = convertShoeSize(8.5, system: 'US', gender: 'WOMEN');
+      expect(womenUs.euLabel, '39');
+      final womenUk = convertShoeSize(9, system: 'uk', gender: 'women');
+      expect(womenUk.euLabel, '43');
+      final womenCm = convertShoeSize(24.6, system: 'cm', gender: 'women');
+      expect(womenCm.euLabel, '39');
+      final smallest = convertShoeSize(35, system: 'eu', gender: 'women');
+      expect(smallest.ukLabel, '2.5');
+      expect(convertShoeSize(36, system: 'eu', gender: 'women').ukLabel, '3');
+      expect(formatShoeSize(8.0), '8');
+      expect(formatShoeSize(7.5), '7.5');
+    });
+
+    test('finds nearest size and rejects invalid inputs', () {
+      expect(convertShoeSize(42.2, system: 'eu', gender: 'men').euLabel, '42');
+      expect(
+        convertShoeSize(24.6, system: 'cm', gender: 'women').euLabel,
+        '39',
+      );
+      expect(
+        () => convertShoeSize(0, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(-1, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(double.nan, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(double.infinity, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(42, system: 'jp', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(42, system: 'eu', gender: 'kids'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(34, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(49, system: 'eu', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(100, system: 'us', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(20, system: 'cm', gender: 'men'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertShoeSize(31.5, system: 'cm', gender: 'men'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON to Python Dataclass', () {
+    test('generates a simple dataclass with imports', () {
+      final output = buildPythonDataclasses(
+        '{"name":"Ada","age":36,"active":true,"score":9.5}',
+      );
+      expect(output, contains('from __future__ import annotations'));
+      expect(output, contains('from dataclasses import dataclass, field'));
+      expect(output, contains('from typing import Any, List, Optional'));
+      expect(output, contains('@dataclass'));
+      expect(output, contains('class Root:'));
+      expect(output, contains('    name: str'));
+      expect(output, contains('    age: int'));
+      expect(output, contains('    active: bool'));
+      expect(output, contains('    score: float'));
+      expect(output.endsWith('\n'), isTrue);
+    });
+
+    test('generates nested dataclasses and lists of objects', () {
+      final output = buildPythonDataclasses(
+        '{"user":{"first_name":"Ada"},"items":[{"id":1,"title":"Book"}]}',
+      );
+      expect(output, contains('class Root:'));
+      expect(output, contains('    user: User'));
+      expect(output, contains('    items: List[Item]'));
+      expect(output, contains('class User:'));
+      expect(output, contains('    first_name: str'));
+      expect(output, contains('class Item:'));
+      expect(output, contains('    id: int'));
+      expect(output, contains('    title: str'));
+      final companies = buildPythonDataclasses('{"companies":[{"name":"A"}]}');
+      expect(companies, contains('class Company:'));
+      expect(companies, contains('    companies: List[Company]'));
+    });
+
+    test('renames camelCase, special keys, keywords, and collisions', () {
+      final output = buildPythonDataclasses(
+        '{"firstName":"Ada","user-id":5,"class":"x","foo-bar":1,"foo_bar":2}',
+      );
+      expect(
+        output,
+        contains(
+          '    first_name: str = field(metadata={"json_key": "firstName"})',
+        ),
+      );
+      expect(
+        output,
+        contains('    user_id: int = field(metadata={"json_key": "user-id"})'),
+      );
+      expect(
+        output,
+        contains('    class_: str = field(metadata={"json_key": "class"})'),
+      );
+      expect(
+        output,
+        contains('    foo_bar: int = field(metadata={"json_key": "foo-bar"})'),
+      );
+      expect(
+        output,
+        contains(
+          '    foo_bar_2: int = field(metadata={"json_key": "foo_bar"})',
+        ),
+      );
+    });
+
+    test('handles nulls, mixed types, and empty lists', () {
+      final output = buildPythonDataclasses(
+        '{"nickname":null,"tags":["a","b"],"scores":[1,2.5],'
+        '"empty":[],"mixed":[1,"x"],'
+        '"rows":[{"x":1},null]}',
+      );
+      expect(output, contains('    nickname: Optional[Any]'));
+      expect(output, contains('    tags: List[str]'));
+      expect(output, contains('    scores: List[float]'));
+      expect(output, contains('    empty: List[Any]'));
+      expect(output, contains('    mixed: List[Any]'));
+      expect(output, contains('    rows: List[Optional[Row]]'));
+      expect(output, contains('class Row:'));
+      expect(output, contains('    x: int'));
+    });
+
+    test('supports root arrays and custom root names', () {
+      final array = buildPythonDataclasses('[{"id":1},{"id":2,"name":"x"}]');
+      expect(array, contains('class RootItem:'));
+      expect(array, contains('Root = List[RootItem]'));
+      expect(
+        array.indexOf('Root = List[RootItem]'),
+        greaterThan(array.indexOf('class RootItem:')),
+      );
+      final scalars = buildPythonDataclasses('[1, 2.5]');
+      expect(scalars, contains('Root = List[float]'));
+      final named = buildPythonDataclasses('{"x":1}', rootName: 'api response');
+      expect(named, contains('class ApiResponse:'));
+      final empty = buildPythonDataclasses('{}');
+      expect(empty, contains('class Root:'));
+      expect(empty, contains('    pass'));
+    });
+
+    test('rejects invalid JSON, scalar roots, and oversized input', () {
+      expect(() => buildPythonDataclasses('{'), throwsFormatException);
+      expect(() => buildPythonDataclasses(''), throwsFormatException);
+      expect(() => buildPythonDataclasses('42'), throwsFormatException);
+      expect(() => buildPythonDataclasses('"hello"'), throwsFormatException);
+      expect(
+        () => buildPythonDataclasses(List.filled(500001, ' ').join()),
         throwsArgumentError,
       );
     });

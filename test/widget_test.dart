@@ -428,6 +428,11 @@ import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
 import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
 import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
+import 'package:dexor/features/security/hash_identifier/hash_identifier_screen.dart';
+import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dart';
+import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
+import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5681,6 +5686,69 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Rust structs'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HashIdentifierScreen()));
+      expect(find.text('Hash Identifier'), findsAtLeastNWidgets(1));
+      expect(find.text('Hash or hash string'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Possible hash types'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Possible hash types'), findsOneWidget);
+      expect(find.text('MD5 (128-bit)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Base58CheckScreen()));
+      expect(find.text('Base58Check Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Version (hex)'), findsOneWidget);
+      expect(find.text('Payload hex'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Base58Check output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Base58Check output'), findsOneWidget);
+      expect(find.text('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HtmlToPlainTextScreen()));
+      expect(find.text('HTML to Plain Text'), findsAtLeastNWidgets(1));
+      expect(find.text('HTML input'), findsOneWidget);
+      expect(find.text('Include link URLs'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Plain text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Plain text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ShoeSizeConverterScreen()),
+      );
+      expect(find.text('Shoe Size Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Size system'), findsOneWidget);
+      expect(find.text('EU size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shoe size conversion'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shoe size conversion'), findsOneWidget);
+      expect(find.textContaining('EU 42'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToPythonScreen()));
+      expect(find.text('JSON to Python Dataclass'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Python dataclasses'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Python dataclasses'), findsOneWidget);
     },
   );
 

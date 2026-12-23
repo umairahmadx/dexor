@@ -402,6 +402,11 @@ import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
 import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
 import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
+import 'package:dexor/features/security/hash_identifier/hash_identifier_screen.dart';
+import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dart';
+import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
+import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3853,6 +3858,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const JsonToRustStructScreen(),
+      );
+    }
+
+    if (name == '/security/hash-identifier') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HashIdentifierScreen(),
+      );
+    }
+
+    if (name == '/encoding/base58check') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Base58CheckScreen(),
+      );
+    }
+
+    if (name == '/text/html-to-plain') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HtmlToPlainTextScreen(),
+      );
+    }
+
+    if (name == '/converters/shoe-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ShoeSizeConverterScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-python') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToPythonScreen(),
       );
     }
 
