@@ -393,6 +393,11 @@ import 'package:dexor/features/converters/iban/iban_screen.dart';
 import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
 import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
 import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
+import 'package:dexor/features/security/card_validator/card_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart';
+import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
+import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
+import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5176,6 +5181,67 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('otpauth URI'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CardValidatorScreen()));
+      expect(find.text('Payment Card Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('Card number'), findsOneWidget);
+      expect(find.text('Card validation'), findsOneWidget);
+      expect(find.text('Valid card'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToGoScreen()));
+      expect(find.text('JSON to Go Struct'), findsAtLeastNWidgets(1));
+      expect(find.text('Root type name'), findsOneWidget);
+      expect(find.text('Package name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Go structs'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Go structs'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvToXmlScreen()));
+      expect(find.text('CSV to XML Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Root element'), findsOneWidget);
+      expect(find.text('Row element'), findsOneWidget);
+      expect(find.text('CSV input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('XML output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('XML output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ColorBlindPaletteScreen()),
+      );
+      expect(
+        find.text('Color Blindness Palette Simulator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Palette colors'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Color blindness simulation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Color blindness simulation'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IcsParserScreen()));
+      expect(find.text('ICS Event Parser'), findsAtLeastNWidgets(1));
+      expect(find.text('ICS input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Parsed events'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Parsed events'), findsOneWidget);
     },
   );
 

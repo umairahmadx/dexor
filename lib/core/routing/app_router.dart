@@ -367,6 +367,11 @@ import 'package:dexor/features/converters/iban/iban_screen.dart';
 import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
 import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
 import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
+import 'package:dexor/features/security/card_validator/card_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart';
+import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
+import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
+import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3573,6 +3578,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const OtpAuthUriScreen(),
+      );
+    }
+
+    if (name == '/security/card-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CardValidatorScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-go') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToGoScreen(),
+      );
+    }
+
+    if (name == '/developer/csv-to-xml') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvToXmlScreen(),
+      );
+    }
+
+    if (name == '/colors/color-blind-palette') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ColorBlindPaletteScreen(),
+      );
+    }
+
+    if (name == '/datetime/ics-parser') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IcsParserScreen(),
       );
     }
 

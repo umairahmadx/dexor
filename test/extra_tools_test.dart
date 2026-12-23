@@ -20,6 +20,11 @@ import 'package:dexor/features/converters/iban/iban_screen.dart';
 import 'package:dexor/features/text_data/vcard_generator/vcard_generator_screen.dart';
 import 'package:dexor/features/developer_tools/sql_create_table/sql_create_table_screen.dart';
 import 'package:dexor/features/security/otp_auth_uri/otp_auth_uri_screen.dart';
+import 'package:dexor/features/security/card_validator/card_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_go/json_to_go_screen.dart';
+import 'package:dexor/features/developer_tools/csv_xml/csv_xml_screen.dart';
+import 'package:dexor/features/colors/color_blind_palette/color_blind_palette_screen.dart';
+import 'package:dexor/features/datetime/ics_parser/ics_parser_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -33734,6 +33739,350 @@ nested.value = raw key
       );
       expect(
         () => buildOtpAuthUri(secret: List.filled(201, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Payment Card Validator', () {
+    test('detects brands, validates Luhn, and formats numbers', () {
+      expect(detectCardBrand('4111111111111111'), 'Visa');
+      expect(detectCardBrand('5500000000000004'), 'Mastercard');
+      expect(detectCardBrand('2221000000000009'), 'Mastercard');
+      expect(detectCardBrand('378282246310005'), 'American Express');
+      expect(detectCardBrand('6011111111111117'), 'Discover');
+      expect(detectCardBrand('30569309025904'), 'Diners Club');
+      expect(detectCardBrand('3530111333300000'), 'JCB');
+      expect(detectCardBrand('6212345678901232'), 'UnionPay');
+      expect(detectCardBrand('9999'), 'Unknown');
+      expect(passesLuhn('4111111111111111'), isTrue);
+      expect(passesLuhn('4111111111111112'), isFalse);
+      expect(passesLuhn('abcd'), isFalse);
+
+      final visa = validatePaymentCard('4111 1111 1111 1111');
+      expect(visa.valid, isTrue);
+      expect(visa.brand, 'Visa');
+      expect(visa.formatted, '4111 1111 1111 1111');
+      expect(visa.masked, '•••• •••• •••• 1111');
+      expect(visa.error, isNull);
+      expect(validatePaymentCard('4111-1111-1111-1111').valid, isTrue);
+      expect(validatePaymentCard('5500000000000004').valid, isTrue);
+      expect(validatePaymentCard('6011111111111117').valid, isTrue);
+      expect(validatePaymentCard('3530111333300000').valid, isTrue);
+
+      final amex = validatePaymentCard('3782 822463 10005');
+      expect(amex.valid, isTrue);
+      expect(amex.brand, 'American Express');
+      expect(amex.formatted, '3782 822463 10005');
+      expect(amex.masked, '•••• •••••• •0005');
+      final diners = validatePaymentCard('30569309025904');
+      expect(diners.valid, isTrue);
+      expect(diners.brand, 'Diners Club');
+      expect(diners.formatted, '3056 930902 5904');
+      expect(diners.masked, '•••• •••••• 5904');
+    });
+
+    test('reports invalid cards and input limits', () {
+      expect(validatePaymentCard('').valid, isFalse);
+      expect(validatePaymentCard('').error, contains('Enter'));
+      expect(validatePaymentCard('4111-abcd').error, contains('digits'));
+      final short = validatePaymentCard('4111');
+      expect(short.valid, isFalse);
+      expect(short.error, contains('12 to 19'));
+      final unknown = validatePaymentCard('1234567812345678');
+      expect(unknown.valid, isFalse);
+      expect(unknown.brand, 'Unknown');
+      expect(unknown.error, contains('Unknown'));
+      final wrongLength = validatePaymentCard('411111111111');
+      expect(wrongLength.valid, isFalse);
+      expect(wrongLength.error, contains('length'));
+      final luhn = validatePaymentCard('4111 1111 1111 1112');
+      expect(luhn.valid, isFalse);
+      expect(luhn.error, contains('Luhn'));
+      expect(
+        () => validatePaymentCard(List.filled(101, '1').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON to Go Struct', () {
+    test('generates structs with scalar, nested, slice, and merged types', () {
+      final simple = buildGoStructs(
+        '{"id":1,"name":"Ada","active":true,"score":9.5}',
+        rootName: 'User',
+      );
+      expect(simple, startsWith('package main\n\n'));
+      expect(simple, contains('type User struct {'));
+      expect(simple, contains('\tId int64 `json:"id,omitempty"`'));
+      expect(simple, contains('\tName string `json:"name,omitempty"`'));
+      expect(simple, contains('\tActive bool `json:"active,omitempty"`'));
+      expect(simple, contains('\tScore float64 `json:"score,omitempty"`'));
+      final noOmit = buildGoStructs(
+        '{"id":1}',
+        packageName: 'models',
+        omitEmpty: false,
+      );
+      expect(noOmit, startsWith('package models\n\n'));
+      expect(noOmit, contains('`json:"id"`'));
+      expect(noOmit, isNot(contains('omitempty')));
+
+      final nested = buildGoStructs(
+        '{"user":{"id":1,"address":{"city":"X"}},'
+        '"tags":["a","b"],'
+        '"items":[{"id":1},{"id":2,"name":"x"}],'
+        '"mixed":[1,2.5],"flag":null}',
+        rootName: 'Root',
+      );
+      expect(nested, contains('type Root struct {'));
+      expect(nested, contains('\tUser RootUser `json:"user,omitempty"`'));
+      expect(nested, contains('\tTags []string `json:"tags,omitempty"`'));
+      expect(
+        nested,
+        contains('\tItems []RootItemsItem `json:"items,omitempty"`'),
+      );
+      expect(nested, contains('\tMixed []float64 `json:"mixed,omitempty"`'));
+      expect(nested, contains('\tFlag interface{} `json:"flag,omitempty"`'));
+      expect(nested, contains('type RootUser struct {'));
+      expect(nested, contains('\tAddress RootUserAddress '));
+      expect(nested, contains('type RootUserAddress struct {'));
+      expect(nested, contains('\tCity string '));
+      expect(nested, contains('type RootItemsItem struct {'));
+      expect(nested, contains('\tName string '));
+
+      final weirdKeys = buildGoStructs(
+        '{"first name":"Ada","weird-key":1,"1st":true}',
+      );
+      expect(weirdKeys, contains('\tFirstName string '));
+      expect(weirdKeys, contains('\tWeirdKey int64 '));
+      expect(weirdKeys, contains('\tField1st bool '));
+    });
+
+    test('validates JSON, names, keys, and input bounds', () {
+      expect(
+        () => buildGoStructs('{"a":1}', rootName: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGoStructs('{"a":1}', packageName: 'Main'),
+        throwsFormatException,
+      );
+      expect(
+        () => buildGoStructs('{"a":1}', packageName: '1pkg'),
+        throwsFormatException,
+      );
+      expect(
+        () => buildGoStructs('{"a":1}', packageName: 'bad-pkg'),
+        throwsFormatException,
+      );
+      expect(() => buildGoStructs('[1,2]'), throwsFormatException);
+      expect(() => buildGoStructs('123'), throwsFormatException);
+      expect(() => buildGoStructs('{'), throwsFormatException);
+      expect(() => buildGoStructs('{"bad`key": 1}'), throwsFormatException);
+      expect(
+        () => buildGoStructs(List.filled(200001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSV to XML Converter', () {
+    test('converts headers, rows, delimiters, and escapes XML', () {
+      final output = convertCsvToXml(
+        'id,name\n1,Ada & Co\n2,<Bob>',
+        rootName: 'people',
+        rowName: 'person',
+      );
+      expect(
+        output,
+        '<people>\n'
+        '  <person>\n'
+        '    <id>1</id>\n'
+        '    <name>Ada &amp; Co</name>\n'
+        '  </person>\n'
+        '  <person>\n'
+        '    <id>2</id>\n'
+        '    <name>&lt;Bob&gt;</name>\n'
+        '  </person>\n'
+        '</people>\n',
+      );
+      final noHeader = convertCsvToXml(
+        'a;b\nc;',
+        delimiter: ';',
+        rootName: 'data',
+        rowName: 'record',
+        hasHeader: false,
+      );
+      expect(noHeader, contains('  <record>\n'));
+      expect(noHeader, contains('    <column1>a</column1>\n'));
+      expect(noHeader, contains('    <column2>b</column2>\n'));
+      expect(noHeader, contains('    <column2></column2>\n'));
+      final escaped = convertCsvToXml("col\n\"a\"\"b&<>'\"");
+      expect(escaped, contains('    <col>a&quot;b&amp;&lt;&gt;&apos;</col>\n'));
+      final quoted = convertCsvToXml('"a,b",c', hasHeader: false);
+      expect(quoted, contains('    <column1>a,b</column1>\n'));
+      expect(quoted, contains('    <column2>c</column2>\n'));
+    });
+
+    test('validates names, delimiter, rows, and input bounds', () {
+      expect(() => convertCsvToXml(''), throwsArgumentError);
+      expect(() => convertCsvToXml('   '), throwsArgumentError);
+      expect(
+        () => convertCsvToXml('a,b', delimiter: ',,'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCsvToXml('a,b', rootName: '1rows'),
+        throwsFormatException,
+      );
+      expect(
+        () => convertCsvToXml('a,b', rootName: 'xmlRoot'),
+        throwsFormatException,
+      );
+      expect(
+        () => convertCsvToXml('a,b', rowName: 'bad name'),
+        throwsFormatException,
+      );
+      expect(() => convertCsvToXml('bad name,b\n1,2'), throwsFormatException);
+      expect(() => convertCsvToXml('a,b\n1,2,3'), throwsFormatException);
+      expect(
+        () => convertCsvToXml(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Color Blindness Palette Simulator', () {
+    test('simulates colors with standard deficiency matrices', () {
+      expect(
+        simulateColorVisionHex('#FFFFFF', PaletteVisionType.protanopia),
+        '#FFFFFF',
+      );
+      expect(
+        simulateColorVisionHex('#000000', PaletteVisionType.deuteranopia),
+        '#000000',
+      );
+      expect(
+        simulateColorVisionHex('#FF0000', PaletteVisionType.protanopia),
+        '#918E00',
+      );
+      expect(
+        simulateColorVisionHex('#FF0000', PaletteVisionType.deuteranopia),
+        '#9FB300',
+      );
+      expect(
+        simulateColorVisionHex('#FF0000', PaletteVisionType.tritanopia),
+        '#F20000',
+      );
+      expect(
+        simulateColorVisionHex('#FF0000', PaletteVisionType.achromatopsia),
+        '#363636',
+      );
+      const palette = '#FF0000\nrgb(255, 255, 255)';
+      final rows = simulateColorPalette(palette);
+      expect(rows.length, 2);
+      expect(rows[0].original, '#FF0000');
+      expect(rows[0].simulated[PaletteVisionType.protanopia], '#918E00');
+      expect(rows[0].simulated.keys.length, 4);
+      expect(rows[1].original, '#FFFFFF');
+      expect(
+        rows[1].simulated.values.every((value) => value == '#FFFFFF'),
+        isTrue,
+      );
+      expect(simulateColorPalette('#FF0000, #FFFFFF; rgb(0, 0, 0)').length, 3);
+      expect(simulateColorPalette('').isEmpty, isTrue);
+      expect(simulateColorPalette('  #ff0000 ,\n #00ff00 ').length, 2);
+      expect(paletteVisionLabel(PaletteVisionType.protanopia), 'Protanopia');
+    });
+
+    test('validates palette tokens and size limits', () {
+      expect(() => simulateColorPalette('#12'), throwsFormatException);
+      final tooMany = List.filled(65, '#FFFFFF').join('\n');
+      expect(() => simulateColorPalette(tooMany), throwsArgumentError);
+      expect(
+        () => simulateColorPalette(List.filled(20001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ICS Event Parser', () {
+    test('round-trips generated ICS events and parses folded lines', () {
+      final ics = buildIcsEvent(
+        const IcsEventOptions(
+          title: r'Sync; review, plan',
+          start: '2026-12-25T09:00:30',
+          end: '2026-12-25T10:30',
+          location: 'Room 1',
+          description: 'Line one\nLine two',
+          recurrence: 'weekly',
+          interval: 2,
+          count: 5,
+        ),
+        now: DateTime.utc(2026, 1, 2, 3, 4, 5),
+      );
+      final events = parseIcsEvents(ics);
+      expect(events.length, 1);
+      final event = events.single;
+      expect(event.summary, 'Sync; review, plan');
+      expect(event.start, '2026-12-25 09:00 (floating)');
+      expect(event.end, '2026-12-25 10:30 (floating)');
+      expect(event.location, 'Room 1');
+      expect(event.description, 'Line one\nLine two');
+      expect(event.rrule, 'FREQ=WEEKLY;INTERVAL=2;COUNT=5');
+      expect(event.uid, startsWith('uid-'));
+      expect(event.report, contains('Summary: Sync; review, plan'));
+      expect(event.report, contains('Description: Line one\nLine two'));
+      expect(event.report, contains('RRULE: FREQ=WEEKLY;INTERVAL=2;COUNT=5'));
+
+      final multi = parseIcsEvents(
+        'BEGIN:VCALENDAR\n'
+        'BEGIN:VEVENT\n'
+        'SUMMARY:Long \n'
+        ' title\n'
+        'DTSTART:20261225T090000Z\n'
+        'END:VEVENT\n'
+        'BEGIN:VEVENT\n'
+        'SUMMARY:Second\n'
+        'DTSTART;TZID=Europe/Berlin:20270101T120000\n'
+        'END:VEVENT\n'
+        'END:VCALENDAR\n',
+      );
+      expect(multi.length, 2);
+      expect(multi[0].summary, 'Long title');
+      expect(multi[0].start, '2026-12-25 09:00 UTC');
+      expect(multi[1].summary, 'Second');
+      expect(multi[1].start, '2027-01-01 12:00 (floating)');
+      expect(multi[1].end, '');
+      expect(
+        parseIcsEvents(
+          r'BEGIN:VEVENT'
+          '\n'
+          r'SUMMARY:A\, B\; C\\D\nE'
+          '\nEND:VEVENT',
+        ).single.summary,
+        'A, B; C\\D\nE',
+      );
+      expect(parseIcsEvents('BEGIN:VCALENDAR\nEND:VCALENDAR\n'), isEmpty);
+      expect(parseIcsEvents(''), isEmpty);
+    });
+
+    test('reports malformed iCalendar structures', () {
+      expect(
+        () => parseIcsEvents('BEGIN:VEVENT\nSUMMARY:A'),
+        throwsFormatException,
+      );
+      expect(() => parseIcsEvents('END:VEVENT'), throwsFormatException);
+      expect(
+        () => parseIcsEvents('BEGIN:VEVENT\nBADLINE\nEND:VEVENT'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseIcsEvents('BEGIN:VEVENT\nBEGIN:VEVENT\nEND:VEVENT'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseIcsEvents(List.filled(200001, ' ').join()),
         throwsArgumentError,
       );
     });
