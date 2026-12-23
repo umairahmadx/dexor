@@ -397,6 +397,11 @@ import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
 import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
 import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
 import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
+import 'package:dexor/features/security/magic_bytes/magic_bytes_screen.dart';
+import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
+import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
+import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3813,6 +3818,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const JapaneseEraConverterScreen(),
+      );
+    }
+
+    if (name == '/security/magic-bytes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MagicBytesIdentifierScreen(),
+      );
+    }
+
+    if (name == '/encoding/nihilist') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NihilistCipherScreen(),
+      );
+    }
+
+    if (name == '/converters/screen-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ScreenSizeCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/csv-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvValidatorScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-rust') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToRustStructScreen(),
       );
     }
 

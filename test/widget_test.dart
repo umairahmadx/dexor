@@ -423,6 +423,11 @@ import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
 import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
 import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
 import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
+import 'package:dexor/features/security/magic_bytes/magic_bytes_screen.dart';
+import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
+import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
+import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5606,6 +5611,76 @@ void main() {
       );
       expect(find.text('Japanese era date'), findsOneWidget);
       expect(find.text('Reiwa 元 (令和元年)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MagicBytesIdentifierScreen()),
+      );
+      expect(find.text('Magic Bytes Identifier'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex bytes'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Detected file type'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Detected file type'), findsOneWidget);
+      expect(find.text('PNG image (.png)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: NihilistCipherScreen()));
+      expect(find.text('Nihilist Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Polybius keyword'), findsOneWidget);
+      expect(find.text('Additive key'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Nihilist output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Nihilist output'), findsOneWidget);
+      expect(find.text('48 30 85 56 49'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ScreenSizeCalculatorScreen()),
+      );
+      expect(find.text('Screen Size Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Diagonal (inches)'), findsOneWidget);
+      expect(find.text('Aspect width'), findsOneWidget);
+      expect(find.text('Resolution height'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Screen dimensions'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Screen dimensions'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvValidatorScreen()));
+      expect(find.text('CSV Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('CSV input'), findsOneWidget);
+      expect(find.text('Delimiter'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Validation report'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Validation report'), findsOneWidget);
+      expect(find.text('Valid CSV'), findsOneWidget);
+      expect(find.text('No issues found.'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: JsonToRustStructScreen()),
+      );
+      expect(find.text('JSON to Rust Struct'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Rust structs'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Rust structs'), findsOneWidget);
     },
   );
 

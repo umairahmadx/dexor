@@ -50,6 +50,11 @@ import 'package:dexor/features/text_data/diff_apply/diff_apply_screen.dart';
 import 'package:dexor/features/security/xor_cracker/xor_cracker_screen.dart';
 import 'package:dexor/features/converters/awg_wire/awg_wire_screen.dart';
 import 'package:dexor/features/datetime/japanese_era/japanese_era_screen.dart';
+import 'package:dexor/features/security/magic_bytes/magic_bytes_screen.dart';
+import 'package:dexor/features/encoding_tools/nihilist/nihilist_screen.dart';
+import 'package:dexor/features/converters/screen_size/screen_size_screen.dart';
+import 'package:dexor/features/text_data/csv_validator/csv_validator_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_rust/json_to_rust_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -36322,6 +36327,654 @@ printf 'Hello %s\\n' "\$1"
       expect(
         () => parseJapaneseGregorianDate('2024/01/01'),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('Magic Bytes Identifier', () {
+    test('parses hex byte strings in common formats', () {
+      expect(parseMagicHexBytes('89 50 4E 47 0D 0A 1A 0A'), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      expect(parseMagicHexBytes('0x89504e470d0a1a0a'), [
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      expect(parseMagicHexBytes('89:50-4e 47'), [0x89, 0x50, 0x4E, 0x47]);
+      expect(() => parseMagicHexBytes(''), throwsFormatException);
+      expect(() => parseMagicHexBytes('895'), throwsFormatException);
+      expect(() => parseMagicHexBytes('89zz'), throwsFormatException);
+      expect(
+        () => parseMagicHexBytes(List.filled(1000001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+
+    test('detects common image, document, and archive signatures', () {
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('89 50 4E 47 0D 0A 1A 0A 00 00 00 0D'),
+        )?.name,
+        'PNG image',
+      );
+      final png = detectFileSignature(
+        parseMagicHexBytes('89 50 4E 47 0D 0A 1A 0A'),
+      )!;
+      expect(png.mimeType, 'image/png');
+      expect(png.extension, 'png');
+      expect(png.label, 'PNG image (.png)');
+      expect(detectFileSignature([0xFF, 0xD8, 0xFF, 0xE0])?.name, 'JPEG image');
+      expect(
+        detectFileSignature(parseMagicHexBytes('47 49 46 38 39 61'))?.name,
+        'GIF image',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('25 50 44 46 2D'))?.name,
+        'PDF document',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('50 4B 03 04'))?.name,
+        'ZIP archive',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('1F 8B 08 00'))?.name,
+        'GZIP archive',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('37 7A BC AF 27 1C'))?.name,
+        '7-Zip archive',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('52 61 72 21 1A 07 00'))?.name,
+        'RAR archive',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('FD 37 7A 58 5A 00'))?.name,
+        'XZ archive',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('42 5A 68 39'))?.name,
+        'BZIP2 archive',
+      );
+    });
+
+    test('detects media, container, and executable signatures', () {
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('52 49 46 46 00 00 00 00 57 45 42 50'),
+        )?.name,
+        'WebP image',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('52 49 46 46 00 00 00 00 57 41 56 45'),
+        )?.name,
+        'WAV audio',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('52 49 46 46 00 00 00 00 41 56 49 20'),
+        )?.name,
+        'AVI video',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('4F 67 67 53'))?.name,
+        'Ogg media',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('66 4C 61 43'))?.name,
+        'FLAC audio',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('49 44 33 04'))?.name,
+        'MP3 audio',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('1A 45 DF A3 01 00'))?.name,
+        'Matroska/WebM media',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('00 00 00 18 66 74 79 70 6D 70 34 32'),
+        )?.name,
+        'MP4 media',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('00 00 00 14 66 74 79 70 71 74 20 20'),
+        )?.name,
+        'QuickTime movie',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('00 00 00 1C 66 74 79 70 61 76 69 66'),
+        )?.name,
+        'AVIF image',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('00 00 00 18 66 74 79 70 68 65 69 63'),
+        )?.name,
+        'HEIF/HEIC image',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('49 49 2A 00 08 00'))?.name,
+        'TIFF image',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('4D 4D 00 2A 00 00'))?.name,
+        'TIFF image',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('42 4D 36 00'))?.name,
+        'BMP image',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('7F 45 4C 46 02 01'))?.name,
+        'ELF executable',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('4D 5A 90 00'))?.name,
+        'Windows PE executable',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('CA FE BA BE 00 00 00 34'),
+        )?.name,
+        'Java class file',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('FE ED FA CE 00 00'))?.name,
+        'Mach-O executable',
+      );
+      expect(
+        detectFileSignature(
+          parseMagicHexBytes('00 61 73 6D 01 00 00 00'),
+        )?.name,
+        'WebAssembly binary',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('00 00 01 00 01 00'))?.name,
+        'ICO icon',
+      );
+      expect(
+        detectFileSignature(parseMagicHexBytes('38 42 50 53 00 01'))?.name,
+        'Photoshop document',
+      );
+    });
+
+    test('detects text formats, tar offsets, sqlite, and unknown data', () {
+      final sqlite = 'SQLite format 3\u0000'.codeUnits;
+      expect(detectFileSignature(sqlite)?.name, 'SQLite database');
+      final tar = List<int>.filled(262, 0);
+      'ustar'.codeUnits.asMap().forEach((index, value) {
+        tar[257 + index] = value;
+      });
+      expect(detectFileSignature(tar)?.name, 'TAR archive');
+      expect(
+        detectFileSignature('{\\rtf1 hello'.codeUnits)?.name,
+        'Rich Text Format',
+      );
+      expect(
+        detectFileSignature('%!PS-Adobe-3.0'.codeUnits)?.name,
+        'PostScript document',
+      );
+      expect(
+        detectFileSignature('<?xml version="1.0"?>'.codeUnits)?.name,
+        'XML document',
+      );
+      expect(
+        detectFileSignature('<!DOCTYPE html><html>'.codeUnits)?.name,
+        'HTML document',
+      );
+      expect(
+        detectFileSignature('<html><body>'.codeUnits)?.name,
+        'HTML document',
+      );
+      expect(detectFileSignature([0x01, 0x02, 0x03, 0x04]), isNull);
+      expect(detectFileSignature([]), isNull);
+    });
+  });
+
+  group('Nihilist Cipher', () {
+    test('encodes and decodes standard vectors', () {
+      expect(encodeNihilist('HELLO'), '48 30 85 56 49');
+      expect(decodeNihilist('48 30 85 56 49'), 'HELLO');
+      expect(
+        encodeNihilist(
+          'ATTACK AT DAWN',
+          polybiusKeyword: 'ZEBRAS',
+          additiveKey: 'CIPHER',
+        ),
+        '37 77 88 46 34 47 37 77 66 46 65 55',
+      );
+      expect(
+        decodeNihilist(
+          '37 77 88 46 34 47 37 77 66 46 65 55',
+          polybiusKeyword: 'ZEBRAS',
+          additiveKey: 'CIPHER',
+        ),
+        'ATTACKATDAWN',
+      );
+    });
+
+    test('normalizes case, ignores non-letters, and maps J to I', () {
+      expect(encodeNihilist('hello, world!'), encodeNihilist('HELLOWORLD'));
+      expect(encodeNihilist('JIG'), encodeNihilist('IIG'));
+      expect(decodeNihilist('48  30\n85 56 49'), 'HELLO');
+      expect(encodeNihilist(''), '');
+      expect(decodeNihilist('  '), '');
+      expect(
+        decodeNihilist(
+          encodeNihilist('python IS fun', additiveKey: 'J'),
+          additiveKey: 'J',
+        ),
+        'PYTHONISFUN',
+      );
+    });
+
+    test('rejects invalid keys and ciphertext tokens', () {
+      expect(
+        () => encodeNihilist('HELLO', additiveKey: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeNihilist('HELLO', additiveKey: 'K3Y'),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeNihilist('HELLO', polybiusKeyword: 'A1'),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            encodeNihilist('HELLO', additiveKey: List.filled(201, 'A').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeNihilist(
+          'HELLO',
+          polybiusKeyword: List.filled(201, 'A').join(),
+        ),
+        throwsArgumentError,
+      );
+      expect(() => decodeNihilist('48 abc'), throwsFormatException);
+      expect(() => decodeNihilist('1234'), throwsFormatException);
+      expect(
+        () => decodeNihilist('11', additiveKey: 'A'),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeNihilist('27', additiveKey: 'A'),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeNihilist(List.filled(100001, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Screen Size Calculator', () {
+    test('calculates 27-inch 16:9 2560x1440 dimensions', () {
+      final screen = calculateScreenDimensions(
+        diagonalInches: 27,
+        aspectWidth: 16,
+        aspectHeight: 9,
+        resolutionWidth: 2560,
+        resolutionHeight: 1440,
+      );
+      expect(screen.widthInches, closeTo(23.53254, 1e-4));
+      expect(screen.heightInches, closeTo(13.23705, 1e-4));
+      expect(screen.widthCm, closeTo(59.77265, 1e-4));
+      expect(screen.heightCm, closeTo(33.62212, 1e-4));
+      expect(screen.areaSquareInches, closeTo(311.50148, 1e-4));
+      expect(screen.areaSquareCm, closeTo(2009.68297, 1e-3));
+      expect(screen.pixelsPerInch, closeTo(108.78554, 1e-4));
+      expect(screen.dotPitchMm, closeTo(0.233487, 1e-5));
+      expect(screen.megapixels, closeTo(3.6864, 1e-9));
+      expect(screen.totalPixels, 3686400);
+      expect(screen.aspectRatioDecimal, closeTo(16 / 9, 1e-9));
+    });
+
+    test('calculates other aspect ratios and square panels', () {
+      final screen = calculateScreenDimensions(
+        diagonalInches: 24,
+        aspectWidth: 16,
+        aspectHeight: 10,
+        resolutionWidth: 1920,
+        resolutionHeight: 1200,
+      );
+      expect(screen.widthInches, closeTo(20.35196, 1e-4));
+      expect(screen.heightInches, closeTo(12.71997, 1e-4));
+      expect(screen.pixelsPerInch, closeTo(94.33981, 1e-4));
+      expect(screen.megapixels, closeTo(2.304, 1e-9));
+      expect(screen.aspectRatioDecimal, closeTo(1.6, 1e-9));
+
+      final square = calculateScreenDimensions(
+        diagonalInches: 10,
+        aspectWidth: 1,
+        aspectHeight: 1,
+        resolutionWidth: 100,
+        resolutionHeight: 100,
+      );
+      expect(square.widthInches, closeTo(7.07107, 1e-4));
+      expect(square.heightInches, closeTo(7.07107, 1e-4));
+      expect(square.areaSquareInches, closeTo(50, 1e-6));
+      expect(square.pixelsPerInch, closeTo(14.14214, 1e-4));
+      final maxed = calculateScreenDimensions(
+        diagonalInches: 200,
+        aspectWidth: 1000,
+        aspectHeight: 1000,
+        resolutionWidth: 32768,
+        resolutionHeight: 32768,
+      );
+      expect(maxed.pixelsPerInch, greaterThan(0));
+    });
+
+    test('rejects out-of-range dimensions and resolutions', () {
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 0,
+          aspectWidth: 16,
+          aspectHeight: 9,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: double.nan,
+          aspectWidth: 16,
+          aspectHeight: 9,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 201,
+          aspectWidth: 16,
+          aspectHeight: 9,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 24,
+          aspectWidth: 0,
+          aspectHeight: 9,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 24,
+          aspectWidth: 16,
+          aspectHeight: 1001,
+          resolutionWidth: 1920,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 24,
+          aspectWidth: 16,
+          aspectHeight: 9,
+          resolutionWidth: 15,
+          resolutionHeight: 1080,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateScreenDimensions(
+          diagonalInches: 24,
+          aspectWidth: 16,
+          aspectHeight: 9,
+          resolutionWidth: 1920,
+          resolutionHeight: 32769,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSV Validator', () {
+    test('accepts valid CSV and reports headers and counts', () {
+      final result = validateCsv(
+        'name,email,age\nAda,ada@example.com,36\nGrace,grace@example.com,85\n',
+      );
+      expect(result.rowCount, 3);
+      expect(result.dataRowCount, 2);
+      expect(result.columnCount, 3);
+      expect(result.headers, ['name', 'email', 'age']);
+      expect(result.columnCounts, [3, 3, 3]);
+      expect(result.issues, isEmpty);
+      expect(result.isValid, isTrue);
+      expect(result.hasErrors, isFalse);
+    });
+
+    test('handles quoted fields, escaped quotes, and embedded newlines', () {
+      const csv =
+          'name,note\nAda,"Hello, ""world""\nsecond line"\nGrace,plain\n';
+      final result = validateCsv(csv);
+      expect(result.rowCount, 3);
+      expect(result.columnCount, 2);
+      expect(result.columnCounts, [2, 2, 2]);
+      expect(result.issues, isEmpty);
+      final crlf = validateCsv('a,b\r\n1,2\r\n');
+      expect(crlf.issues, isEmpty);
+      final blankLines = validateCsv('a,b\n\n1,2\n\n');
+      expect(blankLines.rowCount, 2);
+      expect(blankLines.issues, isEmpty);
+    });
+
+    test('detects inconsistent column counts', () {
+      final result = validateCsv('a,b\n1,2,3\n4\n');
+      expect(result.rowCount, 3);
+      expect(result.columnCounts, [2, 3, 1]);
+      expect(result.hasErrors, isTrue);
+      expect(result.isValid, isFalse);
+      expect(result.issues.length, 2);
+      expect(result.issues.any((issue) => issue.line == 2), isTrue);
+      expect(result.issues.any((issue) => issue.line == 3), isTrue);
+      expect(result.issues.first.severity, 'error');
+      expect(result.issues.first.message, contains('expected 2'));
+    });
+
+    test('warns on duplicate and empty headers', () {
+      final result = validateCsv('name,,name\nx,y,z\n');
+      expect(result.rowCount, 2);
+      expect(result.columnCount, 3);
+      expect(result.hasErrors, isFalse);
+      expect(result.isValid, isTrue);
+      expect(result.issues.length, 2);
+      expect(
+        result.issues.every((issue) => issue.severity == 'warning'),
+        isTrue,
+      );
+      expect(
+        result.issues.any((issue) => issue.message.contains('empty header')),
+        isTrue,
+      );
+      expect(
+        result.issues.any(
+          (issue) => issue.message.contains('Duplicate header'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('reports quote and closing-quote errors', () {
+      final unclosed = validateCsv('a,b\n1,"unclosed\n');
+      expect(unclosed.hasErrors, isTrue);
+      expect(
+        unclosed.issues.any(
+          (issue) =>
+              issue.line == 2 && issue.message.contains('Unclosed quoted'),
+        ),
+        isTrue,
+      );
+      final strayQuote = validateCsv('a,b\n1,ab"cd\n');
+      expect(
+        strayQuote.issues.any(
+          (issue) => issue.message.contains('Unexpected quote'),
+        ),
+        isTrue,
+      );
+      final afterQuote = validateCsv('a,b\n1,"x"y\n');
+      expect(
+        afterQuote.issues.any(
+          (issue) => issue.message.contains('after a closing quote'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('supports custom delimiters, BOM, and empty input', () {
+      final semicolon = validateCsv('a;b\n1;2\n', delimiter: ';');
+      expect(semicolon.issues, isEmpty);
+      expect(semicolon.columnCount, 2);
+      final tab = validateCsv('a\tb\n1\t2\n', delimiter: '\t');
+      expect(tab.issues, isEmpty);
+      expect(tab.columnCount, 2);
+      final bom = validateCsv('\uFEFFname,age\nAda,36\n');
+      expect(bom.headers, ['name', 'age']);
+      expect(bom.issues, isEmpty);
+      final headerOnly = validateCsv('a,b\n');
+      expect(headerOnly.rowCount, 1);
+      expect(headerOnly.dataRowCount, 0);
+      expect(headerOnly.isValid, isTrue);
+      final empty = validateCsv('   \n\n');
+      expect(empty.rowCount, 0);
+      expect(empty.hasErrors, isTrue);
+      expect(empty.issues.first.message, contains('empty'));
+    });
+
+    test('rejects invalid delimiters and oversized input', () {
+      for (final delimiter in ['', ';,', '"', '\n', '\r']) {
+        expect(
+          () => validateCsv('a,b\n', delimiter: delimiter),
+          throwsArgumentError,
+          reason: delimiter,
+        );
+      }
+      expect(
+        () => validateCsv(List.filled(1000001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON to Rust Struct', () {
+    test('generates a simple struct with serde derives', () {
+      final output = buildRustStructs(
+        '{"name":"Ada","age":36,"active":true,"score":9.5}',
+      );
+      expect(output, contains('use serde::{Deserialize, Serialize};'));
+      expect(
+        output,
+        contains('#[derive(Debug, Clone, Serialize, Deserialize)]'),
+      );
+      expect(output, contains('pub struct Root {'));
+      expect(output, contains('    pub name: String,'));
+      expect(output, contains('    pub age: i64,'));
+      expect(output, contains('    pub active: bool,'));
+      expect(output, contains('    pub score: f64,'));
+      expect(output.endsWith('\n'), isTrue);
+    });
+
+    test('generates nested structs and arrays of objects', () {
+      final output = buildRustStructs(
+        '{"user":{"first_name":"Ada"},"items":[{"id":1,"title":"Book"}]}',
+      );
+      expect(output, contains('pub struct Root {'));
+      expect(output, contains('    pub user: User,'));
+      expect(output, contains('    pub items: Vec<Item>,'));
+      expect(output, contains('pub struct User {'));
+      expect(output, contains('    pub first_name: String,'));
+      expect(output, contains('pub struct Item {'));
+      expect(output, contains('    pub id: i64,'));
+      expect(output, contains('    pub title: String,'));
+      final companies = buildRustStructs('{"companies":[{"name":"A"}]}');
+      expect(companies, contains('pub struct Company {'));
+      expect(companies, contains('pub companies: Vec<Company>,'));
+    });
+
+    test('renames camelCase, special keys, keywords, and collisions', () {
+      final output = buildRustStructs(
+        '{"firstName":"Ada","user-id":5,"match":"x","foo-bar":1,"foo_bar":2}',
+      );
+      expect(output, contains('#[serde(rename = "firstName")]'));
+      expect(output, contains('pub first_name: String,'));
+      expect(output, contains('#[serde(rename = "user-id")]'));
+      expect(output, contains('pub user_id: i64,'));
+      expect(output, contains('#[serde(rename = "match")]'));
+      expect(output, contains('pub match_: String,'));
+      expect(output, contains('#[serde(rename = "foo-bar")]'));
+      expect(output, contains('pub foo_bar: i64,'));
+      expect(output, contains('#[serde(rename = "foo_bar")]'));
+      expect(output, contains('pub foo_bar_2: i64,'));
+    });
+
+    test('handles nulls, empty arrays, and mixed element types', () {
+      final output = buildRustStructs(
+        '{"nickname":null,"tags":["a","b"],"scores":[1,2.5],'
+        '"empty":[],"mixed":[1,"x"],'
+        '"rows":[{"x":1},null]}',
+      );
+      expect(output, contains('pub nickname: Option<serde_json::Value>,'));
+      expect(output, contains('pub tags: Vec<String>,'));
+      expect(output, contains('pub scores: Vec<f64>,'));
+      expect(output, contains('pub empty: Vec<serde_json::Value>,'));
+      expect(output, contains('pub mixed: Vec<serde_json::Value>,'));
+      expect(output, contains('pub rows: Vec<Option<Row>>,'));
+      expect(output, contains('pub struct Row {'));
+      expect(output, contains('    pub x: i64,'));
+    });
+
+    test('supports root arrays and custom root names', () {
+      final array = buildRustStructs('[{"id":1},{"id":2,"name":"x"}]');
+      expect(array, contains('pub type Root = Vec<RootItem>;'));
+      expect(array, contains('pub struct RootItem {'));
+      expect(array, contains('    pub id: i64,'));
+      expect(array, contains('    pub name: String,'));
+      final scalars = buildRustStructs('[1, 2.5]');
+      expect(scalars, contains('pub type Root = Vec<f64>;'));
+      final named = buildRustStructs('{"x":1}', rootName: 'api response');
+      expect(named, contains('pub struct ApiResponse {'));
+      final empty = buildRustStructs('{}');
+      expect(empty, contains('pub struct Root {'));
+    });
+
+    test('rejects invalid JSON, scalar roots, and oversized input', () {
+      expect(() => buildRustStructs('{'), throwsFormatException);
+      expect(() => buildRustStructs(''), throwsFormatException);
+      expect(() => buildRustStructs('42'), throwsFormatException);
+      expect(() => buildRustStructs('"hello"'), throwsFormatException);
+      expect(
+        () => buildRustStructs(List.filled(500001, ' ').join()),
+        throwsArgumentError,
       );
     });
   });
