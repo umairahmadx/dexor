@@ -276,6 +276,10 @@ import 'package:dexor/features/developer_tools/makefile_generator/makefile_gener
 import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visualizer_screen.dart';
 import 'package:dexor/features/image/core/tools/image_aspect_pad.dart';
 import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
+import 'package:dexor/features/developer_tools/git_config/git_config_screen.dart';
+import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_screen.dart';
+import 'package:dexor/features/image/core/tools/image_pixel_sort.dart';
+import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11550,6 +11554,105 @@ Colors: #fff, #3B82F6, #1234567.
       );
       expect(
         () => shiftWavPitch(Uint8List.fromList([1, 2, 3]), semitones: 2),
+        throwsFormatException,
+      );
+    });
+    test('time-stretches WAV audio while preserving pitch', () {
+      List<int> encode16Stretch(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      const sampleRate = 8000;
+      const frames = 8000;
+      final sine = [
+        for (var index = 0; index < frames; index++)
+          (math.sin(2 * math.pi * 440 * index / sampleRate) * 16384).round(),
+      ];
+      final input = buildWav(
+        sampleRate: sampleRate,
+        data: encode16Stretch(sine),
+      );
+      expect(stretchWavTime(input, factor: 1), orderedEquals(input));
+
+      final longer = stretchWavTime(input, factor: 1.5);
+      final longerInfo = inspectWav(longer);
+      expect(longerInfo.frameCount, (frames * 1.5).round());
+      expect(longerInfo.sampleRate, sampleRate);
+      expect(longerInfo.bitsPerSample, 16);
+      expect(longerInfo.channels, 1);
+      final longerStats = analyzeWavSpectrum(longer);
+      expect(longerStats.dominantFrequencyHz, closeTo(440, 30));
+      expect(longerStats.rms, greaterThan(0.1));
+
+      final shorter = stretchWavTime(input, factor: 0.75);
+      final shorterInfo = inspectWav(shorter);
+      expect(shorterInfo.frameCount, (frames * 0.75).round());
+      final shorterStats = analyzeWavSpectrum(shorter);
+      expect(shorterStats.dominantFrequencyHz, closeTo(440, 30));
+      expect(shorterStats.rms, greaterThan(0.1));
+
+      final stereoData = <int>[];
+      for (var index = 0; index < 1000; index++) {
+        final sample = (math.sin(2 * math.pi * 440 * index / 8000) * 12000)
+            .round();
+        stereoData.add(sample);
+        stereoData.add(sample);
+      }
+      final stereo = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16Stretch(stereoData),
+      );
+      final stereoStretched = stretchWavTime(stereo, factor: 1.5);
+      final stereoInfo = inspectWav(stereoStretched);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 1500);
+
+      final floatData = ByteData(1000 * 4);
+      for (var index = 0; index < 1000; index++) {
+        floatData.setFloat32(
+          index * 4,
+          math.sin(2 * math.pi * 440 * index / 8000) * 0.5,
+          Endian.little,
+        );
+      }
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatStretched = stretchWavTime(floatWav, factor: 0.75);
+      final floatInfo = inspectWav(floatStretched);
+      expect(floatInfo.audioFormat, 3);
+      expect(floatInfo.frameCount, 750);
+
+      expect(() => stretchWavTime(input, factor: 0.24), throwsArgumentError);
+      expect(() => stretchWavTime(input, factor: 4.01), throwsArgumentError);
+      expect(
+        () => stretchWavTime(input, factor: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => stretchWavTime(buildWav(data: const []), factor: 1.5),
+        throwsArgumentError,
+      );
+      expect(
+        () => stretchWavTime(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          factor: 1.5,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => stretchWavTime(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+          factor: 1.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => stretchWavTime(Uint8List.fromList([1, 2, 3]), factor: 1.5),
         throwsFormatException,
       );
     });
@@ -28328,6 +28431,300 @@ nested.value = raw key
         throwsFormatException,
       );
       expect(() => decodeXorText('ff', 'k'), throwsFormatException);
+    });
+  });
+
+  group('Git Config Generator', () {
+    test('generates gitconfig sections and aliases', () {
+      final config = buildGitConfig(const GitConfigOptions());
+      expect(
+        config,
+        contains('[user]\n\tname = Ada Lovelace\n\temail = ada@example.com'),
+      );
+      expect(config, contains('[init]\n\tdefaultBranch = main'));
+      expect(config, contains('[pull]\n\trebase = true'));
+      expect(config, contains('[core]\n\teditor = code --wait'));
+      expect(config, contains('[color]\n\tui = auto'));
+      expect(
+        config,
+        contains('[alias]\n\tco = checkout\n\tst = status\n\tlg = '),
+      );
+      expect(config, endsWith('\n'));
+
+      final custom = buildGitConfig(
+        const GitConfigOptions(
+          userName: 'Grace Hopper',
+          userEmail: 'grace@navy.mil',
+          defaultBranch: 'trunk',
+          editor: 'vim',
+          pullRebase: false,
+          colorUi: false,
+          aliases: '  ci = commit -m "x"  \n\n',
+        ),
+      );
+      expect(custom, contains('[init]\n\tdefaultBranch = trunk'));
+      expect(custom, contains('[pull]\n\trebase = false'));
+      expect(custom, contains('[core]\n\teditor = vim'));
+      expect(custom, isNot(contains('[color]')));
+      expect(custom, contains('[alias]\n\tci = commit -m "x"'));
+
+      final noAliases = buildGitConfig(const GitConfigOptions(aliases: '  \n'));
+      expect(noAliases, isNot(contains('[alias]')));
+    });
+
+    test('validates gitconfig fields', () {
+      expect(
+        () => buildGitConfig(const GitConfigOptions(userName: '  ')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(userName: 'a\nb')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(userEmail: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(userEmail: 'not-an-email')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(defaultBranch: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(defaultBranch: 'a b')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(editor: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(editor: 'vim\nnow')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(aliases: 'broken')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(aliases: 'co =')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitConfig(const GitConfigOptions(aliases: 'bad name = x')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Markdown Escaper', () {
+    test('escapes and unescapes Markdown punctuation', () {
+      expect(
+        escapeMarkdown('Hello *world* [link](x) # title'),
+        r'Hello \*world\* \[link\]\(x\) \# title',
+      );
+      expect(
+        unescapeMarkdown(r'Hello \*world\* \[link\]\(x\) \# title'),
+        'Hello *world* [link](x) # title',
+      );
+      const text =
+          r'Price: $5.00 (50% off) | `code` ~strike~ > quote - item + add';
+      expect(unescapeMarkdown(escapeMarkdown(text)), text);
+      expect(escapeMarkdown('plain text 123 😀'), 'plain text 123 😀');
+      expect(escapeMarkdown(''), '');
+      expect(unescapeMarkdown(''), '');
+      expect(unescapeMarkdown(r'a\\b'), r'a\b');
+      expect(unescapeMarkdown('no escapes here'), 'no escapes here');
+      expect(unescapeMarkdown('trail\\'), 'trail\\');
+    });
+
+    test('validates Markdown input length', () {
+      final long = List<String>.filled(200001, 'a').join();
+      expect(() => escapeMarkdown(long), throwsArgumentError);
+      expect(() => unescapeMarkdown(long), throwsArgumentError);
+    });
+  });
+
+  group('Image Pixel Sort', () {
+    test('sorts rows and columns by channel or luminance', () {
+      final source = img.Image(width: 3, height: 1, numChannels: 4);
+      source.setPixelRgba(0, 0, 200, 10, 10, 10);
+      source.setPixelRgba(1, 0, 50, 250, 50, 80);
+      source.setPixelRgba(2, 0, 100, 100, 100, 200);
+      final byRed = ImagePixelSort.apply(source, sortBy: 'red');
+      expect(byRed.getPixel(0, 0).r.toInt(), 50);
+      expect(byRed.getPixel(1, 0).r.toInt(), 100);
+      expect(byRed.getPixel(2, 0).r.toInt(), 200);
+      expect(byRed.getPixel(0, 0).a.toInt(), 80);
+      expect(byRed.getPixel(1, 0).a.toInt(), 200);
+      expect(byRed.getPixel(2, 0).a.toInt(), 10);
+
+      final byLuminance = ImagePixelSort.apply(source);
+      expect(byLuminance.getPixel(0, 0).r.toInt(), 200);
+      expect(byLuminance.getPixel(1, 0).r.toInt(), 100);
+      expect(byLuminance.getPixel(2, 0).r.toInt(), 50);
+      expect(byLuminance.getPixel(2, 0).g.toInt(), 250);
+
+      final descending = ImagePixelSort.apply(
+        source,
+        sortBy: 'red',
+        ascending: false,
+      );
+      expect(descending.getPixel(0, 0).r.toInt(), 200);
+      expect(descending.getPixel(1, 0).r.toInt(), 100);
+      expect(descending.getPixel(2, 0).r.toInt(), 50);
+
+      final tie = img.Image(width: 2, height: 1, numChannels: 4);
+      tie.setPixelRgba(0, 0, 100, 1, 1, 11);
+      tie.setPixelRgba(1, 0, 100, 2, 2, 22);
+      final stable = ImagePixelSort.apply(tie, sortBy: 'red');
+      expect(stable.getPixel(0, 0).a.toInt(), 11);
+      expect(stable.getPixel(1, 0).g.toInt(), 2);
+
+      final column = img.Image(width: 1, height: 3, numChannels: 4);
+      column.setPixelRgba(0, 0, 3, 0, 0, 255);
+      column.setPixelRgba(0, 1, 1, 0, 0, 255);
+      column.setPixelRgba(0, 2, 2, 0, 0, 255);
+      final vertical = ImagePixelSort.apply(
+        column,
+        direction: 'vertical',
+        sortBy: 'red',
+      );
+      expect(vertical.getPixel(0, 0).r.toInt(), 1);
+      expect(vertical.getPixel(0, 1).r.toInt(), 2);
+      expect(vertical.getPixel(0, 2).r.toInt(), 3);
+      final horizontal = ImagePixelSort.apply(column, sortBy: 'red');
+      expect(horizontal.getPixel(0, 0).r.toInt(), 3);
+      expect(horizontal.getPixel(0, 1).r.toInt(), 1);
+      expect(horizontal.getPixel(0, 2).r.toInt(), 2);
+    });
+
+    test('encodes pixel-sorted images and validates options', () {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      source.setPixelRgba(0, 0, 20, 200, 30, 255);
+      source.setPixelRgba(1, 0, 200, 20, 30, 255);
+      source.setPixelRgba(0, 1, 100, 100, 100, 128);
+      source.setPixelRgba(1, 1, 10, 10, 10, 255);
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImagePixelSort.applyBytes(pngSource, sortBy: 'green');
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 2);
+      expect(decodedPng.getPixel(0, 0).g.toInt(), 20);
+      expect(decodedPng.getPixel(1, 0).g.toInt(), 200);
+
+      final jpgOutput = ImagePixelSort.applyBytes(
+        pngSource,
+        direction: 'vertical',
+        sortBy: 'blue',
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 2);
+
+      expect(
+        () => ImagePixelSort.apply(source, direction: 'diagonal'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelSort.apply(source, sortBy: 'alpha'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelSort.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelSort.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePixelSort.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Fraction Converter', () {
+    test('converts decimals to simplified fractions and back', () {
+      final threeQuarters = decimalToFraction(0.75);
+      expect(threeQuarters.numerator, 3);
+      expect(threeQuarters.denominator, 4);
+      expect(threeQuarters.label, '3/4');
+      expect(threeQuarters.decimal, closeTo(0.75, 1e-12));
+      expect(threeQuarters.toString(), '3/4');
+      expect(decimalToFraction(1.25).label, '5/4');
+      expect(decimalToFraction(-0.5).label, '-1/2');
+      expect(decimalToFraction(3.0).label, '3');
+      expect(decimalToFraction(0).label, '0');
+      expect(
+        decimalToFraction(0.333333333333, maxDenominator: 1000).label,
+        '1/3',
+      );
+      expect(decimalToFraction(0.1, maxDenominator: 10).label, '1/10');
+      expect(decimalToFraction(0.125, maxDenominator: 100).label, '1/8');
+      expect(decimalToFraction(2.5, maxDenominator: 2).label, '5/2');
+      expect(decimalToFraction(0.5, maxDenominator: 100).label, '1/2');
+      expect(decimalToFraction(0.6, maxDenominator: 5).label, '3/5');
+
+      expect(parseFraction('6/8').label, '3/4');
+      expect(parseFraction('-6/8').label, '-3/4');
+      expect(parseFraction('6/-8').label, '-3/4');
+      expect(parseFraction(' 1 / 2 ').label, '1/2');
+      expect(parseFraction('4').label, '4');
+      expect(parseFraction('0/5').label, '0');
+      expect(parseFraction('-0/5').label, '0');
+      expect(parseFraction('7/14').label, '1/2');
+      expect(fractionToDecimal(parseFraction('3/4')), 0.75);
+
+      expect(formatFractionDecimal(0.75), '0.75');
+      expect(formatFractionDecimal(1.0), '1');
+      expect(formatFractionDecimal(1 / 3), '0.3333333333');
+      expect(formatFractionDecimal(-0.125), '-0.125');
+      expect(formatFractionDecimal(0.0), '0');
+      expect(formatFractionDecimal(1.23, maxDecimals: 4), '1.23');
+      expect(formatFractionDecimal(1 / 3, maxDecimals: 4), '0.3333');
+    });
+
+    test('validates fraction input and parameters', () {
+      expect(() => parseFraction(''), throwsFormatException);
+      expect(() => parseFraction('abc'), throwsFormatException);
+      expect(() => parseFraction('1/2/3'), throwsFormatException);
+      expect(() => parseFraction('1.5/2'), throwsFormatException);
+      expect(() => parseFraction('1/0'), throwsFormatException);
+      expect(() => simplifyFraction(1, 0), throwsFormatException);
+      expect(() => decimalToFraction(double.nan), throwsArgumentError);
+      expect(() => decimalToFraction(double.infinity), throwsArgumentError);
+      expect(
+        () => decimalToFraction(0.5, maxDenominator: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => decimalToFraction(0.5, maxDenominator: 1000001),
+        throwsArgumentError,
+      );
+      expect(
+        () => fractionToDecimal(const FractionValue(1, 0)),
+        throwsArgumentError,
+      );
+      expect(() => formatFractionDecimal(double.nan), throwsArgumentError);
+      expect(
+        () => formatFractionDecimal(0.5, maxDecimals: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatFractionDecimal(0.5, maxDecimals: 16),
+        throwsArgumentError,
+      );
     });
   });
 }

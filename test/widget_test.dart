@@ -328,6 +328,11 @@ import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visual
 import 'package:dexor/features/image/image_aspect_pad/image_aspect_pad_screen.dart';
 import 'package:dexor/features/audio/wav_pitch_shifter/wav_pitch_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
+import 'package:dexor/features/developer_tools/git_config/git_config_screen.dart';
+import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_screen.dart';
+import 'package:dexor/features/image/image_pixel_sort/image_pixel_sort_screen.dart';
+import 'package:dexor/features/audio/wav_time_stretcher/wav_time_stretcher_screen.dart';
+import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4232,6 +4237,75 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('XOR result'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Git config, Markdown escaper, pixel sort, WAV time stretcher, and fraction converter screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: GitConfigScreen()));
+      expect(find.text('Git Config Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('User name'), findsOneWidget);
+      expect(find.text('Email'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('.gitconfig'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('.gitconfig'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownEscaperScreen()));
+      expect(find.text('Markdown Escaper'), findsAtLeastNWidgets(1));
+      expect(find.text('Conversion mode'), findsOneWidget);
+      expect(find.text('Markdown text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImagePixelSortScreen()));
+      expect(find.text('Image Pixel Sort'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Direction'), findsOneWidget);
+      expect(find.text('Sort by'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Pixel Sort'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Pixel Sort'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavTimeStretcherScreen()),
+      );
+      expect(find.text('WAV Time Stretcher'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('Stretch factor'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Stretch Audio'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Stretch Audio'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: FractionConverterScreen()),
+      );
+      expect(find.text('Fraction Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Decimal'), findsOneWidget);
+      expect(find.text('Max denominator'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted fraction'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted fraction'), findsOneWidget);
     },
   );
 

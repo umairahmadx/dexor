@@ -302,6 +302,11 @@ import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visual
 import 'package:dexor/features/image/image_aspect_pad/image_aspect_pad_screen.dart';
 import 'package:dexor/features/audio/wav_pitch_shifter/wav_pitch_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
+import 'package:dexor/features/developer_tools/git_config/git_config_screen.dart';
+import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_screen.dart';
+import 'package:dexor/features/image/image_pixel_sort/image_pixel_sort_screen.dart';
+import 'package:dexor/features/audio/wav_time_stretcher/wav_time_stretcher_screen.dart';
+import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3053,6 +3058,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const XorCipherScreen(),
+      );
+    }
+
+    if (name == '/developer/git-config') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GitConfigScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-escape') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownEscaperScreen(),
+      );
+    }
+
+    if (name == '/image/pixel-sort') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImagePixelSortScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-time-stretch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavTimeStretcherScreen(),
+      );
+    }
+
+    if (name == '/converters/fraction') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FractionConverterScreen(),
       );
     }
 
