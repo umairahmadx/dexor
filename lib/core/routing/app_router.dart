@@ -337,6 +337,11 @@ import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_scr
 import 'package:dexor/features/audio/wav_click_remover/wav_click_remover_screen.dart';
 import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
 import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
+import 'package:dexor/features/developer_tools/changelog_generator/changelog_generator_screen.dart';
+import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.dart';
+import 'package:dexor/features/image/image_kaleidoscope/image_kaleidoscope_screen.dart';
+import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
+import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3333,6 +3338,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const AffineCipherScreen(),
+      );
+    }
+
+    if (name == '/developer/changelog-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ChangelogGeneratorScreen(),
+      );
+    }
+
+    if (name == '/text/duplicate-words') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DuplicateWordFinderScreen(),
+      );
+    }
+
+    if (name == '/image/kaleidoscope') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageKaleidoscopeScreen(),
+      );
+    }
+
+    if (name == '/converters/words-to-number') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WordsToNumberScreen(),
+      );
+    }
+
+    if (name == '/encoding/baudot') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BaudotScreen(),
       );
     }
 

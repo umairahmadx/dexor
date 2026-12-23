@@ -363,6 +363,11 @@ import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_scr
 import 'package:dexor/features/audio/wav_click_remover/wav_click_remover_screen.dart';
 import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
 import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
+import 'package:dexor/features/developer_tools/changelog_generator/changelog_generator_screen.dart';
+import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.dart';
+import 'package:dexor/features/image/image_kaleidoscope/image_kaleidoscope_screen.dart';
+import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
+import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4749,6 +4754,74 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Cipher result'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ChangelogGeneratorScreen()),
+      );
+      expect(find.text('Changelog Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Changelog title'), findsOneWidget);
+      expect(find.text('Version'), findsOneWidget);
+      expect(find.text('Release date'), findsOneWidget);
+      expect(find.text('Commits'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('commit(s)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('commit(s)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DuplicateWordFinderScreen()),
+      );
+      expect(find.text('Duplicate Word Finder'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Ignore case'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Duplicate words'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Duplicate words'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageKaleidoscopeScreen()),
+      );
+      expect(find.text('Image Kaleidoscope'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Segments: 6'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Kaleidoscope'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Kaleidoscope'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WordsToNumberScreen()));
+      expect(find.text('Words to Number Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Number words'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Number'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('2026'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BaudotScreen()));
+      expect(find.text('Baudot Codec'), findsAtLeastNWidgets(1));
+      expect(find.text('Encode'), findsOneWidget);
+      expect(find.text('Decode'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Baudot binary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Baudot binary'), findsOneWidget);
     },
   );
 

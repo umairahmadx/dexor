@@ -305,8 +305,13 @@ import 'package:dexor/features/developer_tools/sql_select/sql_select_screen.dart
 import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_screen.dart';
 import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
 import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:dexor/features/developer_tools/changelog_generator/changelog_generator_screen.dart';
+import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.dart';
+import 'package:dexor/features/image/core/tools/image_kaleidoscope.dart';
+import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
+import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
 import 'package:image/image.dart' as img;
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -31549,6 +31554,269 @@ nested.value = raw key
       final long = List.filled(200001, 'a').join();
       expect(() => encodeAffineText(long), throwsArgumentError);
       expect(() => decodeAffineText(long), throwsArgumentError);
+    });
+  });
+
+  group('Changelog Generator', () {
+    test('groups conventional commits and breaking changes', () {
+      final output = buildChangelog(
+        const ChangelogOptions(
+          title: 'Release Notes',
+          version: 'v1.2.0',
+          date: '2026-12-23',
+          commits:
+              'feat(parser): add nested tables\n'
+              'fix: handle empty files\n'
+              'feat!: drop legacy API\n'
+              'docs: update readme\n'
+              'chore: bump deps\n'
+              'misc: odd entry',
+        ),
+      );
+      expect(output, startsWith('# Release Notes\n\n## v1.2.0 - 2026-12-23\n'));
+      expect(output, contains('### Breaking Changes\n- drop legacy API\n'));
+      expect(
+        output,
+        contains(
+          '### Features\n- **parser:** add nested tables\n- drop legacy API\n',
+        ),
+      );
+      expect(output, contains('### Bug Fixes\n- handle empty files\n'));
+      expect(output, contains('### Documentation\n- update readme\n'));
+      expect(output, contains('### Chores\n- bump deps\n'));
+      expect(output, contains('### Other\n- odd entry'));
+      expect(output, endsWith('\n'));
+      final undated = buildChangelog(
+        const ChangelogOptions(
+          title: 'Log',
+          version: 'Unreleased',
+          date: '',
+          commits: 'fix: one bug',
+        ),
+      );
+      expect(undated, contains('## Unreleased\n'));
+      expect(undated, isNot(contains(' - ')));
+    });
+
+    test('validates changelog options and commit lines', () {
+      expect(
+        () => buildChangelog(
+          const ChangelogOptions(title: ' ', commits: 'fix: a'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildChangelog(
+          const ChangelogOptions(version: '', commits: 'fix: a'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildChangelog(
+          const ChangelogOptions(title: 'a\nb', commits: 'fix: a'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            buildChangelog(const ChangelogOptions(commits: 'not conventional')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildChangelog(const ChangelogOptions(commits: '\n  \n')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Duplicate Word Finder', () {
+    test('finds consecutive repeated words with positions', () {
+      final result = findDuplicateWords('The the cat sat sat.\nNo no no!');
+      expect(result.wordCount, 8);
+      expect(result.matches.length, 4);
+      expect(
+        result.matches[0].reportLine,
+        'Line 1:1 "The" repeats at Line 1:5 "the"',
+      );
+      expect(
+        result.matches[1].reportLine,
+        'Line 1:13 "sat" repeats at Line 1:17 "sat"',
+      );
+      expect(
+        result.matches[2].reportLine,
+        'Line 2:1 "No" repeats at Line 2:4 "no"',
+      );
+      expect(
+        result.matches[3].reportLine,
+        'Line 2:4 "no" repeats at Line 2:7 "no"',
+      );
+      final sensitive = findDuplicateWords(
+        'The the cat sat sat.',
+        ignoreCase: false,
+      );
+      expect(sensitive.matches.length, 1);
+      expect(sensitive.matches.single.firstWord, 'sat');
+    });
+
+    test('ignores punctuation-separated repeats and validates input', () {
+      expect(findDuplicateWords('Hello, hello is fine.').matches, isEmpty);
+      expect(findDuplicateWords('').matches, isEmpty);
+      expect(findDuplicateWords('word').wordCount, 1);
+      expect(findDuplicateWords('a  a').matches.length, 1);
+      expect(
+        () => findDuplicateWords(List.filled(300001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Kaleidoscope', () {
+    img.Image gradient() {
+      final image = img.Image(width: 9, height: 9, numChannels: 4);
+      for (var y = 0; y < 9; y++) {
+        for (var x = 0; x < 9; x++) {
+          image.setPixelRgba(x, y, x * 25, y * 25, (x + y) * 10, 255);
+        }
+      }
+      return image;
+    }
+
+    test('mirrors wedges around the center', () {
+      final source = gradient();
+      final result = ImageKaleidoscope.apply(source, segments: 4);
+      expect(result.width, 9);
+      expect(result.height, 9);
+      final center = result.getPixel(4, 4);
+      expect(center.r.toInt(), 100);
+      expect(center.g.toInt(), 100);
+      final east = result.getPixel(6, 4);
+      final west = result.getPixel(2, 4);
+      expect(east.r.toInt(), 150);
+      expect(east.g.toInt(), 100);
+      expect(west.r.toInt(), east.r.toInt());
+      expect(west.g.toInt(), east.g.toInt());
+      expect(west.b.toInt(), east.b.toInt());
+      final north = result.getPixel(4, 2);
+      final south = result.getPixel(4, 6);
+      expect(north.r.toInt(), south.r.toInt());
+      expect(north.g.toInt(), south.g.toInt());
+      expect(north.b.toInt(), south.b.toInt());
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageKaleidoscope.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        segments: 6,
+        rotationDegrees: 45,
+        zoom: 1.2,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 9);
+      expect(decoded.height, 9);
+      final jpg = ImageKaleidoscope.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 9);
+      expect(
+        () => ImageKaleidoscope.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageKaleidoscope.apply(gradient(), segments: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageKaleidoscope.apply(gradient(), segments: 13),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageKaleidoscope.apply(gradient(), rotationDegrees: 361),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageKaleidoscope.apply(gradient(), zoom: 0.1),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Words to Number Converter', () {
+    test('parses English number words', () {
+      expect(parseNumberWords('two thousand twenty-six'), BigInt.from(2026));
+      expect(parseNumberWords('One Hundred Twenty Three'), BigInt.from(123));
+      expect(parseNumberWords('one hundred and five'), BigInt.from(105));
+      expect(
+        parseNumberWords('one million two hundred thousand three'),
+        BigInt.from(1200003),
+      );
+      expect(parseNumberWords('negative one hundred'), BigInt.from(-100));
+      expect(parseNumberWords('minus zero'), BigInt.zero);
+      expect(parseNumberWords('zero'), BigInt.zero);
+      expect(
+        parseNumberWords('nine quintillion'),
+        BigInt.parse('9000000000000000000'),
+      );
+      expect(parseNumberWords('four hundred fifty-six'), BigInt.from(456));
+    });
+
+    test('rejects invalid word sequences', () {
+      for (final bad in const [
+        '',
+        'one two',
+        'twenty thirty',
+        'ten one',
+        'one thousand thousand',
+        'zero one',
+        'minus',
+        'hundred',
+        'one hundred hundred',
+        'one banana',
+      ]) {
+        expect(() => parseNumberWords(bad), throwsFormatException, reason: bad);
+      }
+      expect(
+        () => parseNumberWords(List.filled(1001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Baudot Codec', () {
+    test('encodes text to ITA2 binary groups with shifts', () {
+      expect(encodeBaudotText('AE'), '00011 00001');
+      expect(encodeBaudotText('A1'), '00011 11011 10111');
+      expect(encodeBaudotText('A1A'), '00011 11011 10111 11111 00011');
+      expect(encodeBaudotText('A A'), '00011 00100 00011');
+      expect(encodeBaudotText('A\nA'), '00011 00010 00011');
+      expect(encodeBaudotText(''), '');
+    });
+
+    test('decodes binary groups and validates input', () {
+      expect(decodeBaudotText('10100 00001 10010 10010 11000'), 'HELLO');
+      expect(
+        decodeBaudotText(
+          '10100 00001 10010 10010 11000 00100 11011 10011 10110 10011 10101',
+        ),
+        'HELLO 2026',
+      );
+      for (final text in const ['HELLO 2026', 'CQ DE DEXOR 73!', 'A1A']) {
+        expect(decodeBaudotText(encodeBaudotText(text)), text);
+      }
+      expect(decodeBaudotText(''), '');
+      expect(() => decodeBaudotText('abc'), throwsFormatException);
+      expect(decodeBaudotText('10101'), 'Y');
+      expect(() => decodeBaudotText('101'), throwsFormatException);
+      expect(() => encodeBaudotText('bad@char'), throwsFormatException);
+      expect(
+        () => encodeBaudotText(List.filled(200001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeBaudotText(List.filled(500001, '1').join()),
+        throwsArgumentError,
+      );
     });
   });
 }
