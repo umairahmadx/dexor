@@ -358,6 +358,11 @@ import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
 import 'package:dexor/features/image/image_pixel_art/image_pixel_art_screen.dart';
 import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
 import 'package:dexor/features/audio/wav_metronome/wav_metronome_screen.dart';
+import 'package:dexor/features/developer_tools/sql_select/sql_select_screen.dart';
+import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_screen.dart';
+import 'package:dexor/features/audio/wav_click_remover/wav_click_remover_screen.dart';
+import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4677,6 +4682,73 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Generate Metronome'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SQL select, sentence splitter, click remover, number formatter, and affine cipher screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: SqlSelectScreen()));
+      expect(find.text('SQL SELECT Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Table'), findsOneWidget);
+      expect(find.text('Columns'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SQL query'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SQL query'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SentenceSplitterScreen()),
+      );
+      expect(find.text('Sentence Splitter'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Sentences'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sentences'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavClickRemoverScreen()));
+      expect(find.text('WAV Click Remover'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Click threshold:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Remove Clicks'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Remove Clicks'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: NumberFormatterScreen()));
+      expect(find.text('Number Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('Number'), findsOneWidget);
+      expect(find.text('Thousands separator'), findsOneWidget);
+      expect(find.text('Decimal separator'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Formatted number'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Formatted number'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AffineCipherScreen()));
+      expect(find.text('Affine Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Multiplier (a)'), findsOneWidget);
+      expect(find.text('Shift (b)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cipher result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher result'), findsOneWidget);
     },
   );
 

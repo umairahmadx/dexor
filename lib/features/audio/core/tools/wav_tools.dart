@@ -5436,3 +5436,86 @@ Uint8List generateMetronomeWav({
   );
   return _buildWav(metronome, data);
 }
+
+/// Removes isolated clicks from WAV audio with a 5-sample median threshold.
+Uint8List removeWavClicks(Uint8List bytes, {double threshold = 0.25}) {
+  if (!threshold.isFinite || threshold < 0.05 || threshold > 0.9) {
+    throw ArgumentError('Click threshold must be between 0.05 and 0.9.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Click removal supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (parsed.frameCount < 5) {
+    return Uint8List.fromList(bytes);
+  }
+  final frameCount = parsed.frameCount;
+  final channels = parsed.channels;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.dataBytes.length);
+  final outputView = ByteData.sublistView(output);
+  final channelSamples = List.generate(channels, (channel) {
+    final samples = List<double>.filled(frameCount, 0);
+    for (var frame = 0; frame < frameCount; frame++) {
+      samples[frame] = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frame * parsed.blockAlign + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+    }
+    return samples;
+  });
+  final cleaned = List.generate(
+    channels,
+    (channel) => List<double>.of(channelSamples[channel]),
+  );
+  for (var channel = 0; channel < channels; channel++) {
+    final original = channelSamples[channel];
+    final target = cleaned[channel];
+    for (var frame = 2; frame < frameCount - 2; frame++) {
+      final window = <double>[
+        original[frame - 2],
+        original[frame - 1],
+        original[frame],
+        original[frame + 1],
+        original[frame + 2],
+      ]..sort();
+      final median = window[2];
+      if ((original[frame] - median).abs() > threshold) {
+        target[frame] = (original[frame - 1] + original[frame + 1]) / 2;
+      }
+    }
+  }
+  for (var frame = 0; frame < frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < channels; channel++) {
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        cleaned[channel][frame],
+      );
+    }
+  }
+  final result = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(result, output);
+}

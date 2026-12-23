@@ -332,6 +332,11 @@ import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
 import 'package:dexor/features/image/image_pixel_art/image_pixel_art_screen.dart';
 import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
 import 'package:dexor/features/audio/wav_metronome/wav_metronome_screen.dart';
+import 'package:dexor/features/developer_tools/sql_select/sql_select_screen.dart';
+import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_screen.dart';
+import 'package:dexor/features/audio/wav_click_remover/wav_click_remover_screen.dart';
+import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3293,6 +3298,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavMetronomeScreen(),
+      );
+    }
+
+    if (name == '/developer/sql-select') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SqlSelectScreen(),
+      );
+    }
+
+    if (name == '/text/sentence-splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SentenceSplitterScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-declick') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavClickRemoverScreen(),
+      );
+    }
+
+    if (name == '/converters/number-format') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NumberFormatterScreen(),
+      );
+    }
+
+    if (name == '/encoding/affine-cipher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AffineCipherScreen(),
       );
     }
 

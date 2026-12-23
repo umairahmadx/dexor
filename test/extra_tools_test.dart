@@ -301,6 +301,10 @@ import 'package:dexor/features/developer_tools/commit_validator/commit_validator
 import 'package:dexor/features/text_data/line_length/line_length_screen.dart';
 import 'package:dexor/features/image/core/tools/image_pixel_art.dart';
 import 'package:dexor/features/security/json_redactor/json_redactor_screen.dart';
+import 'package:dexor/features/developer_tools/sql_select/sql_select_screen.dart';
+import 'package:dexor/features/text_data/sentence_splitter/sentence_splitter_screen.dart';
+import 'package:dexor/features/converters/number_formatter/number_formatter_screen.dart';
+import 'package:dexor/features/encoding_tools/affine_cipher/affine_cipher_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -12155,6 +12159,111 @@ Colors: #fff, #3B82F6, #1234567.
       expect(
         () => generateMetronomeWav(durationSeconds: 0.0001, sampleRate: 1),
         throwsArgumentError,
+      );
+    });
+    test('removes isolated clicks while preserving WAV format', () {
+      List<int> encode16Click(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      const sampleRate = 8000;
+      const frames = 2000;
+      final samples = [
+        for (var index = 0; index < frames; index++)
+          (math.sin(2 * math.pi * 440 * index / sampleRate) * 16000).round(),
+      ];
+      samples[400] = 30000;
+      samples[1200] = -30000;
+      final wav = buildWav(
+        sampleRate: sampleRate,
+        data: encode16Click(samples),
+      );
+      final cleaned = removeWavClicks(wav, threshold: 0.25);
+      final info = inspectWav(cleaned);
+      expect(info.frameCount, frames);
+      expect(info.sampleRate, sampleRate);
+      expect(info.bitsPerSample, 16);
+      expect(info.channels, 1);
+      expect(info.audioFormat, 1);
+      final view = ByteData.sublistView(cleaned);
+      int readFrame(int frame) => view.getInt16(44 + frame * 2, Endian.little);
+      expect(readFrame(400).abs(), lessThan(1000));
+      expect(readFrame(1200).abs(), lessThan(1000));
+      expect(readFrame(500), closeTo(samples[500], 2));
+
+      final stereoData = ByteData(200 * 2);
+      for (var frame = 0; frame < 200; frame++) {
+        final value = frame == 100
+            ? 220
+            : (128 + (math.sin(2 * math.pi * 300 * frame / 8000) * 20).round())
+                  .clamp(0, 255);
+        stereoData.setUint8(frame * 2, value);
+        stereoData.setUint8(frame * 2 + 1, value);
+      }
+      final stereo = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        bits: 8,
+        data: stereoData.buffer.asUint8List(),
+      );
+      final stereoInfo = inspectWav(removeWavClicks(stereo));
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.bitsPerSample, 8);
+      expect(stereoInfo.frameCount, 200);
+
+      final floatData = ByteData(200 * 4);
+      for (var frame = 0; frame < 200; frame++) {
+        floatData.setFloat32(
+          frame * 4,
+          frame == 100
+              ? 0.95
+              : math.sin(2 * math.pi * 440 * frame / 8000) * 0.5,
+          Endian.little,
+        );
+      }
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final cleanedFloat = removeWavClicks(floatWav);
+      final floatInfo = inspectWav(cleanedFloat);
+      expect(floatInfo.audioFormat, 3);
+      expect(floatInfo.frameCount, 200);
+      final floatView = ByteData.sublistView(cleanedFloat);
+      expect(
+        floatView.getFloat32(44 + 100 * 4, Endian.little).abs(),
+        lessThan(0.2),
+      );
+
+      final tiny = buildWav(
+        sampleRate: 8000,
+        data: encode16Click(List<int>.filled(4, 1000)),
+      );
+      expect(removeWavClicks(tiny), orderedEquals(tiny));
+
+      expect(() => removeWavClicks(wav, threshold: 0.04), throwsArgumentError);
+      expect(() => removeWavClicks(wav, threshold: 0.91), throwsArgumentError);
+      expect(
+        () => removeWavClicks(wav, threshold: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => removeWavClicks(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => removeWavClicks(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            removeWavClicks(buildWav(bits: 64, data: List<int>.filled(16, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => removeWavClicks(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });
@@ -31141,6 +31250,305 @@ nested.value = raw key
       expect(() => redactJsonSecrets('{"a":}'), throwsFormatException);
       final long = List.filled(500001, 'a').join();
       expect(() => redactJsonSecrets(long), throwsArgumentError);
+    });
+  });
+
+  group('SQL SELECT Generator', () {
+    test('builds SELECT queries with conditions and clauses', () {
+      final query = buildSqlSelect(const SqlSelectOptions());
+      expect(
+        query,
+        'SELECT id, name, email\nFROM users\n'
+        "WHERE status = 'active' AND age >= 18\n"
+        'ORDER BY name ASC\nLIMIT 10',
+      );
+      final complex = buildSqlSelect(
+        const SqlSelectOptions(
+          table: 'app.orders',
+          columns: 'id, customer_id AS customer, total',
+          where:
+              "status IN ('paid', 'shipped')\n"
+              "name = O'Brien\n"
+              "email LIKE '%@example.com'\n"
+              'deleted_at IS NULL\n'
+              'active = TRUE\n'
+              'score > 12.5\n'
+              'note NOT LIKE test%\n'
+              'archived IS NOT NULL',
+          orderBy: 'total DESC, id ASC',
+          limit: '',
+          distinct: true,
+        ),
+      );
+      expect(
+        complex,
+        startsWith(
+          'SELECT DISTINCT id, customer_id AS customer, total\nFROM app.orders\n',
+        ),
+      );
+      expect(
+        complex,
+        contains(
+          "WHERE status IN ('paid', 'shipped') AND name = 'O''Brien' AND "
+          "email LIKE '%@example.com' AND deleted_at IS NULL AND "
+          'active = TRUE AND score > 12.5 AND note NOT LIKE '
+          "'test%' AND archived IS NOT NULL",
+        ),
+      );
+      expect(complex, contains('ORDER BY total DESC, id ASC'));
+      expect(complex, isNot(contains('LIMIT')));
+
+      final minimal = buildSqlSelect(
+        const SqlSelectOptions(
+          table: 'logs',
+          columns: '*',
+          where: '',
+          orderBy: '',
+          limit: '',
+        ),
+      );
+      expect(minimal, 'SELECT *\nFROM logs');
+      final aliased = buildSqlSelect(
+        const SqlSelectOptions(
+          table: 't',
+          columns: 'id uid, name AS n',
+          where: "name = 'Ada'",
+          orderBy: 'id',
+          limit: '5',
+        ),
+      );
+      expect(aliased, startsWith('SELECT id AS uid, name AS n\nFROM t\n'));
+      expect(aliased, contains("WHERE name = 'Ada'"));
+      expect(aliased, contains('ORDER BY id\nLIMIT 5'));
+    });
+
+    test('validates SQL SELECT options', () {
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(table: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(table: 'bad table')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(table: '1table')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(columns: '')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(columns: 'id,')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(columns: 'COUNT(*)')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(where: 'broken')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(where: 'status =')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(
+          const SqlSelectOptions(where: 'deleted_at IS NULL extra'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(where: 'id IN 1, 2')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(orderBy: 'name SIDEWAYS')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(limit: '0')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(limit: '1000001')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSqlSelect(const SqlSelectOptions(limit: 'abc')),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Sentence Splitter', () {
+    test(
+      'splits sentences with abbreviations, quotes, decimals, and ellipses',
+      () {
+        final basic = splitSentences('Hello world. How are you? Fine!');
+        expect(basic.sentences, ['Hello world.', 'How are you?', 'Fine!']);
+        expect(basic.wordCount, 6);
+        expect(basic.averageWordsPerSentence, closeTo(2, 1e-9));
+        expect(basic.spacedText, 'Hello world.\nHow are you?\nFine!');
+
+        final abbreviated = splitSentences(
+          'Dr. Smith met Mr. Jones at 3.30 p.m. They talked.',
+        );
+        expect(abbreviated.sentences, [
+          'Dr. Smith met Mr. Jones at 3.30 p.m.',
+          'They talked.',
+        ]);
+        final example = splitSentences('Visit e.g. example.com today. Thanks!');
+        expect(example.sentences, ['Visit e.g. example.com today.', 'Thanks!']);
+        final quoted = splitSentences('She said, "Hello!" Then she left.');
+        expect(quoted.sentences, ['She said, "Hello!"', 'Then she left.']);
+        final ellipsis = splitSentences('Wait... What? Yes.');
+        expect(ellipsis.sentences, ['Wait...', 'What?', 'Yes.']);
+        final multiple = splitSentences('First sentence.\n\nSecond sentence.');
+        expect(multiple.sentences, ['First sentence.', 'Second sentence.']);
+        final padded = splitSentences('  One.   Two!  ');
+        expect(padded.sentences, ['One.', 'Two!']);
+        final noPunctuation = splitSentences('just text');
+        expect(noPunctuation.sentences, ['just text']);
+        expect(noPunctuation.wordCount, 2);
+        final apostrophes = splitSentences("Don't stop. It's fine.");
+        expect(apostrophes.sentences, ["Don't stop.", "It's fine."]);
+        expect(apostrophes.wordCount, 4);
+        expect(splitSentences('').sentences, isEmpty);
+        expect(splitSentences('   \n').sentences, isEmpty);
+        expect(splitSentences('').wordCount, 0);
+        expect(splitSentences('').averageWordsPerSentence, 0);
+      },
+    );
+
+    test('validates sentence splitter input size', () {
+      final long = List.filled(300001, 'a').join();
+      expect(() => splitSentences(long), throwsArgumentError);
+    });
+  });
+
+  group('Number Formatter', () {
+    test('formats numbers with separators, rounding, and grouping', () {
+      expect(
+        formatNumberString('1234567.891', decimalPlaces: 2),
+        '1,234,567.89',
+      );
+      expect(
+        formatNumberString('1234567.895', decimalPlaces: 2),
+        '1,234,567.90',
+      );
+      expect(formatNumberString('999.999', decimalPlaces: 2), '1,000.00');
+      expect(
+        formatNumberString(
+          '1234567.5',
+          thousandsSeparator: '.',
+          decimalSeparator: ',',
+          decimalPlaces: 2,
+        ),
+        '1.234.567,50',
+      );
+      expect(formatNumberString('1234567', indianGrouping: true), '12,34,567');
+      expect(
+        formatNumberString(
+          '123456789',
+          thousandsSeparator: ' ',
+          indianGrouping: true,
+        ),
+        '12 34 56 789',
+      );
+      expect(formatNumberString('-1234.5'), '-1,234.5');
+      expect(formatNumberString('+1234', decimalPlaces: 2), '+1,234.00');
+      expect(formatNumberString('0001234.560'), '1,234.560');
+      expect(formatNumberString('1234.56', decimalPlaces: 0), '1,235');
+      expect(formatNumberString('0.5', decimalPlaces: 0), '1');
+      expect(formatNumberString('0.4', decimalPlaces: 0), '0');
+      expect(formatNumberString('-1.5', decimalPlaces: 0), '-2');
+      expect(formatNumberString('1234', decimalPlaces: 2), '1,234.00');
+      expect(formatNumberString('1234.5', thousandsSeparator: ''), '1234.5');
+      expect(formatNumberString('1234.5', thousandsSeparator: '_'), '1_234.5');
+      expect(formatNumberString('0'), '0');
+      expect(formatNumberString('1234.5', decimalPlaces: 3), '1,234.500');
+      expect(formatNumberString('0.0001', decimalPlaces: 2), '0.00');
+    });
+
+    test('validates number formatting options', () {
+      expect(() => formatNumberString(''), throwsFormatException);
+      expect(() => formatNumberString('abc'), throwsFormatException);
+      expect(() => formatNumberString('1,234'), throwsFormatException);
+      expect(() => formatNumberString('1.'), throwsFormatException);
+      expect(() => formatNumberString('.5'), throwsFormatException);
+      expect(
+        () => formatNumberString('1', decimalPlaces: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString('1', decimalPlaces: 13),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString('1', thousandsSeparator: '1'),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString(
+          '1',
+          thousandsSeparator: '.',
+          decimalSeparator: '.',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString('1', thousandsSeparator: '1234'),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString('1', thousandsSeparator: '\n'),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatNumberString(List.filled(201, '1').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Affine Cipher', () {
+    test('encodes and decodes affine cipher text', () {
+      expect(encodeAffineText('HELLO', a: 5, b: 8), 'RCLLA');
+      expect(decodeAffineText('RCLLA', a: 5, b: 8), 'HELLO');
+      expect(encodeAffineText('Hello, World!', a: 5, b: 8), 'Rclla, Oaplx!');
+      expect(decodeAffineText('Rclla, Oaplx!', a: 5, b: 8), 'Hello, World!');
+      expect(encodeAffineText('Hello', a: 1, b: 1), 'Ifmmp');
+      expect(decodeAffineText('Ifmmp', a: 1, b: 1), 'Hello');
+      for (final key in const [
+        [1, 0],
+        [3, 5],
+        [7, 11],
+        [25, 25],
+      ]) {
+        const text = 'Dexor offline tools 123! 🚀';
+        final encoded = encodeAffineText(text, a: key[0], b: key[1]);
+        expect(decodeAffineText(encoded, a: key[0], b: key[1]), text);
+      }
+      expect(encodeAffineText('', a: 5, b: 8), '');
+      expect(encodeAffineText('abc xyz', a: 5, b: 8), 'ins tyd');
+    });
+
+    test('validates affine cipher keys and input', () {
+      expect(() => encodeAffineText('x', a: 2, b: 8), throwsArgumentError);
+      expect(() => encodeAffineText('x', a: 13, b: 8), throwsArgumentError);
+      expect(() => encodeAffineText('x', a: 0, b: 8), throwsArgumentError);
+      expect(() => encodeAffineText('x', a: 26, b: 8), throwsArgumentError);
+      expect(() => encodeAffineText('x', a: 5, b: -1), throwsArgumentError);
+      expect(() => encodeAffineText('x', a: 5, b: 26), throwsArgumentError);
+      expect(() => decodeAffineText('x', a: 2, b: 8), throwsArgumentError);
+      expect(() => decodeAffineText('x', a: 5, b: 26), throwsArgumentError);
+      final long = List.filled(200001, 'a').join();
+      expect(() => encodeAffineText(long), throwsArgumentError);
+      expect(() => decodeAffineText(long), throwsArgumentError);
     });
   });
 }
