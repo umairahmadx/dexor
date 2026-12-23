@@ -377,6 +377,11 @@ import 'package:dexor/features/converters/roman_calculator/roman_calculator_scre
 import 'package:dexor/features/image/image_tiler/image_tiler_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
 import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
+import 'package:dexor/features/encoding_tools/adfgx/adfgx_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_linter_screen.dart';
+import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
+import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
+import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3653,6 +3658,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const HtmlTableJsonScreen(),
+      );
+    }
+
+    if (name == '/encoding/adfgx') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AdfgxScreen(),
+      );
+    }
+
+    if (name == '/developer/dockerfile-linter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DockerfileLinterScreen(),
+      );
+    }
+
+    if (name == '/security/zero-width') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ZeroWidthStegoScreen(),
+      );
+    }
+
+    if (name == '/datetime/biorhythm') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BiorhythmScreen(),
+      );
+    }
+
+    if (name == '/converters/chinese-numerals') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ChineseNumeralConverterScreen(),
       );
     }
 

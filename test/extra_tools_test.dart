@@ -30,6 +30,11 @@ import 'package:dexor/features/converters/roman_calculator/roman_calculator_scre
 import 'package:dexor/features/image/core/tools/image_tiler.dart';
 import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
 import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
+import 'package:dexor/features/encoding_tools/adfgx/adfgx_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_linter_screen.dart';
+import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
+import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
+import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -34533,6 +34538,468 @@ nested.value = raw key
       expect(() => jsonToHtmlTable('{'), throwsFormatException);
       expect(
         () => jsonToHtmlTable(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ADFGX Cipher', () {
+    test('encodes standard vector with keyword and transposition key', () {
+      expect(encodeAdfgxText('HELLO', transpositionKey: 'A'), 'DFAXFAFAFG');
+      expect(encodeAdfgxText('HELLO', transpositionKey: 'KEY'), 'FFADXFGAAF');
+      expect(encodeAdfgxText('hello', transpositionKey: 'KEY'), 'FFADXFGAAF');
+    });
+
+    test('ignores non-letters and maps J to I', () {
+      expect(
+        encodeAdfgxText('Hi, hello!', transpositionKey: 'KEY'),
+        encodeAdfgxText('HIHELLO', transpositionKey: 'KEY'),
+      );
+      expect(
+        encodeAdfgxText('Jig', transpositionKey: 'A'),
+        encodeAdfgxText('Iig', transpositionKey: 'A'),
+      );
+      expect(encodeAdfgxText('123 ---'), '');
+    });
+
+    test('uses a keyed square and round-trips', () {
+      final cipher = encodeAdfgxText(
+        'Attack at dawn',
+        squareKeyword: 'ZEBRAS',
+        transpositionKey: 'CIPHER',
+      );
+      expect(
+        decodeAdfgxText(
+          cipher,
+          squareKeyword: 'ZEBRAS',
+          transpositionKey: 'CIPHER',
+        ),
+        'ATTACKATDAWN',
+      );
+      expect(
+        decodeAdfgxText(
+          cipher,
+          squareKeyword: 'zebras',
+          transpositionKey: 'cipher',
+        ),
+        'ATTACKATDAWN',
+      );
+    });
+
+    test('decodes with whitespace and rejects invalid ciphertext', () {
+      expect(decodeAdfgxText('FFAD XFG AAF', transpositionKey: 'KEY'), 'HELLO');
+      expect(decodeAdfgxText('', transpositionKey: 'KEY'), '');
+      expect(
+        () => decodeAdfgxText('ABCD', transpositionKey: 'KEY'),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeAdfgxText('DFA', transpositionKey: 'KEY'),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeAdfgxText('', transpositionKey: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeAdfgxText('HI', transpositionKey: 'K3Y'),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeAdfgxText('HI', squareKeyword: 'A1'),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeAdfgxText(
+          'HI',
+          transpositionKey: List.filled(201, 'A').join(),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Dockerfile Linter', () {
+    test('clean Dockerfile has no findings', () {
+      const dockerfile = '''
+# Application image
+FROM python:3.12-slim AS base
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+USER app
+CMD ["python", "app.py"]
+''';
+      expect(lintDockerfile(dockerfile), isEmpty);
+    });
+
+    test('flags FROM pinning and ADD usage', () {
+      final findings = lintDockerfile('''
+FROM nginx
+FROM nginx:latest
+FROM --platform=linux/amd64 node:20 AS build
+FROM registry:5000/app
+FROM ubuntu@sha256:abcdef AS pinned
+FROM scratch
+WORKDIR /app
+USER app
+CMD ["true"]
+''');
+      expect(
+        findings.where((item) => item.message.contains("'latest'")).length,
+        1,
+      );
+      expect(
+        findings.where((item) => item.message.contains('without a tag')).length,
+        2,
+      );
+      final addFindings = lintDockerfile('''
+FROM alpine:3.20
+WORKDIR /app
+ADD app.tar.gz /app
+USER app
+CMD ["/app/run"]
+''');
+      expect(
+        addFindings
+            .where((item) => item.message.contains('Prefer COPY'))
+            .length,
+        1,
+      );
+    });
+
+    test('flags apt, sudo, and secret rules', () {
+      final aptFindings = lintDockerfile('''
+FROM debian:12
+WORKDIR /srv
+RUN apt-get update && \\
+    apt-get install -y curl
+RUN sudo apt-get upgrade -y
+ENV API_KEY=abc123
+ENV SAFE_TOKEN=\$TOKEN
+ARG DB_PASSWORD="hunter2"
+USER 1000
+CMD ["bash"]
+''');
+      expect(
+        aptFindings
+            .where((item) => item.message.contains('--no-install-recommends'))
+            .length,
+        1,
+      );
+      expect(
+        aptFindings
+            .where((item) => item.message.contains('apt-get upgrade'))
+            .length,
+        1,
+      );
+      expect(
+        aptFindings.where((item) => item.message.contains('sudo')).length,
+        1,
+      );
+      expect(
+        aptFindings
+            .where((item) => item.message.contains('hardcoding secrets'))
+            .length,
+        2,
+      );
+    });
+
+    test('flags duplicates, root user, and missing sections', () {
+      final findings = lintDockerfile('''
+FROM alpine:3.20
+ENTRYPOINT ["a"]
+ENTRYPOINT ["b"]
+CMD ["a"]
+CMD ["b"]
+USER root
+''');
+      expect(
+        findings.where((item) => item.message.contains('Multiple CMD')).length,
+        1,
+      );
+      expect(
+        findings
+            .where((item) => item.message.contains('Multiple ENTRYPOINT'))
+            .length,
+        1,
+      );
+      expect(
+        findings
+            .where(
+              (item) => item.message.contains('running the container as root'),
+            )
+            .length,
+        1,
+      );
+      expect(
+        findings.where((item) => item.message.contains('No WORKDIR')).length,
+        1,
+      );
+      final minimal = lintDockerfile('FROM alpine:3.20\n');
+      expect(
+        minimal.where((item) => item.message.contains('No USER')).length,
+        1,
+      );
+      expect(
+        minimal.where((item) => item.message.contains('No WORKDIR')).length,
+        1,
+      );
+      expect(
+        minimal
+            .where((item) => item.message.contains('No CMD or ENTRYPOINT'))
+            .length,
+        1,
+      );
+    });
+
+    test('reports errors for invalid Dockerfiles', () {
+      final findings = lintDockerfile('''
+RUN echo hi
+FROM alpine:3.20
+BOGUS instruction
+WORKDIR /app
+USER app
+CMD ["true"]
+''');
+      expect(
+        findings
+            .where((item) => item.severity == 'error' && item.line == 1)
+            .length,
+        1,
+      );
+      expect(
+        findings
+            .where((item) => item.severity == 'error' && item.line == 3)
+            .length,
+        1,
+      );
+      expect(() => lintDockerfile(''), throwsArgumentError);
+      expect(() => lintDockerfile('# comment only\n\n'), throwsArgumentError);
+      expect(
+        () => lintDockerfile(List.filled(100001, 'A').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Zero-Width Steganography', () {
+    test('round-trips text and removes payload', () {
+      const cover = 'The launch is at noon.';
+      const secret = 'Meet at the pier';
+      final stego = encodeZeroWidthStego(cover, secret);
+      expect(stego, startsWith(cover));
+      expect(stego.length, greaterThan(cover.length));
+      expect(decodeZeroWidthStego(stego), secret);
+      expect(removeZeroWidthStego(stego), cover);
+      expect(stripZeroWidthCharacters(stego), cover);
+      expect(() => decodeZeroWidthStego(cover), throwsFormatException);
+    });
+
+    test('round-trips Unicode and empty secret', () {
+      const cover = 'Café note';
+      const secret = 'héllo 🚀 世界';
+      final stego = encodeZeroWidthStego(cover, secret);
+      expect(decodeZeroWidthStego(stego), secret);
+      expect(stripZeroWidthCharacters(stego), cover);
+      final empty = encodeZeroWidthStego(cover, '');
+      expect(decodeZeroWidthStego(empty), '');
+      expect(removeZeroWidthStego(empty), cover);
+    });
+
+    test('rejects malformed hidden payloads', () {
+      const start = '\u2060\u2063\u2060';
+      const end = '\u2060\u2062\u2060';
+      expect(() => decodeZeroWidthStego('cover$start'), throwsFormatException);
+      expect(
+        () => decodeZeroWidthStego('cover$start\u200B$end'),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeZeroWidthStego(
+          'cover$start\u200C\u200C\u200C\u200C\u200C\u200C\u200C\u200C$end',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeZeroWidthStego('cover${start}abc$end'),
+        throwsFormatException,
+      );
+      expect(removeZeroWidthStego('plain text'), 'plain text');
+    });
+
+    test('strips common zero-width characters', () {
+      const input = 'a\u200Bb\u200Cc\u200Dd\u2060e\u2062f\u2063g\uFEFFh';
+      expect(stripZeroWidthCharacters(input), 'abcdefgh');
+    });
+
+    test('enforces input size limits', () {
+      expect(
+        () => encodeZeroWidthStego(List.filled(200001, 'a').join(), 'hi'),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeZeroWidthStego('cover', List.filled(5001, 'x').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeZeroWidthStego(List.filled(300001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Biorhythm Calculator', () {
+    test('parses dates and rejects invalid dates', () {
+      expect(parseBiorhythmDate('2024-02-29'), DateTime.utc(2024, 2, 29));
+      expect(() => parseBiorhythmDate('2023-02-29'), throwsFormatException);
+      expect(() => parseBiorhythmDate('2024-13-01'), throwsFormatException);
+      expect(() => parseBiorhythmDate('01/02/2024'), throwsFormatException);
+    });
+
+    test('computes cycles on the birth date and later dates', () {
+      final birth = DateTime.utc(1990, 6, 15);
+      final sameDay = calculateBiorhythm(birth, birth);
+      expect(sameDay.physical.value, closeTo(0, 1e-9));
+      expect(sameDay.emotional.value, closeTo(0, 1e-9));
+      expect(sameDay.intellectual.value, closeTo(0, 1e-9));
+      expect(sameDay.physical.dayInCycle, 1);
+      expect(sameDay.physical.state, 'Critical');
+      expect(sameDay.physical.percent, 0);
+
+      final later = calculateBiorhythm(birth, DateTime.utc(1990, 6, 20));
+      expect(
+        later.physical.value,
+        closeTo(math.sin(2 * math.pi * 5 / 23), 1e-9),
+      );
+      expect(
+        later.emotional.value,
+        closeTo(math.sin(2 * math.pi * 5 / 28), 1e-9),
+      );
+      expect(
+        later.intellectual.value,
+        closeTo(math.sin(2 * math.pi * 5 / 33), 1e-9),
+      );
+      expect(later.physical.dayInCycle, 6);
+      expect(later.report, contains('Days since birth: 5'));
+    });
+
+    test('handles period boundaries, states, and negative offsets', () {
+      final birth = DateTime.utc(2000, 1, 1);
+      final day23 = calculateBiorhythm(birth, DateTime.utc(2000, 1, 24));
+      expect(day23.physical.value, closeTo(0, 1e-9));
+      expect(day23.physical.dayInCycle, 1);
+      expect(day23.physical.state, 'Critical');
+      expect(day23.emotional.state, 'Low');
+
+      final day6 = calculateBiorhythm(birth, DateTime.utc(2000, 1, 7));
+      expect(day6.physical.state, 'High');
+      expect(day6.physical.percent, 100);
+
+      final day17 = calculateBiorhythm(birth, DateTime.utc(2000, 1, 18));
+      expect(day17.physical.state, 'Low');
+      expect(day17.physical.percent, -100);
+
+      final day1 = calculateBiorhythm(birth, DateTime.utc(2000, 1, 2));
+      expect(day1.physical.state, 'Neutral');
+
+      final beforeBirth = calculateBiorhythm(
+        DateTime.utc(2000, 1, 10),
+        DateTime.utc(2000, 1, 5),
+      );
+      expect(
+        beforeBirth.physical.value,
+        closeTo(math.sin(2 * math.pi * -5 / 23), 1e-9),
+      );
+      expect(beforeBirth.physical.percent, -98);
+      expect(beforeBirth.report, contains('Days since birth: -5'));
+    });
+
+    test('ignores time of day', () {
+      final result = calculateBiorhythm(
+        DateTime.utc(2000, 1, 1, 23, 59),
+        DateTime.utc(2000, 1, 2, 0, 1),
+      );
+      expect(result.report, contains('Days since birth: 1'));
+    });
+  });
+
+  group('Chinese Numeral Converter', () {
+    test('formats standard vectors', () {
+      const vectors = <int, String>{
+        0: '零',
+        10: '十',
+        11: '十一',
+        20: '二十',
+        101: '一百零一',
+        110: '一百一十',
+        1001: '一千零一',
+        1010: '一千零一十',
+        10000: '一万',
+        10001: '一万零一',
+        10010: '一万零一十',
+        100000: '十万',
+        100000000: '一亿',
+        100010000: '一亿零一万',
+        101000001: '一亿零一百万零一',
+        123456789: '一亿二千三百四十五万六千七百八十九',
+        999999999999: '九千九百九十九亿九千九百九十九万九千九百九十九',
+      };
+      for (final entry in vectors.entries) {
+        expect(formatChineseNumeral(entry.key), entry.value);
+        expect(parseChineseNumeral(entry.value), BigInt.from(entry.key));
+      }
+    });
+
+    test('formats financial numerals', () {
+      expect(formatChineseNumeral(12345, financial: true), '壹万贰仟叁佰肆拾伍');
+      expect(formatChineseNumeral(1001, financial: true), '壹仟零壹');
+      expect(formatChineseNumeral(10, financial: true), '壹拾');
+      expect(formatChineseNumeral(0, financial: true), '零');
+      expect(parseChineseNumeral('壹万贰仟叁佰肆拾伍'), BigInt.from(12345));
+      expect(parseChineseNumeral('壹仟零壹'), BigInt.from(1001));
+    });
+
+    test('parses variants, traditional characters, and separators', () {
+      expect(parseChineseNumeral('零'), BigInt.zero);
+      expect(parseChineseNumeral('〇'), BigInt.zero);
+      expect(parseChineseNumeral('两'), BigInt.two);
+      expect(parseChineseNumeral('兩百'), BigInt.from(200));
+      expect(parseChineseNumeral('一萬零一'), BigInt.from(10001));
+      expect(parseChineseNumeral('十'), BigInt.from(10));
+      expect(parseChineseNumeral('十二'), BigInt.from(12));
+      expect(parseChineseNumeral('二十万'), BigInt.from(200000));
+      expect(parseChineseNumeral('一亿 零一百万，零一'), BigInt.from(101000001));
+      expect(parseChineseNumeral('貳仟零叁'), BigInt.from(2003));
+    });
+
+    test('rejects invalid numerals and ranges', () {
+      for (final invalid in [
+        '',
+        '一百零',
+        '零一',
+        '一百零零一',
+        '一百二',
+        '一二三',
+        '万',
+        '一万万',
+        '一百十',
+        '一百零一十',
+        '十百',
+        'abc',
+        '一亿零',
+        '一亿万',
+      ]) {
+        expect(
+          () => parseChineseNumeral(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(() => formatChineseNumeral(-1), throwsArgumentError);
+      expect(() => formatChineseNumeral(1000000000000), throwsArgumentError);
+      expect(
+        () => parseChineseNumeral(List.filled(101, '一').join()),
         throwsArgumentError,
       );
     });

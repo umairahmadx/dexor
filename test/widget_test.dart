@@ -403,6 +403,11 @@ import 'package:dexor/features/converters/roman_calculator/roman_calculator_scre
 import 'package:dexor/features/image/image_tiler/image_tiler_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_endpoints/openapi_endpoints_screen.dart';
 import 'package:dexor/features/text_data/html_table_json/html_table_json_screen.dart';
+import 'package:dexor/features/encoding_tools/adfgx/adfgx_screen.dart';
+import 'package:dexor/features/developer_tools/dockerfile_linter/dockerfile_linter_screen.dart';
+import 'package:dexor/features/security/zero_width_stego/zero_width_stego_screen.dart';
+import 'package:dexor/features/datetime/biorhythm/biorhythm_screen.dart';
+import 'package:dexor/features/converters/chinese_numerals/chinese_numerals_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5305,6 +5310,71 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('JSON output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AdfgxScreen()));
+      expect(find.text('ADFGX Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Transposition key'), findsOneWidget);
+      expect(find.text('Square keyword'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('ADFGX output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('ADFGX output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DockerfileLinterScreen()),
+      );
+      expect(find.text('Dockerfile Linter'), findsAtLeastNWidgets(1));
+      expect(find.text('Dockerfile'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Lint findings'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Lint findings'), findsOneWidget);
+      expect(find.text('No issues found.'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ZeroWidthStegoScreen()));
+      expect(find.text('Zero-Width Steganography'), findsAtLeastNWidgets(1));
+      expect(find.text('Cover text'), findsOneWidget);
+      expect(find.text('Secret message'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Stego text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Stego text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BiorhythmScreen()));
+      expect(find.text('Biorhythm Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Birth date'), findsOneWidget);
+      expect(find.text('Target date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Biorhythm'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Biorhythm'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ChineseNumeralConverterScreen()),
+      );
+      expect(find.text('Chinese Numeral Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Number'), findsOneWidget);
+      expect(find.text('Financial numerals'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Chinese numeral'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Chinese numeral'), findsOneWidget);
     },
   );
 
