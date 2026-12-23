@@ -272,6 +272,10 @@ import 'package:dexor/features/developer_tools/docker_compose/docker_compose_scr
 import 'package:dexor/features/text_data/character_frequency/character_frequency_screen.dart';
 import 'package:dexor/features/image/core/tools/image_spotlight_blur.dart';
 import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
+import 'package:dexor/features/developer_tools/makefile_generator/makefile_generator_screen.dart';
+import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visualizer_screen.dart';
+import 'package:dexor/features/image/core/tools/image_aspect_pad.dart';
+import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11451,6 +11455,101 @@ Colors: #fff, #3B82F6, #1234567.
           second,
           crossfadeSeconds: 0.001,
         ),
+        throwsFormatException,
+      );
+    });
+    test('shifts WAV pitch while preserving duration', () {
+      List<int> encode16Pitch(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+
+      const sampleRate = 8000;
+      const frames = 8000;
+      final sine = [
+        for (var index = 0; index < frames; index++)
+          (math.sin(2 * math.pi * 440 * index / sampleRate) * 16384).round(),
+      ];
+      final input = buildWav(sampleRate: sampleRate, data: encode16Pitch(sine));
+      expect(shiftWavPitch(input, semitones: 0), orderedEquals(input));
+
+      final up = shiftWavPitch(input, semitones: 12);
+      final upInfo = inspectWav(up);
+      expect(upInfo.frameCount, frames);
+      expect(upInfo.sampleRate, sampleRate);
+      expect(upInfo.bitsPerSample, 16);
+      expect(upInfo.channels, 1);
+      final upStats = analyzeWavSpectrum(up);
+      expect(upStats.dominantFrequencyHz, closeTo(880, 30));
+      expect(upStats.rms, greaterThan(0.1));
+
+      final down = shiftWavPitch(input, semitones: -12);
+      expect(inspectWav(down).frameCount, frames);
+      final downStats = analyzeWavSpectrum(down);
+      expect(downStats.dominantFrequencyHz, closeTo(220, 20));
+      expect(downStats.rms, greaterThan(0.1));
+
+      final stereoData = <int>[];
+      for (var index = 0; index < 1000; index++) {
+        final sample = (math.sin(2 * math.pi * 440 * index / 8000) * 12000)
+            .round();
+        stereoData.add(sample);
+        stereoData.add(sample);
+      }
+      final stereo = buildWav(
+        sampleRate: 8000,
+        channels: 2,
+        data: encode16Pitch(stereoData),
+      );
+      final stereoShifted = shiftWavPitch(stereo, semitones: 7);
+      final stereoInfo = inspectWav(stereoShifted);
+      expect(stereoInfo.channels, 2);
+      expect(stereoInfo.frameCount, 1000);
+
+      final floatData = ByteData(1000 * 4);
+      for (var index = 0; index < 1000; index++) {
+        floatData.setFloat32(
+          index * 4,
+          math.sin(2 * math.pi * 440 * index / 8000) * 0.5,
+          Endian.little,
+        );
+      }
+      final floatWav = buildWav(
+        sampleRate: 8000,
+        bits: 32,
+        formatTag: 3,
+        data: floatData.buffer.asUint8List(),
+      );
+      final floatShifted = shiftWavPitch(floatWav, semitones: 7);
+      final floatInfo = inspectWav(floatShifted);
+      expect(floatInfo.audioFormat, 3);
+      expect(floatInfo.frameCount, 1000);
+
+      expect(() => shiftWavPitch(input, semitones: -24.1), throwsArgumentError);
+      expect(() => shiftWavPitch(input, semitones: 24.1), throwsArgumentError);
+      expect(
+        () => shiftWavPitch(input, semitones: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => shiftWavPitch(buildWav(data: const []), semitones: 2),
+        throwsArgumentError,
+      );
+      expect(
+        () => shiftWavPitch(
+          buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          semitones: 2,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => shiftWavPitch(
+          buildWav(bits: 64, data: List<int>.filled(16, 0)),
+          semitones: 2,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => shiftWavPitch(Uint8List.fromList([1, 2, 3]), semitones: 2),
         throwsFormatException,
       );
     });
@@ -27962,6 +28061,273 @@ nested.value = raw key
       );
       expect(() => parseTimecode('', fps: 25), throwsFormatException);
       expect(() => parseTimecode('01:01:01:13', fps: 13), throwsArgumentError);
+    });
+  });
+  group('Makefile Generator', () {
+    test('builds Makefile with phony targets and tab recipes', () {
+      final content = buildMakefile(const MakefileOptions());
+      expect(
+        content,
+        startsWith(
+          'SHELL := /bin/bash\n\n.PHONY: install build test lint clean\n\n',
+        ),
+      );
+      expect(content, contains('install:\n\tnpm install'));
+      expect(content, contains('build:\n\tnpm run build'));
+      expect(content, contains('test:\n\tnpm test'));
+      expect(content, contains('lint:\n\tnpm run lint'));
+      expect(content, contains('clean:\n\trm -rf build dist'));
+      final custom = buildMakefile(
+        const MakefileOptions(
+          useBash: false,
+          installCommand: '',
+          buildCommand: 'make compile',
+          testCommand: 'ctest',
+          lintCommand: '',
+          cleanCommand: 'rm -rf out',
+        ),
+      );
+      expect(custom, startsWith('.PHONY: build test clean\n\n'));
+      expect(custom, contains('build:\n\tmake compile'));
+      expect(custom, contains('test:\n\tctest'));
+      expect(custom, contains('clean:\n\trm -rf out'));
+      expect(custom, isNot(contains('install:')));
+      expect(custom, isNot(contains('lint:')));
+    });
+
+    test('validates Makefile commands', () {
+      expect(
+        () => buildMakefile(
+          const MakefileOptions(
+            installCommand: '',
+            buildCommand: '',
+            testCommand: '',
+            lintCommand: '',
+            cleanCommand: '',
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildMakefile(
+          const MakefileOptions(buildCommand: 'npm run\nbuild'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildMakefile(const MakefileOptions(testCommand: 'a\rb')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Whitespace Visualizer', () {
+    test('visualizes spaces, tabs, and line endings with toggles', () {
+      expect(visualizeWhitespace('a b\t\nc'), 'a·b→↵\nc');
+      expect(visualizeWhitespace('a b\t\nc', showSpaces: false), 'a b→↵\nc');
+      expect(visualizeWhitespace('a b\t\nc', showTabs: false), 'a·b\t↵\nc');
+      expect(
+        visualizeWhitespace('a b\t\nc', showLineEndings: false),
+        'a·b→\nc',
+      );
+      expect(visualizeWhitespace('a\r\nb'), 'a↵\nb');
+      expect(visualizeWhitespace('é😀'), 'é😀');
+      expect(visualizeWhitespace(''), '');
+      final counts = countWhitespace('a b\t\t\r\nc  ');
+      expect(counts.spaces, 3);
+      expect(counts.tabs, 2);
+      expect(counts.lineBreaks, 1);
+      final emptyCounts = countWhitespace('');
+      expect(emptyCounts.spaces, 0);
+      expect(emptyCounts.tabs, 0);
+      expect(emptyCounts.lineBreaks, 0);
+    });
+
+    test('validates whitespace input length', () {
+      final long = List<String>.filled(200001, ' ').join();
+      expect(() => visualizeWhitespace(long), throwsArgumentError);
+    });
+  });
+
+  group('Image Aspect Pad', () {
+    test('pads images to target aspect ratios with background', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, x * 10, y * 20, 50, 255);
+        }
+      }
+      final padded = ImageAspectPad.apply(
+        source,
+        aspect: const ImageAspectRatioValue(16, 9),
+        backgroundR: 250,
+        backgroundG: 240,
+        backgroundB: 230,
+      );
+      expect(padded.width, 7);
+      expect(padded.height, 4);
+      final background = padded.getPixel(0, 0);
+      expect(background.r.toInt(), 250);
+      expect(background.g.toInt(), 240);
+      expect(background.b.toInt(), 230);
+      expect(background.a.toInt(), 255);
+      final topLeft = padded.getPixel(1, 0);
+      expect(topLeft.r.toInt(), 0);
+      expect(topLeft.g.toInt(), 0);
+      expect(topLeft.b.toInt(), 50);
+      final bottomRight = padded.getPixel(4, 3);
+      expect(bottomRight.r.toInt(), 30);
+      expect(bottomRight.g.toInt(), 60);
+      expect(bottomRight.b.toInt(), 50);
+      expect(padded.getPixel(5, 0).r.toInt(), 250);
+
+      final tall = img.Image(width: 2, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 2; x++) {
+          tall.setPixelRgba(x, y, 0, 0, 255, 255);
+        }
+      }
+      final square = ImageAspectPad.apply(
+        tall,
+        aspect: const ImageAspectRatioValue(1, 1),
+        backgroundR: 0,
+        backgroundG: 0,
+        backgroundB: 0,
+      );
+      expect(square.width, 4);
+      expect(square.height, 4);
+
+      final semi = img.Image(width: 1, height: 1, numChannels: 4);
+      semi.setPixelRgba(0, 0, 255, 0, 0, 128);
+      final composited = ImageAspectPad.apply(
+        semi,
+        aspect: const ImageAspectRatioValue(2, 1),
+        backgroundR: 255,
+        backgroundG: 255,
+        backgroundB: 255,
+      );
+      expect(composited.width, 2);
+      expect(composited.height, 1);
+      final blended = composited.getPixel(0, 0);
+      expect(blended.r.toInt(), 255);
+      expect(blended.g.toInt(), 127);
+      expect(blended.b.toInt(), 127);
+      expect(blended.a.toInt(), 255);
+      expect(composited.getPixel(1, 0).r.toInt(), 255);
+
+      expect(parseImageAspectRatio('16:9').width, 16);
+      expect(parseImageAspectRatio('16:9').height, 9);
+      expect(parseImageAspectRatio('16:9').ratio, closeTo(16 / 9, 1e-9));
+      expect(parseImageAspectRatio('4/5').width, 4);
+      expect(parseImageAspectRatio('1x1').width, 1);
+    });
+
+    test('encodes padded images and validates options', () {
+      final source = img.Image(width: 4, height: 4, numChannels: 4);
+      for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+          source.setPixelRgba(x, y, 100, 150, 200, 255);
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(source));
+      final pngOut = ImageAspectPad.applyBytes(pngBytes);
+      final decoded = img.decodePng(pngOut)!;
+      expect(decoded.width, 7);
+      expect(decoded.height, 4);
+      final jpgOut = ImageAspectPad.applyBytes(
+        pngBytes,
+        outputFormat: 'jpg',
+        jpegQuality: 90,
+      );
+      final decodedJpg = img.decodeJpg(jpgOut)!;
+      expect(decodedJpg.width, 7);
+      expect(decodedJpg.height, 4);
+
+      expect(() => parseImageAspectRatio('16'), throwsFormatException);
+      expect(() => parseImageAspectRatio('abc'), throwsFormatException);
+      expect(() => parseImageAspectRatio('0:1'), throwsArgumentError);
+      expect(() => parseImageAspectRatio('16:0'), throwsArgumentError);
+      expect(() => parseImageAspectRatio('10001:1'), throwsArgumentError);
+      expect(
+        () => ImageAspectPad.apply(
+          source,
+          aspect: const ImageAspectRatioValue(0, 1),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.apply(source, backgroundR: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.apply(source, backgroundG: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.apply(source, backgroundB: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageAspectPad.applyBytes(pngBytes, outputFormat: 'bmp'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageAspectPad.applyBytes(
+          pngBytes,
+          outputFormat: 'jpg',
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('XOR Cipher', () {
+    test('encodes and decodes XOR text in hex and Base64', () {
+      expect(encodeXorText('hello', 'key'), '030015070a');
+      expect(encodeXorText('hello', 'key', format: 'base64'), 'AwAVBwo=');
+      expect(decodeXorText('030015070a', 'key'), 'hello');
+      expect(decodeXorText('AwAVBwo=', 'key', format: 'base64'), 'hello');
+      const text = 'Dexor offline tools 🚀';
+      final hex = encodeXorText(text, 's3cr3t');
+      expect(decodeXorText(hex, 's3cr3t'), text);
+      final b64 = encodeXorText(text, 's3cr3t', format: 'base64');
+      expect(decodeXorText(b64, 's3cr3t', format: 'base64'), text);
+      expect(encodeXorText('', 'key'), '');
+      expect(decodeXorText('', 'key'), '');
+      expect(decodeXorText('03 00 15 07 0a', 'key'), 'hello');
+    });
+
+    test('validates XOR cipher input', () {
+      expect(() => encodeXorText('a', ''), throwsArgumentError);
+      expect(() => decodeXorText('00', ''), throwsArgumentError);
+      expect(
+        () => encodeXorText('a', 'k', format: 'binary'),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeXorText('00', 'k', format: 'binary'),
+        throwsArgumentError,
+      );
+      expect(() => decodeXorText('123', 'k'), throwsFormatException);
+      expect(() => decodeXorText('zz', 'k'), throwsFormatException);
+      expect(
+        () => decodeXorText('!!!', 'k', format: 'base64'),
+        throwsFormatException,
+      );
+      expect(() => decodeXorText('ff', 'k'), throwsFormatException);
     });
   });
 }

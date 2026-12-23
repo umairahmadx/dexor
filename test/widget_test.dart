@@ -323,6 +323,11 @@ import 'package:dexor/features/text_data/character_frequency/character_frequency
 import 'package:dexor/features/image/image_spotlight_blur/image_spotlight_blur_screen.dart';
 import 'package:dexor/features/audio/wav_crossfader/wav_crossfader_screen.dart';
 import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
+import 'package:dexor/features/developer_tools/makefile_generator/makefile_generator_screen.dart';
+import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visualizer_screen.dart';
+import 'package:dexor/features/image/image_aspect_pad/image_aspect_pad_screen.dart';
+import 'package:dexor/features/audio/wav_pitch_shifter/wav_pitch_shifter_screen.dart';
+import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4161,6 +4166,72 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Converted timecode'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Makefile, whitespace visualizer, aspect pad, WAV pitch shifter, and XOR cipher screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: MakefileScreen()));
+      expect(find.text('Makefile Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Install command'), findsOneWidget);
+      expect(find.text('Build command'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Makefile'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Makefile'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WhitespaceVisualizerScreen()),
+      );
+      expect(find.text('Whitespace Visualizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Show spaces'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Visualized text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Visualized text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageAspectPadScreen()));
+      expect(find.text('Image Aspect Pad'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Aspect ratio'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Aspect Pad'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Aspect Pad'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavPitchShifterScreen()));
+      expect(find.text('WAV Pitch Shifter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Pitch shift:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shift Pitch'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shift Pitch'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: XorCipherScreen()));
+      expect(find.text('XOR Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Key'), findsOneWidget);
+      expect(find.text('Conversion mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('XOR result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('XOR result'), findsOneWidget);
     },
   );
 

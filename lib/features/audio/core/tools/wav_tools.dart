@@ -4462,3 +4462,151 @@ Uint8List crossfadeWavs(
   );
   return _buildWav(mixed, output);
 }
+
+/// Shifts WAV pitch by [semitones] while preserving the original duration.
+Uint8List shiftWavPitch(Uint8List bytes, {double semitones = 0}) {
+  if (!semitones.isFinite || semitones < -24 || semitones > 24) {
+    throw ArgumentError('Pitch shift must be between -24 and 24 semitones.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Pitch shifting supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (semitones.abs() < 1e-9) {
+    return Uint8List.fromList(bytes);
+  }
+  final ratio = math.pow(2, semitones / 12).toDouble();
+  final frameCount = parsed.frameCount;
+  final channels = parsed.channels;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final source = List.generate(channels, (channel) {
+    final samples = List<double>.filled(frameCount, 0);
+    for (var frame = 0; frame < frameCount; frame++) {
+      samples[frame] = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        frame * parsed.blockAlign + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+    }
+    return samples;
+  });
+  final stretchedLength = math.max(1, (frameCount * ratio).round());
+  var grainSize = math.max(64, (parsed.sampleRate * 0.03).round()).toInt();
+  if (grainSize.isOdd) grainSize++;
+  final hop = grainSize ~/ 2;
+  final analysisHop = hop / ratio;
+  final stretched = List.generate(
+    channels,
+    (_) => List<double>.filled(stretchedLength, 0),
+  );
+  final windowSum = List<double>.filled(stretchedLength, 0);
+  final window = List<double>.generate(
+    grainSize,
+    (index) => 0.5 * (1 - math.cos(2 * math.pi * index / (grainSize - 1))),
+  );
+  final grainCount = (stretchedLength / hop).ceil() + 1;
+  var previousSourceStart = 0;
+  for (var grain = 0; grain < grainCount; grain++) {
+    final outStart = grain * hop;
+    if (outStart >= stretchedLength) break;
+    final desiredStart = (grain * analysisHop).round();
+    if (desiredStart >= frameCount) break;
+    var srcStart = desiredStart;
+    if (grain > 0) {
+      final searchRadius = math
+          .min(hop ~/ 2, (analysisHop / 2).round())
+          .clamp(4, hop)
+          .toInt();
+      final continuationStart = previousSourceStart + hop;
+      if (continuationStart + hop <= frameCount) {
+        final minCandidate = math.max(0, desiredStart - searchRadius);
+        final maxCandidate = math.min(
+          frameCount - hop,
+          desiredStart + searchRadius,
+        );
+        var bestScore = double.infinity;
+        for (
+          var candidate = minCandidate;
+          candidate <= maxCandidate;
+          candidate++
+        ) {
+          var score = 0.0;
+          for (var j = 0; j < hop; j++) {
+            for (var channel = 0; channel < channels; channel++) {
+              final difference =
+                  source[channel][continuationStart + j] -
+                  source[channel][candidate + j];
+              score += difference * difference;
+            }
+          }
+          if (score < bestScore) {
+            bestScore = score;
+            srcStart = candidate;
+          }
+        }
+      }
+    }
+    previousSourceStart = srcStart;
+    for (var i = 0; i < grainSize; i++) {
+      final outIndex = outStart + i;
+      if (outIndex >= stretchedLength) break;
+      final srcIndex = srcStart + i;
+      if (srcIndex >= frameCount) break;
+      final weight = window[i];
+      if (weight == 0) continue;
+      for (var channel = 0; channel < channels; channel++) {
+        stretched[channel][outIndex] += source[channel][srcIndex] * weight;
+      }
+      windowSum[outIndex] += weight;
+    }
+  }
+  for (var channel = 0; channel < channels; channel++) {
+    final buffer = stretched[channel];
+    for (var index = 0; index < stretchedLength; index++) {
+      final weight = windowSum[index];
+      if (weight > 1e-6) buffer[index] /= weight;
+    }
+  }
+  final output = Uint8List(parsed.dataBytes.length);
+  final outputView = ByteData.sublistView(output);
+  final step = frameCount <= 1 ? 0.0 : stretchedLength / frameCount;
+  for (var frame = 0; frame < frameCount; frame++) {
+    final position = frame * step;
+    final index = position.floor().clamp(0, stretchedLength - 1).toInt();
+    final nextIndex = index + 1 < stretchedLength ? index + 1 : index;
+    final fraction = position - index;
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < channels; channel++) {
+      final buffer = stretched[channel];
+      final sample =
+          buffer[index] + (buffer[nextIndex] - buffer[index]) * fraction;
+      _writeNormalizedSample(
+        output,
+        outputView,
+        frameOffset + channel * bytesPerSample,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample,
+      );
+    }
+  }
+  final shifted = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(shifted, output);
+}

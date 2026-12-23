@@ -297,6 +297,11 @@ import 'package:dexor/features/text_data/character_frequency/character_frequency
 import 'package:dexor/features/image/image_spotlight_blur/image_spotlight_blur_screen.dart';
 import 'package:dexor/features/audio/wav_crossfader/wav_crossfader_screen.dart';
 import 'package:dexor/features/datetime/timecode/timecode_screen.dart';
+import 'package:dexor/features/developer_tools/makefile_generator/makefile_generator_screen.dart';
+import 'package:dexor/features/text_data/whitespace_visualizer/whitespace_visualizer_screen.dart';
+import 'package:dexor/features/image/image_aspect_pad/image_aspect_pad_screen.dart';
+import 'package:dexor/features/audio/wav_pitch_shifter/wav_pitch_shifter_screen.dart';
+import 'package:dexor/features/encoding_tools/xor_cipher/xor_cipher_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3013,6 +3018,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TimecodeScreen(),
+      );
+    }
+
+    if (name == '/developer/makefile') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MakefileScreen(),
+      );
+    }
+
+    if (name == '/text/whitespace') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WhitespaceVisualizerScreen(),
+      );
+    }
+
+    if (name == '/image/aspect-pad') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageAspectPadScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-pitch-shift') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavPitchShifterScreen(),
+      );
+    }
+
+    if (name == '/encode/xor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const XorCipherScreen(),
       );
     }
 
