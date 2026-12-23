@@ -342,6 +342,11 @@ import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.
 import 'package:dexor/features/image/image_kaleidoscope/image_kaleidoscope_screen.dart';
 import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
 import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
+import 'package:dexor/features/encoding_tools/bifid/bifid_screen.dart';
+import 'package:dexor/features/image/image_fisheye/image_fisheye_screen.dart';
+import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
+import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
+import 'package:dexor/features/audio/wav_de_esser/wav_de_esser_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3373,6 +3378,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const BaudotScreen(),
+      );
+    }
+
+    if (name == '/encoding/bifid') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BifidScreen(),
+      );
+    }
+
+    if (name == '/image/fisheye') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageFisheyeScreen(),
+      );
+    }
+
+    if (name == '/text/leet-speak') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LeetSpeakScreen(),
+      );
+    }
+
+    if (name == '/developer/package-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PackageJsonGeneratorScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-deesser') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavDeEsserScreen(),
       );
     }
 

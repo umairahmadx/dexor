@@ -310,6 +310,10 @@ import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.
 import 'package:dexor/features/image/core/tools/image_kaleidoscope.dart';
 import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
 import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
+import 'package:dexor/features/encoding_tools/bifid/bifid_screen.dart';
+import 'package:dexor/features/image/core/tools/image_fisheye.dart';
+import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
+import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31816,6 +31820,339 @@ nested.value = raw key
       expect(
         () => decodeBaudotText(List.filled(500001, '1').join()),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Bifid Cipher', () {
+    test('encrypts and decrypts with period and keyword', () {
+      expect(encodeBifidText('HELLO'), 'FNNVD');
+      expect(decodeBifidText('FNNVD'), 'HELLO');
+      expect(encodeBifidText('HELLO WORLD'), 'FNNVD XSBRD');
+      expect(decodeBifidText('FNNVD XSBRD'), 'HELLO WORLD');
+      expect(encodeBifidText('hello'), 'fnnvd');
+      expect(decodeBifidText('fnnvd'), 'hello');
+      final ciphered = encodeBifidText(
+        'ATTACK AT DAWN!',
+        keyword: 'CIPHER',
+        period: 4,
+      );
+      expect(ciphered, isNot(encodeBifidText('ATTACK AT DAWN!', period: 4)));
+      expect(
+        decodeBifidText(ciphered, keyword: 'CIPHER', period: 4),
+        'ATTACK AT DAWN!',
+      );
+      expect(encodeBifidText(''), '');
+    });
+
+    test('validates keyword, period, and input length', () {
+      expect(
+        () => encodeBifidText('HELLO', keyword: 'BAD1'),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeBifidText('HELLO', keyword: 'BAD!'),
+        throwsFormatException,
+      );
+      expect(() => encodeBifidText('HELLO', period: 0), throwsArgumentError);
+      expect(() => encodeBifidText('HELLO', period: 101), throwsArgumentError);
+      expect(
+        () => encodeBifidText(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeBifidText(List.filled(100001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Fisheye', () {
+    img.Image gradient() {
+      final image = img.Image(width: 9, height: 9, numChannels: 4);
+      for (var y = 0; y < 9; y++) {
+        for (var x = 0; x < 9; x++) {
+          image.setPixelRgba(x, y, x * 25, y * 25, (x + y) * 10, 255);
+        }
+      }
+      return image;
+    }
+
+    test('applies fisheye and barrel distortion around center', () {
+      final source = gradient();
+      final fisheye = ImageFisheye.apply(source, strength: 0.5);
+      expect(fisheye.width, 9);
+      expect(fisheye.height, 9);
+      expect(fisheye.getPixel(4, 4).r.toInt(), 100);
+      expect(fisheye.getPixel(8, 4).r.toInt(), 175);
+      expect(fisheye.getPixel(0, 4).r.toInt(), 25);
+      final barrel = ImageFisheye.apply(
+        source,
+        mode: ImageFisheyeMode.barrel,
+        strength: 0.5,
+      );
+      expect(barrel.getPixel(8, 4).r.toInt(), 200);
+      expect(barrel.getPixel(4, 4).r.toInt(), 100);
+      final alphaImage = img.Image(width: 3, height: 3, numChannels: 4);
+      alphaImage.setPixelRgba(1, 1, 10, 20, 30, 123);
+      expect(
+        ImageFisheye.apply(alphaImage, strength: 0.5).getPixel(1, 1).a.toInt(),
+        123,
+      );
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageFisheye.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        strength: 0.4,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 9);
+      expect(decoded.height, 9);
+      final jpg = ImageFisheye.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        mode: ImageFisheyeMode.barrel,
+        strength: 0.3,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 9);
+      expect(
+        () => ImageFisheye.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageFisheye.apply(gradient(), strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageFisheye.apply(gradient(), strength: 0.95),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageFisheye.validate(
+          strength: 0.5,
+          outputFormat: 'gif',
+          jpegQuality: 92,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageFisheye.validate(
+          strength: 0.5,
+          outputFormat: 'png',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Leet Speak Translator', () {
+    test('encodes levels and decodes common symbols', () {
+      expect(
+        encodeLeetSpeak('leet speak', level: LeetSpeakLevel.light),
+        'l337 5p34k',
+      );
+      expect(encodeLeetSpeak('hello'), 'h3110');
+      expect(
+        encodeLeetSpeak('Hello World', level: LeetSpeakLevel.heavy),
+        'H3110 W0r1d',
+      );
+      expect(encodeLeetSpeak('cats', level: LeetSpeakLevel.extreme), '(@7\$');
+      expect(decodeLeetSpeak('H3110 W0rld'), 'Hello World');
+      expect(decodeLeetSpeak('5p34k'), 'speak');
+      expect(decodeLeetSpeak('1337'), 'leet');
+      expect(decodeLeetSpeak(encodeLeetSpeak('Dexor tools')), 'Dexor tools');
+      expect(encodeLeetSpeak(''), '');
+      expect(decodeLeetSpeak(''), '');
+    });
+
+    test('validates input length', () {
+      final long = List.filled(200001, 'a').join();
+      expect(() => encodeLeetSpeak(long), throwsArgumentError);
+      expect(() => decodeLeetSpeak(long), throwsArgumentError);
+    });
+  });
+
+  group('package.json Generator', () {
+    test('builds valid pretty JSON with optional fields', () {
+      final output = buildPackageJson(const PackageJsonOptions());
+      expect(output, endsWith('\n'));
+      expect(output, contains('\n  "name": "my-package"'));
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      expect(decoded['name'], 'my-package');
+      expect(decoded['version'], '1.0.0');
+      expect(decoded['main'], 'index.js');
+      expect(decoded['type'], 'commonjs');
+      expect(decoded['license'], 'MIT');
+      expect(decoded['author'], 'Your Name');
+      expect(decoded['keywords'], ['utility', 'offline']);
+      expect(decoded['scripts'], {'build': 'tsc', 'start': 'node index.js'});
+
+      final minimal = buildPackageJson(
+        const PackageJsonOptions(
+          name: '@scope/tool',
+          version: '2.3.4-beta.1',
+          description: '',
+          entryPoint: 'dist/main.js',
+          moduleType: 'module',
+          license: '',
+          author: '',
+          keywords: ' , ',
+          scripts: '',
+          dependencies: 'left-pad=^1.3.0\n@scope/pkg=2.0.0',
+        ),
+      );
+      final minimalMap = jsonDecode(minimal) as Map<String, dynamic>;
+      expect(minimalMap['name'], '@scope/tool');
+      expect(minimalMap['type'], 'module');
+      expect(minimalMap['dependencies'], {
+        'left-pad': '^1.3.0',
+        '@scope/pkg': '2.0.0',
+      });
+      expect(minimalMap.containsKey('description'), isFalse);
+      expect(minimalMap.containsKey('license'), isFalse);
+      expect(minimalMap.containsKey('author'), isFalse);
+      expect(minimalMap.containsKey('keywords'), isFalse);
+      expect(minimalMap.containsKey('scripts'), isFalse);
+    });
+
+    test('validates metadata, scripts, and dependencies', () {
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(name: 'Bad Name')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(name: '')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(
+          PackageJsonOptions(name: List.filled(215, 'a').join()),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(version: '1.0')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(entryPoint: '')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(moduleType: 'esm')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(const PackageJsonOptions(scripts: 'build')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(
+          const PackageJsonOptions(scripts: 'build=tsc\nbuild=rollup'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            buildPackageJson(const PackageJsonOptions(scripts: 'bad name=tsc')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(
+          const PackageJsonOptions(dependencies: 'left-pad'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildPackageJson(
+          const PackageJsonOptions(dependencies: 'a=1.0.0\na=2.0.0'),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('WAV De-esser', () {
+    double rmsOf16(Uint8List wav, int startFrame) {
+      final info = inspectWav(wav);
+      final view = ByteData.sublistView(wav);
+      var sum = 0.0;
+      var count = 0;
+      for (var frame = startFrame; frame < info.frameCount; frame++) {
+        final value = view.getInt16(44 + frame * 2, Endian.little) / 32768.0;
+        sum += value * value;
+        count++;
+      }
+      return math.sqrt(sum / count);
+    }
+
+    test('reduces high-frequency sibilance while preserving low tones', () {
+      final high = generateToneWav(
+        frequency: 8000,
+        durationSeconds: 0.5,
+        sampleRate: 32000,
+        amplitude: 0.5,
+      );
+      final low = generateToneWav(
+        frequency: 440,
+        durationSeconds: 0.5,
+        sampleRate: 32000,
+        amplitude: 0.5,
+      );
+      final highOriginal = rmsOf16(high, 100);
+      final lowOriginal = rmsOf16(low, 100);
+      final highOutput = applyWavDeEsser(high);
+      final lowOutput = applyWavDeEsser(low);
+      final highInfo = inspectWav(highOutput);
+      expect(highInfo.frameCount, 16000);
+      expect(highInfo.sampleRate, 32000);
+      expect(highInfo.channels, 1);
+      expect(rmsOf16(highOutput, 100), lessThan(highOriginal * 0.55));
+      expect(rmsOf16(lowOutput, 100), closeTo(lowOriginal, 0.002));
+
+      final stereo = generateToneWav(
+        frequency: 8000,
+        durationSeconds: 0.2,
+        sampleRate: 32000,
+        channels: 2,
+        amplitude: 0.5,
+      );
+      final stereoOutput = applyWavDeEsser(stereo, ratio: 3, releaseMs: 40);
+      expect(inspectWav(stereoOutput).channels, 2);
+      expect(
+        inspectWav(stereoOutput).frameCount,
+        inspectWav(stereo).frameCount,
+      );
+    });
+
+    test('validates parameters and WAV input', () {
+      final tone = generateToneWav(
+        frequency: 8000,
+        durationSeconds: 0.1,
+        sampleRate: 32000,
+      );
+      expect(() => applyWavDeEsser(tone, thresholdDb: 1), throwsArgumentError);
+      expect(
+        () => applyWavDeEsser(tone, thresholdDb: -81),
+        throwsArgumentError,
+      );
+      expect(() => applyWavDeEsser(tone, ratio: 0.5), throwsArgumentError);
+      expect(() => applyWavDeEsser(tone, ratio: 21), throwsArgumentError);
+      expect(() => applyWavDeEsser(tone, frequencyHz: 0), throwsArgumentError);
+      expect(
+        () => applyWavDeEsser(tone, frequencyHz: 16000),
+        throwsArgumentError,
+      );
+      expect(() => applyWavDeEsser(tone, attackMs: 0.05), throwsArgumentError);
+      expect(() => applyWavDeEsser(tone, attackMs: 51), throwsArgumentError);
+      expect(() => applyWavDeEsser(tone, releaseMs: 0.5), throwsArgumentError);
+      expect(() => applyWavDeEsser(tone, releaseMs: 1001), throwsArgumentError);
+      expect(
+        () => applyWavDeEsser(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
       );
     });
   });

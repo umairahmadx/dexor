@@ -5519,3 +5519,104 @@ Uint8List removeWavClicks(Uint8List bytes, {double threshold = 0.25}) {
   );
   return _buildWav(result, output);
 }
+
+/// Reduces sibilant high-frequency energy with a split-band envelope follower.
+/// Samples above [thresholdDb] in the high band trigger broadband attenuation
+/// governed by [ratio], [attackMs], and [releaseMs].
+Uint8List applyWavDeEsser(
+  Uint8List bytes, {
+  double thresholdDb = -24,
+  double ratio = 4,
+  double frequencyHz = 6000,
+  double attackMs = 1,
+  double releaseMs = 60,
+}) {
+  if (!thresholdDb.isFinite || thresholdDb < -80 || thresholdDb > 0) {
+    throw ArgumentError('Threshold must be between -80 and 0 dB.');
+  }
+  if (!ratio.isFinite || ratio < 1 || ratio > 20) {
+    throw ArgumentError('Ratio must be between 1 and 20.');
+  }
+  if (!frequencyHz.isFinite || frequencyHz <= 0) {
+    throw ArgumentError('Detection frequency must be greater than 0 Hz.');
+  }
+  if (!attackMs.isFinite || attackMs < 0.1 || attackMs > 50) {
+    throw ArgumentError('Attack must be between 0.1 and 50 ms.');
+  }
+  if (!releaseMs.isFinite || releaseMs < 1 || releaseMs > 1000) {
+    throw ArgumentError('Release must be between 1 and 1000 ms.');
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'De-essing supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  if (frequencyHz >= parsed.sampleRate / 2) {
+    throw ArgumentError(
+      'Detection frequency must be below half the sample rate.',
+    );
+  }
+  final sampleRate = parsed.sampleRate;
+  final dt = 1 / sampleRate;
+  final rc = 1 / (2 * math.pi * frequencyHz);
+  final lpAlpha = dt / (rc + dt);
+  final attackCoef = math.exp(-1 / (sampleRate * attackMs / 1000));
+  final releaseCoef = math.exp(-1 / (sampleRate * releaseMs / 1000));
+  final slope = 1 - 1 / ratio;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final inputView = ByteData.sublistView(parsed.dataBytes);
+  final output = Uint8List(parsed.dataBytes.length);
+  final outputView = ByteData.sublistView(output);
+  final lowPassState = List<double>.filled(parsed.channels, 0);
+  final envelope = List<double>.filled(parsed.channels, 0);
+  for (var frame = 0; frame < parsed.frameCount; frame++) {
+    final frameOffset = frame * parsed.blockAlign;
+    for (var channel = 0; channel < parsed.channels; channel++) {
+      final offset = frameOffset + channel * bytesPerSample;
+      final sample = _readNormalizedSample(
+        parsed.dataBytes,
+        inputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+      );
+      final low =
+          lowPassState[channel] + lpAlpha * (sample - lowPassState[channel]);
+      lowPassState[channel] = low;
+      final high = (sample - low).abs();
+      final current = envelope[channel];
+      final coefficient = high > current ? attackCoef : releaseCoef;
+      final updated = coefficient * current + (1 - coefficient) * high;
+      envelope[channel] = updated;
+      final envelopeDb = 20 * math.log(updated + 1e-12) / math.ln10;
+      var gain = 1.0;
+      if (envelopeDb > thresholdDb) {
+        final reductionDb = math.min(24.0, (envelopeDb - thresholdDb) * slope);
+        gain = math.pow(10, -reductionDb / 20).toDouble();
+      }
+      _writeNormalizedSample(
+        output,
+        outputView,
+        offset,
+        parsed.audioFormat,
+        parsed.bitsPerSample,
+        sample * gain,
+      );
+    }
+  }
+  final result = _ParsedWav(
+    audioFormat: parsed.audioFormat,
+    channels: parsed.channels,
+    sampleRate: parsed.sampleRate,
+    bitsPerSample: parsed.bitsPerSample,
+    blockAlign: parsed.blockAlign,
+    byteRate: parsed.byteRate,
+    fmtPayload: parsed.fmtPayload,
+    dataBytes: output,
+  );
+  return _buildWav(result, output);
+}

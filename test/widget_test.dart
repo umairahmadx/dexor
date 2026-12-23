@@ -368,6 +368,11 @@ import 'package:dexor/features/text_data/duplicate_words/duplicate_words_screen.
 import 'package:dexor/features/image/image_kaleidoscope/image_kaleidoscope_screen.dart';
 import 'package:dexor/features/converters/words_to_number/words_to_number_screen.dart';
 import 'package:dexor/features/encoding_tools/baudot/baudot_screen.dart';
+import 'package:dexor/features/encoding_tools/bifid/bifid_screen.dart';
+import 'package:dexor/features/image/image_fisheye/image_fisheye_screen.dart';
+import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
+import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
+import 'package:dexor/features/audio/wav_de_esser/wav_de_esser_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4822,6 +4827,74 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Baudot binary'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BifidScreen()));
+      expect(find.text('Bifid Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Encode'), findsOneWidget);
+      expect(find.text('Decode'), findsOneWidget);
+      expect(find.text('Keyword (optional)'), findsOneWidget);
+      expect(find.text('Period'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bifid output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Bifid output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageFisheyeScreen()));
+      expect(find.text('Image Fisheye'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Strength: 0.50'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Fisheye'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Fisheye'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: LeetSpeakScreen()));
+      expect(find.text('Leet Speak Translator'), findsAtLeastNWidgets(1));
+      expect(find.text('Encode'), findsOneWidget);
+      expect(find.text('Decode'), findsOneWidget);
+      expect(find.text('Intensity'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Leet output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Leet output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: PackageJsonGeneratorScreen()),
+      );
+      expect(find.text('package.json Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Package name'), findsOneWidget);
+      expect(find.text('Version'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('package.json'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('package.json'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavDeEsserScreen()));
+      expect(find.text('WAV De-esser'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.textContaining('Threshold:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply De-esser'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply De-esser'), findsOneWidget);
     },
   );
 
