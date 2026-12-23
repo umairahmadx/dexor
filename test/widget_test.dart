@@ -413,6 +413,11 @@ import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
 import 'package:dexor/features/converters/decibel/decibel_screen.dart';
 import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
 import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
+import 'package:dexor/features/encoding_tools/hamming/hamming_screen.dart';
+import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
+import 'package:dexor/features/datetime/maya/maya_screen.dart';
+import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
+import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5451,6 +5456,83 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Merged subtitles'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: HammingCodecScreen()));
+      expect(find.text('Hamming Codec'), findsAtLeastNWidgets(1));
+      expect(find.text('Data bits'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hamming codeword'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hamming codeword'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DataEntropyAnalyzerScreen()),
+      );
+      expect(find.text('Data Entropy Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Chunk size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Entropy analysis'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Entropy analysis'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Chunk analysis'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Chunk analysis'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MayaCalendarScreen()));
+      expect(find.text('Maya Calendar Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Maya date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Maya date'), findsOneWidget);
+      expect(find.text('13.0.0.0.0'), findsOneWidget);
+      expect(find.text('Tzolkin: 4 Ajaw'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: TireSizeCalculatorScreen()),
+      );
+      expect(find.text('Tire Size Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Original tire size'), findsOneWidget);
+      expect(find.text('Alternative tire size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tire dimensions'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Tire dimensions'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Size comparison'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Size comparison'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextBannerScreen()));
+      expect(find.text('Text Banner Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Banner text'), findsOneWidget);
+      expect(find.text('Scale'), findsOneWidget);
+      expect(find.text('Fill character'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Text banner'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Text banner'), findsOneWidget);
     },
   );
 

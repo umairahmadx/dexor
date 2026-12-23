@@ -387,6 +387,11 @@ import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
 import 'package:dexor/features/converters/decibel/decibel_screen.dart';
 import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
 import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
+import 'package:dexor/features/encoding_tools/hamming/hamming_screen.dart';
+import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
+import 'package:dexor/features/datetime/maya/maya_screen.dart';
+import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
+import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3733,6 +3738,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SubtitleMergerScreen(),
+      );
+    }
+
+    if (name == '/encoding/hamming') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HammingCodecScreen(),
+      );
+    }
+
+    if (name == '/security/data-entropy') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DataEntropyAnalyzerScreen(),
+      );
+    }
+
+    if (name == '/datetime/maya') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MayaCalendarScreen(),
+      );
+    }
+
+    if (name == '/converters/tire-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TireSizeCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/banner') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextBannerScreen(),
       );
     }
 

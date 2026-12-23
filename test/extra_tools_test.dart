@@ -40,6 +40,11 @@ import 'package:dexor/features/datetime/hijri/hijri_screen.dart';
 import 'package:dexor/features/converters/decibel/decibel_screen.dart';
 import 'package:dexor/features/developer_tools/mac_address/mac_address_screen.dart';
 import 'package:dexor/features/text_data/subtitle_merger/subtitle_merger_screen.dart';
+import 'package:dexor/features/encoding_tools/hamming/hamming_screen.dart';
+import 'package:dexor/features/security/data_entropy/data_entropy_screen.dart';
+import 'package:dexor/features/datetime/maya/maya_screen.dart';
+import 'package:dexor/features/converters/tire_size/tire_size_screen.dart';
+import 'package:dexor/features/text_data/text_banner/text_banner_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -35331,6 +35336,448 @@ CMD ["true"]
       );
       expect(
         () => mergeSubtitles(List.filled(1000001, 'a').join(), ''),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Hamming Codec', () {
+    test('encodes 4-bit groups into Hamming(7,4) codewords', () {
+      expect(encodeHamming74('0000'), '0000000');
+      expect(encodeHamming74('1011'), '0110011');
+      expect(encodeHamming74('1111'), '1111111');
+      expect(encodeHamming74('10111010'), '01100111011010');
+      expect(encodeHamming74(''), '');
+      expect(encodeHamming74('1011 1010'), '01100111011010');
+    });
+
+    test('decodes clean codewords and data bits', () {
+      final clean = decodeHamming74('0110011');
+      expect(clean.dataBits, '1011');
+      expect(clean.correctedBits, '0110011');
+      expect(clean.errorsCorrected, 0);
+      expect(clean.errorPositions, isEmpty);
+      final empty = decodeHamming74('');
+      expect(empty.dataBits, '');
+      expect(empty.errorsCorrected, 0);
+    });
+
+    test('corrects every single-bit error position', () {
+      const codeword = '0110011';
+      for (var position = 1; position <= 7; position++) {
+        final bits = codeword.split('');
+        bits[position - 1] = bits[position - 1] == '0' ? '1' : '0';
+        final result = decodeHamming74(bits.join());
+        expect(result.dataBits, '1011', reason: 'position $position');
+        expect(result.errorsCorrected, 1);
+        expect(result.correctedBits, codeword);
+        expect(result.errorPositions, [position]);
+      }
+    });
+
+    test('corrects errors across multiple blocks', () {
+      const encoded = '01100111011010';
+      final bits = encoded.split('');
+      bits[0] = bits[0] == '0' ? '1' : '0';
+      bits[8] = bits[8] == '0' ? '1' : '0';
+      final result = decodeHamming74(bits.join());
+      expect(result.dataBits, '10111010');
+      expect(result.errorsCorrected, 2);
+      expect(result.errorPositions, [1, 9]);
+    });
+
+    test('rejects malformed bit strings and oversized input', () {
+      expect(() => encodeHamming74('101'), throwsFormatException);
+      expect(() => encodeHamming74('1020'), throwsFormatException);
+      expect(() => decodeHamming74('101010'), throwsFormatException);
+      expect(() => decodeHamming74('0112011'), throwsFormatException);
+      expect(
+        () => encodeHamming74(List.filled(1000001, '1').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeHamming74(List.filled(1000001, '0').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Data Entropy Analyzer', () {
+    test('computes entropy statistics for bytes and text', () {
+      final empty = analyzeBytesEntropy([]);
+      expect(empty.byteCount, 0);
+      expect(empty.uniqueBytes, 0);
+      expect(empty.entropy, 0);
+      expect(empty.classification, 'Empty');
+
+      final constant = analyzeBytesEntropy([0, 0, 0]);
+      expect(constant.uniqueBytes, 1);
+      expect(constant.entropy, 0);
+      expect(constant.classification, 'Constant');
+
+      final two = analyzeBytesEntropy([0, 1]);
+      expect(two.entropy, closeTo(1, 1e-9));
+      expect(two.normalizedEntropy, closeTo(0.125, 1e-9));
+      expect(two.classification, 'Very low');
+
+      final skewed = analyzeBytesEntropy([0, 0, 255]);
+      expect(skewed.uniqueBytes, 2);
+      expect(skewed.entropy, closeTo(0.918295834, 1e-6));
+      expect(skewed.classification, 'Very low');
+
+      final uniform = analyzeBytesEntropy(
+        List<int>.generate(256, (index) => index),
+      );
+      expect(uniform.entropy, closeTo(8, 1e-9));
+      expect(uniform.normalizedEntropy, closeTo(1, 1e-9));
+      expect(uniform.classification, 'Very high (near random)');
+
+      final text = analyzeTextEntropy('AAAA');
+      expect(text.byteCount, 4);
+      expect(text.uniqueBytes, 1);
+      expect(text.classification, 'Constant');
+      final alternating = analyzeTextEntropy('ABAB');
+      expect(alternating.entropy, closeTo(1, 1e-9));
+    });
+
+    test('classifies entropy thresholds', () {
+      expect(classifyEntropy(0, 0), 'Empty');
+      expect(classifyEntropy(0, 1), 'Constant');
+      expect(classifyEntropy(1.5, 4), 'Very low');
+      expect(classifyEntropy(3.0, 10), 'Low');
+      expect(classifyEntropy(5.0, 20), 'Medium');
+      expect(classifyEntropy(7.0, 50), 'High');
+      expect(classifyEntropy(7.8, 100), 'Very high (near random)');
+    });
+
+    test('computes per-chunk entropy with trailing partial chunk', () {
+      final chunks = analyzeEntropyChunks([
+        0,
+        0,
+        0,
+        0,
+        0,
+        255,
+        1,
+        2,
+      ], chunkSize: 3);
+      expect(chunks.length, 3);
+      expect(chunks[0].length, 3);
+      expect(chunks[0].startByte, 0);
+      expect(chunks[0].entropy, 0);
+      expect(chunks[0].classification, 'Constant');
+      expect(chunks[1].length, 3);
+      expect(chunks[1].startByte, 3);
+      expect(chunks[1].entropy, closeTo(0.918295834, 1e-6));
+      expect(chunks[1].classification, 'Very low');
+      expect(chunks[2].length, 2);
+      expect(chunks[2].startByte, 6);
+      expect(chunks[2].entropy, closeTo(1, 1e-9));
+      expect(analyzeEntropyChunks([], chunkSize: 4), isEmpty);
+    });
+
+    test('parses text, hex, and Base64 inputs', () {
+      expect(parseEntropyInput('Hello'), [72, 101, 108, 108, 111]);
+      expect(parseEntropyInput('48 65 6C 6C 6F', format: 'hex'), [
+        72,
+        101,
+        108,
+        108,
+        111,
+      ]);
+      expect(parseEntropyInput('0x48656c6c6f', format: 'hex'), [
+        72,
+        101,
+        108,
+        108,
+        111,
+      ]);
+      expect(parseEntropyInput('', format: 'hex'), isEmpty);
+      expect(parseEntropyInput('SGVsbG8=', format: 'base64'), [
+        72,
+        101,
+        108,
+        108,
+        111,
+      ]);
+      expect(parseEntropyInput('  SGVs bG8= ', format: 'base64'), [
+        72,
+        101,
+        108,
+        108,
+        111,
+      ]);
+      expect(parseEntropyInput('', format: 'base64'), isEmpty);
+    });
+
+    test('rejects invalid inputs, bytes, formats, and sizes', () {
+      expect(() => analyzeBytesEntropy([-1]), throwsArgumentError);
+      expect(() => analyzeBytesEntropy([256]), throwsArgumentError);
+      expect(
+        () => analyzeBytesEntropy(List.filled(2000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeEntropyChunks([1, 2], chunkSize: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeEntropyChunks([1, 2], chunkSize: 100001),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseEntropyInput('486', format: 'hex'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseEntropyInput('4G', format: 'hex'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseEntropyInput('!!!', format: 'base64'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseEntropyInput('abc', format: 'binary'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Maya Calendar Converter', () {
+    test('converts the 2012-12-21 Long Count date', () {
+      final maya = gregorianToMaya(DateTime.utc(2012, 12, 21));
+      expect(maya.longCount.formatted, '13.0.0.0.0');
+      expect(maya.longCount.totalDays, 1872000);
+      expect(maya.tzolkin, '4 Ajaw');
+      expect(maya.haab, "3 K'ank'in");
+      expect(
+        mayaToGregorian(parseLongCount('13.0.0.0.0')),
+        DateTime.utc(2012, 12, 21),
+      );
+    });
+
+    test('converts additional Gregorian dates and round-trips', () {
+      final y2k = gregorianToMaya(DateTime.utc(2000, 1, 1));
+      expect(y2k.longCount.formatted, '12.19.6.15.2');
+      expect(y2k.tzolkin, "11 Ik'");
+      expect(y2k.haab, "10 K'ank'in");
+      expect(
+        mayaToGregorian(parseLongCount('12.19.6.15.2')),
+        DateTime.utc(2000, 1, 1),
+      );
+
+      final recent = gregorianToMaya(DateTime.utc(2024, 1, 1));
+      expect(recent.longCount.formatted, '13.0.11.3.8');
+      expect(recent.tzolkin, '2 Lamat');
+      expect(recent.haab, "16 K'ank'in");
+
+      for (final date in [
+        DateTime.utc(1970, 1, 1),
+        DateTime.utc(2000, 1, 1),
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2025, 3, 1),
+        DateTime.utc(2012, 12, 21),
+      ]) {
+        final maya = gregorianToMaya(date);
+        expect(mayaToGregorian(maya.longCount), date);
+      }
+    });
+
+    test('computes epoch Tzolkin and Haab cycles', () {
+      final epoch = gregorianToMaya(DateTime.utc(2012, 12, 21));
+      expect(epoch.longCount.baktun, 13);
+      final fromDays = longCountFromDays(0);
+      expect(fromDays.formatted, '0.0.0.0.0');
+      final day1 = longCountFromDays(1);
+      expect(day1.formatted, '0.0.0.0.1');
+      expect(longCountFromDays(144000).formatted, '1.0.0.0.0');
+    });
+
+    test('parses and validates Long Count and Gregorian inputs', () {
+      final parsed = parseLongCount('013.00.00.00.00');
+      expect(parsed.formatted, '13.0.0.0.0');
+      expect(parseLongCount(' 13.0.0.0.0 ').totalDays, 1872000);
+      expect(parseMayaGregorianDate('2024-02-29'), DateTime.utc(2024, 2, 29));
+      expect(formatMayaGregorianDate(DateTime.utc(2024, 1, 5)), '2024-01-05');
+      for (final invalid in [
+        '',
+        '13.0.0.0',
+        '13.0.0.0.20',
+        '13.20.0.0.0',
+        '13.0.20.0.0',
+        '13.0.0.20.0',
+        '1000.0.0.0.0',
+        'a.b.c.d.e',
+        '-1.0.0.0.0',
+      ]) {
+        expect(
+          () => parseLongCount(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(() => parseMayaGregorianDate('2023-02-29'), throwsFormatException);
+      expect(() => parseMayaGregorianDate('2024/01/01'), throwsFormatException);
+    });
+
+    test('rejects out-of-range conversions and fields', () {
+      expect(() => longCountFromDays(-1), throwsArgumentError);
+      expect(() => longCountFromDays(10000001), throwsArgumentError);
+      expect(
+        () => mayaToGregorian(parseLongCount('1.0.0.0.0')),
+        throwsArgumentError,
+      );
+      expect(
+        () => daysFromLongCount(
+          const MayaLongCount(baktun: 1, katun: 20, tun: 0, uinal: 0, kin: 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => daysFromLongCount(
+          const MayaLongCount(baktun: 1, katun: 0, tun: 0, uinal: 0, kin: 20),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => daysFromLongCount(
+          const MayaLongCount(baktun: 1000, katun: 0, tun: 0, uinal: 0, kin: 0),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Tire Size Calculator', () {
+    test('parses tire codes and computes dimensions', () {
+      final tire = parseTireSize('205/55R16');
+      expect(tire.widthMm, 205);
+      expect(tire.aspectRatio, 55);
+      expect(tire.rimInches, 16);
+      expect(tire.label, '205/55R16');
+      expect(tire.sidewallHeightMm, closeTo(112.75, 1e-9));
+      expect(tire.overallDiameterMm, closeTo(631.9, 1e-9));
+      expect(tire.overallDiameterInches, closeTo(24.877, 1e-3));
+      expect(tire.circumferenceMm, closeTo(math.pi * 631.9, 1e-9));
+      expect(tire.revolutionsPerMile, closeTo(810.8, 0.3));
+      expect(tire.revolutionsPerKilometer, closeTo(503.8, 0.3));
+    });
+
+    test('accepts prefixes, load/speed suffixes, and whitespace', () {
+      for (final input in [
+        'P205/55R16 91V',
+        '205/55 R16',
+        '205/55ZR16 91W',
+        '  205/55r16  ',
+      ]) {
+        final tire = parseTireSize(input);
+        expect(tire.label, '205/55R16');
+        expect(tire.overallDiameterMm, closeTo(631.9, 1e-9));
+      }
+      expect(parseTireSize('LT265/70R17').label, '265/70R17');
+      expect(parseTireSize('225/45R17.5').label, '225/45R17.5');
+    });
+
+    test('compares tire sizes for diameter, speed, and fit', () {
+      final comparison = compareTireSizes('205/55R16', '225/45R17');
+      expect(comparison.original.label, '205/55R16');
+      expect(comparison.alternative.label, '225/45R17');
+      expect(comparison.diameterDifferenceMm, closeTo(2.4, 1e-9));
+      expect(comparison.diameterDifferencePercent, closeTo(0.38, 0.01));
+      expect(
+        comparison.circumferenceDifferenceMm,
+        closeTo(math.pi * 2.4, 1e-9),
+      );
+      expect(comparison.speedometerErrorPercent, closeTo(0.38, 0.01));
+      expect(comparison.revolutionDifferencePerMile, lessThan(0));
+      expect(comparison.isWithinRecommendedFit, isTrue);
+
+      final oversized = compareTireSizes('205/55R16', '235/75R15');
+      expect(oversized.diameterDifferenceMm, greaterThan(100));
+      expect(oversized.speedometerErrorPercent, greaterThan(15));
+      expect(oversized.isWithinRecommendedFit, isFalse);
+      expect(
+        compareTireSizes('205/55R16', '205/55R16').diameterDifferencePercent,
+        0,
+      );
+    });
+
+    test('rejects malformed and out-of-range tire codes', () {
+      for (final invalid in [
+        '',
+        '205/55',
+        '205/55R',
+        'R16',
+        'abc',
+        '50/55R16',
+        '401/55R16',
+        '205/150R16',
+        '205/55R7',
+        '205/55R31',
+      ]) {
+        expect(
+          () => parseTireSize(invalid),
+          throwsFormatException,
+          reason: invalid,
+        );
+      }
+      expect(
+        () => parseTireSize(List.filled(41, '2').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Banner Generator', () {
+    test('renders 5x7 glyphs and spacing between letters', () {
+      final banner = generateTextBanner('A');
+      final lines = banner.split('\n');
+      expect(lines.length, 7);
+      expect(lines[0], ' ###');
+      expect(lines[3], '#####');
+      final two = generateTextBanner('II').split('\n');
+      expect(two.length, 7);
+      expect(two[0], '##### #####');
+      expect(two[1], '  #     #');
+    });
+
+    test('scales output and applies custom characters', () {
+      final scaled = generateTextBanner('I', scale: 2).split('\n');
+      expect(scaled.length, 14);
+      expect(scaled[0], '##########');
+      expect(scaled[1], '##########');
+      expect(scaled[2], '    ##');
+      expect(scaled[3], '    ##');
+      final custom = generateTextBanner('A', fill: '*', background: '.');
+      final customLines = custom.split('\n');
+      expect(customLines.first, '.***.');
+      expect(customLines[3], '*****');
+      expect(custom.contains('#'), isFalse);
+    });
+
+    test(
+      'normalizes case, replaces unknown glyphs, and handles blank input',
+      () {
+        expect(generateTextBanner('dexor'), generateTextBanner('DEXOR'));
+        expect(generateTextBanner('@'), generateTextBanner('?'));
+        expect(generateTextBanner('A\nB'), generateTextBanner('A B'));
+        expect(generateTextBanner(''), '');
+        expect(generateTextBanner('   '), '');
+      },
+    );
+
+    test('rejects invalid scale, characters, and text length', () {
+      expect(() => generateTextBanner('A', scale: 0), throwsArgumentError);
+      expect(() => generateTextBanner('A', scale: 9), throwsArgumentError);
+      expect(() => generateTextBanner('A', fill: '##'), throwsArgumentError);
+      expect(() => generateTextBanner('A', fill: ''), throwsArgumentError);
+      expect(
+        () => generateTextBanner('A', background: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateTextBanner(List.filled(101, 'A').join()),
         throwsArgumentError,
       );
     });
