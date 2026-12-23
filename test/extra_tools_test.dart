@@ -60,6 +60,11 @@ import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dar
 import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
 import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
+import 'package:dexor/features/encoding_tools/utf16/utf16_screen.dart';
+import 'package:dexor/features/security/email_header/email_header_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_markdown/openapi_markdown_screen.dart';
+import 'package:dexor/features/text_data/markdown_latex/markdown_latex_screen.dart';
+import 'package:dexor/features/datetime/date_range_overlap/date_range_overlap_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -37456,6 +37461,657 @@ printf 'Hello %s\\n' "\$1"
       expect(
         () => buildPythonDataclasses(List.filled(500001, ' ').join()),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('UTF-16/UTF-32 converter', () {
+    test('encodes and decodes UTF-16 in both endian orders', () {
+      expect(encodeUtf16('A'), [0x41, 0x00]);
+      expect(encodeUtf16('A', bigEndian: true), [0x00, 0x41]);
+      expect(encodeUtf16('é'), [0xE9, 0x00]);
+      expect(encodeUtf16('😀'), [0x3D, 0xD8, 0x00, 0xDE]);
+      expect(encodeUtf16('😀', bigEndian: true), [0xD8, 0x3D, 0xDE, 0x00]);
+      expect(decodeUtf16([0x41, 0x00]), 'A');
+      expect(decodeUtf16([0x00, 0x41], bigEndian: true), 'A');
+      expect(decodeUtf16([0x3D, 0xD8, 0x00, 0xDE]), '😀');
+      expect(decodeUtf16([0xD8, 0x3D, 0xDE, 0x00], bigEndian: true), '😀');
+      for (final value in ['Hello world', 'café', '😀🚀', '']) {
+        expect(decodeUtf16(encodeUtf16(value)), value);
+        expect(
+          decodeUtf16(encodeUtf16(value, bigEndian: true), bigEndian: true),
+          value,
+        );
+      }
+    });
+
+    test('strips UTF-16 BOM and rejects malformed data', () {
+      expect(decodeUtf16([0xFF, 0xFE, 0x41, 0x00]), 'A');
+      expect(decodeUtf16([0xFE, 0xFF, 0x00, 0x41], bigEndian: true), 'A');
+      expect(() => decodeUtf16([0x41]), throwsA(isA<FormatException>()));
+      expect(() => decodeUtf16([0x3D, 0xD8]), throwsA(isA<FormatException>()));
+      expect(() => decodeUtf16([0x00, 0xDE]), throwsA(isA<FormatException>()));
+      expect(
+        () => decodeUtf16([0x3D, 0xD8, 0x41, 0x00]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => decodeUtf16([256, 0]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeUtf16(List.filled(200001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('encodes and decodes UTF-32 in both endian orders', () {
+      expect(encodeUtf32('A'), [0x41, 0x00, 0x00, 0x00]);
+      expect(encodeUtf32('A', bigEndian: true), [0x00, 0x00, 0x00, 0x41]);
+      expect(encodeUtf32('😀'), [0x00, 0xF6, 0x01, 0x00]);
+      expect(encodeUtf32('😀', bigEndian: true), [0x00, 0x01, 0xF6, 0x00]);
+      expect(decodeUtf32([0x41, 0x00, 0x00, 0x00]), 'A');
+      expect(decodeUtf32([0x00, 0x00, 0x00, 0x41], bigEndian: true), 'A');
+      expect(
+        decodeUtf32([0xFF, 0xFE, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00]),
+        'A',
+      );
+      expect(
+        decodeUtf32([
+          0x00,
+          0x00,
+          0xFE,
+          0xFF,
+          0x00,
+          0x00,
+          0x00,
+          0x41,
+        ], bigEndian: true),
+        'A',
+      );
+      for (final value in ['Hello world', 'café', '😀🚀', '']) {
+        expect(decodeUtf32(encodeUtf32(value)), value);
+        expect(
+          decodeUtf32(encodeUtf32(value, bigEndian: true), bigEndian: true),
+          value,
+        );
+      }
+    });
+
+    test('rejects invalid UTF-32 scalars and lengths', () {
+      expect(() => decodeUtf32([0x41, 0x00]), throwsA(isA<FormatException>()));
+      expect(
+        () => decodeUtf32([0x00, 0x00, 0x11, 0x00]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodeUtf32([0x00, 0xD8, 0x00, 0x00]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => decodeUtf32([256, 0, 0, 0]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeUtf32(List.filled(200001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('dispatches codecs and parses or formats hex bytes', () {
+      expect(encodeUtfCodec('A', encoding: 'UTF_16_LE'), [0x41, 0x00]);
+      expect(encodeUtfCodec('A', encoding: 'utf 16-be'), [0x00, 0x41]);
+      expect(encodeUtfCodec('A', encoding: 'utf32le'), [
+        0x41,
+        0x00,
+        0x00,
+        0x00,
+      ]);
+      expect(encodeUtfCodec('A', encoding: 'UTF-32-BE'), [
+        0x00,
+        0x00,
+        0x00,
+        0x41,
+      ]);
+      expect(decodeUtfCodec([0x41, 0x00], encoding: 'utf16le'), 'A');
+      expect(decodeUtfCodec([0, 0, 0, 0x41], encoding: 'utf32be'), 'A');
+      expect(
+        () => encodeUtfCodec('A', encoding: 'utf8'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => decodeUtfCodec(const [0], encoding: 'latin1'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(parseUtfHexBytes('48 00 65 00'), [0x48, 0x00, 0x65, 0x00]);
+      expect(parseUtfHexBytes('0x4865'), [0x48, 0x65]);
+      expect(parseUtfHexBytes('0X48\n65'), [0x48, 0x65]);
+      expect(parseUtfHexBytes('   '), isEmpty);
+      expect(() => parseUtfHexBytes('486'), throwsA(isA<FormatException>()));
+      expect(() => parseUtfHexBytes('zz'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseUtfHexBytes(List.filled(1000001, '0').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(formatUtfHexBytes([0x48, 0x00, 0x3D, 0xD8]), '48 00 3D D8');
+      expect(
+        decodeUtf16(
+          parseUtfHexBytes('48 00 65 00 6C 00 6C 00 6F 00 20 00 3D D8 00 DE'),
+        ),
+        'Hello 😀',
+      );
+    });
+  });
+
+  group('Date range overlap calculator', () {
+    test('computes overlap, containment, gaps, and adjacent ranges', () {
+      final overlap = compareDateRanges(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 31),
+        DateTime.utc(2024, 1, 20),
+        DateTime.utc(2024, 2, 10),
+      );
+      expect(overlap.firstDays, 31);
+      expect(overlap.secondDays, 22);
+      expect(overlap.overlaps, isTrue);
+      expect(formatDateRangeDate(overlap.overlapStart!), '2024-01-20');
+      expect(formatDateRangeDate(overlap.overlapEnd!), '2024-01-31');
+      expect(overlap.overlapDays, 12);
+      expect(overlap.gapDays, 0);
+      expect(formatDateRangeDate(overlap.unionStart), '2024-01-01');
+      expect(formatDateRangeDate(overlap.unionEnd), '2024-02-10');
+      expect(overlap.spanDays, 41);
+      expect(overlap.combinedDays, 41);
+    });
+
+    test('handles containment, disjoint ranges, adjacency, and leap years', () {
+      final contained = compareDateRanges(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 31),
+        DateTime.utc(2024, 1, 10),
+        DateTime.utc(2024, 1, 20),
+      );
+      expect(contained.overlapDays, 11);
+      expect(contained.spanDays, 31);
+      expect(contained.combinedDays, 31);
+      expect(formatDateRangeDate(contained.overlapStart!), '2024-01-10');
+      expect(formatDateRangeDate(contained.overlapEnd!), '2024-01-20');
+
+      final disjoint = compareDateRanges(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 5),
+        DateTime.utc(2024, 1, 10),
+        DateTime.utc(2024, 1, 12),
+      );
+      expect(disjoint.overlaps, isFalse);
+      expect(disjoint.overlapDays, 0);
+      expect(disjoint.overlapStart, isNull);
+      expect(disjoint.overlapEnd, isNull);
+      expect(disjoint.gapDays, 4);
+      expect(disjoint.spanDays, 12);
+      expect(disjoint.combinedDays, 8);
+
+      final adjacent = compareDateRanges(
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 1, 5),
+        DateTime.utc(2024, 1, 6),
+        DateTime.utc(2024, 1, 8),
+      );
+      expect(adjacent.overlaps, isFalse);
+      expect(adjacent.gapDays, 0);
+      expect(adjacent.spanDays, 8);
+      expect(adjacent.combinedDays, 8);
+
+      final leap = compareDateRanges(
+        DateTime.utc(2024, 2, 28),
+        DateTime.utc(2024, 3, 1),
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2024, 2, 29),
+      );
+      expect(leap.firstDays, 3);
+      expect(leap.secondDays, 1);
+      expect(leap.overlapDays, 1);
+    });
+
+    test('normalizes times, parses dates, and rejects invalid input', () {
+      final result = compareDateRanges(
+        DateTime(2024, 1, 1, 15, 30),
+        DateTime(2024, 1, 3, 8),
+        DateTime(2024, 1, 2),
+        DateTime(2024, 1, 4),
+      );
+      expect(result.firstDays, 3);
+      expect(result.overlapDays, 2);
+      expect(parseDateRangeDate(' 2024-02-29 '), DateTime.utc(2024, 2, 29));
+      expect(formatDateRangeDate(DateTime.utc(2024, 1, 5)), '2024-01-05');
+      expect(
+        () => parseDateRangeDate('01-02-2024'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseDateRangeDate('2023-02-29'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseDateRangeDate('2024-13-01'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => compareDateRanges(
+          DateTime.utc(2024, 1, 5),
+          DateTime.utc(2024, 1, 1),
+          DateTime.utc(2024, 1, 1),
+          DateTime.utc(2024, 1, 2),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => compareDateRanges(
+          DateTime.utc(2024, 1, 1),
+          DateTime.utc(2024, 1, 2),
+          DateTime.utc(2024, 1, 5),
+          DateTime.utc(2024, 1, 1),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Email header analyzer', () {
+    const sample =
+        'From: Alice <alice@example.com>\n'
+        'To: bob@example.org\n'
+        'Subject: Hello\n'
+        '  World\n'
+        'Date: Mon, 1 Jan 2024 10:00:00 +0000\n'
+        'Message-ID: <id@example.com>\n'
+        'Received: from mx1.mail.example (mx1.mail.example [203.0.113.5])\n'
+        '  by inbox.example.org with ESMTPS id abc123 for <bob@example.org>;\n'
+        '  Mon, 1 Jan 2024 10:00:01 +0000\n'
+        'Authentication-Results: mx.example.org; spf=pass '
+        'smtp.mailfrom=alice@example.com; dkim=fail header.d=example.com\n'
+        '\n'
+        'Body: ignored content\n';
+
+    test('unfolds headers, parses hops and auth results, ignores body', () {
+      final analysis = analyzeEmailHeaders(sample);
+      expect(analysis.headers.length, 7);
+      expect(analysis.from, 'Alice <alice@example.com>');
+      expect(analysis.to, 'bob@example.org');
+      expect(analysis.subject, 'Hello World');
+      expect(analysis.date, 'Mon, 1 Jan 2024 10:00:00 +0000');
+      expect(analysis.messageId, '<id@example.com>');
+      expect(analysis.firstValue('FROM'), 'Alice <alice@example.com>');
+      expect(analysis.values('from'), ['Alice <alice@example.com>']);
+      expect(analysis.firstValue('missing'), '');
+      expect(analysis.receivedHops.length, 1);
+      final hop = analysis.receivedHops.first;
+      expect(hop.from, 'mx1.mail.example');
+      expect(hop.by, 'inbox.example.org');
+      expect(hop.withProtocol, 'ESMTPS');
+      expect(hop.id, 'abc123');
+      expect(hop.forAddress, 'bob@example.org');
+      expect(hop.ip, '203.0.113.5');
+      expect(hop.date, 'Mon, 1 Jan 2024 10:00:01 +0000');
+      expect(analysis.authResults.length, 2);
+      expect(analysis.authResults[0].method, 'spf');
+      expect(analysis.authResults[0].result, 'pass');
+      expect(analysis.authResults[0].detail, 'smtp.mailfrom=alice@example.com');
+      expect(analysis.authResults[1].method, 'dkim');
+      expect(analysis.authResults[1].result, 'fail');
+      expect(
+        analysis.findings.any(
+          (finding) =>
+              finding.severity == 'error' &&
+              finding.message == 'DKIM authentication result: fail.',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'flags missing headers, duplicates, auth failures, and domain mismatches',
+      () {
+        final analysis = analyzeEmailHeaders(
+          'From: a@example.com\r\n'
+          'From: b@example.com\r\n'
+          'Reply-To: x@other.com\r\n'
+          'Return-Path: <bounce@another.com>\r\n'
+          'Authentication-Results: mx; SPF=fail; dmarc=SoftFail; dkim=temperror\r\n',
+        );
+        expect(analysis.values('from').length, 2);
+        expect(analysis.replyTo, 'x@other.com');
+        expect(analysis.returnPath, '<bounce@another.com>');
+        expect(analysis.authResults.length, 3);
+        expect(analysis.authResults[0].method, 'spf');
+        expect(analysis.authResults[0].result, 'fail');
+        final messages = analysis.findings
+            .map((finding) => finding.message)
+            .toList();
+        expect(messages, contains('Missing recommended header: date.'));
+        expect(messages, contains('Missing recommended header: subject.'));
+        expect(messages, contains('Missing recommended header: message-id.'));
+        expect(messages, contains('Multiple From headers found.'));
+        expect(messages, contains('SPF authentication result: fail.'));
+        expect(messages, contains('DMARC authentication result: softfail.'));
+        expect(messages, contains('DKIM authentication result: temperror.'));
+        expect(messages, contains('No Received headers found.'));
+        expect(
+          messages,
+          contains(
+            'Reply-To domain "other.com" differs from From domain "example.com".',
+          ),
+        );
+        expect(
+          messages,
+          contains(
+            'Return-Path domain "another.com" differs from From domain "example.com".',
+          ),
+        );
+        expect(
+          analysis.findings
+              .firstWhere((finding) => finding.message.startsWith('SPF'))
+              .severity,
+          'error',
+        );
+        expect(
+          analysis.findings
+              .firstWhere((finding) => finding.message.contains('Reply-To'))
+              .severity,
+          'warning',
+        );
+      },
+    );
+
+    test('handles BOM and rejects empty or malformed headers', () {
+      final clean = analyzeEmailHeaders(
+        '\uFEFFFrom: a@example.com\nTo: b@example.com\nReceived: from x by y; now',
+      );
+      expect(clean.from, 'a@example.com');
+      expect(clean.authResults, isEmpty);
+      expect(clean.receivedHops.single.from, 'x');
+
+      final onlySubject = analyzeEmailHeaders('Subject: hi\n\nBody: nope');
+      expect(onlySubject.headers.length, 1);
+      expect(onlySubject.subject, 'hi');
+
+      expect(() => analyzeEmailHeaders(''), throwsA(isA<FormatException>()));
+      expect(
+        () => analyzeEmailHeaders('   \n '),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => analyzeEmailHeaders('No colon here'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => analyzeEmailHeaders(' leading: value'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => analyzeEmailHeaders('Bad Name: value'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => analyzeEmailHeaders(': value'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => analyzeEmailHeaders(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('OpenAPI Markdown docs', () {
+    const openApi = '''
+{
+  "openapi": "3.0.0",
+  "info": {"title": "Pet API", "version": "1.0.0", "description": "Manage pets."},
+  "servers": [{"url": "https://api.example.com", "description": "Prod"}],
+  "paths": {
+    "/pets/{id}": {
+      "parameters": [{"\u0024ref": "#/components/parameters/IdParam"}],
+      "get": {
+        "summary": "Get pet",
+        "operationId": "getPet",
+        "tags": ["pets"],
+        "parameters": [{"name": "expand", "in": "query", "schema": {"type": "boolean"}, "description": "Expand | details"}],
+        "responses": {
+          "404": {"description": "Missing"},
+          "200": {"description": "OK", "content": {"application/json": {}}}
+        }
+      },
+      "delete": {"deprecated": true, "responses": {"204": {"description": "Deleted"}}}
+    },
+    "/pets": {
+      "post": {
+        "summary": "Create pet",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"name": {"type": "string"}}}}}},
+        "responses": {"201": {"description": "Created"}}
+      }
+    }
+  },
+  "components": {
+    "parameters": {"IdParam": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "description": "Pet id"}},
+    "schemas": {"Pet": {"description": "A pet", "type": "object", "required": ["name"], "properties": {"name": {"type": "string", "description": "Name"}, "owner": {"\u0024ref": "#/components/schemas/Owner"}}}}
+  }
+}
+''';
+
+    test(
+      'renders info, servers, sorted endpoints, params, bodies, and schemas',
+      () {
+        final markdown = generateOpenApiMarkdown(openApi);
+        expect(markdown, contains('# Pet API'));
+        expect(markdown, contains('**Version:** 1.0.0'));
+        expect(markdown, contains('Manage pets.'));
+        expect(markdown, contains('## Servers'));
+        expect(markdown, contains('- https://api.example.com — Prod'));
+        expect(markdown, contains('## Endpoints'));
+        expect(markdown, contains('### POST /pets'));
+        expect(markdown, contains('### DELETE /pets/{id}'));
+        expect(markdown, contains('### GET /pets/{id}'));
+        expect(
+          markdown.indexOf('### POST /pets'),
+          lessThan(markdown.indexOf('### DELETE /pets/{id}')),
+        );
+        expect(
+          markdown.indexOf('### DELETE /pets/{id}'),
+          lessThan(markdown.indexOf('### GET /pets/{id}')),
+        );
+        expect(markdown, contains('**Operation ID:** `getPet`'));
+        expect(markdown, contains('**Tags:** pets'));
+        expect(markdown, contains('**Deprecated:** Yes'));
+        expect(markdown, contains('#### Parameters'));
+        expect(markdown, contains('| id | path | Yes | string | Pet id |'));
+        expect(
+          markdown,
+          contains('| expand | query | No | boolean | Expand \\| details |'),
+        );
+        expect(markdown, contains('#### Request Body'));
+        expect(markdown, contains('Required: Yes'));
+        expect(markdown, contains('Content type: `application/json`'));
+        expect(markdown, contains('```json'));
+        expect(markdown, contains('"type": "object"'));
+        expect(markdown, contains('#### Responses'));
+        expect(markdown, contains('- **200** — OK (`application/json`)'));
+        expect(markdown, contains('- **404** — Missing'));
+        expect(markdown, contains('- **204** — Deleted'));
+        expect(markdown, contains('## Schemas'));
+        expect(markdown, contains('### Pet'));
+        expect(markdown, contains('A pet'));
+        expect(markdown, contains('Type: `object`'));
+        expect(markdown, contains('| name | string | Yes | Name |'));
+        expect(markdown, contains('| owner | Owner | No |  |'));
+      },
+    );
+
+    test('supports Swagger 2 host definitions and fallback title', () {
+      final swagger = generateOpenApiMarkdown(
+        '{"swagger":"2.0","info":{"title":"Old API"},'
+        '"host":"api.old.com","basePath":"/v1","schemes":["http"],'
+        '"paths":{},"definitions":{"Item":{"type":"object",'
+        '"properties":{"id":{"type":"integer"}}}}}',
+      );
+      expect(swagger, contains('# Old API'));
+      expect(swagger, isNot(contains('**Version:**')));
+      expect(swagger, contains('- http://api.old.com/v1'));
+      expect(
+        swagger,
+        contains('No endpoints were found in the `paths` object.'),
+      );
+      expect(swagger, contains('### Item'));
+      expect(swagger, contains('| id | integer | No |  |'));
+
+      final fallback = generateOpenApiMarkdown('{"paths":{}}');
+      expect(fallback, contains('# API Documentation'));
+      expect(fallback, isNot(contains('## Servers')));
+    });
+
+    test('rejects invalid or oversized documents', () {
+      expect(
+        () => generateOpenApiMarkdown('{'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('[]'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('42'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('{}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('{"paths":[]}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('{"paths":{"/x":[]}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('{"paths":{"x":{}}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown('{"paths":{"/x":{"get":"bad"}}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateOpenApiMarkdown(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Markdown to LaTeX', () {
+    test('renders full documents and headings', () {
+      final full = markdownToLatex('# Hello');
+      expect(full, contains(r'\documentclass{article}'));
+      expect(full, contains(r'\usepackage{hyperref}'));
+      expect(full, contains(r'\begin{document}'));
+      expect(full, contains(r'\section{Hello}'));
+      expect(full, contains(r'\end{document}'));
+
+      final headings = markdownToLatex(
+        '# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6',
+        fullDocument: false,
+      );
+      expect(headings, contains(r'\section{H1}'));
+      expect(headings, contains(r'\subsection{H2}'));
+      expect(headings, contains(r'\subsubsection{H3}'));
+      expect(headings, contains(r'\paragraph{H4}'));
+      expect(headings, contains(r'\subparagraph{H5}'));
+      expect(headings, contains(r'\subparagraph{H6}'));
+    });
+
+    test(
+      'converts inline emphasis, code, links, images, and escapes LaTeX',
+      () {
+        final inline = markdownToLatex(
+          '**bold** __also__ *it* _emph_ `code_x` and snake_case',
+          fullDocument: false,
+        );
+        expect(inline, contains(r'\textbf{bold}'));
+        expect(inline, contains(r'\textbf{also}'));
+        expect(inline, contains(r'\emph{it}'));
+        expect(inline, contains(r'\emph{emph}'));
+        expect(inline, contains(r'\texttt{code\_x}'));
+        expect(inline, contains(r'snake\_case'));
+
+        final links = markdownToLatex(
+          '`a_b` [site](https://example.com/a_b) ![pic](img.png)',
+          fullDocument: false,
+        );
+        expect(links, contains(r'\texttt{a\_b}'));
+        expect(links, contains(r'\href{https://example.com/a\_b}{site}'));
+        expect(links, contains(r'\includegraphics{img.png}'));
+
+        final escaped = markdownToLatex(
+          r'# 50% & $x_1$ {a} # ~ ^ \ end',
+          fullDocument: false,
+        );
+        expect(
+          escaped.trim(),
+          r'\section{50\% \& \$x\_1\$ \{a\} \# \~{} \^{} \textbackslash{} end}',
+        );
+      },
+    );
+
+    test('renders lists, quotes, fences, rules, tables, and paragraphs', () {
+      final lists = markdownToLatex(
+        '- One\n- Two\n\n1. First\n2. Second',
+        fullDocument: false,
+      );
+      expect(lists, contains(r'\begin{itemize}'));
+      expect(lists, contains(r'\item One'));
+      expect(lists, contains(r'\item Two'));
+      expect(lists, contains(r'\begin{enumerate}'));
+      expect(lists, contains(r'\item First'));
+      expect(lists, contains(r'\item Second'));
+      expect(lists, contains(r'\end{enumerate}'));
+
+      final quote = markdownToLatex('> quoted **bold**', fullDocument: false);
+      expect(quote, contains(r'\begin{quote}'));
+      expect(quote, contains(r'quoted \textbf{bold}'));
+      expect(quote, contains(r'\end{quote}'));
+
+      final code = markdownToLatex(
+        '```dart\nvoid main() {\n  final x = a_b % 2;\n}\n```',
+        fullDocument: false,
+      );
+      expect(code, contains(r'\begin{verbatim}'));
+      expect(code, contains('final x = a_b % 2;'));
+      expect(code, contains(r'\end{verbatim}'));
+
+      expect(
+        markdownToLatex('---', fullDocument: false),
+        contains(r'\noindent\rule{\linewidth}{0.4pt}'),
+      );
+      expect(
+        markdownToLatex('Line one\nline two', fullDocument: false),
+        contains('Line one line two'),
+      );
+
+      final table = markdownToLatex(
+        '| Name | Value |\n| :--- | ---: |\n| A & B | 1 |',
+        fullDocument: false,
+      );
+      expect(table, contains(r'\begin{tabular}{lr}'));
+      expect(table, contains(r'\hline'));
+      expect(table, contains(r'\textbf{Name} & \textbf{Value} \\'));
+      expect(table, contains(r'A \& B & 1 \\'));
+      expect(table, contains(r'\end{tabular}'));
+    });
+
+    test('handles empty input, BOM, CRLF, and size limits', () {
+      expect(markdownToLatex(''), '');
+      expect(markdownToLatex('   \n\t'), '');
+      final normalized = markdownToLatex('\uFEFF# Hi\r\n\r\nText');
+      expect(normalized, contains(r'\section{Hi}'));
+      expect(normalized, contains('Text'));
+      expect(
+        () => markdownToLatex(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
       );
     });
   });

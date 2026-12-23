@@ -433,6 +433,11 @@ import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dar
 import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
 import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
+import 'package:dexor/features/encoding_tools/utf16/utf16_screen.dart';
+import 'package:dexor/features/security/email_header/email_header_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_markdown/openapi_markdown_screen.dart';
+import 'package:dexor/features/text_data/markdown_latex/markdown_latex_screen.dart';
+import 'package:dexor/features/datetime/date_range_overlap/date_range_overlap_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5749,6 +5754,91 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Python dataclasses'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Utf16Utf32Screen()));
+      expect(find.text('UTF-16/UTF-32 Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Encoding'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Encoded hex'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Encoded hex'), findsOneWidget);
+      expect(find.text('Hello 😀'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DateRangeOverlapScreen()),
+      );
+      expect(
+        find.text('Date Range Overlap Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Range A start'), findsOneWidget);
+      expect(find.text('Range B end'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Range overlap'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Range overlap'), findsOneWidget);
+      expect(find.textContaining('Overlap: 2024-01-20'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: EmailHeaderAnalyzerScreen()),
+      );
+      expect(find.text('Email Header Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('Raw email headers'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Header summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Header summary'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Received hops'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Received hops'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Authentication results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Authentication results'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Findings'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Findings'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OpenApiMarkdownScreen()));
+      expect(find.text('OpenAPI Markdown Docs'), findsAtLeastNWidgets(1));
+      expect(find.text('OpenAPI JSON'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown documentation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown documentation'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownLatexScreen()));
+      expect(find.text('Markdown to LaTeX'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      expect(find.text('Full LaTeX document'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('LaTeX output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('LaTeX output'), findsOneWidget);
     },
   );
 

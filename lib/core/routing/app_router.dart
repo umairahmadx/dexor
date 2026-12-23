@@ -407,6 +407,11 @@ import 'package:dexor/features/encoding_tools/base58check/base58check_screen.dar
 import 'package:dexor/features/text_data/html_to_plain/html_to_plain_screen.dart';
 import 'package:dexor/features/converters/shoe_size/shoe_size_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_python/json_to_python_screen.dart';
+import 'package:dexor/features/encoding_tools/utf16/utf16_screen.dart';
+import 'package:dexor/features/security/email_header/email_header_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_markdown/openapi_markdown_screen.dart';
+import 'package:dexor/features/text_data/markdown_latex/markdown_latex_screen.dart';
+import 'package:dexor/features/datetime/date_range_overlap/date_range_overlap_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3893,6 +3898,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const JsonToPythonScreen(),
+      );
+    }
+
+    if (name == '/encoding/utf16') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Utf16Utf32Screen(),
+      );
+    }
+
+    if (name == '/security/email-header') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EmailHeaderAnalyzerScreen(),
+      );
+    }
+
+    if (name == '/developer/openapi-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OpenApiMarkdownScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-latex') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownLatexScreen(),
+      );
+    }
+
+    if (name == '/datetime/date-range-overlap') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DateRangeOverlapScreen(),
       );
     }
 
