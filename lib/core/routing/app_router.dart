@@ -312,6 +312,11 @@ import 'package:dexor/features/text_data/line_range_extractor/line_range_extract
 import 'package:dexor/features/image/image_tilt_shift/image_tilt_shift_screen.dart';
 import 'package:dexor/features/audio/wav_spectrogram/wav_spectrogram_screen.dart';
 import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
+import 'package:dexor/features/developer_tools/git_hook/git_hook_screen.dart';
+import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_screen.dart';
+import 'package:dexor/features/image/image_pencil_sketch/image_pencil_sketch_screen.dart';
+import 'package:dexor/features/audio/wav_tempo_detector/wav_tempo_detector_screen.dart';
+import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3133,6 +3138,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PercentageCalculatorScreen(),
+      );
+    }
+
+    if (name == '/developer/git-hook') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GitHookScreen(),
+      );
+    }
+
+    if (name == '/text/filename-sanitizer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FilenameSanitizerScreen(),
+      );
+    }
+
+    if (name == '/image/pencil-sketch') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImagePencilSketchScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-tempo') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavTempoDetectorScreen(),
+      );
+    }
+
+    if (name == '/developer/comment-stripper') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CommentStripperScreen(),
       );
     }
 

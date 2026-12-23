@@ -4916,3 +4916,187 @@ Uint8List renderWavSpectrogram(
   }
   return Uint8List.fromList(img.encodePng(output));
 }
+
+class WavTempoResult {
+  const WavTempoResult({
+    required this.bpm,
+    required this.confidence,
+    required this.durationSeconds,
+    required this.sampleRate,
+    required this.frameCount,
+    required this.onsetCount,
+  });
+
+  final double bpm;
+  final double confidence;
+  final double durationSeconds;
+  final int sampleRate;
+  final int frameCount;
+  final int onsetCount;
+}
+
+/// Estimates tempo in BPM from a WAV file using onset flux autocorrelation.
+WavTempoResult analyzeWavTempo(
+  Uint8List bytes, {
+  double minBpm = 60,
+  double maxBpm = 200,
+}) {
+  if (!minBpm.isFinite ||
+      !maxBpm.isFinite ||
+      minBpm < 30 ||
+      maxBpm > 300 ||
+      minBpm >= maxBpm) {
+    throw ArgumentError(
+      'BPM range must stay within 30–300 BPM with minBpm less than maxBpm.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Tempo detection supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final durationSeconds = parsed.frameCount / parsed.sampleRate;
+  if (durationSeconds < 1.0) {
+    throw ArgumentError(
+      'WAV must be at least 1 second long to estimate tempo.',
+    );
+  }
+  final hop = math.max(1, (parsed.sampleRate / 100).round());
+  final envelopeFrames = parsed.frameCount ~/ hop;
+  if (envelopeFrames < 4) {
+    throw ArgumentError('WAV is too short to analyze tempo.');
+  }
+  final framesPerSecond = parsed.sampleRate / hop;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final energy = List<double>.filled(envelopeFrames, 0);
+  final sampleCount = hop * parsed.channels;
+  for (var frame = 0; frame < envelopeFrames; frame++) {
+    final startFrame = frame * hop;
+    var sumSquares = 0.0;
+    for (var offset = 0; offset < hop; offset++) {
+      final frameIndex = startFrame + offset;
+      if (frameIndex >= parsed.frameCount) break;
+      final frameOffset = frameIndex * parsed.blockAlign;
+      for (var channel = 0; channel < parsed.channels; channel++) {
+        final sample = _readNormalizedSample(
+          parsed.dataBytes,
+          view,
+          frameOffset + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+        sumSquares += sample * sample;
+      }
+    }
+    energy[frame] = sampleCount == 0 ? 0 : math.sqrt(sumSquares / sampleCount);
+  }
+  final onset = List<double>.filled(envelopeFrames, 0);
+  var maxOnset = 0.0;
+  for (var frame = 1; frame < envelopeFrames; frame++) {
+    final difference = energy[frame] - energy[frame - 1];
+    if (difference > 0) {
+      onset[frame] = difference;
+      if (difference > maxOnset) maxOnset = difference;
+    }
+  }
+  final onsetThreshold = maxOnset * 0.1;
+  var onsetCount = 0;
+  for (final value in onset) {
+    if (value > 0 && value >= onsetThreshold) onsetCount++;
+  }
+  if (maxOnset <= 1e-9 || onsetCount < 2) {
+    return WavTempoResult(
+      bpm: 0,
+      confidence: 0,
+      durationSeconds: durationSeconds,
+      sampleRate: parsed.sampleRate,
+      frameCount: parsed.frameCount,
+      onsetCount: onsetCount,
+    );
+  }
+  var meanOnset = 0.0;
+  for (final value in onset) {
+    meanOnset += value;
+  }
+  meanOnset /= envelopeFrames;
+  final centered = List<double>.filled(envelopeFrames, 0);
+  var totalEnergy = 0.0;
+  for (var frame = 0; frame < envelopeFrames; frame++) {
+    centered[frame] = onset[frame] - meanOnset;
+    totalEnergy += centered[frame] * centered[frame];
+  }
+  if (totalEnergy <= 1e-12) {
+    return WavTempoResult(
+      bpm: 0,
+      confidence: 0,
+      durationSeconds: durationSeconds,
+      sampleRate: parsed.sampleRate,
+      frameCount: parsed.frameCount,
+      onsetCount: onsetCount,
+    );
+  }
+  final minLag = math.max(1, (60 * framesPerSecond / maxBpm).floor());
+  var maxLag = (60 * framesPerSecond / minBpm).ceil();
+  if (maxLag > envelopeFrames - 2) maxLag = envelopeFrames - 2;
+  if (maxLag < minLag) {
+    return WavTempoResult(
+      bpm: 0,
+      confidence: 0,
+      durationSeconds: durationSeconds,
+      sampleRate: parsed.sampleRate,
+      frameCount: parsed.frameCount,
+      onsetCount: onsetCount,
+    );
+  }
+  final correlations = List<double>.filled(maxLag + 1, 0);
+  var bestLag = minLag;
+  var bestCorrelation = -double.infinity;
+  for (var lag = minLag; lag <= maxLag; lag++) {
+    var sum = 0.0;
+    for (var frame = 0; frame < envelopeFrames - lag; frame++) {
+      sum += centered[frame] * centered[frame + lag];
+    }
+    final correlation = sum / totalEnergy;
+    correlations[lag] = correlation;
+    if (correlation > bestCorrelation) {
+      bestCorrelation = correlation;
+      bestLag = lag;
+    }
+  }
+  if (bestCorrelation <= 0) {
+    return WavTempoResult(
+      bpm: 0,
+      confidence: 0,
+      durationSeconds: durationSeconds,
+      sampleRate: parsed.sampleRate,
+      frameCount: parsed.frameCount,
+      onsetCount: onsetCount,
+    );
+  }
+  var refinedLag = bestLag.toDouble();
+  if (bestLag > minLag && bestLag < maxLag) {
+    final left = correlations[bestLag - 1];
+    final right = correlations[bestLag + 1];
+    final denominator = left - 2 * bestCorrelation + right;
+    if (denominator.abs() > 1e-12) {
+      final delta = 0.5 * (left - right) / denominator;
+      if (delta.isFinite) {
+        refinedLag = bestLag + delta.clamp(-0.5, 0.5);
+      }
+    }
+  }
+  final bpm = (60 * framesPerSecond / refinedLag).clamp(minBpm, maxBpm);
+  return WavTempoResult(
+    bpm: bpm.toDouble(),
+    confidence: bestCorrelation.clamp(0.0, 1.0).toDouble(),
+    durationSeconds: durationSeconds,
+    sampleRate: parsed.sampleRate,
+    frameCount: parsed.frameCount,
+    onsetCount: onsetCount,
+  );
+}

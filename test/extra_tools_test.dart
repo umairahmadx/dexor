@@ -284,6 +284,10 @@ import 'package:dexor/features/developer_tools/db_connection_uri/db_connection_u
 import 'package:dexor/features/text_data/line_range_extractor/line_range_extractor_screen.dart';
 import 'package:dexor/features/image/core/tools/image_tilt_shift.dart';
 import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
+import 'package:dexor/features/developer_tools/git_hook/git_hook_screen.dart';
+import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_screen.dart';
+import 'package:dexor/features/image/core/tools/image_pencil_sketch.dart';
+import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11833,6 +11837,107 @@ Colors: #fff, #3B82F6, #1234567.
         );
       },
     );
+    test('estimates WAV tempo from periodic onsets', () {
+      List<int> encode16Tempo(List<int> samples) => [
+        for (final sample in samples) ...[sample & 0xFF, (sample >> 8) & 0xFF],
+      ];
+      List<int> clickTrack(
+        double bpm, {
+        double seconds = 4,
+        int sampleRate = 8000,
+      }) {
+        final frames = (seconds * sampleRate).round();
+        final samples = List<int>.filled(frames, 0);
+        final interval = (60 / bpm * sampleRate).round();
+        for (var start = 0; start < frames; start += interval) {
+          for (
+            var offset = 0;
+            offset < 24 && start + offset < frames;
+            offset++
+          ) {
+            final amplitude = (16000 * math.pow(0.94, offset)).round();
+            samples[start + offset] =
+                (math.sin(2 * math.pi * 1000 * offset / sampleRate) * amplitude)
+                    .round();
+          }
+        }
+        return samples;
+      }
+
+      final wav120 = buildWav(
+        sampleRate: 8000,
+        data: encode16Tempo(clickTrack(120)),
+      );
+      final result120 = analyzeWavTempo(wav120);
+      expect(result120.bpm, closeTo(120, 2.5));
+      expect(result120.confidence, greaterThan(0.2));
+      expect(result120.onsetCount, greaterThanOrEqualTo(5));
+      expect(result120.durationSeconds, closeTo(4, 0.001));
+      expect(result120.sampleRate, 8000);
+      expect(result120.frameCount, 32000);
+
+      final result150 = analyzeWavTempo(
+        buildWav(sampleRate: 8000, data: encode16Tempo(clickTrack(150))),
+      );
+      expect(result150.bpm, closeTo(150, 3));
+      expect(result150.confidence, greaterThan(0.2));
+
+      final ranged = analyzeWavTempo(wav120, minBpm: 100, maxBpm: 140);
+      expect(ranged.bpm, closeTo(120, 3));
+
+      final silent = analyzeWavTempo(
+        buildWav(
+          sampleRate: 8000,
+          data: encode16Tempo(List<int>.filled(32000, 0)),
+        ),
+      );
+      expect(silent.bpm, 0);
+      expect(silent.confidence, 0);
+      expect(silent.onsetCount, 0);
+
+      expect(
+        () => analyzeWavTempo(wav120, minBpm: 30, maxBpm: 30),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(wav120, minBpm: 20, maxBpm: 100),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(wav120, minBpm: 60, maxBpm: 301),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(wav120, minBpm: double.nan, maxBpm: 200),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(
+          buildWav(
+            sampleRate: 8000,
+            data: encode16Tempo(List<int>.filled(4000, 0)),
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(buildWav(data: const [])),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(buildWav(formatTag: 2, data: const [1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            analyzeWavTempo(buildWav(bits: 64, data: List<int>.filled(16, 0))),
+        throwsArgumentError,
+      );
+      expect(
+        () => analyzeWavTempo(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
   });
 
   group('Base45 codec', () {
@@ -29325,6 +29430,284 @@ nested.value = raw key
         () => formatPercentageNumber(1, maxDecimals: 13),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('Git Hook Generator', () {
+    test('builds executable shell hook scripts', () {
+      final script = buildGitHook(const GitHookOptions());
+      expect(
+        script,
+        startsWith('#!/usr/bin/env sh\n\n# Git pre-commit hook\n\nset -eu\n\n'),
+      );
+      expect(
+        script,
+        contains(
+          'dart format --output=none --set-exit-if-changed .\ndart analyze\n',
+        ),
+      );
+      expect(script, endsWith('\n'));
+
+      final custom = buildGitHook(
+        const GitHookOptions(
+          hook: 'pre-push',
+          commands: '  npm test \r\n\r\n  npm run lint  ',
+        ),
+      );
+      expect(custom, contains('# Git pre-push hook'));
+      expect(custom, contains('\nnpm test\nnpm run lint\n'));
+      expect(custom, isNot(contains('\r')));
+      final commitMsg = buildGitHook(
+        const GitHookOptions(
+          hook: 'commit-msg',
+          commands: 'grep -q "JIRA-" "\$1"',
+        ),
+      );
+      expect(commitMsg, contains('# Git commit-msg hook'));
+      expect(commitMsg, contains('grep -q "JIRA-" "\$1"'));
+    });
+
+    test('validates hook type and commands', () {
+      expect(
+        () => buildGitHook(const GitHookOptions(hook: 'pre-receive')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitHook(const GitHookOptions(hook: '')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitHook(const GitHookOptions(commands: '  \n\n')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildGitHook(const GitHookOptions(commands: 'echo ok\u0000bad')),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Filename Sanitizer', () {
+    test('sanitizes characters, paths, extensions, and length', () {
+      expect(sanitizeFilename('My File.txt'), 'my-file.txt');
+      expect(
+        sanitizeFilename('/tmp/Project/My Report: Q1 <Final>.PDF'),
+        'my-report_-q1-_final.pdf',
+      );
+      expect(
+        sanitizeFilename('  Report   Final.docx  ', maxLength: 12),
+        'report.docx',
+      );
+      expect(sanitizeFilename('CON.txt'), '_con.txt');
+      expect(sanitizeFilename('LPT1.log'), '_lpt1.log');
+      expect(sanitizeFilename('...hidden...'), 'hidden');
+      expect(
+        sanitizeFilename('archive.TAR.GZ', lowercase: false),
+        'archive.TAR.GZ',
+      );
+      expect(sanitizeFilename('archive.TAR.GZ'), 'archive.tar.gz');
+      expect(
+        sanitizeFilename(
+          'my file.txt',
+          spaceReplacement: '_',
+          otherReplacement: '-',
+        ),
+        'my_file.txt',
+      );
+      expect(sanitizeFilename('a<<<b.txt'), 'a_b.txt');
+      expect(
+        sanitizeFilename('a<<<b.txt', collapseRepeats: false),
+        'a___b.txt',
+      );
+      expect(sanitizeFilename('folder/sub/file name.txt'), 'file-name.txt');
+      expect(sanitizeFilename('???'), 'file');
+      expect(sanitizeFilename('abcdefghij', maxLength: 5), 'abcde');
+      expect(
+        sanitizeFilename('a.b', preserveExtension: false, maxLength: 10),
+        'a.b',
+      );
+      expect(sanitizeFilename('name.TXT', lowercase: false), 'name.TXT');
+    });
+
+    test('validates filename input and options', () {
+      expect(() => sanitizeFilename('   '), throwsFormatException);
+      expect(() => sanitizeFilename('///'), throwsFormatException);
+      expect(
+        () => sanitizeFilename('file.txt', maxLength: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => sanitizeFilename('file.txt', maxLength: 256),
+        throwsArgumentError,
+      );
+      expect(
+        () => sanitizeFilename('file.txt', spaceReplacement: '/'),
+        throwsArgumentError,
+      );
+      expect(
+        () => sanitizeFilename('file.txt', spaceReplacement: '123456789'),
+        throwsArgumentError,
+      );
+      expect(
+        () => sanitizeFilename('file.txt', otherReplacement: '\n'),
+        throwsArgumentError,
+      );
+      final long = List<String>.filled(10001, 'a').join();
+      expect(() => sanitizeFilename(long), throwsArgumentError);
+    });
+  });
+
+  group('Image Pencil Sketch', () {
+    test('creates grayscale pencil sketches with strength control', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          final value = x == 2 && y == 2 ? 0 : 255;
+          source.setPixelRgba(x, y, value, value, value, 255);
+        }
+      }
+      final sketch = ImagePencilSketch.apply(source, blurRadius: 1);
+      expect(sketch.getPixel(2, 2).r.toInt(), 0);
+      expect(sketch.getPixel(0, 0).r.toInt(), 255);
+      expect(sketch.getPixel(2, 2).a.toInt(), 255);
+
+      final colored = img.Image(width: 2, height: 2, numChannels: 4);
+      colored.setPixelRgba(0, 0, 200, 100, 50, 128);
+      colored.setPixelRgba(1, 0, 10, 20, 30, 128);
+      final grayscale = ImagePencilSketch.apply(
+        colored,
+        strength: 0,
+        blurRadius: 1,
+      );
+      final first = grayscale.getPixel(0, 0);
+      expect(first.r.toInt(), first.g.toInt());
+      expect(first.g.toInt(), first.b.toInt());
+      expect(first.r.toInt(), 124);
+      expect(first.a.toInt(), 128);
+      final second = grayscale.getPixel(1, 0);
+      expect(second.r.toInt(), second.g.toInt());
+      expect(second.a.toInt(), 128);
+    });
+
+    test('encodes pencil sketch images and validates options', () {
+      final source = img.Image(width: 6, height: 6, numChannels: 4);
+      for (var y = 0; y < 6; y++) {
+        for (var x = 0; x < 6; x++) {
+          final value = (x + y) % 2 == 0 ? 255 : 0;
+          source.setPixelRgba(x, y, value, value, value, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImagePencilSketch.applyBytes(
+        pngSource,
+        blurRadius: 2,
+        strength: 0.8,
+      );
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 6);
+      expect(decodedPng.height, 6);
+
+      final jpgOutput = ImagePencilSketch.applyBytes(
+        pngSource,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 6);
+
+      expect(
+        () => ImagePencilSketch.apply(source, blurRadius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.apply(source, blurRadius: 21),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.apply(source, strength: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.apply(source, strength: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImagePencilSketch.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Comment Stripper', () {
+    test('strips comments while preserving strings and line breaks', () {
+      const code =
+          "var url = 'http://example.com'; // trailing\n"
+          'var x = 1; /* inline */ var y = 2;';
+      expect(
+        stripComments(code),
+        "var url = 'http://example.com'; \nvar x = 1;  var y = 2;",
+      );
+      expect(stripComments('a\n/* one\ntwo */b'), 'a\n\nb');
+      expect(
+        stripComments('a\n/* one\ntwo */b', preserveLineBreaks: false),
+        'a\nb',
+      );
+      final escaped = stripComments(
+        r'String s = "a \" // not comment"; // real',
+        mode: 'c',
+      );
+      expect(escaped, contains('// not comment'));
+      expect(escaped, isNot(contains('real')));
+      expect(
+        stripComments(
+          "password = 'a#b' # secret\nvalue = 2 # note",
+          mode: 'hash',
+        ),
+        "password = 'a#b' \nvalue = 2 ",
+      );
+      expect(
+        stripComments(
+          "SELECT '--not comment' -- real\n"
+          "FROM t /* block */ WHERE x = 'it''s -- ok';",
+          mode: 'sql',
+        ),
+        "SELECT '--not comment' \n"
+        "FROM t  WHERE x = 'it''s -- ok';",
+      );
+      expect(
+        stripComments('<!-- comment\nline --><p>Hello</p>', mode: 'html'),
+        '\n<p>Hello</p>',
+      );
+      expect(
+        stripComments(
+          '<!-- comment\nline --><p>Hello</p>',
+          mode: 'html',
+          preserveLineBreaks: false,
+        ),
+        '<p>Hello</p>',
+      );
+      expect(stripComments('', mode: 'sql'), '');
+    });
+
+    test('validates comment stripper syntax and input size', () {
+      expect(() => stripComments('code', mode: 'yaml'), throwsArgumentError);
+      expect(() => stripComments('code', mode: ''), throwsArgumentError);
+      final long = List<String>.filled(500001, 'a').join();
+      expect(() => stripComments(long), throwsArgumentError);
     });
   });
 }

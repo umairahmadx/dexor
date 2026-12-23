@@ -338,6 +338,11 @@ import 'package:dexor/features/text_data/line_range_extractor/line_range_extract
 import 'package:dexor/features/image/image_tilt_shift/image_tilt_shift_screen.dart';
 import 'package:dexor/features/audio/wav_spectrogram/wav_spectrogram_screen.dart';
 import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
+import 'package:dexor/features/developer_tools/git_hook/git_hook_screen.dart';
+import 'package:dexor/features/text_data/filename_sanitizer/filename_sanitizer_screen.dart';
+import 'package:dexor/features/image/image_pencil_sketch/image_pencil_sketch_screen.dart';
+import 'package:dexor/features/audio/wav_tempo_detector/wav_tempo_detector_screen.dart';
+import 'package:dexor/features/developer_tools/comment_stripper/comment_stripper_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4384,6 +4389,75 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Percentage result'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Git hook, filename sanitizer, pencil sketch, WAV tempo, and comment stripper screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: GitHookScreen()));
+      expect(find.text('Git Hook Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Hook type'), findsOneWidget);
+      expect(find.text('Commands'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hook script'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hook script'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: FilenameSanitizerScreen()),
+      );
+      expect(find.text('Filename Sanitizer'), findsAtLeastNWidgets(1));
+      expect(find.text('Filename or path'), findsOneWidget);
+      expect(find.text('Max length'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Sanitized filename'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sanitized filename'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImagePencilSketchScreen()),
+      );
+      expect(find.text('Image Pencil Sketch'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Sketch strength:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Pencil Sketch'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Pencil Sketch'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavTempoDetectorScreen()),
+      );
+      expect(find.text('WAV Tempo Detector'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Detect Tempo'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Detect Tempo'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CommentStripperScreen()));
+      expect(find.text('Comment Stripper'), findsAtLeastNWidgets(1));
+      expect(find.text('Syntax'), findsOneWidget);
+      expect(find.text('Source text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Stripped text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Stripped text'), findsOneWidget);
     },
   );
 
