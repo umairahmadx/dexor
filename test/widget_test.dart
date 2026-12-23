@@ -333,6 +333,11 @@ import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_scree
 import 'package:dexor/features/image/image_pixel_sort/image_pixel_sort_screen.dart';
 import 'package:dexor/features/audio/wav_time_stretcher/wav_time_stretcher_screen.dart';
 import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
+import 'package:dexor/features/developer_tools/db_connection_uri/db_connection_uri_screen.dart';
+import 'package:dexor/features/text_data/line_range_extractor/line_range_extractor_screen.dart';
+import 'package:dexor/features/image/image_tilt_shift/image_tilt_shift_screen.dart';
+import 'package:dexor/features/audio/wav_spectrogram/wav_spectrogram_screen.dart';
+import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -4306,6 +4311,79 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Converted fraction'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Database URI, line range, tilt-shift, WAV spectrogram, and percentage screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: DatabaseConnectionUriScreen()),
+      );
+      expect(
+        find.text('Database Connection URI Builder'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Engine'), findsOneWidget);
+      expect(find.text('Host'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Connection URI'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Connection URI'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: LineRangeExtractorScreen()),
+      );
+      expect(find.text('Line Range Extractor'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Extracted lines'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Extracted lines'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageTiltShiftScreen()));
+      expect(find.text('Image Tilt-Shift'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.textContaining('Focus position:'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Tilt-Shift'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Tilt-Shift'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WavSpectrogramScreen()));
+      expect(find.text('WAV Spectrogram'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV'), findsOneWidget);
+      expect(find.text('FFT size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Spectrogram'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Spectrogram'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: PercentageCalculatorScreen()),
+      );
+      expect(find.text('Percentage Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Calculation'), findsOneWidget);
+      expect(find.text('Percent (%)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Percentage result'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Percentage result'), findsOneWidget);
     },
   );
 

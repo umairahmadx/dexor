@@ -307,6 +307,11 @@ import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_scree
 import 'package:dexor/features/image/image_pixel_sort/image_pixel_sort_screen.dart';
 import 'package:dexor/features/audio/wav_time_stretcher/wav_time_stretcher_screen.dart';
 import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
+import 'package:dexor/features/developer_tools/db_connection_uri/db_connection_uri_screen.dart';
+import 'package:dexor/features/text_data/line_range_extractor/line_range_extractor_screen.dart';
+import 'package:dexor/features/image/image_tilt_shift/image_tilt_shift_screen.dart';
+import 'package:dexor/features/audio/wav_spectrogram/wav_spectrogram_screen.dart';
+import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3093,6 +3098,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FractionConverterScreen(),
+      );
+    }
+
+    if (name == '/developer/db-connection-uri') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DatabaseConnectionUriScreen(),
+      );
+    }
+
+    if (name == '/text/line-range') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LineRangeExtractorScreen(),
+      );
+    }
+
+    if (name == '/image/tilt-shift') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageTiltShiftScreen(),
+      );
+    }
+
+    if (name == '/audio/wav-spectrogram') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavSpectrogramScreen(),
+      );
+    }
+
+    if (name == '/converters/percentage') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PercentageCalculatorScreen(),
       );
     }
 

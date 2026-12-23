@@ -4750,3 +4750,169 @@ Uint8List stretchWavTime(Uint8List bytes, {double factor = 1.5}) {
   );
   return _buildWav(stretchedWav, output);
 }
+
+img.ColorRgba8 _lerpSpectrogramColor(
+  double amount,
+  List<int> start,
+  List<int> end,
+) {
+  final t = amount.clamp(0.0, 1.0).toDouble();
+  int mix(int first, int second) => (first + (second - first) * t).round();
+  return img.ColorRgba8(
+    mix(start[0], end[0]),
+    mix(start[1], end[1]),
+    mix(start[2], end[2]),
+    255,
+  );
+}
+
+img.ColorRgba8 _spectrogramColor(double value) {
+  final t = value.clamp(0.0, 1.0).toDouble();
+  if (t <= 0.25) {
+    return _lerpSpectrogramColor(t / 0.25, [8, 12, 32], [40, 20, 100]);
+  }
+  if (t <= 0.5) {
+    return _lerpSpectrogramColor(
+      (t - 0.25) / 0.25,
+      [40, 20, 100],
+      [130, 30, 120],
+    );
+  }
+  if (t <= 0.75) {
+    return _lerpSpectrogramColor(
+      (t - 0.5) / 0.25,
+      [130, 30, 120],
+      [220, 80, 50],
+    );
+  }
+  return _lerpSpectrogramColor(
+    (t - 0.75) / 0.25,
+    [220, 80, 50],
+    [255, 240, 120],
+  );
+}
+
+/// Renders a WAV file as a colored spectrogram PNG.
+Uint8List renderWavSpectrogram(
+  Uint8List bytes, {
+  int width = 512,
+  int height = 256,
+  int fftSize = 1024,
+}) {
+  if (width < 32 || width > 2048) {
+    throw ArgumentError(
+      'Spectrogram width must be between 32 and 2048 pixels.',
+    );
+  }
+  if (height < 32 || height > 1024) {
+    throw ArgumentError(
+      'Spectrogram height must be between 32 and 1024 pixels.',
+    );
+  }
+  if (fftSize < 64 || fftSize > 4096 || (fftSize & (fftSize - 1)) != 0) {
+    throw ArgumentError(
+      'FFT size must be a power of two between 64 and 4096 samples.',
+    );
+  }
+  final parsed = _parseWav(bytes);
+  if (parsed.frameCount == 0) {
+    throw ArgumentError('WAV file contains no audio samples.');
+  }
+  if (!_supportsSampleProcessing(parsed)) {
+    throw ArgumentError(
+      'Spectrogram rendering supports 8/16/24/32-bit PCM and 32/64-bit float WAV files.',
+    );
+  }
+  final half = fftSize ~/ 2;
+  final bytesPerSample = parsed.bitsPerSample ~/ 8;
+  final view = ByteData.sublistView(parsed.dataBytes);
+  final window = List<double>.generate(
+    fftSize,
+    (index) => 0.5 * (1 - math.cos(2 * math.pi * index / (fftSize - 1))),
+  );
+  final magnitudes = List<double>.filled(width * height, 0);
+  var maxMagnitude = 0.0;
+  final maxStart = parsed.frameCount - fftSize;
+  for (var column = 0; column < width; column++) {
+    final start = maxStart <= 0
+        ? 0
+        : (maxStart * column / math.max(1, width - 1)).round();
+    final real = List<double>.filled(fftSize, 0);
+    final imag = List<double>.filled(fftSize, 0);
+    for (var index = 0; index < fftSize; index++) {
+      final frameIndex = start + index;
+      if (frameIndex >= parsed.frameCount) break;
+      final frameOffset = frameIndex * parsed.blockAlign;
+      var sample = 0.0;
+      for (var channel = 0; channel < parsed.channels; channel++) {
+        sample += _readNormalizedSample(
+          parsed.dataBytes,
+          view,
+          frameOffset + channel * bytesPerSample,
+          parsed.audioFormat,
+          parsed.bitsPerSample,
+        );
+      }
+      real[index] = (sample / parsed.channels) * window[index];
+    }
+    _fftInPlace(real, imag);
+    final binMagnitudes = List<double>.filled(half + 1, 0);
+    for (var bin = 0; bin <= half; bin++) {
+      binMagnitudes[bin] = math.sqrt(
+        real[bin] * real[bin] + imag[bin] * imag[bin],
+      );
+    }
+    for (var row = 0; row < height; row++) {
+      final lowFraction = (height - row - 1) / height;
+      final highFraction = (height - row) / height;
+      final startBin = (lowFraction * half).floor().clamp(0, half - 1).toInt();
+      final endBin = (highFraction * half)
+          .ceil()
+          .clamp(startBin + 1, half + 1)
+          .toInt();
+      var power = 0.0;
+      for (var bin = startBin; bin < endBin; bin++) {
+        power += binMagnitudes[bin] * binMagnitudes[bin];
+      }
+      final magnitude = math.sqrt(power / (endBin - startBin));
+      magnitudes[row * width + column] = magnitude;
+      if (magnitude > maxMagnitude) maxMagnitude = magnitude;
+    }
+  }
+  final output = img.Image(width: width, height: height, numChannels: 4);
+  if (maxMagnitude <= 1e-12) {
+    final dark = _spectrogramColor(0);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        output.setPixelRgba(
+          x,
+          y,
+          dark.r.toInt(),
+          dark.g.toInt(),
+          dark.b.toInt(),
+          255,
+        );
+      }
+    }
+  } else {
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final magnitude = magnitudes[y * width + x];
+        final decibels = magnitude <= 1e-12
+            ? -120.0
+            : 20 * math.log(magnitude / maxMagnitude) / math.ln10;
+        final normalized = ((decibels + 80) / 80).clamp(0.0, 1.0).toDouble();
+        final color = _spectrogramColor(math.pow(normalized, 0.75).toDouble());
+        output.setPixelRgba(
+          x,
+          y,
+          color.r.toInt(),
+          color.g.toInt(),
+          color.b.toInt(),
+          255,
+        );
+      }
+    }
+  }
+  return Uint8List.fromList(img.encodePng(output));
+}

@@ -280,6 +280,10 @@ import 'package:dexor/features/developer_tools/git_config/git_config_screen.dart
 import 'package:dexor/features/text_data/markdown_escaper/markdown_escaper_screen.dart';
 import 'package:dexor/features/image/core/tools/image_pixel_sort.dart';
 import 'package:dexor/features/converters/fraction_converter/fraction_converter_screen.dart';
+import 'package:dexor/features/developer_tools/db_connection_uri/db_connection_uri_screen.dart';
+import 'package:dexor/features/text_data/line_range_extractor/line_range_extractor_screen.dart';
+import 'package:dexor/features/image/core/tools/image_tilt_shift.dart';
+import 'package:dexor/features/converters/percentage_calculator/percentage_calculator_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -11656,6 +11660,179 @@ Colors: #fff, #3B82F6, #1234567.
         throwsFormatException,
       );
     });
+    test(
+      'renders WAV spectrograms with frequency energy in the right bands',
+      () {
+        List<int> encode16Spectrogram(List<int> samples) => [
+          for (final sample in samples) ...[
+            sample & 0xFF,
+            (sample >> 8) & 0xFF,
+          ],
+        ];
+
+        const sampleRate = 8000;
+        const frames = 1024;
+        List<int> tone(double frequency) => [
+          for (var index = 0; index < frames; index++)
+            (math.sin(2 * math.pi * frequency * index / sampleRate) * 16384)
+                .round(),
+        ];
+        final lowWav = buildWav(
+          sampleRate: sampleRate,
+          data: encode16Spectrogram(tone(440)),
+        );
+        final lowPng = renderWavSpectrogram(
+          lowWav,
+          width: 64,
+          height: 32,
+          fftSize: 128,
+        );
+        expect(lowPng.length, greaterThan(100));
+        final lowImage = img.decodeImage(lowPng);
+        expect(lowImage, isNotNull);
+        expect(lowImage!.width, 64);
+        expect(lowImage.height, 32);
+        int brightestRow(img.Image image) {
+          var bestRow = 0;
+          var bestBrightness = -1;
+          for (var y = 0; y < image.height; y++) {
+            var brightness = 0;
+            for (var x = 0; x < image.width; x++) {
+              final pixel = image.getPixel(x, y);
+              brightness += pixel.r.toInt() + pixel.g.toInt() + pixel.b.toInt();
+            }
+            if (brightness > bestBrightness) {
+              bestBrightness = brightness;
+              bestRow = y;
+            }
+          }
+          return bestRow;
+        }
+
+        expect(brightestRow(lowImage), greaterThan(16));
+        final highWav = buildWav(
+          sampleRate: sampleRate,
+          data: encode16Spectrogram(tone(3000)),
+        );
+        final highPng = renderWavSpectrogram(
+          highWav,
+          width: 64,
+          height: 32,
+          fftSize: 128,
+        );
+        final highImage = img.decodeImage(highPng);
+        expect(highImage, isNotNull);
+        expect(brightestRow(highImage!), lessThan(16));
+        expect(
+          renderWavSpectrogram(lowWav, width: 64, height: 32, fftSize: 128),
+          orderedEquals(lowPng),
+        );
+
+        final silentPng = renderWavSpectrogram(
+          buildWav(
+            sampleRate: sampleRate,
+            data: encode16Spectrogram(List<int>.filled(frames, 0)),
+          ),
+          width: 64,
+          height: 32,
+          fftSize: 128,
+        );
+        final silentImage = img.decodeImage(silentPng);
+        expect(silentImage, isNotNull);
+        expect(silentImage!.width, 64);
+        expect(silentImage.getPixel(0, 0).r.toInt(), lessThan(50));
+
+        final stereoData = <int>[];
+        for (var index = 0; index < 1000; index++) {
+          final sample =
+              (math.sin(2 * math.pi * 440 * index / sampleRate) * 12000)
+                  .round();
+          stereoData.add(sample);
+          stereoData.add(sample);
+        }
+        final stereoPng = renderWavSpectrogram(
+          buildWav(
+            sampleRate: sampleRate,
+            channels: 2,
+            data: encode16Spectrogram(stereoData),
+          ),
+          width: 32,
+          height: 32,
+          fftSize: 64,
+        );
+        expect(img.decodeImage(stereoPng), isNotNull);
+
+        final floatData = ByteData(1000 * 4);
+        for (var index = 0; index < 1000; index++) {
+          floatData.setFloat32(
+            index * 4,
+            math.sin(2 * math.pi * 440 * index / sampleRate) * 0.5,
+            Endian.little,
+          );
+        }
+        final floatPng = renderWavSpectrogram(
+          buildWav(
+            sampleRate: sampleRate,
+            bits: 32,
+            formatTag: 3,
+            data: floatData.buffer.asUint8List(),
+          ),
+          width: 32,
+          height: 32,
+          fftSize: 64,
+        );
+        expect(img.decodeImage(floatPng), isNotNull);
+
+        expect(
+          () => renderWavSpectrogram(lowWav, width: 31),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, width: 2049),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, height: 31),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, height: 1025),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, fftSize: 60),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, fftSize: 100),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(lowWav, fftSize: 8192),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(buildWav(data: const [])),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(
+            buildWav(formatTag: 2, data: const [1, 2, 3, 4]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => renderWavSpectrogram(
+            buildWav(bits: 64, data: List<int>.filled(16, 0)),
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => renderWavSpectrogram(Uint8List.fromList([1, 2, 3])),
+          throwsFormatException,
+        );
+      },
+    );
   });
 
   group('Base45 codec', () {
@@ -28723,6 +28900,429 @@ nested.value = raw key
       );
       expect(
         () => formatFractionDecimal(0.5, maxDecimals: 16),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Database Connection URI Builder', () {
+    test('builds PostgreSQL, MySQL, and SQLite URIs', () {
+      expect(
+        buildDatabaseConnectionUri(const DatabaseConnectionOptions()),
+        'postgresql://postgres@localhost:5432/app?sslmode=prefer',
+      );
+      final custom = buildDatabaseConnectionUri(
+        const DatabaseConnectionOptions(
+          host: 'db.example.com',
+          port: 6543,
+          username: 'app user',
+          password: 'p@ss:/ word',
+          database: 'my_app',
+          sslMode: 'verify-full',
+        ),
+      );
+      expect(
+        custom,
+        'postgresql://app%20user:p%40ss%3A%2F%20word@db.example.com:6543/'
+        'my_app?sslmode=verify-full',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            engine: 'mysql',
+            host: '127.0.0.1',
+            port: 3306,
+            username: 'root',
+            password: 'secret',
+            database: 'shop',
+            sslMode: 'disabled',
+          ),
+        ),
+        'mysql://root:secret@127.0.0.1:3306/shop?ssl-mode=DISABLED',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            engine: 'mysql',
+            username: 'report',
+            password: '',
+            database: 'analytics',
+            sslMode: 'required',
+          ),
+        ),
+        'mysql://report@localhost:5432/analytics?ssl-mode=REQUIRED',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            engine: 'sqlite',
+            database: 'data/app db.sqlite',
+            username: '',
+          ),
+        ),
+        'sqlite:///data/app%20db.sqlite',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            engine: 'sqlite',
+            database: '/tmp/dexor.db',
+          ),
+        ),
+        'sqlite:////tmp/dexor.db',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            host: '2001:db8::1',
+            sslMode: 'disable',
+          ),
+        ),
+        'postgresql://postgres@[2001:db8::1]:5432/app?sslmode=disable',
+      );
+      expect(
+        buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            host: '[::1]',
+            engine: 'mysql',
+            port: 3306,
+            sslMode: 'preferred',
+          ),
+        ),
+        'mysql://postgres@[::1]:3306/app?ssl-mode=PREFERRED',
+      );
+    });
+
+    test('validates connection URI fields', () {
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(engine: 'oracle'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(host: ''),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(host: 'bad host'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(host: 'host/path'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(port: 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(port: 65536),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(username: '  '),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(database: ''),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(database: 'bad db'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(database: 'a/b'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(sslMode: 'required'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(engine: 'mysql', sslMode: 'prefer'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildDatabaseConnectionUri(
+          const DatabaseConnectionOptions(
+            engine: 'sqlite',
+            database: 'bad?path',
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Line Range Extractor', () {
+    test('extracts and removes line ranges with step and numbering', () {
+      const text = 'a\nb\nc\nd\ne\nf\n';
+      final keep = extractLineRange(text, startLine: 2, endLine: 5, step: 2);
+      expect(keep.output, 'b\nd');
+      expect(keep.totalLines, 6);
+      expect(keep.selectedLines, 2);
+      expect(keep.startLine, 2);
+      expect(keep.endLine, 5);
+
+      final numbered = extractLineRange(
+        'alpha\nbeta\ngamma\ndelta',
+        startLine: 2,
+        endLine: 4,
+        numberLines: true,
+      );
+      expect(numbered.output, '2: beta\n3: gamma\n4: delta');
+
+      final removed = extractLineRange(
+        'a\nb\nc\nd\ne',
+        startLine: 2,
+        endLine: 4,
+        mode: 'remove',
+      );
+      expect(removed.output, 'a\ne');
+      expect(removed.selectedLines, 3);
+      expect(removed.totalLines, 5);
+
+      final removedStep = extractLineRange(
+        'a\nb\nc\nd\ne',
+        startLine: 2,
+        endLine: 5,
+        step: 2,
+        mode: 'remove',
+      );
+      expect(removedStep.output, 'a\nc\ne');
+      expect(removedStep.selectedLines, 2);
+
+      expect(extractLineRange('a\nb', startLine: 2, endLine: 99).output, 'b');
+      expect(extractLineRange('a\nb', startLine: 5, endLine: 9).output, '');
+      expect(
+        extractLineRange(
+          'a\nb',
+          startLine: 5,
+          endLine: 9,
+          mode: 'remove',
+        ).output,
+        'a\nb',
+      );
+      expect(
+        extractLineRange('a\r\nb\r\nc\r\n', startLine: 2, endLine: 2).output,
+        'b',
+      );
+      final empty = extractLineRange('', startLine: 1, endLine: 1);
+      expect(empty.output, '');
+      expect(empty.totalLines, 0);
+      expect(empty.selectedLines, 0);
+    });
+
+    test('validates line range options', () {
+      expect(
+        () => extractLineRange('a', startLine: 0, endLine: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => extractLineRange('a', startLine: 2, endLine: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => extractLineRange('a', startLine: 1, endLine: 1, step: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => extractLineRange('a', startLine: 1, endLine: 1, step: 1000001),
+        throwsArgumentError,
+      );
+      expect(
+        () => extractLineRange('a', startLine: 1, endLine: 1, mode: 'drop'),
+        throwsArgumentError,
+      );
+      final long = List<String>.filled(500001, 'a').join();
+      expect(
+        () => extractLineRange(long, startLine: 1, endLine: 1),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Tilt-Shift', () {
+    test('keeps focus band sharp and blurs surroundings', () {
+      final source = img.Image(width: 5, height: 5, numChannels: 4);
+      for (var y = 0; y < 5; y++) {
+        for (var x = 0; x < 5; x++) {
+          final value = x == 2 ? 255 : 0;
+          source.setPixelRgba(x, y, value, value, value, 255);
+        }
+      }
+      final horizontal = ImageTiltShift.apply(
+        source,
+        focusPosition: 0.5,
+        focusWidth: 0.2,
+        blurRadius: 1,
+      );
+      expect(horizontal.getPixel(2, 0).r.toInt(), closeTo(85, 1));
+      expect(horizontal.getPixel(2, 2).r.toInt(), 255);
+      expect(horizontal.getPixel(0, 2).r.toInt(), 0);
+      expect(horizontal.getPixel(2, 2).a.toInt(), 255);
+      expect(horizontal.getPixel(2, 4).r.toInt(), closeTo(85, 1));
+
+      final topFocus = ImageTiltShift.apply(
+        source,
+        focusPosition: 0,
+        focusWidth: 0.2,
+        blurRadius: 1,
+      );
+      expect(topFocus.getPixel(2, 0).r.toInt(), 255);
+      expect(topFocus.getPixel(2, 4).r.toInt(), lessThan(255));
+
+      final vertical = ImageTiltShift.apply(
+        source,
+        focusWidth: 0.2,
+        blurRadius: 1,
+        verticalBand: true,
+      );
+      expect(vertical.getPixel(2, 0).r.toInt(), 255);
+      expect(vertical.getPixel(2, 4).r.toInt(), 255);
+      expect(vertical.getPixel(0, 0).r.toInt(), 0);
+      expect(vertical.getPixel(1, 0).r.toInt(), greaterThan(0));
+      expect(vertical.getPixel(1, 0).r.toInt(), lessThan(255));
+    });
+
+    test('encodes tilt-shift images and validates options', () {
+      final source = img.Image(width: 6, height: 6, numChannels: 4);
+      for (var y = 0; y < 6; y++) {
+        for (var x = 0; x < 6; x++) {
+          source.setPixelRgba(x, y, x * 40, y * 40, 100, 255);
+        }
+      }
+      final pngSource = Uint8List.fromList(img.encodePng(source));
+      final pngOutput = ImageTiltShift.applyBytes(
+        pngSource,
+        focusWidth: 0.3,
+        blurRadius: 2,
+      );
+      final decodedPng = img.decodeImage(pngOutput);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 6);
+      expect(decodedPng.height, 6);
+
+      final jpgOutput = ImageTiltShift.applyBytes(
+        pngSource,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      final decodedJpg = img.decodeImage(jpgOutput);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 6);
+
+      expect(
+        () => ImageTiltShift.apply(source, focusPosition: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.apply(source, focusPosition: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.apply(source, focusWidth: 0.04),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.apply(source, focusWidth: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.apply(source, blurRadius: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.apply(source, blurRadius: 51),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.applyBytes(pngSource, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.applyBytes(
+          pngSource,
+          outputFormat: 'jpg',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageTiltShift.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Percentage Calculator', () {
+    test('calculates percentages, ratios, changes, and reverse values', () {
+      expect(percentageOf(15, 200), 30);
+      expect(percentageOf(12.5, 80), 10);
+      expect(percentageOf(-10, 50), -5);
+      expect(percentageOf(0, 100), 0);
+      expect(whatPercentOf(45, 200), 22.5);
+      expect(whatPercentOf(200, 200), 100);
+      expect(whatPercentOf(-25, 100), -25);
+      expect(percentageChange(80, 100), 25);
+      expect(percentageChange(100, 80), -20);
+      expect(percentageChange(50, 50), 0);
+      expect(percentageChange(-100, -50), 50);
+      expect(reversePercentage(80, 25), 320);
+      expect(reversePercentage(30, 15), 200);
+      expect(reversePercentage(-50, 25), -200);
+
+      expect(formatPercentageNumber(30), '30');
+      expect(formatPercentageNumber(22.5), '22.5');
+      expect(formatPercentageNumber(1 / 3), '0.333333');
+      expect(formatPercentageNumber(1 / 3, maxDecimals: 4), '0.3333');
+      expect(formatPercentageNumber(1.230000), '1.23');
+      expect(formatPercentageNumber(0), '0');
+      expect(formatPercentageNumber(-0.0), '0');
+      expect(formatPercentageNumber(12.0), '12');
+      expect(formatPercentageNumber(100, maxDecimals: 0), '100');
+    });
+
+    test('validates percentage inputs', () {
+      expect(() => percentageOf(double.nan, 1), throwsArgumentError);
+      expect(() => percentageOf(1, double.infinity), throwsArgumentError);
+      expect(() => whatPercentOf(1, 0), throwsArgumentError);
+      expect(() => whatPercentOf(double.nan, 2), throwsArgumentError);
+      expect(() => percentageChange(0, 10), throwsArgumentError);
+      expect(() => percentageChange(1, double.infinity), throwsArgumentError);
+      expect(() => reversePercentage(10, 0), throwsArgumentError);
+      expect(() => reversePercentage(double.nan, 2), throwsArgumentError);
+      expect(() => formatPercentageNumber(double.nan), throwsArgumentError);
+      expect(
+        () => formatPercentageNumber(1, maxDecimals: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => formatPercentageNumber(1, maxDecimals: 13),
         throwsArgumentError,
       );
     });
