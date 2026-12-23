@@ -383,6 +383,11 @@ import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowcha
 import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
 import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
 import 'package:dexor/features/audio/wav_stutter/wav_stutter_screen.dart';
+import 'package:dexor/features/datetime/ics_event/ics_event_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secret_screen.dart';
+import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
+import 'package:dexor/features/audio/morse_audio/morse_audio_screen.dart';
+import 'package:dexor/features/image/image_grid_overlay/image_grid_overlay_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5037,6 +5042,75 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Apply Stutter'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IcsEventScreen()));
+      expect(find.text('ICS Event Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Event title'), findsOneWidget);
+      expect(find.text('Start (YYYY-MM-DDTHH:MM)'), findsOneWidget);
+      expect(find.text('End (YYYY-MM-DDTHH:MM)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('ICS output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('ICS output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: KubernetesSecretScreen()),
+      );
+      expect(find.text('Kubernetes Secret Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Secret name'), findsOneWidget);
+      expect(find.text('Secret type'), findsOneWidget);
+      expect(find.text('Data (KEY=value)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Secret YAML'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Secret YAML'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TextShuffleScreen()));
+      expect(find.text('Text Shuffler'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Seed'), findsOneWidget);
+      expect(find.text('Remove empty lines'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shuffled text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shuffled text'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MorseAudioScreen()));
+      expect(find.text('Morse Audio Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Text'), findsOneWidget);
+      expect(find.text('WPM: 20'), findsOneWidget);
+      expect(find.text('Tone frequency: 700 Hz'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Morse WAV'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Morse WAV'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageGridOverlayScreen()),
+      );
+      expect(find.text('Image Grid Overlay'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Spacing: 64 px'), findsOneWidget);
+      expect(find.text('Thickness: 1 px'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Grid'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Grid'), findsOneWidget);
     },
   );
 

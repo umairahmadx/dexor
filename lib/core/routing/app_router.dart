@@ -357,6 +357,11 @@ import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowcha
 import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
 import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
 import 'package:dexor/features/audio/wav_stutter/wav_stutter_screen.dart';
+import 'package:dexor/features/datetime/ics_event/ics_event_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secret_screen.dart';
+import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
+import 'package:dexor/features/audio/morse_audio/morse_audio_screen.dart';
+import 'package:dexor/features/image/image_grid_overlay/image_grid_overlay_screen.dart';
 import 'package:dexor/features/text_data/subtitle_shifter/subtitle_shifter_screen.dart';
 import 'package:dexor/features/encoding_tools/ieee754/ieee754_screen.dart';
 import 'package:dexor/features/colors/oklch/oklch_screen.dart';
@@ -3493,6 +3498,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WavStutterScreen(),
+      );
+    }
+
+    if (name == '/datetime/ics-event') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IcsEventScreen(),
+      );
+    }
+
+    if (name == '/developer/kubernetes-secret') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const KubernetesSecretScreen(),
+      );
+    }
+
+    if (name == '/text/shuffle') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TextShuffleScreen(),
+      );
+    }
+
+    if (name == '/audio/morse-audio') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MorseAudioScreen(),
+      );
+    }
+
+    if (name == '/image/grid-overlay') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageGridOverlayScreen(),
       );
     }
 

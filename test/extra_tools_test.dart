@@ -10,6 +10,11 @@ import 'package:dexor/features/image/core/tools/image_glitch.dart';
 import 'package:dexor/features/developer_tools/mermaid_flowchart/mermaid_flowchart_screen.dart';
 import 'package:dexor/features/text_data/anagram_finder/anagram_finder_screen.dart';
 import 'package:dexor/features/colors/css_color_extractor/css_color_extractor_screen.dart';
+import 'package:dexor/features/datetime/ics_event/ics_event_screen.dart';
+import 'package:dexor/features/developer_tools/kubernetes_secret/kubernetes_secret_screen.dart';
+import 'package:dexor/features/text_data/text_shuffle/text_shuffle_screen.dart';
+import 'package:dexor/features/audio/core/tools/morse_audio.dart';
+import 'package:dexor/features/image/core/tools/image_grid_overlay.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -32897,6 +32902,510 @@ nested.value = raw key
       expect(
         () => applyWavStutter(Uint8List.fromList([1, 2, 3])),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('ICS Event Generator', () {
+    test('builds escaped iCalendar event with recurrence', () {
+      final output = buildIcsEvent(
+        const IcsEventOptions(
+          title: r'Sync; review, plan\Q',
+          start: '2026-12-25T09:00:30',
+          end: '2026-12-25T10:30',
+          location: 'Room 1; Floor 2',
+          description: 'Line one\nLine two, done',
+          recurrence: 'weekly',
+          interval: 2,
+          count: 5,
+        ),
+        now: DateTime.utc(2026, 1, 2, 3, 4, 5),
+      );
+      expect(output, startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
+      expect(output, contains('DTSTAMP:20260102T030405Z\r\n'));
+      expect(output, contains('DTSTART:20261225T090030\r\n'));
+      expect(output, contains('DTEND:20261225T103000\r\n'));
+      expect(
+        output,
+        contains(
+          r'SUMMARY:Sync\; review\, plan\\Q'
+          '\r\n',
+        ),
+      );
+      expect(
+        output,
+        contains(
+          r'LOCATION:Room 1\; Floor 2'
+          '\r\n',
+        ),
+      );
+      expect(
+        output,
+        contains(
+          r'DESCRIPTION:Line one\nLine two\, done'
+          '\r\n',
+        ),
+      );
+      expect(output, contains('RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=5\r\n'));
+      expect(output, contains('UID:uid-'));
+      expect(output, endsWith('END:VCALENDAR\r\n'));
+
+      final noRecurrence = buildIcsEvent(
+        const IcsEventOptions(
+          title: 'Simple',
+          start: '2026-01-01T08:00',
+          end: '2026-01-01T09:00',
+        ),
+        now: DateTime.utc(2026, 1, 1),
+      );
+      expect(noRecurrence, contains('SUMMARY:Simple\r\n'));
+      expect(noRecurrence, isNot(contains('RRULE:')));
+      expect(noRecurrence, isNot(contains('LOCATION:')));
+      expect(noRecurrence, isNot(contains('DESCRIPTION:')));
+      final monthly = buildIcsEvent(
+        const IcsEventOptions(
+          title: 'Monthly',
+          start: '2026-01-01T08:00',
+          end: '2026-01-01T09:00',
+          recurrence: 'monthly',
+          count: 0,
+        ),
+        now: DateTime.utc(2026, 1, 1),
+      );
+      expect(monthly, contains('RRULE:FREQ=MONTHLY;INTERVAL=1\r\n'));
+    });
+
+    test('validates event fields and recurrence rules', () {
+      const valid = IcsEventOptions();
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(title: ' ')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(title: 'a\nb')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(start: '2026-12-25')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(start: '2026-02-30T09:00')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(start: '2026-01-01T25:00')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildIcsEvent(
+          const IcsEventOptions(
+            start: '2026-12-25T10:00',
+            end: '2026-12-25T10:00',
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(
+          const IcsEventOptions(
+            start: '2026-12-25T11:00',
+            end: '2026-12-25T10:00',
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(recurrence: 'hourly')),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(interval: 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(interval: 1000)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(count: -1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildIcsEvent(const IcsEventOptions(count: 10001)),
+        throwsArgumentError,
+      );
+      expect(valid.title, 'Team Meeting');
+    });
+  });
+
+  group('Kubernetes Secret Generator', () {
+    test('builds base64 Secret manifest with metadata', () {
+      final output = buildKubernetesSecret(const KubernetesSecretOptions());
+      final api = base64.encode(utf8.encode('change-me'));
+      final db = base64.encode(utf8.encode('secret'));
+      expect(
+        output,
+        'apiVersion: v1\n'
+        'kind: Secret\n'
+        'metadata:\n'
+        '  name: my-secret\n'
+        'type: Opaque\n'
+        'data:\n'
+        '  API_KEY: "$api"\n'
+        '  DB_PASSWORD: "$db"\n',
+      );
+      final custom = buildKubernetesSecret(
+        const KubernetesSecretOptions(
+          name: 'tls-secret',
+          namespace: 'prod',
+          type: 'kubernetes.io/tls',
+          data: '# comment\nTLS_CERT=line1\n\n1KEY=a=b\nEMPTY=',
+        ),
+      );
+      expect(custom, contains('  name: tls-secret\n'));
+      expect(custom, contains('  namespace: prod\n'));
+      expect(custom, contains('type: kubernetes.io/tls\n'));
+      expect(
+        custom,
+        contains('  TLS_CERT: "${base64.encode(utf8.encode('line1'))}"\n'),
+      );
+      expect(
+        custom,
+        contains('  "1KEY": "${base64.encode(utf8.encode('a=b'))}"\n'),
+      );
+      expect(custom, contains('  EMPTY: ""\n'));
+    });
+
+    test('validates names, data entries, and input bounds', () {
+      expect(
+        () => buildKubernetesSecret(const KubernetesSecretOptions(name: '')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(name: 'BadName'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(name: 'bad_name'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(name: 'bad..name'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(namespace: 'Bad'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            buildKubernetesSecret(const KubernetesSecretOptions(type: 'a\nb')),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(data: 'NOEQUALS'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(data: '=value'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(data: 'bad key=x'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(data: 'A=1\nA=2'),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          const KubernetesSecretOptions(data: '# only comment\n\n'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildKubernetesSecret(
+          KubernetesSecretOptions(data: List.filled(100001, 'a').join()),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Text Shuffler', () {
+    test('shuffles lines, words, and characters deterministically', () {
+      const lines = 'one\ntwo\nthree\nfour';
+      expect(shuffleText(lines, seed: 42), 'three\nfour\ntwo\none');
+      expect(shuffleText(lines, seed: 43), 'one\nfour\nthree\ntwo');
+      expect(shuffleText(lines, seed: 42), shuffleText(lines, seed: 42));
+      final words = shuffleText(
+        'alpha  beta gamma delta',
+        mode: TextShuffleMode.words,
+        seed: 5,
+      );
+      expect(words.split(' ').toList()..sort(), [
+        'alpha',
+        'beta',
+        'delta',
+        'gamma',
+      ]);
+      expect(words.contains('  '), isFalse);
+      final chars = shuffleText(
+        'abcde',
+        mode: TextShuffleMode.characters,
+        seed: 9,
+      );
+      expect(chars.length, 5);
+      expect(chars.split('')..sort(), ['a', 'b', 'c', 'd', 'e']);
+      final unicode = shuffleText(
+        'aé😀',
+        mode: TextShuffleMode.characters,
+        seed: 3,
+      );
+      expect(unicode.runes.length, 3);
+      expect(unicode.runes.toSet(), {97, 233, 128512});
+      expect(shuffleText('', seed: 1), '');
+      final trimmed = shuffleText('a\n\nb\n', seed: 1);
+      expect(trimmed.split('\n').toList()..sort(), ['a', 'b']);
+      final kept = shuffleText('a\n\nb\n', seed: 1, removeEmptyLines: false);
+      expect(kept.split('\n').length, 4);
+    });
+
+    test('validates input length', () {
+      expect(
+        () => shuffleText(List.filled(200001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Morse Audio Generator', () {
+    test('generates timed tone WAV segments', () {
+      final dot = generateMorseWav('E', wpm: 20, sampleRate: 8000);
+      final dotInfo = inspectWav(dot);
+      expect(dotInfo.audioFormat, 1);
+      expect(dotInfo.channels, 1);
+      expect(dotInfo.bitsPerSample, 16);
+      expect(dotInfo.sampleRate, 8000);
+      expect(dotInfo.frameCount, 480);
+      final view = ByteData.sublistView(dot);
+      var peak = 0;
+      for (var frame = 0; frame < dotInfo.frameCount; frame++) {
+        final sample = view.getInt16(44 + frame * 2, Endian.little).abs();
+        if (sample > peak) peak = sample;
+      }
+      expect(peak, greaterThan(5000));
+
+      expect(
+        inspectWav(generateMorseWav('T', wpm: 20, sampleRate: 8000)).frameCount,
+        1440,
+      );
+      expect(
+        inspectWav(
+          generateMorseWav('EE', wpm: 20, sampleRate: 8000),
+        ).frameCount,
+        2400,
+      );
+      expect(
+        inspectWav(
+          generateMorseWav('E E', wpm: 20, sampleRate: 8000),
+        ).frameCount,
+        4320,
+      );
+      expect(
+        inspectWav(
+          generateMorseWav('  e   e ', wpm: 20, sampleRate: 8000),
+        ).frameCount,
+        4320,
+      );
+      expect(
+        inspectWav(
+          generateMorseWav('sos 73!', wpm: 24, sampleRate: 16000),
+        ).frameCount,
+        greaterThan(0),
+      );
+    });
+
+    test('validates text, timing, tone, and format bounds', () {
+      expect(() => generateMorseWav(''), throwsArgumentError);
+      expect(() => generateMorseWav('   '), throwsArgumentError);
+      expect(() => generateMorseWav('A#'), throwsFormatException);
+      expect(() => generateMorseWav('A', wpm: 4), throwsArgumentError);
+      expect(() => generateMorseWav('A', wpm: 61), throwsArgumentError);
+      expect(() => generateMorseWav('A', frequency: 0), throwsArgumentError);
+      expect(
+        () => generateMorseWav('A', sampleRate: 8000, frequency: 4000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMorseWav('A', sampleRate: 4000),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMorseWav('A', sampleRate: 96000),
+        throwsArgumentError,
+      );
+      expect(() => generateMorseWav('A', amplitude: 0.01), throwsArgumentError);
+      expect(() => generateMorseWav('A', amplitude: 1.1), throwsArgumentError);
+      expect(
+        () => generateMorseWav(List.filled(1001, 'E').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateMorseWav(List.filled(500, 'T').join(), wpm: 5),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Image Grid Overlay', () {
+    img.Image gradient() {
+      final image = img.Image(width: 12, height: 12, numChannels: 4);
+      for (var y = 0; y < 12; y++) {
+        for (var x = 0; x < 12; x++) {
+          image.setPixelRgba(x, y, x * 20, y * 18, 50, 255);
+        }
+      }
+      return image;
+    }
+
+    test('draws grid lines with color, thickness, and opacity', () {
+      final source = gradient();
+      final white = ImageGridOverlay.apply(
+        source,
+        spacing: 4,
+        thickness: 1,
+        colorHex: '#FFFFFF',
+        opacity: 1,
+      );
+      expect(white.getPixel(0, 0).r.toInt(), 255);
+      expect(white.getPixel(0, 0).g.toInt(), 255);
+      expect(white.getPixel(0, 0).b.toInt(), 255);
+      expect(white.getPixel(4, 4).r.toInt(), 255);
+      expect(white.getPixel(3, 0).g.toInt(), 255);
+      expect(white.getPixel(1, 3).r.toInt(), 20);
+      expect(white.getPixel(1, 3).g.toInt(), 54);
+      expect(white.getPixel(1, 3).b.toInt(), 50);
+      expect(white.getPixel(2, 2).r.toInt(), 40);
+      expect(white.getPixel(2, 2).g.toInt(), 36);
+      final thick = ImageGridOverlay.apply(
+        source,
+        spacing: 4,
+        thickness: 2,
+        colorHex: 'ff0000',
+        opacity: 1,
+      );
+      expect(thick.getPixel(1, 3).r.toInt(), 255);
+      expect(thick.getPixel(1, 3).g.toInt(), 0);
+      expect(thick.getPixel(2, 2).r.toInt(), 40);
+      final faded = ImageGridOverlay.apply(
+        source,
+        spacing: 4,
+        thickness: 1,
+        colorHex: '#000000',
+        opacity: 0.5,
+      );
+      expect(faded.getPixel(4, 4).r.toInt(), 40);
+      expect(faded.getPixel(4, 4).g.toInt(), 36);
+      expect(faded.getPixel(4, 4).b.toInt(), 25);
+      final alphaSource = img.Image(width: 2, height: 2, numChannels: 4);
+      alphaSource.setPixelRgba(0, 0, 10, 20, 30, 77);
+      expect(
+        ImageGridOverlay.apply(
+          alphaSource,
+          spacing: 4,
+        ).getPixel(0, 0).a.toInt(),
+        77,
+      );
+    });
+
+    test('encodes, validates, and rejects bad input', () {
+      final png = ImageGridOverlay.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        spacing: 4,
+        thickness: 1,
+      );
+      final decoded = img.decodePng(png)!;
+      expect(decoded.width, 12);
+      expect(decoded.height, 12);
+      final jpg = ImageGridOverlay.applyBytes(
+        Uint8List.fromList(img.encodePng(gradient())),
+        spacing: 4,
+        outputFormat: 'jpg',
+        jpegQuality: 80,
+      );
+      expect(img.decodeJpg(jpg)!.width, 12);
+      expect(
+        () => ImageGridOverlay.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), colorHex: 'red'),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), spacing: 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), spacing: 1001),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), thickness: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), thickness: 21),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), opacity: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.apply(gradient(), opacity: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.validate(
+          spacing: 4,
+          thickness: 1,
+          opacity: 0.5,
+          colorHex: '#FFFFFF',
+          outputFormat: 'gif',
+          jpegQuality: 92,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageGridOverlay.validate(
+          spacing: 4,
+          thickness: 1,
+          opacity: 0.5,
+          colorHex: '#FFFFFF',
+          outputFormat: 'png',
+          jpegQuality: 0,
+        ),
+        throwsArgumentError,
       );
     });
   });
