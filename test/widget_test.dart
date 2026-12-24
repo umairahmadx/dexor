@@ -463,6 +463,11 @@ import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
 import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
 import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
 import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_sql_insert/json_to_sql_insert_screen.dart';
+import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_screen.dart';
+import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
+import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
+import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6196,6 +6201,79 @@ void main() {
       expect(find.text('180°C'), findsOneWidget);
       expect(find.text('160°C fan'), findsOneWidget);
       expect(find.text('356°F'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToSqlInsertScreen()));
+      expect(find.text('JSON to SQL INSERT'), findsAtLeastNWidgets(1));
+      expect(find.text('Table name'), findsOneWidget);
+      expect(find.text('Flatten nested objects'), findsOneWidget);
+      expect(find.text('Quote identifiers'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SQL INSERT statement'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SQL INSERT statement'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MarkdownAsciidocScreen()),
+      );
+      expect(find.text('Markdown to AsciiDoc'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('AsciiDoc output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('AsciiDoc output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CborCodecScreen()));
+      expect(find.text('CBOR Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CBOR hex output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CBOR hex output'), findsOneWidget);
+      expect(find.textContaining('A4'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: EthiopianDateConverterScreen()),
+      );
+      expect(find.text('Ethiopian Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian → Ethiopian'), findsOneWidget);
+      expect(find.text('Ethiopian → Gregorian'), findsOneWidget);
+      expect(find.text('Gregorian date (YYYY-MM-DD)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ethiopian date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ethiopian date'), findsOneWidget);
+      expect(find.text('2016-01-01'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: FileTypeVerifierScreen()),
+      );
+      expect(find.text('File Type Verifier'), findsAtLeastNWidgets(1));
+      expect(find.text('Filename or extension'), findsOneWidget);
+      expect(find.text('Leading bytes (hex)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('File type verdict'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('File type verdict'), findsOneWidget);
+      expect(
+        find.textContaining('matches detected PNG image'),
+        findsAtLeastNWidgets(1),
+      );
     },
   );
 

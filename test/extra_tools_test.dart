@@ -90,6 +90,11 @@ import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
 import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
 import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
 import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_sql_insert/json_to_sql_insert_screen.dart';
+import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_screen.dart';
+import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
+import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
+import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -41337,6 +41342,629 @@ printf 'Hello %s\\n' "\$1"
       );
       expect(
         () => convertOvenTemperature('180', scale: 'unknown'),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('JSON to SQL INSERT generator', () {
+    test('generates quoted INSERT statements and escaping', () {
+      expect(
+        jsonToSqlInsert('{"name":"Ada","age":36,"active":true}'),
+        'INSERT INTO "items" ("name", "age", "active")\n'
+        'VALUES\n'
+        "  ('Ada', 36, TRUE);\n",
+      );
+      final multi = jsonToSqlInsert(
+        jsonEncode([
+          {"name": "O'Brien", 'note': null, 'score': 1.5},
+          {'name': 'Grace', 'active': false, 'score': 2},
+        ]),
+        tableName: 'people',
+      );
+      expect(
+        multi,
+        contains(
+          'INSERT INTO "people" ("name", "note", "score", "active")\nVALUES\n',
+        ),
+      );
+      expect(multi, contains("  ('O''Brien', NULL, 1.5, NULL),\n"));
+      expect(multi, contains("  ('Grace', NULL, 2, FALSE);\n"));
+    });
+
+    test('flattens nested objects and serializes arrays and empty objects', () {
+      final json = jsonEncode({
+        'user': {
+          'name': 'Ada',
+          'meta': {'role': 'admin'},
+        },
+        'tags': ['a', 'b'],
+        'empty': <String, Object>{},
+      });
+      final flattened = jsonToSqlInsert(json);
+      expect(
+        flattened,
+        contains('"user_name", "user_meta_role", "tags", "empty"'),
+      );
+      expect(flattened, contains("'[\"a\",\"b\"]'"));
+      expect(flattened, contains("'{}'"));
+      final unflattened = jsonToSqlInsert(json, flattenNested: false);
+      expect(unflattened, contains('"user", "tags", "empty"'));
+      expect(
+        unflattened,
+        contains("'{\"name\":\"Ada\",\"meta\":{\"role\":\"admin\"}}'"),
+      );
+    });
+
+    test('supports identifier quoting options and validates input', () {
+      expect(
+        jsonToSqlInsert('{"first-name":"Ada"}', tableName: 'bad name'),
+        contains('INSERT INTO "bad name" ("first-name")'),
+      );
+      expect(
+        jsonToSqlInsert(
+          '{"name":"Ada"}',
+          tableName: 'users',
+          quoteIdentifiers: false,
+        ),
+        'INSERT INTO users (name)\n'
+        'VALUES\n'
+        "  ('Ada');\n",
+      );
+      expect(
+        jsonToSqlInsert('{"name":"Ada"}', tableName: 'a"b'),
+        contains('INSERT INTO "a""b"'),
+      );
+      expect(
+        () => jsonToSqlInsert(
+          '{"name":"Ada"}',
+          tableName: 'bad name',
+          quoteIdentifiers: false,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jsonToSqlInsert('{"first-name":"Ada"}', quoteIdentifiers: false),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jsonToSqlInsert('{"a_b":1,"a":{"b":2}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => jsonToSqlInsert(''), throwsA(isA<FormatException>()));
+      expect(() => jsonToSqlInsert('{bad'), throwsA(isA<FormatException>()));
+      for (final bad in ['42', '"text"', 'true', 'null', '[]', '[1,2]', '{}']) {
+        expect(
+          () => jsonToSqlInsert(bad),
+          throwsA(isA<FormatException>()),
+          reason: bad,
+        );
+      }
+      expect(
+        () => jsonToSqlInsert('{"a":1}', tableName: '  '),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jsonToSqlInsert(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Markdown to AsciiDoc converter', () {
+    test('converts headings and inline formatting', () {
+      expect(
+        markdownToAsciidoc(
+          '# Title\n\n'
+          'Hello **bold**, *italic*, ~~gone~~, `code`, '
+          '[link](https://example.com), ![alt](img.png).',
+        ),
+        '= Title\n\n'
+        'Hello *bold*, _italic_, [line-through]#gone#, `code`, '
+        'link:https://example.com[link], image:img.png[alt].',
+      );
+      expect(markdownToAsciidoc('## Sub'), '== Sub');
+      expect(markdownToAsciidoc('###### Six'), '====== Six');
+      expect(
+        markdownToAsciidoc('__bold__ and _italic_'),
+        '*bold* and _italic_',
+      );
+    });
+
+    test('renders lists, quotes, rules, code blocks, and tables', () {
+      final doc = markdownToAsciidoc(
+        '## Sections\n\n'
+        '- One\n- Two\n\n'
+        '1. First\n2. Second\n\n'
+        '> Quoted **text**\n> second line\n\n'
+        '---\n\n'
+        '```dart\nvoid main() {}\n```\n\n'
+        '```\nplain\n```',
+      );
+      expect(doc, contains('== Sections'));
+      expect(doc, contains('* One\n* Two'));
+      expect(doc, contains('. First\n. Second'));
+      expect(doc, contains('[quote]\n____\nQuoted *text* second line\n____'));
+      expect(doc, contains("'''"));
+      expect(doc, contains('[source,dart]\n----\nvoid main() {}\n----'));
+      expect(doc, contains('[source]\n----\nplain\n----'));
+      expect(
+        markdownToAsciidoc(
+          '| Name | Age |\n| --- | --- |\n| Ada | 36 |\n| Grace | 85 |',
+        ),
+        '[options="header"]\n'
+        '|===\n'
+        '| Name | Age\n'
+        '| Ada | 36\n'
+        '| Grace | 85\n'
+        '|===',
+      );
+      expect(
+        markdownToAsciidoc('```\n----\n```'),
+        '[source]\n-----\n----\n-----',
+      );
+    });
+
+    test('handles empty input, BOM, CRLF, and size limits', () {
+      expect(markdownToAsciidoc(''), '');
+      expect(markdownToAsciidoc('   \n'), '');
+      expect(
+        markdownToAsciidoc('\uFEFF# Title\r\n\r\nText'),
+        '= Title\n\nText',
+      );
+      expect(
+        () => markdownToAsciidoc(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('CBOR encoder/decoder', () {
+    test(
+      'encodes canonical CBOR scalar, string, array, map, and float vectors',
+      () {
+        expect(encodeCbor(null), [0xF6]);
+        expect(encodeCbor(false), [0xF4]);
+        expect(encodeCbor(true), [0xF5]);
+        expect(encodeCbor(0), [0x00]);
+        expect(encodeCbor(23), [0x17]);
+        expect(encodeCbor(24), [0x18, 0x18]);
+        expect(encodeCbor(100), [0x18, 0x64]);
+        expect(encodeCbor(1000), [0x19, 0x03, 0xE8]);
+        expect(encodeCbor(1000000), [0x1A, 0x00, 0x0F, 0x42, 0x40]);
+        expect(encodeCbor(1000000000000), [
+          0x1B,
+          0x00,
+          0x00,
+          0x00,
+          0xE8,
+          0xD4,
+          0xA5,
+          0x10,
+          0x00,
+        ]);
+        expect(encodeCbor(-1), [0x20]);
+        expect(encodeCbor(-10), [0x29]);
+        expect(encodeCbor(-100), [0x38, 0x63]);
+        expect(encodeCbor(-1000), [0x39, 0x03, 0xE7]);
+        expect(encodeCbor('a'), [0x61, 0x61]);
+        expect(encodeCbor('IETF'), [0x64, 0x49, 0x45, 0x54, 0x46]);
+        expect(encodeCbor(''), [0x60]);
+        expect(encodeCbor('é'), [0x62, 0xC3, 0xA9]);
+        expect(encodeCbor([1, 2, 3]), [0x83, 0x01, 0x02, 0x03]);
+        expect(encodeCbor(<Object?>[]), [0x80]);
+        expect(encodeCbor({'b': 2, 'a': 1}), [
+          0xA2,
+          0x61,
+          0x61,
+          0x01,
+          0x61,
+          0x62,
+          0x02,
+        ]);
+        expect(encodeCbor({'a': 1, 'b': 2}), encodeCbor({'b': 2, 'a': 1}));
+        expect(encodeCbor(1.5), [
+          0xFB,
+          0x3F,
+          0xF8,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+        ]);
+        expect(
+          encodeCbor({
+            r'$bytes': base64Encode([1, 2, 3]),
+          }),
+          [0x43, 0x01, 0x02, 0x03],
+        );
+        expect(encodeCbor({r'$bytes': ''}), [0x40]);
+      },
+    );
+
+    test('decodes CBOR vectors and round-trips structured values', () {
+      expect(decodeCbor([0x83, 0x01, 0x02, 0x03]), [1, 2, 3]);
+      expect(decodeCbor([0xA2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]), {
+        'a': 1,
+        'b': 2,
+      });
+      expect(decodeCbor([0xF9, 0x3C, 0x00]), 1.0);
+      expect(decodeCbor([0xF9, 0x3E, 0x00]), 1.5);
+      expect(decodeCbor([0xFA, 0x3F, 0xC0, 0x00, 0x00]), 1.5);
+      expect(
+        decodeCbor([0xFB, 0x3F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+        1.5,
+      );
+      expect(decodeCbor([0x63, 0xC3, 0xA9, 0x21]), 'é!');
+      expect(decodeCbor([0x43, 0x01, 0x02, 0x03]), {r'$bytes': 'AQID'});
+      expect(decodeCbor([0x40]), {r'$bytes': ''});
+      expect(
+        decodeCbor([0x1B, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+        0x7FFFFFFFFFFFFFFF,
+      );
+      final value = <String, Object?>{
+        'name': 'Dexor',
+        'count': -42,
+        'list': [true, false, null, 1.5],
+        'bytes': {
+          r'$bytes': base64Encode([0, 10, 13, 61]),
+        },
+      };
+      expect(decodeCbor(encodeCbor(value)), value);
+    });
+
+    test('formats and parses hex input', () {
+      expect(formatCborHex([0x89, 0x50, 0x00]), '89 50 00');
+      expect(parseCborHex('89 50:4e-47'), [0x89, 0x50, 0x4E, 0x47]);
+      expect(parseCborHex('0x0102'), [1, 2]);
+      expect(() => parseCborHex(''), throwsA(isA<FormatException>()));
+      expect(() => parseCborHex('0'), throwsA(isA<FormatException>()));
+      expect(() => parseCborHex('GG'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseCborHex(List.filled(1000001, '0').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('rejects malformed CBOR, unsupported types, and invalid values', () {
+      expect(() => decodeCbor(const <int>[]), throwsA(isA<FormatException>()));
+      for (final bad in <List<int>>[
+        [0x00, 0x00],
+        [0x18],
+        [0x63, 0x61, 0x62],
+        [0x9F, 0xFF],
+        [0xC0, 0x00],
+        [0x62, 0xFF, 0xFF],
+        [0xA1, 0x01, 0x02],
+        [0xA2, 0x61, 0x61, 0x01, 0x61, 0x61, 0x02],
+        [0x1C],
+        [0xFF],
+        [0xF7],
+        [0xFB, 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        [0xF9, 0x7C, 0x00],
+      ]) {
+        expect(
+          () => decodeCbor(bad),
+          throwsA(isA<FormatException>()),
+          reason: bad.toString(),
+        );
+      }
+      List<Object?> nested = <Object?>[];
+      for (var index = 0; index < 130; index++) {
+        nested = [nested];
+      }
+      expect(() => encodeCbor(nested), throwsA(isA<FormatException>()));
+      final deepBytes = [...List.filled(130, 0x81), 0x00];
+      expect(() => decodeCbor(deepBytes), throwsA(isA<FormatException>()));
+      expect(() => encodeCbor(double.nan), throwsA(isA<ArgumentError>()));
+      expect(() => encodeCbor(double.infinity), throwsA(isA<ArgumentError>()));
+      expect(() => encodeCbor(Object()), throwsA(isA<ArgumentError>()));
+      expect(() => encodeCbor({1: 'a'}), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeCbor({r'$bytes': '!!'}),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodeCbor(List.filled(500001, 0)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => decodeCbor([256]), throwsA(isA<ArgumentError>()));
+    });
+  });
+
+  group('Ethiopian date converter', () {
+    test('converts known Gregorian and Ethiopian dates', () {
+      expect(
+        gregorianToEthiopian(DateTime.utc(2023, 9, 12)),
+        const EthiopianDate(2016, 1, 1),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2023, 9, 11)),
+        const EthiopianDate(2015, 13, 6),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2024, 9, 11)),
+        const EthiopianDate(2017, 1, 1),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2024, 9, 10)),
+        const EthiopianDate(2016, 13, 5),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2025, 9, 11)),
+        const EthiopianDate(2018, 1, 1),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2022, 9, 11)),
+        const EthiopianDate(2015, 1, 1),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2023, 9, 10)),
+        const EthiopianDate(2015, 13, 5),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(1900, 1, 1)),
+        const EthiopianDate(1892, 4, 23),
+      );
+      expect(
+        gregorianToEthiopian(DateTime.utc(2100, 12, 31)),
+        const EthiopianDate(2093, 4, 21),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2016, 1, 1)),
+        DateTime.utc(2023, 9, 12),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2015, 13, 6)),
+        DateTime.utc(2023, 9, 11),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2016, 13, 5)),
+        DateTime.utc(2024, 9, 10),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2017, 1, 1)),
+        DateTime.utc(2024, 9, 11),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2018, 1, 1)),
+        DateTime.utc(2025, 9, 11),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(1892, 4, 23)),
+        DateTime.utc(1900, 1, 1),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2093, 4, 21)),
+        DateTime.utc(2100, 12, 31),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2016, 1, 1)).isUtc,
+        isTrue,
+      );
+    });
+
+    test('computes leap years, month lengths, names, and formatting', () {
+      expect(isEthiopianLeapYear(2015), isTrue);
+      expect(isEthiopianLeapYear(2019), isTrue);
+      expect(isEthiopianLeapYear(2023), isTrue);
+      expect(isEthiopianLeapYear(2016), isFalse);
+      expect(isEthiopianLeapYear(2017), isFalse);
+      expect(ethiopianMonthLength(2015, 13), 6);
+      expect(ethiopianMonthLength(2016, 13), 5);
+      expect(ethiopianMonthLength(2016, 12), 30);
+      expect(ethiopianMonthLength(2015, 1), 30);
+      expect(ethiopianMonthName(1), 'Meskerem');
+      expect(ethiopianMonthName(13), 'Pagume');
+      expect(formatEthiopianDate(2016, 1, 1), '2016-01-01');
+      expect(const EthiopianDate(2016, 1, 1).format(), '2016-01-01');
+      expect(const EthiopianDate(2016, 1, 1).toString(), '2016-01-01');
+      expect(const EthiopianDate(2016, 1, 1), const EthiopianDate(2016, 1, 1));
+    });
+
+    test('round-trips sampled dates across the supported range', () {
+      for (var year = 1900; year <= 2100; year += 3) {
+        for (var month = 1; month <= 12; month++) {
+          for (final day in [1, 15, 28]) {
+            final gregorian = DateTime.utc(year, month, day);
+            final ethiopian = gregorianToEthiopian(gregorian);
+            expect(ethiopianToGregorian(ethiopian), gregorian);
+          }
+        }
+      }
+      for (final ymd in [
+        [1900, 1, 1],
+        [1900, 12, 31],
+        [2100, 1, 1],
+        [2100, 12, 31],
+      ]) {
+        final gregorian = DateTime.utc(ymd[0], ymd[1], ymd[2]);
+        expect(
+          ethiopianToGregorian(gregorianToEthiopian(gregorian)),
+          gregorian,
+        );
+      }
+    });
+
+    test('rejects out-of-range and invalid dates', () {
+      expect(
+        () => gregorianToEthiopian(DateTime.utc(1899, 12, 31)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => gregorianToEthiopian(DateTime.utc(2101, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(1891, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2094, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(1892, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2016, 0, 1)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2016, 14, 1)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2016, 1, 0)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2016, 1, 31)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ethiopianToGregorian(const EthiopianDate(2016, 13, 6)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        ethiopianToGregorian(const EthiopianDate(2015, 13, 6)),
+        DateTime.utc(2023, 9, 11),
+      );
+      expect(() => isEthiopianLeapYear(1891), throwsA(isA<ArgumentError>()));
+      expect(
+        () => ethiopianMonthLength(2016, 14),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => ethiopianMonthName(0), throwsA(isA<ArgumentError>()));
+      expect(() => ethiopianMonthName(14), throwsA(isA<ArgumentError>()));
+    });
+  });
+
+  group('File type verifier', () {
+    const pngBytes = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    test('matches extensions, aliases, and text files', () {
+      final png = verifyFileType('photo.png', pngBytes);
+      expect(png.status, 'match');
+      expect(png.isMatch, isTrue);
+      expect(png.extension, 'png');
+      expect(png.detected!.name, 'PNG image');
+      expect(png.message, contains('matches detected PNG image'));
+      expect(verifyFileType('.PNG', pngBytes).isMatch, isTrue);
+      expect(verifyFileType('dir/photo.PNG', pngBytes).isMatch, isTrue);
+      expect(
+        verifyFileType('photo.jpeg', [0xFF, 0xD8, 0xFF, 0xE0]).detected!.name,
+        'JPEG image',
+      );
+      expect(
+        verifyFileType('photo.jpg', [0xFF, 0xD8, 0xFF, 0xE0]).isMatch,
+        isTrue,
+      );
+      final docx = verifyFileType('report.docx', [
+        0x50,
+        0x4B,
+        0x03,
+        0x04,
+        0,
+        0,
+      ]);
+      expect(docx.isMatch, isTrue);
+      expect(docx.detected!.name, 'ZIP archive');
+      expect(
+        verifyFileType(
+          'key.svg',
+          utf8.encode('<?xml version="1.0"?><svg/>'),
+        ).detected!.name,
+        'XML document',
+      );
+      expect(
+        verifyFileType(
+          'index.html',
+          utf8.encode('<html><body>Hi</body></html>'),
+        ).detected!.name,
+        'HTML document',
+      );
+      expect(
+        verifyFileType('archive.mkv', [0x1A, 0x45, 0xDF, 0xA3]).isMatch,
+        isTrue,
+      );
+      final text = verifyFileType('notes.txt', utf8.encode('Hello world\n'));
+      expect(text.status, 'text');
+      expect(text.isMatch, isTrue);
+      expect(text.detected, isNull);
+      expect(text.message, contains('plain-text content'));
+      final htmlText = verifyFileType(
+        'page.html',
+        utf8.encode('<div>Hello</div>'),
+      );
+      expect(htmlText.status, 'text');
+      expect(htmlText.isMatch, isTrue);
+    });
+
+    test('detects mislabeled, spoofed, and unknown files', () {
+      final spoof = verifyFileType('photo.png', utf8.encode('%PDF-1.7\n'));
+      expect(spoof.status, 'mismatch');
+      expect(spoof.isMatch, isFalse);
+      expect(spoof.detected!.name, 'PDF document');
+      expect(spoof.message, contains('does not match detected PDF document'));
+      final mislabeled = verifyFileType('document.pdf', pngBytes);
+      expect(mislabeled.status, 'mismatch');
+      expect(mislabeled.message, contains('does not match detected PNG image'));
+      final noSignature = verifyFileType(
+        'document.pdf',
+        utf8.encode('just text'),
+      );
+      expect(noSignature.status, 'mismatch');
+      expect(noSignature.detected, isNull);
+      expect(noSignature.message, contains('expects PDF document bytes'));
+      final binaryText = verifyFileType('notes.txt', pngBytes);
+      expect(binaryText.status, 'mismatch');
+      expect(binaryText.message, contains('does not match detected PNG image'));
+      final nonText = verifyFileType('notes.txt', [0, 1, 2, 3]);
+      expect(nonText.status, 'mismatch');
+      expect(nonText.message, contains('expects text content'));
+      final unknown = verifyFileType('data.xyz', [0, 1, 2, 3]);
+      expect(unknown.status, 'unknown');
+      expect(unknown.isMatch, isFalse);
+      expect(unknown.message, contains('No known magic signature'));
+      final knownBytesUnknownExt = verifyFileType(
+        'data.xyz',
+        utf8.encode('%PDF-1.7'),
+      );
+      expect(knownBytesUnknownExt.status, 'mismatch');
+      expect(knownBytesUnknownExt.detected!.name, 'PDF document');
+    });
+
+    test('validates filenames and byte input', () {
+      expect(
+        () => verifyFileType('', pngBytes),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => verifyFileType('photo', pngBytes),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => verifyFileType('photo.', pngBytes),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => verifyFileType('photo.p n g', pngBytes),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => verifyFileType('photo.png', const <int>[]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => verifyFileType(List.filled(1025, 'a').join(), pngBytes),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => verifyFileType('photo.png', List.filled(1000001, 0)),
         throwsA(isA<ArgumentError>()),
       );
     });

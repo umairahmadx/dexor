@@ -514,6 +514,11 @@ import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
 import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
 import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
 import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_sql_insert/json_to_sql_insert_screen.dart';
+import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_screen.dart';
+import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
+import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
+import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4133,6 +4138,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const OvenTemperatureScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-sql-insert') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToSqlInsertScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-to-asciidoc') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownAsciidocScreen(),
+      );
+    }
+
+    if (name == '/encoding/cbor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CborCodecScreen(),
+      );
+    }
+
+    if (name == '/datetime/ethiopian-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EthiopianDateConverterScreen(),
+      );
+    }
+
+    if (name == '/security/file-type-verifier') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FileTypeVerifierScreen(),
       );
     }
 
