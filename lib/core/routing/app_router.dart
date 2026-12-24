@@ -549,6 +549,11 @@ import 'package:dexor/features/text_data/markdown_rst/markdown_rst_screen.dart';
 import 'package:dexor/features/encoding_tools/fnv_murmur/fnv_murmur_screen.dart';
 import 'package:dexor/features/converters/gear_speed/gear_speed_screen.dart';
 import 'package:dexor/features/datetime/coptic_date/coptic_date_screen.dart';
+import 'package:dexor/features/encoding_tools/hill_cipher/hill_cipher_screen.dart';
+import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart';
+import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
+import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4413,6 +4418,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const CopticDateConverterScreen(),
+      );
+    }
+
+    if (name == '/encoding/hill-cipher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HillCipherScreen(),
+      );
+    }
+
+    if (name == '/text/csv-delimiter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvDelimiterConverterScreen(),
+      );
+    }
+
+    if (name == '/security/dkim-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DkimValidatorScreen(),
+      );
+    }
+
+    if (name == '/colors/wavelength-color') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WavelengthColorConverterScreen(),
+      );
+    }
+
+    if (name == '/developer/graphql-typescript') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GraphqlTypescriptScreen(),
       );
     }
 

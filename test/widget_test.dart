@@ -498,6 +498,11 @@ import 'package:dexor/features/text_data/markdown_rst/markdown_rst_screen.dart';
 import 'package:dexor/features/encoding_tools/fnv_murmur/fnv_murmur_screen.dart';
 import 'package:dexor/features/converters/gear_speed/gear_speed_screen.dart';
 import 'package:dexor/features/datetime/coptic_date/coptic_date_screen.dart';
+import 'package:dexor/features/encoding_tools/hill_cipher/hill_cipher_screen.dart';
+import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart';
+import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
+import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6771,6 +6776,123 @@ void main() {
       expect(find.text('Date conversion'), findsOneWidget);
       expect(find.text('1 Thout 1741'), findsOneWidget);
       expect(find.text('1741-01-01'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Hill cipher, CSV delimiter, DKIM, wavelength, and GraphQL render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: HillCipherScreen()));
+      expect(find.text('Hill Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Plaintext'), findsOneWidget);
+      expect(find.text('Key matrix'), findsOneWidget);
+      expect(find.text('Encrypt'), findsOneWidget);
+      await tester.tap(find.text('Decrypt'));
+      await tester.pump();
+      expect(find.text('Ciphertext'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'HIAT');
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        find.text('Strip trailing X padding'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Strip trailing X padding'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cipher output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher output'), findsOneWidget);
+      expect(find.text('HELP'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CsvDelimiterConverterScreen()),
+      );
+      expect(find.text('CSV Delimiter Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Input delimiter'), findsOneWidget);
+      expect(find.text('Output delimiter'), findsOneWidget);
+      expect(find.text('Quote all fields'), findsOneWidget);
+      expect(find.text('Delimited text input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted output'), findsOneWidget);
+      expect(
+        find.text(
+          'name\tcity\tnote\n'
+          'Ada\tLondon\tHello, world\n'
+          'Bob\tParis\t"Says ""hi"""\n',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DkimValidatorScreen()));
+      expect(find.text('DKIM Record Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('DKIM DNS TXT record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('DKIM record details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('DKIM record details'), findsOneWidget);
+      expect(find.text('Valid DKIM key record'), findsOneWidget);
+      expect(find.text('DKIM1'), findsOneWidget);
+      expect(find.text('rsa'), findsOneWidget);
+      expect(find.text('3 bytes'), findsOneWidget);
+      expect(find.text('sha256, sha512'), findsOneWidget);
+      expect(find.text('Example key'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: WavelengthColorConverterScreen()),
+      );
+      expect(
+        find.text('Wavelength to Color Converter'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Wavelength (nm)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Spectral color'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Spectral color'), findsOneWidget);
+      expect(find.text('Blue'), findsOneWidget);
+      expect(find.text('#00D5FF'), findsOneWidget);
+      expect(find.text('rgb(0, 213, 255)'), findsOneWidget);
+      expect(find.text('624.57 THz'), findsOneWidget);
+      expect(find.text('2.583 eV'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).first, '650');
+      await tester.pump();
+      expect(find.text('#FF0000'), findsOneWidget);
+      expect(find.text('Red'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: GraphqlTypescriptScreen()),
+      );
+      expect(find.text('GraphQL to TypeScript Types'), findsAtLeastNWidgets(1));
+      expect(find.text('GraphQL SDL input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('TypeScript types'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('TypeScript types'), findsOneWidget);
+      expect(
+        find.textContaining('export interface User {'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('export type Role = "ADMIN" | "USER" | "GUEST";'),
+        findsAtLeastNWidgets(1),
+      );
     },
   );
 

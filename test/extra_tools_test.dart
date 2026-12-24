@@ -439,6 +439,11 @@ import 'package:dexor/features/text_data/leet_speak/leet_speak_screen.dart';
 import 'package:dexor/features/developer_tools/package_json_generator/package_json_generator_screen.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dexor/features/encoding_tools/hill_cipher/hill_cipher_screen.dart';
+import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart';
+import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
+import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
+import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -45241,6 +45246,608 @@ printf 'Hello %s\\n' "\$1"
       expect(
         () => copticToGregorian(const CopticDate(year: 9999, month: 1, day: 1)),
         throwsFormatException,
+      );
+    });
+  });
+  group('Hill cipher', () {
+    test('parses 2x2 and 3x3 keys and normalizes negative values', () {
+      final two = parseHillKey('3, 3, 2, 5');
+      expect(two.size, 2);
+      expect(two.values, [3, 3, 2, 5]);
+
+      final three = parseHillKey(' 6;24;1 13,16,10,20,17,15 ');
+      expect(three.size, 3);
+      expect(three.values, [6, 24, 1, 13, 16, 10, 20, 17, 15]);
+
+      final negatives = parseHillKey('-1, 2, 1, -3');
+      expect(negatives.values, [25, 2, 1, 23]);
+    });
+
+    test('rejects malformed and non-invertible keys', () {
+      expect(() => parseHillKey(''), throwsFormatException);
+      expect(() => parseHillKey('1,2,3'), throwsFormatException);
+      expect(() => parseHillKey('1,2,3,4,5'), throwsFormatException);
+      expect(() => parseHillKey('1,2,3,x'), throwsFormatException);
+      expect(() => parseHillKey('2,4,6,8'), throwsArgumentError);
+      expect(() => parseHillKey('1,0,0,13'), throwsArgumentError);
+      expect(() => parseHillKey('1,2,3,4,5,6,7,8,9'), throwsArgumentError);
+    });
+
+    test('encrypts known 2x2 and 3x3 vectors', () {
+      final two = parseHillKey('3,3,2,5');
+      expect(hillEncrypt('HELP', two), 'HIAT');
+      expect(hillEncrypt('help', two), 'HIAT');
+      expect(hillEncrypt('FINANCE', two), 'NYNATKDT');
+      expect(hillEncrypt('', two), '');
+
+      final three = parseHillKey('6,24,1,13,16,10,20,17,15');
+      expect(hillEncrypt('ACT', three), 'POH');
+    });
+
+    test('decrypts and strips optional padding', () {
+      final two = parseHillKey('3,3,2,5');
+      expect(hillDecrypt('HIAT', two), 'HELP');
+      expect(hillDecrypt('NYNATKDT', two), 'FINANCE');
+      expect(hillDecrypt('NYNATKDT', two, stripPadding: false), 'FINANCEX');
+      expect(hillDecrypt('', two), '');
+
+      final three = parseHillKey('6,24,1,13,16,10,20,17,15');
+      expect(hillDecrypt('POH', three), 'ACT');
+
+      final padded = hillEncrypt('Message', three);
+      expect(hillDecrypt(padded, three), 'MESSAGE');
+    });
+
+    test('ignores non-letters and rejects bad ciphertext blocks', () {
+      final key = parseHillKey('3,3,2,5');
+      final encrypted = hillEncrypt('Hello, World!', key);
+      expect(encrypted.length, 10);
+      expect(hillDecrypt(encrypted.toLowerCase(), key), 'HELLOWORLD');
+      expect(() => hillDecrypt('A-B-C', key), throwsFormatException);
+    });
+  });
+
+  group('CSV delimiter converter', () {
+    test('detects delimiters including quoted fields and BOM', () {
+      expect(detectCsvDelimiter('a,b,c\n1,2,3'), ',');
+      expect(detectCsvDelimiter('a;b;c\n1;2;3'), ';');
+      expect(detectCsvDelimiter('a\tb\tc\n1\t2\t3'), '\t');
+      expect(detectCsvDelimiter('a|b|c\n1|2|3'), '|');
+      expect(detectCsvDelimiter('\uFEFF"a,b";c;d\n1;2;3'), ';');
+      expect(detectCsvDelimiter('"a;b,c"\n1'), ',');
+      expect(detectCsvDelimiter('single'), ',');
+      expect(detectCsvDelimiter(''), ',');
+    });
+
+    test('parses quoted, escaped, multiline, and CRLF rows', () {
+      const input =
+          '\uFEFFname,city,note\r\n'
+          'Ada,London,"Hello, world"\r\n'
+          'Bob,Paris,"Line 1\nLine 2"\r\n'
+          'Eve,Rome,"Says ""hi"""';
+      expect(parseCsvDelimitedText(input, delimiter: ','), [
+        ['name', 'city', 'note'],
+        ['Ada', 'London', 'Hello, world'],
+        ['Bob', 'Paris', 'Line 1\nLine 2'],
+        ['Eve', 'Rome', 'Says "hi"'],
+      ]);
+
+      expect(parseCsvDelimitedText('a\tb\n1\t2\n', delimiter: '\t'), [
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      expect(parseCsvDelimitedText('a,b\n\n1,2\n', delimiter: ','), [
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      expect(parseCsvDelimitedText('', delimiter: ','), isEmpty);
+    });
+
+    test('reports malformed quoting and invalid delimiters', () {
+      expect(
+        () => parseCsvDelimitedText('a,"b', delimiter: ','),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCsvDelimitedText('"a"b,c', delimiter: ','),
+        throwsFormatException,
+      );
+      expect(
+        () => parseCsvDelimitedText('a,b', delimiter: ''),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseCsvDelimitedText('a,b', delimiter: '"'),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseCsvDelimitedText('a,b', delimiter: '\n'),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseCsvDelimitedText('a,b', delimiter: 'ab'),
+        throwsArgumentError,
+      );
+    });
+
+    test('encodes rows with minimal and full quoting', () {
+      final rows = [
+        ['a', 'b'],
+        ['x, y', 'say "hi"'],
+        ['line1\nline2', 'plain'],
+      ];
+      expect(
+        encodeCsvDelimitedRows(rows),
+        'a,b\n"x, y","say ""hi"""\n"line1\nline2",plain',
+      );
+      expect(
+        encodeCsvDelimitedRows(
+          [
+            ['a', 'b'],
+          ],
+          delimiter: '|',
+          quoteAll: true,
+          lineEnding: '\r\n',
+        ),
+        '"a"|"b"',
+      );
+      expect(
+        () => encodeCsvDelimitedRows(rows, lineEnding: '\r'),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeCsvDelimitedRows(rows, delimiter: '"'),
+        throwsArgumentError,
+      );
+    });
+
+    test('converts delimiters while preserving BOM and line endings', () {
+      const input =
+          'name,city,note\n'
+          'Ada,London,"Hello, world"\n'
+          'Bob,Paris,"Says ""hi"""\n';
+      expect(
+        convertCsvDelimiter(input, toDelimiter: '\t'),
+        'name\tcity\tnote\n'
+        'Ada\tLondon\tHello, world\n'
+        'Bob\tParis\t"Says ""hi"""\n',
+      );
+
+      const semicolon = '\uFEFFa;b;c\r\n1;"x;y";3\r\n';
+      expect(
+        convertCsvDelimiter(semicolon, toDelimiter: '|'),
+        '\uFEFFa|b|c\r\n1|x;y|3\r\n',
+      );
+      expect(
+        convertCsvDelimiter(semicolon, toDelimiter: '|', quoteAll: true),
+        '\uFEFF"a"|"b"|"c"\r\n"1"|"x;y"|"3"\r\n',
+      );
+
+      expect(
+        convertCsvDelimiter(
+          'a|b\n1|2',
+          fromDelimiter: '|',
+          toDelimiter: ',',
+          lineEnding: '\r\n',
+        ),
+        'a,b\r\n1,2',
+      );
+
+      expect(
+        convertCsvDelimiter('a,b\n1,"line1\nline2"\n', toDelimiter: ';'),
+        'a;b\n1;"line1\nline2"\n',
+      );
+    });
+
+    test('validates limits and explicit delimiters', () {
+      expect(
+        () => convertCsvDelimiter('a,b', fromDelimiter: 'xx'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCsvDelimiter('a,b', toDelimiter: '\n'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertCsvDelimiter(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('DKIM record validator', () {
+    test('parses a complete valid record', () {
+      final record = parseDkimRecord(
+        'v=DKIM1; k=rsa; p=AQAB; h=sha256:sha512; s=email; t=y; '
+        'n=Example key',
+      );
+      expect(record.version, 'DKIM1');
+      expect(record.keyType, 'rsa');
+      expect(record.publicKey, 'AQAB');
+      expect(record.publicKeyBytes.length, 3);
+      expect(record.hashes, ['sha256', 'sha512']);
+      expect(record.serviceTypes, ['email']);
+      expect(record.flags, ['y']);
+      expect(record.notes, 'Example key');
+      expect(record.warnings, isEmpty);
+      expect(record.isEmptyKey, isFalse);
+      expect(record.isTesting, isTrue);
+      expect(record.status, 'Valid DKIM key record');
+      expect(record.keySizeLabel, '3 bytes');
+      expect(record.hashLabel, 'sha256, sha512');
+      expect(record.serviceLabel, 'email');
+      expect(record.flagsLabel, 'y');
+      final report = formatDkimReport(record);
+      expect(report, contains('Status: Valid DKIM key record'));
+      expect(report, contains('Public key: 3 bytes'));
+      expect(report, contains('Notes: Example key'));
+      expect(report, isNot(contains('Warnings:')));
+    });
+
+    test('strips outer quotes and defaults optional tags', () {
+      final record = parseDkimRecord('"v=DKIM1; p=AQAB"');
+      expect(record.keyType, 'rsa');
+      expect(record.hashes, isEmpty);
+      expect(record.serviceTypes, ['*']);
+      expect(record.flags, isEmpty);
+      expect(record.notes, isNull);
+      expect(
+        record.warnings,
+        contains('Missing h= tag; receivers assume sha256.'),
+      );
+      expect(record.status, 'Valid with warnings');
+      expect(record.hashLabel, 'Default (sha256)');
+      expect(record.serviceLabel, '*');
+      expect(record.flagsLabel, 'None');
+      expect(formatDkimReport(record), contains('Warnings:'));
+    });
+
+    test('handles revoked keys and ed25519 lengths', () {
+      final revoked = parseDkimRecord('v=DKIM1; p=');
+      expect(revoked.isEmptyKey, isTrue);
+      expect(revoked.publicKeyBytes, isEmpty);
+      expect(revoked.status, 'Revoked / empty key');
+      expect(revoked.keySizeLabel, 'Revoked (empty)');
+      expect(
+        revoked.warnings,
+        contains('Empty p= tag marks the public key as revoked.'),
+      );
+
+      final edKey = base64Encode(List<int>.filled(32, 1));
+      final ed = parseDkimRecord('v=DKIM1; k=ed25519; p=$edKey; h=sha256');
+      expect(ed.keyType, 'ed25519');
+      expect(ed.publicKeyBytes.length, 32);
+      expect(ed.warnings, isEmpty);
+      expect(ed.status, 'Valid DKIM key record');
+
+      final shortEd = parseDkimRecord('v=DKIM1; k=ed25519; p=AQAB; h=sha256');
+      expect(
+        shortEd.warnings,
+        contains('Ed25519 public key should be 32 bytes.'),
+      );
+    });
+
+    test('collects warnings for nonstandard tags and values', () {
+      final record = parseDkimRecord(
+        'p=AQAB; v=DKIM1; h=md5:sha256; s=email:other; t=y:z; x=1',
+      );
+      expect(record.warnings, contains('The v=DKIM1 tag should appear first.'));
+      expect(
+        record.warnings,
+        contains('Unsupported hash algorithm "md5" in h=.'),
+      );
+      expect(record.warnings, contains('Unknown service type "other" in s=.'));
+      expect(record.warnings, contains('Unknown flag "z" in t=.'));
+      expect(record.warnings, contains('Unknown DKIM tag "x".'));
+      expect(record.hashes, ['md5', 'sha256']);
+      expect(record.serviceTypes, ['email', 'other']);
+      expect(record.flags, ['y', 'z']);
+
+      final missingVersion = parseDkimRecord('p=AQAB; h=sha256');
+      expect(missingVersion.warnings, contains('Missing v=DKIM1 tag.'));
+      expect(missingVersion.version, isNull);
+    });
+
+    test('rejects malformed records', () {
+      expect(() => parseDkimRecord(''), throwsFormatException);
+      expect(() => parseDkimRecord('   '), throwsFormatException);
+      expect(() => parseDkimRecord(';;;'), throwsFormatException);
+      expect(() => parseDkimRecord('v=DKIM1; k=rsa'), throwsFormatException);
+      expect(() => parseDkimRecord('v=DKIM1; broken'), throwsFormatException);
+      expect(
+        () => parseDkimRecord('v=DKIM1; p=AQAB; p=AQAB'),
+        throwsFormatException,
+      );
+      expect(() => parseDkimRecord('v=DKIM2; p=AQAB'), throwsFormatException);
+      expect(
+        () => parseDkimRecord('v=DKIM1; k=dsa; p=AQAB'),
+        throwsFormatException,
+      );
+      expect(() => parseDkimRecord('v=DKIM1; p=***'), throwsFormatException);
+      expect(
+        () => parseDkimRecord('v=DKIM1; p=AQAB; h='),
+        throwsFormatException,
+      );
+      expect(
+        () => parseDkimRecord('v=DKIM1; p=AQAB; s='),
+        throwsFormatException,
+      );
+      expect(() => parseDkimRecord('v=DKIM1; p=AQ AB'), returnsNormally);
+      expect(
+        () => parseDkimRecord('v=DKIM1; p=${List.filled(500001, 'A').join()}'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Wavelength to color converter', () {
+    test('maps visible wavelengths to expected colors', () {
+      final cyan = wavelengthToColor(480);
+      expect(cyan.red, 0);
+      expect(cyan.green, 213);
+      expect(cyan.blue, 255);
+      expect(cyan.hex, '#00D5FF');
+      expect(cyan.colorName, 'Blue');
+      expect(cyan.rgbLabel, 'rgb(0, 213, 255)');
+      expect(cyan.frequencyThz, closeTo(624.5676, 0.001));
+      expect(cyan.photonEnergyEv, closeTo(2.583004, 0.00001));
+      expect(cyan.frequencyLabel, '624.57 THz');
+      expect(cyan.energyLabel, '2.583 eV');
+
+      final expectedHex = <double, String>{
+        380.0: '#610061',
+        400.0: '#8300B5',
+        450.0: '#0046FF',
+        480.0: '#00D5FF',
+        500.0: '#00FF92',
+        520.0: '#36FF00',
+        580.0: '#FFFF00',
+        600.0: '#FFBE00',
+        650.0: '#FF0000',
+        700.0: '#FF0000',
+        750.0: '#A10000',
+        780.0: '#610000',
+      };
+      for (final entry in expectedHex.entries) {
+        expect(wavelengthToColor(entry.key).hex, entry.value);
+      }
+    });
+
+    test('names spectral boundaries', () {
+      expect(spectralColorName(380), 'Violet');
+      expect(spectralColorName(449.9), 'Violet');
+      expect(spectralColorName(450), 'Blue');
+      expect(spectralColorName(484.9), 'Blue');
+      expect(spectralColorName(485), 'Cyan');
+      expect(spectralColorName(499.9), 'Cyan');
+      expect(spectralColorName(500), 'Green');
+      expect(spectralColorName(565), 'Yellow');
+      expect(spectralColorName(590), 'Orange');
+      expect(spectralColorName(625), 'Red');
+      expect(wavelengthToColor(500).colorName, 'Green');
+      expect(wavelengthToColor(580).colorName, 'Yellow');
+      expect(wavelengthToColor(600).colorName, 'Orange');
+      expect(wavelengthToColor(700).colorName, 'Red');
+    });
+
+    test('formats a report and rejects out-of-range values', () {
+      final report = formatWavelengthColorReport(wavelengthToColor(480));
+      expect(report, contains('Wavelength: 480.0 nm'));
+      expect(report, contains('Color name: Blue'));
+      expect(report, contains('HEX: #00D5FF'));
+      expect(report, contains('RGB: rgb(0, 213, 255)'));
+      expect(report, contains('Frequency: 624.57 THz'));
+      expect(report, contains('Photon energy: 2.583 eV'));
+
+      expect(() => wavelengthToColor(379), throwsArgumentError);
+      expect(() => wavelengthToColor(781), throwsArgumentError);
+      expect(() => wavelengthToColor(double.nan), throwsArgumentError);
+      expect(() => wavelengthToColor(double.infinity), throwsArgumentError);
+      expect(
+        () => wavelengthToColor(double.negativeInfinity),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('GraphQL to TypeScript generator', () {
+    test('converts the default schema into interfaces and aliases', () {
+      const schema =
+          'type User implements Node {\n'
+          '  id: ID!\n'
+          '  name: String!\n'
+          '  email: String\n'
+          '  age: Int\n'
+          '  tags: [String!]!\n'
+          '  roles: [Role!]\n'
+          '  createdAt: DateTime\n'
+          '}\n\n'
+          'interface Node {\n'
+          '  id: ID!\n'
+          '}\n\n'
+          'enum Role {\n'
+          '  ADMIN\n'
+          '  USER\n'
+          '  GUEST\n'
+          '}\n\n'
+          'input UserInput {\n'
+          '  name: String!\n'
+          '  email: String\n'
+          '}\n\n'
+          'union SearchResult = User | Post\n\n'
+          'scalar DateTime\n\n'
+          'type Post {\n'
+          '  id: ID!\n'
+          '  title: String!\n'
+          '}';
+      const expected =
+          'export interface User {\n'
+          '  id: string;\n'
+          '  name: string;\n'
+          '  email: string | null;\n'
+          '  age: number | null;\n'
+          '  tags: string[];\n'
+          '  roles: Role[] | null;\n'
+          '  createdAt: DateTime | null;\n'
+          '}\n\n'
+          'export interface Node {\n'
+          '  id: string;\n'
+          '}\n\n'
+          'export type Role = "ADMIN" | "USER" | "GUEST";\n\n'
+          'export interface UserInput {\n'
+          '  name: string;\n'
+          '  email: string | null;\n'
+          '}\n\n'
+          'export type SearchResult = User | Post;\n\n'
+          'export type DateTime = unknown;\n\n'
+          'export interface Post {\n'
+          '  id: string;\n'
+          '  title: string;\n'
+          '}\n';
+      expect(graphQlToTypeScript(schema), expected);
+    });
+
+    test('renders nested list types, booleans, and unknown types', () {
+      const schema =
+          'type Query {\n'
+          '  matrix: [[Int!]]!\n'
+          '  ids: [ID!]!\n'
+          '  flag: Boolean\n'
+          '  scores: [Float!]!\n'
+          '  missing: Missing\n'
+          '  missingList: [Missing!]\n'
+          '  scalar: Json!\n'
+          '}\n\n'
+          'scalar Json';
+      const expected =
+          'export interface Query {\n'
+          '  matrix: (number[] | null)[];\n'
+          '  ids: string[];\n'
+          '  flag: boolean | null;\n'
+          '  scores: number[];\n'
+          '  missing: unknown | null;\n'
+          '  missingList: unknown[] | null;\n'
+          '  scalar: Json;\n'
+          '}\n\n'
+          'export type Json = unknown;\n';
+      expect(graphQlToTypeScript(schema), expected);
+    });
+
+    test(
+      'skips descriptions, directives, schema blocks, arguments, defaults',
+      () {
+        const schema =
+            '"""Root schema"""\n'
+            'schema { query: Query }\n\n'
+            'directive @auth(role: String = "USER") repeatable '
+            'on FIELD_DEFINITION | OBJECT\n\n'
+            '"""Custom JSON scalar"""\n'
+            'scalar JSON @specifiedBy(url: "https://example.com")\n\n'
+            'enum Color {\n'
+            '  "red description"\n'
+            '  RED @deprecated(reason: "old")\n'
+            '  GREEN\n'
+            '}\n\n'
+            'type Query {\n'
+            '  "fetch item"\n'
+            '  item(\n'
+            '    id: ID!\n'
+            '    filter: Filter = {tags: ["a"], limit: 2}\n'
+            '    flag: Boolean = true\n'
+            '  ): Item @auth(role: "ADMIN")\n'
+            '}\n\n'
+            'input Filter {\n'
+            '  tags: [String!] = []\n'
+            '  limit: Int = 10\n'
+            '}\n\n'
+            'type Item {\n'
+            '  id: ID! @deprecated\n'
+            '}\n\n'
+            'extend type Item {\n'
+            '  name: String!\n'
+            '  id: ID!\n'
+            '}\n\n'
+            'extend enum Color {\n'
+            '  BLUE\n'
+            '}\n\n'
+            'union Result = Item\n\n'
+            'extend union Result = Item | Query';
+        const expected =
+            'export type JSON = unknown;\n\n'
+            'export type Color = "RED" | "GREEN" | "BLUE";\n\n'
+            'export interface Query {\n'
+            '  item: Item | null;\n'
+            '}\n\n'
+            'export interface Filter {\n'
+            '  tags: string[] | null;\n'
+            '  limit: number | null;\n'
+            '}\n\n'
+            'export interface Item {\n'
+            '  id: string;\n'
+            '  name: string;\n'
+            '}\n\n'
+            'export type Result = Item | Query;\n';
+        expect(graphQlToTypeScript(schema), expected);
+      },
+    );
+
+    test('handles empty schemas, comments, and empty enums', () {
+      expect(graphQlToTypeScript(''), '');
+      expect(graphQlToTypeScript('   \n\t '), '');
+      expect(graphQlToTypeScript('# only a comment\n'), '');
+      expect(
+        graphQlToTypeScript('enum Empty { }'),
+        'export type Empty = never;\n',
+      );
+      expect(
+        graphQlToTypeScript('extend type Orphan { id: ID! }'),
+        'export interface Orphan {\n  id: string;\n}\n',
+      );
+    });
+
+    test('rejects invalid and unsupported schemas', () {
+      expect(
+        () => graphQlToTypeScript('type A { x: Int }\ntype A { y: Int }'),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            graphQlToTypeScript('type A { x: Int }\nextend input A { y: Int }'),
+        throwsFormatException,
+      );
+      expect(
+        () => graphQlToTypeScript('fragment F on User { id }'),
+        throwsFormatException,
+      );
+      expect(() => graphQlToTypeScript('123'), throwsFormatException);
+      expect(
+        () => graphQlToTypeScript('type { x: Int }'),
+        throwsFormatException,
+      );
+      expect(
+        () => graphQlToTypeScript('type A { x: Int'),
+        throwsFormatException,
+      );
+      expect(
+        () => graphQlToTypeScript('type A { x: [Int }'),
+        throwsFormatException,
+      );
+      expect(
+        () => graphQlToTypeScript('type A { x: String = "unterminated }'),
+        throwsFormatException,
+      );
+      expect(
+        () => graphQlToTypeScript('"""unterminated block string'),
+        throwsFormatException,
+      );
+      expect(() => graphQlToTypeScript('enum A { RED'), throwsFormatException);
+      expect(() => graphQlToTypeScript('union U ='), throwsFormatException);
+      expect(() => graphQlToTypeScript('extend'), throwsFormatException);
+      expect(
+        () => graphQlToTypeScript(
+          List.filled(30001, 'type A { x: Int }\n').join(),
+        ),
+        throwsArgumentError,
       );
     });
   });
