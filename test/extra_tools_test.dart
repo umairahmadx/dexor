@@ -75,6 +75,11 @@ import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
 import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
 import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
+import 'package:dexor/features/text_data/subtitle_splitter/subtitle_splitter_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_screen.dart';
+import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
+import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
+import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -39493,6 +39498,736 @@ printf 'Hello %s\\n' "\$1"
       expect(inspectImageLsb(tiny).capacityBytes, 0);
       expect(() => encodeImageLsb(tiny, 'x'), throwsA(isA<ArgumentError>()));
       expect(() => extractImageLsb(tiny), throwsA(isA<FormatException>()));
+    });
+  });
+
+  group('Subtitle cue splitter', () {
+    test('leaves short cues and valid multiline cues untouched', () {
+      final short = SubtitleCue(startMs: 0, endMs: 2000, text: 'Short line');
+      final shortResult = splitLongSubtitleCues([short], maxChars: 20);
+      expect(shortResult.length, 1);
+      expect(shortResult.single.text, 'Short line');
+      expect(shortResult.single.startMs, 0);
+      expect(shortResult.single.endMs, 2000);
+
+      final multiline = SubtitleCue(
+        startMs: 1000,
+        endMs: 5000,
+        text: 'First line\nSecond line',
+      );
+      final multilineResult = splitLongSubtitleCues([multiline], maxChars: 20);
+      expect(multilineResult.length, 1);
+      expect(multilineResult.single.text, 'First line\nSecond line');
+      expect(multilineResult.single.startMs, 1000);
+      expect(multilineResult.single.endMs, 5000);
+    });
+
+    test(
+      'splits text by character limit and allocates proportional timing',
+      () {
+        const cue = SubtitleCue(
+          startMs: 0,
+          endMs: 10000,
+          text: 'one two three four five six seven eight nine ten',
+        );
+        final result = splitLongSubtitleCues(
+          [cue],
+          maxChars: 20,
+          maxDurationMs: 60000,
+        );
+        expect(result.map((item) => item.text).toList(), [
+          'one two three four',
+          'five six seven eight',
+          'nine ten',
+        ]);
+        expect(result.every((item) => item.text.length <= 20), isTrue);
+        expect(result.first.startMs, 0);
+        expect(result.last.endMs, 10000);
+        for (var index = 1; index < result.length; index++) {
+          expect(result[index].startMs, result[index - 1].endMs);
+        }
+        expect(result[0].endMs, 3913);
+        expect(result[1].endMs, 8260);
+      },
+    );
+
+    test('splits by duration limit and handles long words', () {
+      const cue = SubtitleCue(startMs: 0, endMs: 15000, text: 'aa bb cc');
+      final durationSplit = splitLongSubtitleCues(
+        [cue],
+        maxChars: 5,
+        maxDurationMs: 7000,
+      );
+      expect(durationSplit.map((item) => item.text).toList(), [
+        'aa',
+        'bb',
+        'cc',
+      ]);
+      expect(durationSplit[0].startMs, 0);
+      expect(durationSplit[0].endMs, 5000);
+      expect(durationSplit[1].endMs, 10000);
+      expect(durationSplit[2].endMs, 15000);
+
+      const longWord = SubtitleCue(
+        startMs: 1000,
+        endMs: 2000,
+        text: 'abcdefghij',
+      );
+      final pieces = splitLongSubtitleCues(
+        [longWord],
+        maxChars: 4,
+        maxDurationMs: 60000,
+      );
+      expect(pieces.map((item) => item.text).toList(), ['abcd', 'efgh', 'ij']);
+      expect(pieces.every((item) => item.text.length <= 4), isTrue);
+      expect(pieces.first.startMs, 1000);
+      expect(pieces.last.endMs, 2000);
+    });
+
+    test('formats split SRT and WebVTT output in the original format', () {
+      const srt =
+          '1\n'
+          '00:00:00,000 --> 00:00:10,000\n'
+          'one two three four five six seven eight nine ten\n\n'
+          '2\n'
+          '00:00:10,000 --> 00:00:12,000\n'
+          'Short cue.';
+      final srtOutput = splitSubtitleText(
+        srt,
+        maxChars: 20,
+        maxDurationMs: 7000,
+      );
+      expect(srtOutput, contains('00:00:00,000 --> '));
+      expect(srtOutput, contains('Short cue.'));
+      final srtCues = parseSubtitleCues(srtOutput);
+      expect(srtCues.length, greaterThan(2));
+      expect(srtCues.last.text, 'Short cue.');
+      expect(srtCues.last.startMs, 10000);
+      expect(srtCues.last.endMs, 12000);
+      expect(srtCues.every((item) => item.text.length <= 20), isTrue);
+
+      const vtt =
+          'WEBVTT\n\n'
+          '00:00:00.000 --> 00:00:04.000\n'
+          'short\n\n'
+          '00:00:04.000 --> 00:00:12.000\n'
+          'This is long enough to split into multiple caption chunks.';
+      final vttOutput = splitSubtitleText(
+        vtt,
+        maxChars: 25,
+        maxDurationMs: 10000,
+      );
+      expect(vttOutput, startsWith('WEBVTT\n\n'));
+      expect(vttOutput, contains('00:00:00.000 --> 00:00:04.000'));
+      expect(vttOutput, isNot(contains(',')));
+      final vttCues = parseSubtitleCues(vttOutput);
+      expect(vttCues.length, greaterThan(2));
+      expect(vttCues.first.text, 'short');
+      expect(vttCues.every((item) => item.text.length <= 25), isTrue);
+    });
+
+    test('rejects empty, malformed, invalid, and oversized subtitle input', () {
+      expect(() => splitSubtitleText(''), throwsA(isA<FormatException>()));
+      expect(() => splitSubtitleText('   \n'), throwsA(isA<FormatException>()));
+      expect(
+        () => splitSubtitleText('WEBVTT\n\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => splitSubtitleText('not a subtitle'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => splitSubtitleText(
+          '1\n00:00:01,000 --> 00:00:02,000\nHello',
+          maxChars: 0,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => splitSubtitleText(
+          '1\n00:00:01,000 --> 00:00:02,000\nHello',
+          maxDurationMs: 0,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => splitSubtitleText(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('JSON to C# class', () {
+    test('generates records, imports, attributes, and nested types', () {
+      const input = r'''
+{
+  "name": "Ada",
+  "age": 36,
+  "active": true,
+  "score": 1.5,
+  "first-name": "Ada",
+  "address": {"city": "London"},
+  "tags": ["math", "computing"],
+  "empty": {},
+  "maybe": null
+}
+''';
+      final output = buildCSharpClasses(input);
+      expect(output, contains('using System.Collections.Generic;'));
+      expect(output, contains('using System.Text.Json.Serialization;'));
+      expect(output, contains('public sealed record Root('));
+      expect(
+        output,
+        contains('[property: JsonPropertyName("name")] string Name,'),
+      );
+      expect(output, contains('[property: JsonPropertyName("age")] long Age,'));
+      expect(
+        output,
+        contains('[property: JsonPropertyName("active")] bool Active,'),
+      );
+      expect(
+        output,
+        contains('[property: JsonPropertyName("score")] double Score,'),
+      );
+      expect(
+        output,
+        contains(
+          '[property: JsonPropertyName("first-name")] string FirstName,',
+        ),
+      );
+      expect(
+        output,
+        contains('[property: JsonPropertyName("address")] Address Address,'),
+      );
+      expect(
+        output,
+        contains('[property: JsonPropertyName("tags")] List<string> Tags,'),
+      );
+      expect(
+        output,
+        contains('[property: JsonPropertyName("empty")] Empty Empty,'),
+      );
+      expect(
+        output,
+        contains('[property: JsonPropertyName("maybe")] object? Maybe'),
+      );
+      expect(output, contains('public sealed record Address('));
+      expect(
+        output,
+        contains('[property: JsonPropertyName("city")] string City'),
+      );
+      expect(output, contains('public sealed record Empty;'));
+    });
+
+    test('merges array objects, nullables, and mixed types', () {
+      final users = buildCSharpClasses(
+        '{"users":[{"id":1,"name":"A","nickname":"x"},'
+        '{"id":2,"name":"B"}]}',
+      );
+      expect(users, contains('public sealed record User('));
+      expect(users, contains('[property: JsonPropertyName("id")] long Id,'));
+      expect(
+        users,
+        contains('[property: JsonPropertyName("name")] string Name,'),
+      );
+      expect(
+        users,
+        contains('[property: JsonPropertyName("nickname")] string? Nickname'),
+      );
+      expect(
+        users,
+        contains('[property: JsonPropertyName("users")] List<User> Users'),
+      );
+
+      final mixed = buildCSharpClasses(
+        '{"a":null,"b":[1,null,2.5],"c":[true,"x"],"d":{"x":1}}',
+      );
+      expect(mixed, contains('[property: JsonPropertyName("a")] object? A,'));
+      expect(
+        mixed,
+        contains('[property: JsonPropertyName("b")] List<double?> B,'),
+      );
+      expect(
+        mixed,
+        contains('[property: JsonPropertyName("c")] List<object?> C,'),
+      );
+      expect(mixed, contains('[property: JsonPropertyName("d")] D D'));
+      expect(mixed, contains('public sealed record D('));
+    });
+
+    test('supports root arrays, custom names, empty objects, and collisions', () {
+      final objects = buildCSharpClasses('[{"id":1},{"id":2}]');
+      expect(objects, contains('public sealed record RootItem('));
+      expect(
+        objects,
+        contains('using Root = System.Collections.Generic.List<RootItem>;'),
+      );
+      final named = buildCSharpClasses('[{"id":1}]', rootName: 'api response');
+      expect(named, contains('public sealed record ApiResponseItem('));
+      expect(
+        named,
+        contains(
+          'using ApiResponse = System.Collections.Generic.List<ApiResponseItem>;',
+        ),
+      );
+      expect(
+        buildCSharpClasses('[1,2,3]'),
+        contains('using Root = System.Collections.Generic.List<long>;'),
+      );
+      expect(
+        buildCSharpClasses('[1,2,3]'),
+        isNot(contains('public sealed record')),
+      );
+      expect(
+        buildCSharpClasses('{"x":1}', rootName: 'api response'),
+        contains('public sealed record ApiResponse('),
+      );
+      expect(buildCSharpClasses('{}'), contains('public sealed record Root;'));
+      final collisions = buildCSharpClasses(
+        '{"root":1,"foo_bar":2,"fooBar":3,"123":"y"}',
+      );
+      expect(
+        collisions,
+        contains('[property: JsonPropertyName("root")] long RootValue,'),
+      );
+      expect(
+        collisions,
+        contains('[property: JsonPropertyName("foo_bar")] long FooBar,'),
+      );
+      expect(
+        collisions,
+        contains('[property: JsonPropertyName("fooBar")] long FooBar2,'),
+      );
+      expect(
+        collisions,
+        contains('[property: JsonPropertyName("123")] string Field123'),
+      );
+    });
+
+    test('escapes attribute strings and rejects invalid input', () {
+      final escaped = buildCSharpClasses(r'{"quote\"key": 1, "line\nkey": 2}');
+      expect(
+        escaped,
+        contains(r'[property: JsonPropertyName("quote\"key")] long QuoteKey,'),
+      );
+      expect(
+        escaped,
+        contains(r'[property: JsonPropertyName("line\nkey")] long LineKey'),
+      );
+      expect(() => buildCSharpClasses('{'), throwsA(isA<FormatException>()));
+      expect(() => buildCSharpClasses(''), throwsA(isA<FormatException>()));
+      expect(() => buildCSharpClasses('42'), throwsA(isA<FormatException>()));
+      expect(
+        () => buildCSharpClasses('"hello"'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildCSharpClasses(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('PEM/DER converter', () {
+    test('parses single and multiple PEM blocks with surrounding text', () {
+      final single = parsePemBlocks(
+        '-----BEGIN CERTIFICATE-----\nMAMCAQA=\n-----END CERTIFICATE-----\n',
+      );
+      expect(single.length, 1);
+      expect(single.single.label, 'CERTIFICATE');
+      expect(single.single.derBytes, [0x30, 0x03, 0x02, 0x01, 0x00]);
+
+      final multiple = parsePemBlocks(
+        'Bag Attributes\r\n'
+        ' friendlyName: test\r\n'
+        '-----BEGIN PUBLIC KEY-----\r\n'
+        'QUJD\r\n'
+        '-----END PUBLIC KEY-----\r\n'
+        '-----BEGIN PRIVATE KEY-----\r\n'
+        '\r\n'
+        'REVG\r\n'
+        '-----END PRIVATE KEY-----\r\n',
+      );
+      expect(multiple.length, 2);
+      expect(multiple[0].label, 'PUBLIC KEY');
+      expect(multiple[0].derBytes, [65, 66, 67]);
+      expect(multiple[1].label, 'PRIVATE KEY');
+      expect(multiple[1].derBytes, [68, 69, 70]);
+    });
+
+    test('encodes PEM blocks with wrapping and converts between formats', () {
+      final pem = encodePemBlock('certificate', [0x30, 0x03, 0x02, 0x01, 0x00]);
+      expect(
+        pem,
+        '-----BEGIN CERTIFICATE-----\n'
+        'MAMCAQA=\n'
+        '-----END CERTIFICATE-----\n',
+      );
+      expect(derToPem([0x30, 0x03, 0x02, 0x01, 0x00]), pem);
+      final wrapped = encodePemBlock('PUBLIC KEY', [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+      ], lineLength: 4);
+      expect(
+        wrapped,
+        '-----BEGIN PUBLIC KEY-----\n'
+        'AQID\n'
+        'BAUG\n'
+        '-----END PUBLIC KEY-----\n',
+      );
+      final bytes = List<int>.generate(100, (index) => index);
+      final encoded = encodePemBlock('PRIVATE KEY', bytes);
+      final parsed = parsePemBlocks(encoded).single;
+      expect(parsed.label, 'PRIVATE KEY');
+      expect(parsed.derBytes, bytes);
+      expect(
+        pemToDerBytes(
+          '${encodePemBlock('A', [1])}${encodePemBlock('B', [2])}',
+          blockIndex: 1,
+        ),
+        [2],
+      );
+      expect(formatDerHex([0, 15, 255]), '00 0F FF');
+      expect(parseDerBytes('30 03 02 01 00'), [0x30, 0x03, 0x02, 0x01, 0x00]);
+      expect(parseDerBytes('30:03:02:01:00'), [0x30, 0x03, 0x02, 0x01, 0x00]);
+      expect(parseDerBytes('0x30 0x03'), [0x30, 0x03]);
+      expect(parseDerBytes('MAMCAQA=', format: 'base64'), [
+        0x30,
+        0x03,
+        0x02,
+        0x01,
+        0x00,
+      ]);
+    });
+
+    test('rejects malformed PEM, DER, labels, and formatting options', () {
+      expect(() => parsePemBlocks(''), throwsA(isA<FormatException>()));
+      expect(() => parsePemBlocks('   '), throwsA(isA<FormatException>()));
+      expect(() => parsePemBlocks('hello'), throwsA(isA<FormatException>()));
+      expect(
+        () => parsePemBlocks(
+          '-----BEGIN CERTIFICATE-----\nMAMCAQA=\n-----END PUBLIC KEY-----',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parsePemBlocks('-----BEGIN CERTIFICATE-----\nMAMCAQA='),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parsePemBlocks(
+          '-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parsePemBlocks(
+          '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parsePemBlocks(
+          '-----BEGIN A-----\n-----BEGIN B-----\n-----END A-----',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => pemToDerBytes(encodePemBlock('CERTIFICATE', [1]), blockIndex: 1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => pemToDerBytes(encodePemBlock('CERTIFICATE', [1]), blockIndex: -1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => encodePemBlock('', [1]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodePemBlock('BAD/LABEL', [1]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePemBlock(List.filled(65, 'A').join(), [1]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePemBlock('CERTIFICATE', [1], lineLength: 3),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePemBlock('CERTIFICATE', [1], lineLength: 129),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePemBlock('CERTIFICATE', [256]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => formatDerHex([-1]), throwsA(isA<ArgumentError>()));
+      expect(() => parseDerBytes(''), throwsA(isA<FormatException>()));
+      expect(() => parseDerBytes('30 0'), throwsA(isA<FormatException>()));
+      expect(() => parseDerBytes('zz'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseDerBytes('!!!', format: 'base64'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseDerBytes('00', format: 'binary'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => parsePemBlocks(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Intel HEX converter', () {
+    test('encodes and parses basic Intel HEX records', () {
+      expect(
+        encodeIntelHex([1, 2, 3, 4]),
+        ':0400000001020304F2\n:00000001FF\n',
+      );
+      expect(encodeIntelHex(<int>[]), ':00000001FF\n');
+      final image = parseIntelHex(':0400000001020304F2\n:00000001FF\n');
+      expect(image.baseAddress, 0);
+      expect(image.bytes, [1, 2, 3, 4]);
+      expect(parseIntelHexBytes(':0400000001020304F2\n:00000001FF\n'), [
+        1,
+        2,
+        3,
+        4,
+      ]);
+      expect(parseIntelHex(':00000001FF\n').bytes, isEmpty);
+    });
+
+    test('round-trips extended linear addresses and boundary records', () {
+      final bytes = List<int>.generate(40, (index) => index);
+      final encoded = encodeIntelHex(
+        bytes,
+        baseAddress: 0x1FFF8,
+        bytesPerRecord: 16,
+      );
+      expect(encoded, contains(':020000040001F9\n'));
+      expect(encoded, contains(':020000040002F8\n'));
+      expect(encoded, contains(':08FFF8000001020304050607E5\n'));
+      final parsed = parseIntelHex(encoded);
+      expect(parsed.baseAddress, 0x1FFF8);
+      expect(parsed.bytes, bytes);
+      expect(
+        encodeIntelHex([9], baseAddress: 0xFFFFFFFF, bytesPerRecord: 1),
+        contains(':02000004FFFFFC\n:01FFFF0009F8\n:00000001FF\n'),
+      );
+      expect(
+        parseIntelHex(
+          encodeIntelHex([9], baseAddress: 0xFFFFFFFF, bytesPerRecord: 1),
+        ).baseAddress,
+        0xFFFFFFFF,
+      );
+    });
+
+    test('supports extended segment, start address, and gap filling', () {
+      final image = parseIntelHex(
+        ':020000021000EC\n'
+        ':02001000AABB89\n'
+        ':0400000300000000F9\n'
+        ':0400000508000000EF\n'
+        ':00000001FF\n',
+      );
+      expect(image.baseAddress, 0x10010);
+      expect(image.bytes, [0xAA, 0xBB]);
+      final gapped = parseIntelHex(
+        ':01000000AA55\n'
+        ':01000300BB41\n'
+        ':00000001FF\n',
+      );
+      expect(gapped.bytes, [0xAA, 0xFF, 0xFF, 0xBB]);
+    });
+
+    test('rejects malformed or unsupported Intel HEX records', () {
+      expect(() => parseIntelHex(''), throwsA(isA<FormatException>()));
+      expect(() => parseIntelHex('   '), throwsA(isA<FormatException>()));
+      expect(() => parseIntelHex('not hex'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseIntelHex(':ZZ\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':0000\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':04000000010203\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':0400000001020304F3\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':0400000001020304F2\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':00000001FF\n:0400000001020304F2\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':00000101FE\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':0100000100FE\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':0100000400FB\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(':00000006FA\n:00000001FF\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(
+          ':02000004FFFFFC\n'
+          ':02FFFF00000000\n'
+          ':00000001FF\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(
+          ':0100000000FF\n'
+          ':020000040200F8\n'
+          ':0100000000FF\n'
+          ':00000001FF\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseIntelHex(List.filled(500001, ':').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('rejects invalid encode arguments', () {
+      expect(
+        () => encodeIntelHex([1], bytesPerRecord: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeIntelHex([1], bytesPerRecord: 256),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeIntelHex([1], baseAddress: -1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeIntelHex([1], baseAddress: 0x100000000),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => encodeIntelHex([256]), throwsA(isA<ArgumentError>()));
+      expect(() => encodeIntelHex([-1]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeIntelHex([1, 2], baseAddress: 0xFFFFFFFF),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Sidereal time calculator', () {
+    test('computes Julian dates and Greenwich Mean Sidereal Time', () {
+      expect(
+        julianDateUtc(DateTime.utc(2000, 1, 1, 12)),
+        closeTo(2451545.0, 1e-9),
+      );
+      expect(
+        julianDateUtc(DateTime.utc(2000, 1, 1, 18)),
+        closeTo(2451545.25, 1e-9),
+      );
+      expect(
+        julianDateUtc(DateTime.utc(2000, 1, 1, 0)),
+        closeTo(2451544.5, 1e-9),
+      );
+      expect(
+        julianDateUtc(DateTime.utc(1987, 1, 27)),
+        closeTo(2446822.5, 1e-9),
+      );
+      expect(julianDateUtc(DateTime.utc(2024, 1, 1)), closeTo(2460310.5, 1e-9));
+      expect(
+        julianDateUtc(DateTime.utc(2000, 1, 1, 12, 0, 0, 500)),
+        closeTo(2451545.000005787, 1e-9),
+      );
+      expect(
+        gmstDegrees(DateTime.utc(2000, 1, 1, 12)),
+        closeTo(280.46061837, 1e-6),
+      );
+    });
+
+    test('calculates local sidereal time with east-positive longitude', () {
+      final j2000 = calculateSiderealTime(DateTime.utc(2000, 1, 1, 12), 0);
+      expect(j2000.julianDate, closeTo(2451545.0, 1e-9));
+      expect(j2000.gmstDegrees, closeTo(280.46061837, 1e-6));
+      expect(j2000.lstDegrees, closeTo(280.46061837, 1e-6));
+      expect(j2000.gmstTime, '18:41:51');
+      expect(j2000.lstTime, '18:41:51');
+
+      final east = calculateSiderealTime(DateTime.utc(2000, 1, 1, 12), 15);
+      expect(east.lstDegrees, closeTo(295.46061837, 1e-6));
+      expect(east.gmstTime, '18:41:51');
+      expect(east.lstTime, '19:41:51');
+
+      final west = calculateSiderealTime(DateTime.utc(2000, 1, 1, 12), -90);
+      expect(west.lstDegrees, closeTo(190.46061837, 1e-6));
+      expect(west.lstTime, '12:41:51');
+
+      final wrapped = calculateSiderealTime(DateTime.utc(2000, 1, 1, 12), 90);
+      expect(wrapped.lstDegrees, closeTo(10.46061837, 1e-6));
+      expect(wrapped.lstTime, '00:41:51');
+    });
+
+    test('formats sidereal angles and validates inputs', () {
+      expect(formatSiderealTime(0), '00:00:00');
+      expect(formatSiderealTime(90), '06:00:00');
+      expect(formatSiderealTime(15.5), '01:02:00');
+      expect(formatSiderealTime(360), '00:00:00');
+      expect(formatSiderealTime(-90), '18:00:00');
+      expect(formatSiderealTime(359.999999), '00:00:00');
+      expect(formatSiderealTime(359.9), '23:59:36');
+      expect(
+        localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), 180),
+        closeTo(100.46061837, 1e-6),
+      );
+      expect(
+        localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), -180),
+        closeTo(100.46061837, 1e-6),
+      );
+      expect(
+        () => localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), 180.1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), -180.1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), double.nan),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () =>
+            localSiderealDegrees(DateTime.utc(2000, 1, 1, 12), double.infinity),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => formatSiderealTime(double.nan),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }

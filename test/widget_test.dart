@@ -448,6 +448,11 @@ import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
 import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
 import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
+import 'package:dexor/features/text_data/subtitle_splitter/subtitle_splitter_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_screen.dart';
+import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
+import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
+import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5980,6 +5985,70 @@ void main() {
       expect(find.text('Pick image'), findsOneWidget);
       expect(find.text('Secret message'), findsOneWidget);
       expect(find.text('Hide Message'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SubtitleSplitterScreen()),
+      );
+      expect(find.text('Subtitle Cue Splitter'), findsAtLeastNWidgets(1));
+      expect(find.text('Subtitle input (SRT or VTT)'), findsOneWidget);
+      expect(find.text('Max characters per cue'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Split subtitles'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Split subtitles'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToCSharpScreen()));
+      expect(find.text('JSON to C# Class'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('C# classes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('C# classes'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PemDerConverterScreen()));
+      expect(find.text('PEM/DER Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('PEM input'), findsOneWidget);
+      expect(find.text('DER output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('DER output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('DER output'), findsOneWidget);
+      expect(find.text('30 03 02 01 00'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: IntelHexScreen()));
+      expect(find.text('Intel HEX Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Byte values (hex)'), findsOneWidget);
+      expect(find.text('Base address'), findsOneWidget);
+      expect(find.text('Bytes per record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Intel HEX output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Intel HEX output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SiderealTimeScreen()));
+      expect(find.text('Sidereal Time Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('UTC date and time'), findsOneWidget);
+      expect(find.text('Longitude (degrees east)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Sidereal time'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sidereal time'), findsOneWidget);
+      expect(find.textContaining('18:41:51'), findsAtLeastNWidgets(1));
     },
   );
 

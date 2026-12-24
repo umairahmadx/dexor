@@ -499,6 +499,11 @@ import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
 import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
 import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
+import 'package:dexor/features/text_data/subtitle_splitter/subtitle_splitter_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_screen.dart';
+import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
+import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
+import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4013,6 +4018,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageLsbScreen(),
+      );
+    }
+
+    if (name == '/text/subtitle-splitter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SubtitleSplitterScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-csharp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToCSharpScreen(),
+      );
+    }
+
+    if (name == '/security/pem-der') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PemDerConverterScreen(),
+      );
+    }
+
+    if (name == '/encoding/intel-hex') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IntelHexScreen(),
+      );
+    }
+
+    if (name == '/datetime/sidereal-time') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SiderealTimeScreen(),
       );
     }
 
