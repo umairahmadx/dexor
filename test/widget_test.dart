@@ -553,6 +553,11 @@ import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.
 import 'package:dexor/features/audio/midi_transpose/midi_transpose_screen.dart';
 import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
 import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
+import 'package:dexor/features/security_tools/blake3/blake3_screen.dart';
+import 'package:dexor/features/converters/resistor_color/resistor_color_screen.dart';
+import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
+import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
+import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7990,6 +7995,91 @@ void main() {
         find.textContaining('- Offline processing'),
         findsAtLeastNWidgets(1),
       );
+    },
+  );
+  testWidgets(
+    'BLAKE3, resistor color code, GPX track, CRC wide, and LaTeX Markdown '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Blake3Screen()));
+      expect(find.text('BLAKE3 Hasher'), findsAtLeastNWidgets(1));
+      expect(find.text('Mode'), findsOneWidget);
+      expect(find.text('Standard hash'), findsAtLeastNWidgets(1));
+      expect(find.text('Output length'), findsOneWidget);
+      expect(find.text('Input text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('BLAKE3 digest'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('BLAKE3 digest'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ResistorColorScreen()));
+      expect(
+        find.text('Resistor Color Code Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Bands → Value'), findsOneWidget);
+      expect(find.text('Value → Bands'), findsOneWidget);
+      expect(find.text('Band count'), findsOneWidget);
+      expect(find.text('Band 1'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Resistor value'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Resistor value'), findsOneWidget);
+      expect(find.text('1 kΩ'), findsAtLeastNWidgets(1));
+      expect(find.text('±5%'), findsAtLeastNWidgets(1));
+      expect(find.text('950 Ω – 1.05 kΩ'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GpxTrackScreen()));
+      expect(find.text('GPX Track Analyzer'), findsAtLeastNWidgets(1));
+      expect(find.text('GPX XML'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Track summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Track summary'), findsOneWidget);
+      expect(find.text('247 m'), findsAtLeastNWidgets(1));
+      expect(find.text('6.0 m'), findsAtLeastNWidgets(1));
+      expect(find.text('00:02:00'), findsAtLeastNWidgets(1));
+      expect(find.text('7.40 km/h'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CrcWideScreen()));
+      expect(find.text('CRC-32C & CRC-64 Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Algorithm'), findsOneWidget);
+      expect(find.text('CRC-32C (Castagnoli)'), findsAtLeastNWidgets(1));
+      expect(find.text('Input text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Checksum'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Checksum'), findsOneWidget);
+      expect(find.textContaining('e3069283'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: LatexMarkdownScreen()));
+      expect(find.text('LaTeX to Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('LaTeX input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown output'), findsOneWidget);
+      expect(find.textContaining('# Introduction'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('**bold**'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[Example](https://example.com)'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('- First item'), findsAtLeastNWidgets(1));
     },
   );
   testWidgets('Implemented tool screens keep registry title consistency', (

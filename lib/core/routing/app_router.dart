@@ -604,6 +604,11 @@ import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.
 import 'package:dexor/features/audio/midi_transpose/midi_transpose_screen.dart';
 import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
 import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
+import 'package:dexor/features/security_tools/blake3/blake3_screen.dart';
+import 'package:dexor/features/converters/resistor_color/resistor_color_screen.dart';
+import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
+import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
+import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4853,6 +4858,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const BbcodeMarkdownScreen(),
+      );
+    }
+
+    if (name == '/security/blake3') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Blake3Screen(),
+      );
+    }
+
+    if (name == '/converters/resistor-color') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ResistorColorScreen(),
+      );
+    }
+
+    if (name == '/converters/gpx-track') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GpxTrackScreen(),
+      );
+    }
+
+    if (name == '/encoding/crc-wide') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CrcWideScreen(),
+      );
+    }
+
+    if (name == '/text/latex-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LatexMarkdownScreen(),
       );
     }
 

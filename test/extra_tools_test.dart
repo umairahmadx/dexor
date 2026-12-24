@@ -495,6 +495,11 @@ import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.
 import 'package:dexor/features/audio/core/tools/midi_transpose.dart';
 import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
 import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
+import 'package:dexor/features/security_tools/blake3/blake3_screen.dart';
+import 'package:dexor/features/converters/resistor_color/resistor_color_screen.dart';
+import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
+import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
+import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -54908,6 +54913,1175 @@ end
       expect(bbcodeToMarkdown('[center]Centered[/center]'), 'Centered');
       expect(
         () => bbcodeToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('BLAKE3 Hasher', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches official hash, keyed, and derive-key vectors', () {
+      final cases = <({int length, String hash, String keyed, String derive})>[
+        (
+          length: 0,
+          hash:
+              'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262',
+          keyed:
+              '92b2b75604ed3c761f9d6f62392c8a9227ad0ea3f09573e783f1498a4ed60d26',
+          derive:
+              '2cc39783c223154fea8dfb7c1b1660f2ac2dcbd1c1de8277b0b0dd39b7e50d7d',
+        ),
+        (
+          length: 1,
+          hash:
+              '2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213',
+          keyed:
+              '6d7878dfff2f485635d39013278ae14f1454b8c0a3a2d34bc1ab38228a80c95b',
+          derive:
+              'b3e2e340a117a499c6cf2398a19ee0d29cca2bb7404c73063382693bf66cb06c',
+        ),
+        (
+          length: 2,
+          hash:
+              '7b7015bb92cf0b318037702a6cdd81dee41224f734684c2c122cd6359cb1ee63',
+          keyed:
+              '5392ddae0e0a69d5f40160462cbd9bd889375082ff224ac9c758802b7a6fd20a',
+          derive:
+              '1f166565a7df0098ee65922d7fea425fb18b9943f19d6161e2d17939356168e6',
+        ),
+        (
+          length: 3,
+          hash:
+              'e1be4d7a8ab5560aa4199eea339849ba8e293d55ca0a81006726d184519e647f',
+          keyed:
+              '39e67b76b5a007d4921969779fe666da67b5213b096084ab674742f0d5ec62b9',
+          derive:
+              '440aba35cb006b61fc17c0529255de438efc06a8c9ebf3f2ddac3b5a86705797',
+        ),
+        (
+          length: 4,
+          hash:
+              'f30f5ab28fe047904037f77b6da4fea1e27241c5d132638d8bedce9d40494f32',
+          keyed:
+              '7671dde590c95d5ac9616651ff5aa0a27bee5913a348e053b8aa9108917fe070',
+          derive:
+              'f46085c8190d69022369ce1a18880e9b369c135eb93f3c63550d3e7630e91060',
+        ),
+        (
+          length: 5,
+          hash:
+              'b40b44dfd97e7a84a996a91af8b85188c66c126940ba7aad2e7ae6b385402aa2',
+          keyed:
+              '73ac69eecf286894d8102018a6fc729f4b1f4247d3703f69bdc6a5fe3e0c8461',
+          derive:
+              '1f24eda69dbcb752847ec3ebb5dd42836d86e58500c7c98d906ecd82ed9ae47f',
+        ),
+        (
+          length: 6,
+          hash:
+              '06c4e8ffb6872fad96f9aaca5eee1553eb62aed0ad7198cef42e87f6a616c844',
+          keyed:
+              '82d3199d0013035682cc7f2a399d4c212544376a839aa863a0f4c91220ca7a6d',
+          derive:
+              'be96b30b37919fe4379dfbe752ae77b4f7e2ab92f7ff27435f76f2f065f6a5f4',
+        ),
+        (
+          length: 7,
+          hash:
+              '3f8770f387faad08faa9d8414e9f449ac68e6ff0417f673f602a646a891419fe',
+          keyed:
+              'af0a7ec382aedc0cfd626e49e7628bc7a353a4cb108855541a5651bf64fbb28a',
+          derive:
+              'dc3b6485f9d94935329442916b0d059685ba815a1fa2a14107217453a7fc9f0e',
+        ),
+        (
+          length: 8,
+          hash:
+              '2351207d04fc16ade43ccab08600939c7c1fa70a5c0aaca76063d04c3228eaeb',
+          keyed:
+              'be2f5495c61cba1bb348a34948c004045e3bd4dae8f0fe82bf44d0da245a0600',
+          derive:
+              '2b166978cef14d9d438046c720519d8b1cad707e199746f1562d0c87fbd32940',
+        ),
+        (
+          length: 63,
+          hash:
+              'e9bc37a594daad83be9470df7f7b3798297c3d834ce80ba85d6e207627b7db7b',
+          keyed:
+              'bb1eb5d4afa793c1ebdd9fb08def6c36d10096986ae0cfe148cd101170ce37ae',
+          derive:
+              'b6451e30b953c206e34644c6803724e9d2725e0893039cfc49584f991f451af3',
+        ),
+        (
+          length: 64,
+          hash:
+              '4eed7141ea4a5cd4b788606bd23f46e212af9cacebacdc7d1f4c6dc7f2511b98',
+          keyed:
+              'ba8ced36f327700d213f120b1a207a3b8c04330528586f414d09f2f7d9ccb7e6',
+          derive:
+              'a5c4a7053fa86b64746d4bb688d06ad1f02a18fce9afd3e818fefaa7126bf73e',
+        ),
+        (
+          length: 65,
+          hash:
+              'de1e5fa0be70df6d2be8fffd0e99ceaa8eb6e8c93a63f2d8d1c30ecb6b263dee',
+          keyed:
+              'c0a4edefa2d2accb9277c371ac12fcdbb52988a86edc54f0716e1591b4326e72',
+          derive:
+              '51fd05c3c1cfbc8ed67d139ad76f5cf8236cd2acd26627a30c104dfd9d3ff8a8',
+        ),
+        (
+          length: 127,
+          hash:
+              'd81293fda863f008c09e92fc382a81f5a0b4a1251cba1634016a0f86a6bd640d',
+          keyed:
+              'c64200ae7dfaf35577ac5a9521c47863fb71514a3bcad18819218b818de85818',
+          derive:
+              'c91c090ceee3a3ac81902da31838012625bbcd73fcb92e7d7e56f78deba4f0c3',
+        ),
+        (
+          length: 128,
+          hash:
+              'f17e570564b26578c33bb7f44643f539624b05df1a76c81f30acd548c44b45ef',
+          keyed:
+              'b04fe15577457267ff3b6f3c947d93be581e7e3a4b018679125eaf86f6a628ec',
+          derive:
+              '81720f34452f58a0120a58b6b4608384b5c51d11f39ce97161a0c0e442ca0225',
+        ),
+        (
+          length: 129,
+          hash:
+              '683aaae9f3c5ba37eaaf072aed0f9e30bac0865137bae68b1fde4ca2aebdcb12',
+          keyed:
+              'd4a64dae6cdccbac1e5287f54f17c5f985105457c1a2ec1878ebd4b57e20d38f',
+          derive:
+              '938d2d4435be30eafdbb2b7031f7857c98b04881227391dc40db3c7b21f41fc1',
+        ),
+        (
+          length: 1023,
+          hash:
+              '10108970eeda3eb932baac1428c7a2163b0e924c9a9e25b35bba72b28f70bd11',
+          keyed:
+              'c951ecdf03288d0fcc96ee3413563d8a6d3589547f2c2fb36d9786470f1b9d6e',
+          derive:
+              '74a16c1c3d44368a86e1ca6df64be6a2f64cce8f09220787450722d85725dea5',
+        ),
+        (
+          length: 1024,
+          hash:
+              '42214739f095a406f3fc83deb889744ac00df831c10daa55189b5d121c855af7',
+          keyed:
+              '75c46f6f3d9eb4f55ecaaee480db732e6c2105546f1e675003687c31719c7ba4',
+          derive:
+              '7356cd7720d5b66b6d0697eb3177d9f8d73a4a5c5e968896eb6a689684302706',
+        ),
+        (
+          length: 1025,
+          hash:
+              'd00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444',
+          keyed:
+              '357dc55de0c7e382c900fd6e320acc04146be01db6a8ce7210b7189bd664ea69',
+          derive:
+              'effaa245f065fbf82ac186839a249707c3bddf6d3fdda22d1b95a3c970379bcb',
+        ),
+        (
+          length: 2048,
+          hash:
+              'e776b6028c7cd22a4d0ba182a8bf62205d2ef576467e838ed6f2529b85fba24a',
+          keyed:
+              '879cf1fa2ea0e79126cb1063617a05b6ad9d0b696d0d757cf053439f60a99dd1',
+          derive:
+              '7b2945cb4fef70885cc5d78a87bf6f6207dd901ff239201351ffac04e1088a23',
+        ),
+        (
+          length: 2049,
+          hash:
+              '5f4d72f40d7a5f82b15ca2b2e44b1de3c2ef86c426c95c1af0b6879522563030',
+          keyed:
+              '9f29700902f7c86e514ddc4df1e3049f258b2472b6dd5267f61bf13983b78dd5',
+          derive:
+              '2ea477c5515cc3dd606512ee72bb3e0e758cfae7232826f35fb98ca1bcbdf273',
+        ),
+        (
+          length: 3072,
+          hash:
+              'b98cb0ff3623be03326b373de6b9095218513e64f1ee2edd2525c7ad1e5cffd2',
+          keyed:
+              '044a0e7b172a312dc02a4c9a818c036ffa2776368d7f528268d2e6b5df191770',
+          derive:
+              '050df97f8c2ead654d9bb3ab8c9178edcd902a32f8495949feadcc1e0480c46b',
+        ),
+        (
+          length: 3073,
+          hash:
+              '7124b49501012f81cc7f11ca069ec9226cecb8a2c850cfe644e327d22d3e1cd3',
+          keyed:
+              '68dede9bef00ba89e43f31a6825f4cf433389fedae75c04ee9f0cf16a427c95a',
+          derive:
+              '72613c9ec9ff7e40f8f5c173784c532ad852e827dba2bf85b2ab4b76f7079081',
+        ),
+        (
+          length: 4096,
+          hash:
+              '015094013f57a5277b59d8475c0501042c0b642e531b0a1c8f58d2163229e969',
+          keyed:
+              'befc660aea2f1718884cd8deb9902811d332f4fc4a38cf7c7300d597a081bfc0',
+          derive:
+              '1e0d7f3db8c414c97c6307cbda6cd27ac3b030949da8e23be1a1a924ad2f25b9',
+        ),
+        (
+          length: 4097,
+          hash:
+              '9b4052b38f1c5fc8b1f9ff7ac7b27cd242487b3d890d15c96a1c25b8aa0fb995',
+          keyed:
+              '00df940cd36bb9fa7cbbc3556744e0dbc8191401afe70520ba292ee3ca80abbc',
+          derive:
+              'aca51029626b55fda7117b42a7c211f8c6e9ba4fe5b7a8ca922f34299500ead8',
+        ),
+        (
+          length: 5120,
+          hash:
+              '9cadc15fed8b5d854562b26a9536d9707cadeda9b143978f319ab34230535833',
+          keyed:
+              '2c493e48e9b9bf31e0553a22b23503c0a3388f035cece68eb438d22fa1943e20',
+          derive:
+              '7a7acac8a02adcf3038d74cdd1d34527de8a0fcc0ee3399d1262397ce5817f60',
+        ),
+        (
+          length: 5121,
+          hash:
+              '628bd2cb2004694adaab7bbd778a25df25c47b9d4155a55f8fbd79f2fe154cff',
+          keyed:
+              '6ccf1c34753e7a044db80798ecd0782a8f76f33563accaddbfbb2e0ea4b2d024',
+          derive:
+              'b07f01e518e702f7ccb44a267e9e112d403a7b3f4883a47ffbed4b48339b3c34',
+        ),
+        (
+          length: 6144,
+          hash:
+              '3e2e5b74e048f3add6d21faab3f83aa44d3b2278afb83b80b3c35164ebeca205',
+          keyed:
+              '3d6b6d21281d0ade5b2b016ae4034c5dec10ca7e475f90f76eac7138e9bc8f1d',
+          derive:
+              '2a95beae63ddce523762355cf4b9c1d8f131465780a391286a5d01abb5683a15',
+        ),
+        (
+          length: 6145,
+          hash:
+              'f1323a8631446cc50536a9f705ee5cb619424d46887f3c376c695b70e0f0507f',
+          keyed:
+              '9ac301e9e39e45e3250a7e3b3df701aa0fb6889fbd80eeecf28dbc6300fbc539',
+          derive:
+              '379bcc61d0051dd489f686c13de00d5b14c505245103dc040d9e4dd1facab8e5',
+        ),
+        (
+          length: 7168,
+          hash:
+              '61da957ec2499a95d6b8023e2b0e604ec7f6b50e80a9678b89d2628e99ada77a',
+          keyed:
+              'b42835e40e9d4a7f42ad8cc04f85a963a76e18198377ed84adddeaecacc6f3fc',
+          derive:
+              '11c37a112765370c94a51415d0d651190c288566e295d505defdad895dae2237',
+        ),
+        (
+          length: 7169,
+          hash:
+              'a003fc7a51754a9b3c7fae0367ab3d782dccf28855a03d435f8cfe74605e7817',
+          keyed:
+              'ed9b1a922c046fdb3d423ae34e143b05ca1bf28b710432857bf738bcedbfa511',
+          derive:
+              '554b0a5efea9ef183f2f9b931b7497995d9eb26f5c5c6dad2b97d62fc5ac31d9',
+        ),
+        (
+          length: 8192,
+          hash:
+              'aae792484c8efe4f19e2ca7d371d8c467ffb10748d8a5a1ae579948f718a2a63',
+          keyed:
+              'dc9637c8845a770b4cbf76b8daec0eebf7dc2eac11498517f08d44c8fc00d58a',
+          derive:
+              'ad01d7ae4ad059b0d33baa3c01319dcf8088094d0359e5fd45d6aeaa8b2d0c3d',
+        ),
+        (
+          length: 8193,
+          hash:
+              'bab6c09cb8ce8cf459261398d2e7aef35700bf488116ceb94a36d0f5f1b7bc3b',
+          keyed:
+              '954a2a75420c8d6547e3ba5b98d963e6fa6491addc8c023189cc519821b4a1f5',
+          derive:
+              'af1e0346e389b17c23200270a64aa4e1ead98c61695d917de7d5b00491c9b0f1',
+        ),
+        (
+          length: 16384,
+          hash:
+              'f875d6646de28985646f34ee13be9a576fd515f76b5b0a26bb324735041ddde4',
+          keyed:
+              '9e9fc4eb7cf081ea7c47d1807790ed211bfec56aa25bb7037784c13c4b707b0d',
+          derive:
+              '160e18b5878cd0df1c3af85eb25a0db5344d43a6fbd7a8ef4ed98d0714c3f7e1',
+        ),
+        (
+          length: 31744,
+          hash:
+              '62b6960e1a44bcc1eb1a611a8d6235b6b4b78f32e7abc4fb4c6cdcce94895c47',
+          keyed:
+              'efa53b389ab67c593dba624d898d0f7353ab99e4ac9d42302ee64cbf9939a419',
+          derive:
+              '39772aef80e0ebe60596361e45b061e8f417429d529171b6764468c22928e28e',
+        ),
+        (
+          length: 102400,
+          hash:
+              'bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085',
+          keyed:
+              '1c35d1a5811083fd7119f5d5d1ba027b4d01c0c6c49fb6ff2cf75393ea5db4a7',
+          derive:
+              '4652cff7a3f385a6103b5c260fc1593e13c778dbe608efb092fe7ee69df6e9c6',
+        ),
+      ];
+      final key = utf8.encode('whats the Elvish word for friend');
+      const context = 'BLAKE3 2019-12-27 16:29:52 test vectors context';
+      for (final testCase in cases) {
+        final input = List<int>.generate(
+          testCase.length,
+          (index) => index % 251,
+        );
+        expect(hex(blake3Hash(input)), testCase.hash);
+        expect(hex(blake3KeyedHash(key: key, input: input)), testCase.keyed);
+        expect(
+          hex(blake3DeriveKey(context: context, keyMaterial: input)),
+          testCase.derive,
+        );
+      }
+    });
+
+    test('supports extended XOF outputs and output prefixes', () {
+      const emptyExtended =
+          'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'
+          'e00f03e7b69af26b7faaf09fcd333050338ddfe085b8cc869ca98b206c08243a'
+          '26f5487789e8f660afe6c99ef9e0c52b92e7393024a80459cf91f476f9ffdbda'
+          '7001c22e159b402631f277ca96f2defdf1078282314e763699a31c5363165421'
+          'cce14d';
+      final empty = blake3Hash(const [], length: 131);
+      expect(empty.length, 131);
+      expect(hex(empty), emptyExtended);
+      expect(hex(blake3Hash(const [])), emptyExtended.substring(0, 64));
+      expect(
+        hex(blake3Hash(const [], length: 16)),
+        emptyExtended.substring(0, 32),
+      );
+      expect(
+        hex(blake3Hash(const [], length: 64)),
+        emptyExtended.substring(0, 128),
+      );
+      expect(hex(blake3Hash(const [], length: 1)), 'af');
+      final multiChunkInput = List<int>.generate(1025, (index) => index % 251);
+      const multiChunkExtended =
+          'd00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444'
+          'f4c4a22b4b399155358a994e52bf255de60035742ec71bd08ac275a1b51cc6bf'
+          'e332b0ef84b409108cda080e6269ed4b3e2c3f7d722aa4cdc98d16deb554e562'
+          '7be8f955c98e1d5f9565a9194cad0c4285f93700062d9595adb992ae68ff1280'
+          '0ab67a';
+      final multi = blake3Hash(multiChunkInput, length: 131);
+      expect(hex(multi), multiChunkExtended);
+      expect(
+        hex(
+          blake3KeyedHash(
+            key: List<int>.filled(32, 0),
+            input: utf8.encode('hello'),
+          ),
+        ),
+        isNot(hex(blake3Hash(utf8.encode('hello')))),
+      );
+      expect(
+        hex(
+          blake3DeriveKey(
+            context: 'context',
+            keyMaterial: utf8.encode('material'),
+          ),
+        ),
+        hasLength(64),
+      );
+    });
+
+    test('parses hex key input', () {
+      expect(parseBlake3Hex('00 01:02-ff,AA'), [0, 1, 2, 255, 0xAA]);
+      expect(parseBlake3Hex('0x0102'), [1, 2]);
+      expect(parseBlake3Hex('   '), isEmpty);
+      expect(() => parseBlake3Hex('abc'), throwsFormatException);
+      expect(() => parseBlake3Hex('zz'), throwsFormatException);
+      expect(
+        () => parseBlake3Hex(List.filled(2000001, '0').join()),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects invalid lengths, keys, inputs, and context sizes', () {
+      final key = List<int>.filled(32, 0);
+      expect(() => blake3Hash(const [], length: 0), throwsArgumentError);
+      expect(() => blake3Hash(const [], length: 1025), throwsArgumentError);
+      expect(
+        () => blake3KeyedHash(key: List<int>.filled(31, 0), input: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => blake3KeyedHash(key: List<int>.filled(33, 0), input: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => blake3KeyedHash(
+          key: [...List<int>.filled(31, 0), 256],
+          input: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(() => blake3Hash(const [-1]), throwsArgumentError);
+      expect(() => blake3Hash(const [256]), throwsArgumentError);
+      expect(
+        () => blake3Hash(List<int>.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => blake3DeriveKey(
+          context: List.filled(10001, 'a').join(),
+          keyMaterial: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(blake3KeyedHash(key: key, input: const []).length, 32);
+      expect(blake3DeriveKey(context: '', keyMaterial: const []).length, 32);
+    });
+  });
+
+  group('Resistor Color Code Calculator', () {
+    test('decodes 4-band resistor values and ranges', () {
+      final first = decodeResistorBands([
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.red,
+        ResistorColor.gold,
+      ]);
+      expect(first.resistanceOhms, 1000);
+      expect(first.tolerancePercent, 5);
+      expect(first.temperatureCoefficientPpm, isNull);
+      expect(first.resistanceText, '1 kΩ');
+      expect(first.toleranceLabel, '±5%');
+      expect(first.minOhms, 950);
+      expect(first.maxOhms, 1050);
+      expect(first.rangeLabel, '950 Ω – 1.05 kΩ');
+      expect(first.bandLabel, 'Brown · Black · Red · Gold');
+      final orange = decodeResistorBands([
+        ResistorColor.orange,
+        ResistorColor.orange,
+        ResistorColor.brown,
+        ResistorColor.gold,
+      ]);
+      expect(orange.resistanceOhms, 330);
+      expect(orange.resistanceText, '330 Ω');
+      expect(orange.rangeLabel, '313.5 Ω – 346.5 Ω');
+      final yellow = decodeResistorBands([
+        ResistorColor.yellow,
+        ResistorColor.violet,
+        ResistorColor.red,
+        ResistorColor.silver,
+      ]);
+      expect(yellow.resistanceOhms, 4700);
+      expect(yellow.tolerancePercent, 10);
+      expect(yellow.resistanceText, '4.7 kΩ');
+      expect(yellow.toleranceLabel, '±10%');
+      expect(yellow.rangeLabel, '4.23 kΩ – 5.17 kΩ');
+      final goldMultiplier = decodeResistorBands([
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.gold,
+        ResistorColor.gold,
+      ]);
+      expect(goldMultiplier.resistanceOhms, closeTo(1, 1e-9));
+      expect(goldMultiplier.resistanceText, '1 Ω');
+      expect(goldMultiplier.rangeLabel, '0.95 Ω – 1.05 Ω');
+      final redRed = decodeResistorBands([
+        ResistorColor.red,
+        ResistorColor.red,
+        ResistorColor.black,
+        ResistorColor.gold,
+      ]);
+      expect(redRed.resistanceOhms, 22);
+      expect(redRed.resistanceText, '22 Ω');
+      expect(redRed.rangeLabel, '20.9 Ω – 23.1 Ω');
+    });
+
+    test('decodes 5-band and 6-band resistor values', () {
+      final five = decodeResistorBands([
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.black,
+        ResistorColor.brown,
+        ResistorColor.brown,
+      ]);
+      expect(five.resistanceOhms, 1000);
+      expect(five.tolerancePercent, 1);
+      expect(five.temperatureCoefficientPpm, isNull);
+      expect(five.resistanceText, '1 kΩ');
+      expect(five.toleranceLabel, '±1%');
+      expect(five.rangeLabel, '990 Ω – 1.01 kΩ');
+      final thirtyThreeK = decodeResistorBands([
+        ResistorColor.orange,
+        ResistorColor.orange,
+        ResistorColor.black,
+        ResistorColor.red,
+        ResistorColor.brown,
+      ]);
+      expect(thirtyThreeK.resistanceOhms, 33000);
+      expect(thirtyThreeK.resistanceText, '33 kΩ');
+      final six = decodeResistorBands([
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.black,
+        ResistorColor.brown,
+        ResistorColor.brown,
+        ResistorColor.red,
+      ]);
+      expect(six.resistanceOhms, 1000);
+      expect(six.tolerancePercent, 1);
+      expect(six.temperatureCoefficientPpm, 50);
+      expect(six.temperatureCoefficientLabel, '50 ppm/°C');
+      final fiftySix = decodeResistorBands([
+        ResistorColor.green,
+        ResistorColor.blue,
+        ResistorColor.black,
+        ResistorColor.gold,
+        ResistorColor.brown,
+        ResistorColor.blue,
+      ]);
+      expect(fiftySix.resistanceOhms, closeTo(56, 1e-9));
+      expect(fiftySix.resistanceText, '56 Ω');
+      expect(fiftySix.temperatureCoefficientPpm, 10);
+      expect(fiftySix.temperatureCoefficientLabel, '10 ppm/°C');
+    });
+
+    test('encodes resistance values to color bands and round-trips', () {
+      expect(encodeResistorValue(1000), [
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.red,
+        ResistorColor.gold,
+      ]);
+      expect(encodeResistorValue(4700), [
+        ResistorColor.yellow,
+        ResistorColor.violet,
+        ResistorColor.red,
+        ResistorColor.gold,
+      ]);
+      expect(encodeResistorValue(1000000), [
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.green,
+        ResistorColor.gold,
+      ]);
+      expect(encodeResistorValue(0.1), [
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.silver,
+        ResistorColor.gold,
+      ]);
+      expect(encodeResistorValue(220, bandCount: 5, tolerancePercent: 1), [
+        ResistorColor.red,
+        ResistorColor.red,
+        ResistorColor.black,
+        ResistorColor.black,
+        ResistorColor.brown,
+      ]);
+      expect(encodeResistorValue(4700, bandCount: 5, tolerancePercent: 1), [
+        ResistorColor.yellow,
+        ResistorColor.violet,
+        ResistorColor.black,
+        ResistorColor.brown,
+        ResistorColor.brown,
+      ]);
+      final sixBands = encodeResistorValue(
+        1000,
+        bandCount: 6,
+        tolerancePercent: 1,
+        temperatureCoefficientPpm: 100,
+      );
+      expect(sixBands, [
+        ResistorColor.brown,
+        ResistorColor.black,
+        ResistorColor.black,
+        ResistorColor.brown,
+        ResistorColor.brown,
+        ResistorColor.brown,
+      ]);
+      final roundTrip = decodeResistorBands(sixBands);
+      expect(roundTrip.resistanceOhms, 1000);
+      expect(roundTrip.tolerancePercent, 1);
+      expect(roundTrip.temperatureCoefficientPpm, 100);
+      final roundTripFive = decodeResistorBands(
+        encodeResistorValue(4700, bandCount: 5, tolerancePercent: 1),
+      );
+      expect(roundTripFive.resistanceOhms, 4700);
+      expect(roundTripFive.tolerancePercent, 1);
+    });
+
+    test('formats resistance values and color metadata', () {
+      expect(formatResistorResistance(0), '0 Ω');
+      expect(formatResistorResistance(0.1), '0.1 Ω');
+      expect(formatResistorResistance(1), '1 Ω');
+      expect(formatResistorResistance(470), '470 Ω');
+      expect(formatResistorResistance(1000), '1 kΩ');
+      expect(formatResistorResistance(1500), '1.5 kΩ');
+      expect(formatResistorResistance(1050), '1.05 kΩ');
+      expect(formatResistorResistance(2200000), '2.2 MΩ');
+      expect(formatResistorResistance(1000000000), '1 GΩ');
+      expect(formatResistorResistance(1.234), '1.23 Ω');
+      expect(formatResistorResistanceUnitless(0.05), '0.05');
+      expect(formatResistorResistanceUnitless(0), '0');
+      expect(resistorDigitColors.length, 10);
+      expect(resistorMultiplierColors.length, 12);
+      expect(resistorToleranceColors.length, 8);
+      expect(resistorTemperatureColors.length, 8);
+      expect(ResistorColor.brown.digit, 1);
+      expect(ResistorColor.brown.tolerancePercent, 1);
+      expect(ResistorColor.brown.temperatureCoefficientPpm, 100);
+      expect(ResistorColor.silver.multiplierExponent, -2);
+      expect(ResistorColor.gold.tolerancePercent, 5);
+      expect(ResistorColor.green.temperatureCoefficientPpm, 20);
+      expect(ResistorColor.blue.swatchValue, 0xFF1976D2);
+    });
+
+    test('rejects invalid bands, values, and encoding options', () {
+      expect(
+        () => decodeResistorBands([
+          ResistorColor.black,
+          ResistorColor.black,
+          ResistorColor.black,
+        ]),
+        throwsArgumentError,
+      );
+      expect(
+        () => decodeResistorBands([
+          ResistorColor.gold,
+          ResistorColor.black,
+          ResistorColor.red,
+          ResistorColor.gold,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeResistorBands([
+          ResistorColor.brown,
+          ResistorColor.black,
+          ResistorColor.red,
+          ResistorColor.black,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeResistorBands([
+          ResistorColor.brown,
+          ResistorColor.black,
+          ResistorColor.red,
+          ResistorColor.black,
+          ResistorColor.red,
+          ResistorColor.black,
+        ]),
+        throwsFormatException,
+      );
+      for (final value in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(() => encodeResistorValue(value), throwsArgumentError);
+      }
+      expect(
+        () => encodeResistorValue(1000, bandCount: 3),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeResistorValue(1000, bandCount: 7),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeResistorValue(1000, tolerancePercent: 3.3),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeResistorValue(
+          1000,
+          bandCount: 6,
+          temperatureCoefficientPpm: 123,
+        ),
+        throwsArgumentError,
+      );
+      expect(() => encodeResistorValue(1e12), throwsFormatException);
+      expect(() => formatResistorResistance(-1), throwsArgumentError);
+      expect(() => formatResistorResistance(double.nan), throwsArgumentError);
+    });
+  });
+
+  group('GPX Track Analyzer', () {
+    const sampleGpx =
+        '<gpx version="1.1"><trk><trkseg>\n'
+        '<trkpt lat="52.5200" lon="13.4050">'
+        '<ele>34</ele><time>2024-01-01T10:00:00Z</time></trkpt>\n'
+        '<trkpt lat="52.5210" lon="13.4050">'
+        '<ele>40</ele><time>2024-01-01T10:01:00Z</time></trkpt>\n'
+        '<trkpt lat="52.5210" lon="13.4070">'
+        '<ele>37</ele><time>2024-01-01T10:02:00Z</time></trkpt>\n'
+        '</trkseg></trk></gpx>';
+
+    test('analyzes distance, elevation, duration, speed, and pace', () {
+      final result = analyzeGpx(sampleGpx);
+      expect(result.pointCount, 3);
+      expect(result.segmentCount, 1);
+      expect(result.distanceMeters, closeTo(246.512616, 1e-3));
+      expect(result.elevationGainMeters, 6);
+      expect(result.elevationLossMeters, 3);
+      expect(result.minElevationMeters, 34);
+      expect(result.maxElevationMeters, 40);
+      expect(result.durationSeconds, 120);
+      expect(result.averageSpeedKmh, closeTo(7.395378, 1e-3));
+      expect(result.maxSpeedKmh, closeTo(8.119061, 1e-3));
+      expect(result.averagePaceSecondsPerKm, closeTo(486.790501, 1e-2));
+      expect(result.startTime, DateTime.utc(2024, 1, 1, 10));
+      expect(result.endTime, DateTime.utc(2024, 1, 1, 10, 2));
+      expect(result.distanceLabel, '247 m');
+      expect(result.elevationGainLabel, '6.0 m');
+      expect(result.elevationLossLabel, '3.0 m');
+      expect(result.elevationRangeLabel, '34.0–40.0 m');
+      expect(result.durationLabel, '00:02:00');
+      expect(result.averageSpeedLabel, '7.40 km/h');
+      expect(result.maxSpeedLabel, '8.12 km/h');
+      expect(result.averagePaceLabel, '08:07 /km');
+      expect(result.startTimeLabel, '2024-01-01T10:00:00.000Z');
+      expect(result.endTimeLabel, '2024-01-01T10:02:00.000Z');
+    });
+
+    test('separates track segments and handles missing fields', () {
+      const xml =
+          '<gpx><trk><trkseg>\n'
+          '<trkpt lon="13.4050" lat="52.5200" />\n'
+          '<trkpt lat="52.5210" lon="13.4050"><ele>10</ele></trkpt>\n'
+          '</trkseg><trkseg>\n'
+          '<trkpt lat="40.0" lon="-74.0">'
+          '<time>2024-01-01T10:00:00Z</time></trkpt>\n'
+          '<trkpt lat="40.001" lon="-74.0">'
+          '<time>2024-01-01T10:01:00Z</time></trkpt>\n'
+          '</trkseg></trk></gpx>';
+      final result = analyzeGpx(xml);
+      final segmentDistance = haversineDistanceMeters(
+        52.5200,
+        13.4050,
+        52.5210,
+        13.4050,
+      );
+      final crossDistance = haversineDistanceMeters(
+        52.5210,
+        13.4050,
+        40.0,
+        -74.0,
+      );
+      expect(result.pointCount, 4);
+      expect(result.segmentCount, 2);
+      expect(result.distanceMeters, closeTo(segmentDistance * 2, 1e-6));
+      expect(result.distanceMeters, lessThan(crossDistance / 10));
+      expect(result.elevationGainMeters, 0);
+      expect(result.elevationLossMeters, 0);
+      expect(result.minElevationMeters, 10);
+      expect(result.maxElevationMeters, 10);
+      expect(result.durationSeconds, 60);
+      expect(
+        result.averageSpeedKmh,
+        closeTo(segmentDistance * 2 / 60 * 3.6, 1e-6),
+      );
+      expect(result.maxSpeedKmh, closeTo(segmentDistance / 60 * 3.6, 1e-6));
+      expect(result.startTime, DateTime.utc(2024, 1, 1, 10));
+      expect(result.endTime, DateTime.utc(2024, 1, 1, 10, 1));
+    });
+
+    test('parses flexible attributes, timezone offsets, and haversine', () {
+      const xml =
+          "<gpx><trk><trkseg>"
+          "<trkpt lat='0' lon='0'><ele> 10.5 </ele>"
+          "<time>2024-01-01T12:00:00+02:00</time></trkpt>"
+          "<trkpt lon='1' lat='0'><ele> 12.25 </ele>"
+          "<time>2024-01-01T10:01:00Z</time></trkpt>"
+          "</trkseg></trk></gpx>";
+      final result = analyzeGpx(xml);
+      expect(result.pointCount, 2);
+      expect(result.distanceMeters, closeTo(111194.9266, 1e-1));
+      expect(result.durationSeconds, 60);
+      expect(result.elevationGainMeters, closeTo(1.75, 1e-9));
+      expect(result.minElevationMeters, 10.5);
+      expect(result.maxElevationMeters, 12.25);
+      expect(result.startTimeLabel, '2024-01-01T10:00:00.000Z');
+      expect(result.endTimeLabel, '2024-01-01T10:01:00.000Z');
+      expect(result.distanceLabel, '111.19 km');
+      expect(haversineDistanceMeters(0, 0, 0, 0), 0);
+      expect(haversineDistanceMeters(0, 0, 0, 1), closeTo(111194.9266, 1e-2));
+      expect(haversineDistanceMeters(90, 0, -90, 0), closeTo(20015086.796, 1));
+    });
+
+    test('rejects malformed XML, fields, and timestamps', () {
+      expect(() => analyzeGpx(''), throwsFormatException);
+      expect(() => analyzeGpx('   \n'), throwsFormatException);
+      expect(() => analyzeGpx('<gpx></gpx>'), throwsFormatException);
+      expect(
+        () => analyzeGpx('<gpx><trkpt lon="0"/></gpx>'),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx('<gpx><trkpt lat="0"/></gpx>'),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx('<gpx><trkpt lat="91" lon="0"/></gpx>'),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx('<gpx><trkpt lat="0" lon="181"/></gpx>'),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx('<gpx><trkpt lat="abc" lon="0"/></gpx>'),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx(
+          '<gpx><trkpt lat="0" lon="0"><ele>abc</ele></trkpt></gpx>',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx(
+          '<gpx><trkpt lat="0" lon="0"><time>bad</time></trkpt></gpx>',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx(
+          '<gpx><trkseg>'
+          '<trkpt lat="0" lon="0"><time>2024-01-01T10:01:00Z</time></trkpt>'
+          '<trkpt lat="0" lon="0"><time>2024-01-01T10:00:00Z</time></trkpt>'
+          '</trkseg></gpx>',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => analyzeGpx('<gpx>${List.filled(2000000, ' ').join()}</gpx>'),
+        throwsArgumentError,
+      );
+    });
+
+    test('handles single-point and zero-distance tracks', () {
+      final single = analyzeGpx('<gpx><trkpt lat="10" lon="20"/></gpx>');
+      expect(single.pointCount, 1);
+      expect(single.segmentCount, 1);
+      expect(single.distanceMeters, 0);
+      expect(single.elevationGainMeters, 0);
+      expect(single.elevationLossMeters, 0);
+      expect(single.minElevationMeters, isNull);
+      expect(single.maxElevationMeters, isNull);
+      expect(single.durationSeconds, isNull);
+      expect(single.averageSpeedKmh, isNull);
+      expect(single.maxSpeedKmh, isNull);
+      expect(single.averagePaceSecondsPerKm, isNull);
+      expect(single.distanceLabel, '0 m');
+      expect(single.elevationRangeLabel, '—');
+      expect(single.durationLabel, '—');
+      expect(single.averageSpeedLabel, '—');
+      expect(single.maxSpeedLabel, '—');
+      expect(single.averagePaceLabel, '—');
+      expect(single.startTimeLabel, '—');
+      expect(single.endTimeLabel, '—');
+      final stationary = analyzeGpx(
+        '<gpx><trkseg>'
+        '<trkpt lat="10" lon="20"><time>2024-01-01T10:00:00Z</time></trkpt>'
+        '<trkpt lat="10" lon="20"><time>2024-01-01T10:01:00Z</time></trkpt>'
+        '</trkseg></gpx>',
+      );
+      expect(stationary.distanceMeters, 0);
+      expect(stationary.averageSpeedKmh, 0);
+      expect(stationary.maxSpeedKmh, 0);
+      expect(stationary.averageSpeedLabel, '0.00 km/h');
+      expect(stationary.maxSpeedLabel, '0.00 km/h');
+      expect(stationary.averagePaceSecondsPerKm, isNull);
+      expect(stationary.averagePaceLabel, '—');
+    });
+  });
+
+  group('CRC-32C & CRC-64 Calculator', () {
+    test('matches standard check values and empty input', () {
+      final checkBytes = utf8.encode('123456789');
+      expect(crc32cHex(checkBytes), 'e3069283');
+      expect(crc64XzHex(checkBytes), '995dc9bbdf1939fa');
+      expect(crc64EcmaHex(checkBytes), '6c40df5f0b497347');
+      expect(computeCrcHex(checkBytes, CrcWideAlgorithm.crc32c), 'e3069283');
+      expect(
+        computeCrcHex(checkBytes, CrcWideAlgorithm.crc64Xz),
+        '995dc9bbdf1939fa',
+      );
+      expect(
+        computeCrcHex(checkBytes, CrcWideAlgorithm.crc64Ecma),
+        '6c40df5f0b497347',
+      );
+      for (final algorithm in CrcWideAlgorithm.values) {
+        expect(
+          computeCrcHex(const [], algorithm),
+          algorithm == CrcWideAlgorithm.crc32c
+              ? '00000000'
+              : '0000000000000000',
+        );
+      }
+      expect(CrcWideAlgorithm.crc32c.label, 'CRC-32C (Castagnoli)');
+      expect(CrcWideAlgorithm.crc32c.width, 32);
+      expect(CrcWideAlgorithm.crc32c.checkValue, 'e3069283');
+      expect(CrcWideAlgorithm.crc64Xz.label, 'CRC-64/XZ');
+      expect(CrcWideAlgorithm.crc64Xz.width, 64);
+      expect(CrcWideAlgorithm.crc64Xz.checkValue, '995dc9bbdf1939fa');
+      expect(CrcWideAlgorithm.crc64Ecma.label, 'CRC-64/ECMA-182');
+      expect(CrcWideAlgorithm.crc64Ecma.width, 64);
+      expect(CrcWideAlgorithm.crc64Ecma.checkValue, '6c40df5f0b497347');
+    });
+
+    test('matches known string, UTF-8, and binary byte vectors', () {
+      expect(crc32cHex(utf8.encode('hello')), '9a71bb4c');
+      expect(crc32cHex(utf8.encode('hello world')), 'c99465aa');
+      expect(crc32cHex(utf8.encode('Dexor offline tools')), '9a4101c2');
+      expect(crc32cHex(const [0, 1, 2, 3, 255]), '4ec27548');
+      expect(crc32cHex(utf8.encode('café')), '9d248f38');
+      expect(crc64XzHex(utf8.encode('hello')), '9b1edae5dbb937b1');
+      expect(crc64XzHex(utf8.encode('hello world')), '53037ecdef2352da');
+      expect(
+        crc64XzHex(utf8.encode('Dexor offline tools')),
+        '2e2cd747c6049102',
+      );
+      expect(crc64XzHex(const [0, 1, 2, 3, 255]), 'b58bb1d16fadb631');
+      expect(crc64XzHex(utf8.encode('café')), '94d8b66ea3dd41b4');
+      expect(crc64EcmaHex(utf8.encode('hello')), '40544a306137b6ec');
+      expect(crc64EcmaHex(utf8.encode('hello world')), '12511f272d9bc22a');
+      expect(
+        crc64EcmaHex(utf8.encode('Dexor offline tools')),
+        '05ded612d306cf39',
+      );
+      expect(crc64EcmaHex(const [0, 1, 2, 3, 255]), '8b42dab7eab7446a');
+      expect(crc64EcmaHex(utf8.encode('café')), 'c92becb85e21f949');
+    });
+
+    test('rejects invalid bytes and oversized inputs', () {
+      expect(() => crc32cHex(const [-1]), throwsArgumentError);
+      expect(() => crc64XzHex(const [256]), throwsArgumentError);
+      expect(() => crc64EcmaHex(const [256]), throwsArgumentError);
+      expect(
+        () => computeCrcHex(const [-1], CrcWideAlgorithm.crc32c),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            computeCrcHex(List<int>.filled(100001, 0), CrcWideAlgorithm.crc32c),
+        throwsArgumentError,
+      );
+      expect(
+        computeCrcHex(List<int>.filled(100000, 0), CrcWideAlgorithm.crc32c),
+        hasLength(8),
+      );
+      expect(
+        crc32cHex(List<int>.generate(256, (index) => index)),
+        isNot(crc32cHex(List<int>.generate(256, (index) => 255 - index))),
+      );
+    });
+  });
+
+  group('LaTeX to Markdown', () {
+    test('converts a document sample with headings, formatting, and lists', () {
+      const input =
+          r'\documentclass{article}'
+          '\n'
+          r'\begin{document}'
+          '\n'
+          r'\section{Introduction}'
+          '\n'
+          r'This is \textbf{bold} and \textit{italic} with \texttt{code}.'
+          '\n'
+          r'\begin{itemize}'
+          '\n'
+          r'\item First item'
+          '\n'
+          r'\item Second item'
+          '\n'
+          r'\end{itemize}'
+          '\n'
+          r'\end{document}'
+          '\n';
+      expect(
+        latexToMarkdown(input),
+        '# Introduction\n\n'
+        'This is **bold** and *italic* with `code`.\n\n'
+        '- First item\n'
+        '- Second item',
+      );
+    });
+
+    test('converts inline commands, escapes, math, and footnotes', () {
+      const input =
+          r'\underline{Under} and \textsuperscript{2} and '
+          r'\textsubscript{x}.'
+          '\n\n'
+          r'Escaped \% underscore \_ amp \& hash \#. '
+          r'Line one\\Line two.'
+          '\n\n'
+          r'Math: $E=mc^2$ and \(a+b\).'
+          '\n\n'
+          r'Footnote\footnote{see note} end.'
+          '\n';
+      expect(
+        latexToMarkdown(input),
+        '<u>Under</u> and <sup>2</sup> and <sub>x</sub>.\n\n'
+        'Escaped % underscore _ amp & hash #. Line one\nLine two.\n\n'
+        'Math: \$E=mc^2\$ and \$a+b\$.\n\n'
+        'Footnote (see note) end.',
+      );
+    });
+
+    test('converts heading levels, nested lists, and quotes', () {
+      const input =
+          r'\section{Top}'
+          '\n'
+          r'\subsection{Sub}'
+          '\n'
+          r'\subsubsection{Deep}'
+          '\n\n'
+          r'\begin{enumerate}'
+          '\n'
+          r'\item First'
+          '\n'
+          r'\item Second'
+          '\n'
+          r'\begin{itemize}'
+          '\n'
+          r'\item Nested'
+          '\n'
+          r'\end{itemize}'
+          '\n'
+          r'\end{enumerate}'
+          '\n\n'
+          r'\begin{quote}'
+          '\n'
+          r'Quoted \emph{text}.'
+          '\n'
+          r'\end{quote}'
+          '\n';
+      expect(
+        latexToMarkdown(input),
+        '# Top\n\n'
+        '## Sub\n\n'
+        '### Deep\n\n'
+        '1. First\n'
+        '1. Second\n'
+        '  - Nested\n\n'
+        '> Quoted *text*.',
+      );
+    });
+
+    test('converts code blocks, tables, descriptions, and captions', () {
+      const input =
+          r'\begin{verbatim}'
+          '\n'
+          r'print("hi")'
+          '\n'
+          r'\end{verbatim}'
+          '\n\n'
+          r'\begin{lstlisting}[language=Python]'
+          '\n'
+          r'x = 1'
+          '\n'
+          r'\end{lstlisting}'
+          '\n\n'
+          r'\begin{tabular}{ll}'
+          '\n'
+          r'Name & Value \\'
+          '\n'
+          r'\hline'
+          '\n'
+          r'Alpha & 1 \\'
+          '\n'
+          r'Beta & 2 \\'
+          '\n'
+          r'\end{tabular}'
+          '\n\n'
+          r'\begin{description}'
+          '\n'
+          r'\item[Term] Definition text'
+          '\n'
+          r'\end{description}'
+          '\n\n'
+          r'\begin{figure}'
+          '\n'
+          r'\caption{My figure}'
+          '\n'
+          r'\end{figure}'
+          '\n';
+      expect(
+        latexToMarkdown(input),
+        '```\n'
+        'print("hi")\n'
+        '```\n\n'
+        '```python\n'
+        'x = 1\n'
+        '```\n\n'
+        '| Name | Value |\n'
+        '| --- | --- |\n'
+        '| Alpha | 1 |\n'
+        '| Beta | 2 |\n\n'
+        '- **Term**: Definition text\n\n'
+        '*My figure*',
+      );
+    });
+
+    test('handles preamble, comments, links, images, and limits', () {
+      const input =
+          r'\documentclass{article}'
+          '\n'
+          r'\usepackage{amsmath}'
+          '\n'
+          r'\begin{document}'
+          '\n'
+          r'Section title % trailing comment'
+          '\n'
+          r'\section{Hello} % heading comment'
+          '\n'
+          r'Text with 100\% done.'
+          '\n'
+          r'Visit \href{https://example.com}{Example} or '
+          r'\url{https://example.com}.'
+          '\n'
+          r'\includegraphics[width=100px]{logo.png}'
+          '\n'
+          r'\begin{verbatim}'
+          '\n'
+          r'100% raw'
+          '\n'
+          r'\end{verbatim}'
+          '\n'
+          r'\end{document}'
+          '\n'
+          r'Ignored after end.'
+          '\n';
+      expect(
+        latexToMarkdown(input),
+        'Section title\n\n'
+        '# Hello\n\n'
+        'Text with 100% done. '
+        'Visit [Example](https://example.com) or '
+        '<https://example.com>. '
+        '![](logo.png)\n\n'
+        '```\n'
+        '100% raw\n'
+        '```',
+      );
+      expect(latexToMarkdown(''), '');
+      expect(latexToMarkdown('   \n\n'), '');
+      expect(latexToMarkdown('\uFEFF\\section{Hi}\r\nBody'), '# Hi\n\nBody');
+      expect(
+        () => latexToMarkdown(List.filled(500001, 'a').join()),
         throwsArgumentError,
       );
     });
