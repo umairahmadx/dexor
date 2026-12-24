@@ -509,6 +509,11 @@ import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
 import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
 import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
 import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_java/json_to_java_screen.dart';
+import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
+import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
+import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
+import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4093,6 +4098,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const EasterDateScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-java') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToJavaScreen(),
+      );
+    }
+
+    if (name == '/security/pgp-armor') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PgpArmorScreen(),
+      );
+    }
+
+    if (name == '/encoding/vlq') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const VlqCodecScreen(),
+      );
+    }
+
+    if (name == '/datetime/jalali-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JalaliDateConverterScreen(),
+      );
+    }
+
+    if (name == '/converters/oven-temperature') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OvenTemperatureScreen(),
       );
     }
 

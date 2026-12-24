@@ -85,6 +85,11 @@ import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
 import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
 import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
 import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_java/json_to_java_screen.dart';
+import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
+import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
+import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
+import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -40678,6 +40683,662 @@ printf 'Hello %s\\n' "\$1"
       expect(() => westernEasterDate(4100), throwsA(isA<ArgumentError>()));
       expect(() => orthodoxEasterDate(0), throwsA(isA<ArgumentError>()));
       expect(() => calculateEasterDates(5000), throwsA(isA<ArgumentError>()));
+    });
+  });
+
+  group('JSON to Java record generator', () {
+    test(
+      'generates records, imports, nested types, lists, and Jackson annotations',
+      () {
+        final output = buildJavaRecords(
+          jsonEncode({
+            'name': 'Ada Lovelace',
+            'age': 36,
+            'active': true,
+            'first-name': 'Ada',
+            'address': {'city': 'London', 'zip': 'SW1A'},
+            'tags': ['math', 'computing'],
+          }),
+        );
+        expect(
+          output,
+          contains(
+            'import com.fasterxml.jackson.annotation.JsonIgnoreProperties;',
+          ),
+        );
+        expect(
+          output,
+          contains('import com.fasterxml.jackson.annotation.JsonProperty;'),
+        );
+        expect(output, contains('import java.util.List;'));
+        expect(output, contains('@JsonIgnoreProperties(ignoreUnknown = true)'));
+        expect(output, contains('public record Root('));
+        expect(output, contains('String name,'));
+        expect(output, contains('long age,'));
+        expect(output, contains('boolean active,'));
+        expect(output, contains('@JsonProperty("first-name")'));
+        expect(output, contains('String firstName,'));
+        expect(output, contains('Address address,'));
+        expect(output, contains('List<String> tags'));
+        expect(output, contains('public record Address('));
+        expect(output, contains('String city,'));
+        expect(output, contains('String zip'));
+      },
+    );
+
+    test(
+      'merges array objects, nullables, keywords, collisions, and mixed types',
+      () {
+        final output = buildJavaRecords(
+          jsonEncode({
+            'item-list': [
+              {'id': 1, 'score': 1.5, 'active': true, 'note': null},
+              {'id': 2, 'score': 2, 'active': null},
+            ],
+            'class': 'x',
+            'a-b': 1,
+            'a_b': 2,
+            'mixed': [1, 'x', true],
+            'empty': <String, Object>{},
+          }),
+        );
+        expect(output, contains('@JsonProperty("item-list")'));
+        expect(output, contains('List<ItemList> itemList,'));
+        expect(output, contains('long id,'));
+        expect(output, contains('double score,'));
+        expect(output, contains('Boolean active,'));
+        expect(output, contains('Object note'));
+        expect(output, contains('@JsonProperty("class")'));
+        expect(output, contains('String classValue,'));
+        expect(output, contains('@JsonProperty("a-b")'));
+        expect(output, contains('long aB,'));
+        expect(output, contains('@JsonProperty("a_b")'));
+        expect(output, contains('long aB2,'));
+        expect(output, contains('List<Object> mixed,'));
+        expect(output, contains('Empty empty'));
+        expect(output, contains('public record ItemList('));
+        expect(output, contains('public record Empty() {}'));
+      },
+    );
+
+    test('supports root arrays, custom names, escaping, and validation', () {
+      final arrayOutput = buildJavaRecords(
+        jsonEncode([
+          {'id': 1, 'label': 'a'},
+        ]),
+      );
+      expect(arrayOutput, contains('public record Root('));
+      expect(arrayOutput, contains('List<RootItem> items'));
+      expect(arrayOutput, contains('public record RootItem('));
+      expect(arrayOutput, contains('long id,'));
+      expect(arrayOutput, contains('String label'));
+
+      final scalarArray = buildJavaRecords('[1, 2]', rootName: 'numbers');
+      expect(scalarArray, contains('public record Numbers('));
+      expect(scalarArray, contains('List<Long> items'));
+      expect(scalarArray, isNot(contains('JsonProperty')));
+      expect(buildJavaRecords('{}'), contains('public record Root() {}'));
+      expect(
+        buildJavaRecords('{"a\\"b": 1}'),
+        contains(r'@JsonProperty("a\"b")'),
+      );
+      expect(buildJavaRecords('{"": 1}'), contains('long field'));
+      expect(buildJavaRecords('{"": 1}'), contains('@JsonProperty("")'));
+      expect(() => buildJavaRecords('{bad'), throwsA(isA<FormatException>()));
+      for (final scalar in ['42', '"text"', 'true', 'null']) {
+        expect(() => buildJavaRecords(scalar), throwsA(isA<FormatException>()));
+      }
+      expect(
+        () => buildJavaRecords(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('PGP ASCII armor codec', () {
+    test('computes CRC-24 vectors and encodes canonical armor', () {
+      expect(pgpCrc24(const <int>[]), 0xB704CE);
+      expect(pgpCrc24(utf8.encode('hello')), 0x47F58A);
+      expect(pgpCrc24(utf8.encode('Hello, PGP armor!')), 0xDE1108);
+      expect(
+        encodePgpArmor([1, 2, 3]),
+        '-----BEGIN PGP MESSAGE-----\n'
+        '\n'
+        'AQID\n'
+        '=Z2GT\n'
+        '-----END PGP MESSAGE-----\n',
+      );
+      expect(
+        encodePgpArmor(
+          utf8.encode('Hello, PGP armor!'),
+          blockType: 'PGP SIGNATURE',
+          headers: {'Version': 'Dexor 1.0', 'Comment': 'test'},
+          lineLength: 8,
+        ),
+        '-----BEGIN PGP SIGNATURE-----\n'
+        'Version: Dexor 1.0\n'
+        'Comment: test\n'
+        '\n'
+        'SGVsbG8s\n'
+        'IFBHUCBh\n'
+        'cm1vciE=\n'
+        '=3hEI\n'
+        '-----END PGP SIGNATURE-----\n',
+      );
+      expect(
+        encodePgpArmor(const <int>[]),
+        '-----BEGIN PGP MESSAGE-----\n'
+        '\n'
+        '=twTO\n'
+        '-----END PGP MESSAGE-----\n',
+      );
+      final empty = decodePgpArmor(encodePgpArmor(const <int>[]));
+      expect(empty.data, isEmpty);
+      expect(empty.crc24, 0xB704CE);
+      expect(empty.headers, isEmpty);
+    });
+
+    test('round-trips binary data, headers, CRLF, and BOM', () {
+      final data = List<int>.generate(256, (index) => index);
+      final armored = encodePgpArmor(
+        data,
+        blockType: 'PGP PUBLIC KEY BLOCK',
+        headers: const {'Comment': 'binary test', 'Version': '1.0'},
+      );
+      final decoded = decodePgpArmor(armored);
+      expect(decoded.type, 'PGP PUBLIC KEY BLOCK');
+      expect(decoded.headers['Comment'], 'binary test');
+      expect(decoded.headers['Version'], '1.0');
+      expect(decoded.data, data);
+      expect(decoded.crc24, pgpCrc24(data));
+      final withCrlf = '\uFEFF\r\n\r\n${armored.replaceAll('\n', '\r\n')}\r\n';
+      expect(decodePgpArmor(withCrlf).data, data);
+    });
+
+    test('rejects malformed armor, checksum errors, and invalid options', () {
+      expect(() => decodePgpArmor(''), throwsA(isA<FormatException>()));
+      expect(() => decodePgpArmor('   \n'), throwsA(isA<FormatException>()));
+      expect(() => decodePgpArmor('hello'), throwsA(isA<FormatException>()));
+      expect(
+        () => decodePgpArmor('-----BEGIN PGP MESSAGE-----\n\nAQID\n=Z2GT\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\nAQID\n=Z2GT\n'
+          '-----END PGP SIGNATURE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\nAQID\n=Z2GT\n'
+          '-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\nBad Header\n\nAQID\n=Z2GT\n'
+          '-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\n-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\nAQID\n=AAA\n'
+          '-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\nAQID\n=AAAA\n'
+          '-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\n!!!!\n=Z2GT\n'
+          '-----END PGP MESSAGE-----\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(
+          '-----BEGIN PGP MESSAGE-----\n\nAQID\n=Z2GT\n'
+          '-----END PGP MESSAGE-----\nextra\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodePgpArmor(List.filled(500001, 'A').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => pgpCrc24([-1]), throwsA(isA<ArgumentError>()));
+      expect(() => pgpCrc24([256]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodePgpArmor([1], blockType: ''),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePgpArmor([1], blockType: 'pgp message'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePgpArmor([1], headers: {'Bad Key': 'v'}),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePgpArmor([1], headers: {'Comment': 'a\nb'}),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePgpArmor([1], lineLength: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodePgpArmor([1], lineLength: 1025),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('VLQ and varint codec', () {
+    test('encodes and decodes unsigned LEB128 varints', () {
+      final vectors = <int, List<int>>{
+        0: [0x00],
+        1: [0x01],
+        127: [0x7F],
+        128: [0x80, 0x01],
+        300: [0xAC, 0x02],
+        16384: [0x80, 0x80, 0x01],
+        2147483647: [0xFF, 0xFF, 0xFF, 0xFF, 0x07],
+      };
+      for (final entry in vectors.entries) {
+        expect(encodeVarint(entry.key), entry.value);
+        expect(decodeVarint(entry.value), entry.key);
+      }
+      final max = 0x7FFFFFFFFFFFFFFF;
+      final maxBytes = encodeVarint(max);
+      expect(maxBytes.length, 9);
+      expect(decodeVarint(maxBytes), max);
+      expect(decodeVarints([0x00, 0x7F, 0x80, 0x01, 0xAC, 0x02]), [
+        0,
+        127,
+        128,
+        300,
+      ]);
+      expect(decodeVarints(const <int>[]), isEmpty);
+      final at = decodeVarintAt([0x00, 0xAC, 0x02, 0xFF], offset: 1);
+      expect(at.value, 300);
+      expect(at.nextOffset, 3);
+    });
+
+    test('rejects malformed and out-of-range varints', () {
+      expect(() => encodeVarint(-1), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeVarint(0x8000000000000000),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => decodeVarint(const <int>[]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => decodeVarint([0x80]), throwsA(isA<FormatException>()));
+      expect(() => decodeVarint([0x01, 0x02]), throwsA(isA<FormatException>()));
+      expect(() => decodeVarint([256]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => decodeVarintAt([0x01], offset: 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodeVarint([
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x80,
+          0x01,
+        ]),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('encodes and decodes signed Base64 VLQ values', () {
+      final values = [0, 1, -1, 2, -2, 16, -16, 123, -123];
+      const encoded = 'A,C,D,E,F,gB,hB,2H,3H';
+      expect(encodeBase64Vlq(values), encoded);
+      expect(decodeBase64Vlq(encoded), values);
+      expect(encodeBase64Vlq([2147483647]), '+/////D');
+      expect(decodeBase64Vlq('+/////D'), [2147483647]);
+      expect(decodeBase64Vlq(' A , C '), [0, 1]);
+      expect(decodeBase64Vlq(''), isEmpty);
+      expect(decodeBase64Vlq('  '), isEmpty);
+      for (final value in [1000, -1000, 123456, -654321]) {
+        expect(decodeBase64Vlq(encodeBase64Vlq([value])), [value]);
+      }
+    });
+
+    test('rejects malformed and out-of-range Base64 VLQ values', () {
+      expect(
+        () => encodeBase64Vlq([2147483648]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeBase64Vlq([-2147483648]),
+        throwsA(isA<ArgumentError>()),
+      );
+      for (final bad in ['A,,C', 'A,', ',A', '!', 'g', 'AA', 'gggggggg']) {
+        expect(
+          () => decodeBase64Vlq(bad),
+          throwsA(isA<FormatException>()),
+          reason: bad,
+        );
+      }
+    });
+  });
+
+  group('Jalali date converter', () {
+    test('converts known Gregorian and Jalali dates', () {
+      expect(
+        gregorianToJalali(DateTime.utc(2024, 3, 20)),
+        const JalaliDate(1403, 1, 1),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2024, 3, 19)),
+        const JalaliDate(1402, 12, 29),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2025, 3, 20)),
+        const JalaliDate(1403, 12, 30),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2025, 3, 21)),
+        const JalaliDate(1404, 1, 1),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2025, 1, 15)),
+        const JalaliDate(1403, 10, 26),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(1979, 2, 11)),
+        const JalaliDate(1357, 11, 22),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2026, 1, 1)),
+        const JalaliDate(1404, 10, 11),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2000, 1, 1)),
+        const JalaliDate(1378, 10, 11),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(1900, 1, 1)),
+        const JalaliDate(1278, 10, 11),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(1800, 1, 1)),
+        const JalaliDate(1178, 10, 11),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2100, 3, 21)),
+        const JalaliDate(1479, 1, 1),
+      );
+      expect(
+        gregorianToJalali(DateTime.utc(2200, 3, 21)),
+        const JalaliDate(1579, 1, 1),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1403, 1, 1)),
+        DateTime.utc(2024, 3, 20),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1403, 12, 30)),
+        DateTime.utc(2025, 3, 20),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1404, 1, 1)),
+        DateTime.utc(2025, 3, 21),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1357, 11, 22)),
+        DateTime.utc(1979, 2, 11),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1178, 10, 11)),
+        DateTime.utc(1800, 1, 1),
+      );
+      expect(
+        jalaliToGregorian(const JalaliDate(1479, 1, 1)),
+        DateTime.utc(2100, 3, 21),
+      );
+      expect(jalaliToGregorian(const JalaliDate(1403, 1, 1)).isUtc, isTrue);
+    });
+
+    test('computes leap years, month lengths, names, and formatting', () {
+      expect(isJalaliLeapYear(1399), isTrue);
+      expect(isJalaliLeapYear(1403), isTrue);
+      expect(isJalaliLeapYear(1408), isTrue);
+      expect(isJalaliLeapYear(1400), isFalse);
+      expect(isJalaliLeapYear(1404), isFalse);
+      expect(jalaliMonthLength(1403, 1), 31);
+      expect(jalaliMonthLength(1403, 6), 31);
+      expect(jalaliMonthLength(1403, 7), 30);
+      expect(jalaliMonthLength(1403, 12), 30);
+      expect(jalaliMonthLength(1404, 12), 29);
+      expect(jalaliMonthName(1), 'Farvardin');
+      expect(jalaliMonthName(12), 'Esfand');
+      expect(formatJalaliDate(1403, 1, 1), '1403-01-01');
+      expect(const JalaliDate(1403, 1, 1).format(), '1403-01-01');
+      expect(const JalaliDate(1403, 1, 1).toString(), '1403-01-01');
+      expect(const JalaliDate(1403, 1, 1), const JalaliDate(1403, 1, 1));
+    });
+
+    test('round-trips sampled dates across the supported range', () {
+      for (var year = 1800; year <= 2200; year += 3) {
+        for (var month = 1; month <= 12; month++) {
+          for (final day in [1, 15, 28]) {
+            final gregorian = DateTime.utc(year, month, day);
+            final jalali = gregorianToJalali(gregorian);
+            expect(jalaliToGregorian(jalali), gregorian);
+          }
+        }
+      }
+      for (final iso in [
+        [1800, 1, 1],
+        [1800, 12, 31],
+        [2200, 1, 1],
+        [2200, 12, 31],
+      ]) {
+        final gregorian = DateTime.utc(iso[0], iso[1], iso[2]);
+        expect(jalaliToGregorian(gregorianToJalali(gregorian)), gregorian);
+      }
+    });
+
+    test('rejects out-of-range and invalid dates', () {
+      expect(
+        () => gregorianToJalali(DateTime.utc(1799, 12, 31)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => gregorianToJalali(DateTime.utc(2201, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1580, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1178, 1, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1403, 0, 1)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1403, 13, 1)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1404, 12, 30)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1403, 12, 31)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => jalaliToGregorian(const JalaliDate(1403, 1, 0)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => isJalaliLeapYear(1177), throwsA(isA<ArgumentError>()));
+      expect(() => jalaliMonthLength(1403, 13), throwsA(isA<ArgumentError>()));
+      expect(() => jalaliMonthName(0), throwsA(isA<ArgumentError>()));
+    });
+  });
+
+  group('Oven temperature converter', () {
+    test('provides gas mark table and converts common settings', () {
+      expect(ovenGasMarks.length, 11);
+      expect(ovenGasMarks.map((entry) => entry.label).toList(), [
+        '1/4',
+        '1/2',
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+        '7',
+        '8',
+        '9',
+      ]);
+      expect(ovenGasMarks.map((entry) => entry.celsius).toList(), [
+        110,
+        120,
+        140,
+        150,
+        170,
+        180,
+        190,
+        200,
+        220,
+        230,
+        240,
+      ]);
+      final gas4 = convertOvenTemperature('4', scale: 'gas');
+      expect(gas4.gasMark.label, '4');
+      expect(gas4.celsius, 180);
+      expect(gas4.fanCelsius, 160);
+      expect(gas4.fahrenheit, 356);
+      expect(gas4.celsiusLabel, '180°C');
+      expect(gas4.fanLabel, '160°C fan');
+      expect(gas4.fahrenheitLabel, '356°F');
+
+      final gasQuarter = convertOvenTemperature('1/4', scale: 'gas');
+      expect(gasQuarter.gasMark.mark, 0.25);
+      expect(gasQuarter.celsiusLabel, '110°C');
+      expect(gasQuarter.fanLabel, '90°C fan');
+      expect(gasQuarter.fahrenheitLabel, '230°F');
+      final gasHalf = convertOvenTemperature('1/2', scale: 'GAS-MARK');
+      expect(gasHalf.gasMark.label, '1/2');
+      expect(gasHalf.celsiusLabel, '120°C');
+
+      final celsius = convertOvenTemperature('180', scale: 'celsius');
+      expect(celsius.gasMark.label, '4');
+      expect(celsius.fanLabel, '160°C fan');
+      expect(celsius.fahrenheitLabel, '356°F');
+      final fan = convertOvenTemperature('160', scale: 'fan');
+      expect(fan.gasMark.label, '4');
+      expect(fan.celsius, 180);
+      expect(fan.fahrenheitLabel, '356°F');
+      final fahrenheit = convertOvenTemperature('350', scale: '°F');
+      expect(fahrenheit.gasMark.label, '4');
+      expect(fahrenheit.celsiusLabel, '176.7°C');
+      expect(fahrenheit.fanLabel, '156.7°C fan');
+      expect(fahrenheit.fahrenheitLabel, '350°F');
+      final exactF = convertOvenTemperature('356', scale: 'fahrenheit');
+      expect(exactF.gasMark.label, '4');
+      expect(exactF.celsius, 180);
+      expect(
+        convertOvenTemperature('174', scale: 'celsius').gasMark.label,
+        '3',
+      );
+      expect(
+        convertOvenTemperature('176', scale: 'celsius').gasMark.label,
+        '4',
+      );
+    });
+
+    test('normalizes scales, formats values, and validates inputs', () {
+      expect(normalizeOvenScale(' Gas-Mark '), 'gas');
+      expect(normalizeOvenScale('C'), 'celsius');
+      expect(normalizeOvenScale('fan_oven'), 'fan');
+      expect(normalizeOvenScale('F'), 'fahrenheit');
+      expect(() => normalizeOvenScale('kelvin'), throwsA(isA<ArgumentError>()));
+      expect(formatOvenTemperature(180), '180');
+      expect(formatOvenTemperature(176.666), '176.7');
+      expect(
+        () => formatOvenTemperature(double.nan),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => formatOvenTemperature(double.infinity),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      for (final bad in ['', 'abc', '0', '10', '-1', '3.5', '1/3']) {
+        expect(
+          () => convertOvenTemperature(bad, scale: 'gas'),
+          throwsA(isA<FormatException>()),
+          reason: bad,
+        );
+      }
+      expect(
+        () => convertOvenTemperature('1/0', scale: 'gas'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('49.9', scale: 'celsius'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('300.1', scale: 'celsius'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('29', scale: 'fan'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('281', scale: 'fan'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('119', scale: 'fahrenheit'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('571', scale: 'fahrenheit'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertOvenTemperature('180', scale: 'unknown'),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }

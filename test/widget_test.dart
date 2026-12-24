@@ -458,6 +458,11 @@ import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
 import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
 import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
 import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_java/json_to_java_screen.dart';
+import 'package:dexor/features/security/pgp_armor/pgp_armor_screen.dart';
+import 'package:dexor/features/encoding_tools/vlq/vlq_screen.dart';
+import 'package:dexor/features/datetime/jalali_date/jalali_date_screen.dart';
+import 'package:dexor/features/converters/oven_temperature/oven_temperature_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6116,6 +6121,81 @@ void main() {
       expect(find.text('Easter dates'), findsOneWidget);
       expect(find.text('2024-03-31'), findsOneWidget);
       expect(find.text('2024-05-05'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToJavaScreen()));
+      expect(find.text('JSON to Java Record'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Java records'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Java records'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PgpArmorScreen()));
+      expect(
+        find.text('PGP ASCII Armor Encoder/Decoder'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Armor type'), findsOneWidget);
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('Comment (optional)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Armor output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Armor output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: VlqCodecScreen()));
+      expect(find.text('VLQ & Varint Codec'), findsAtLeastNWidgets(1));
+      expect(find.text('Unsigned Varint'), findsOneWidget);
+      expect(find.text('Base64 VLQ'), findsOneWidget);
+      expect(
+        find.text('Unsigned integers (space or comma separated)'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Encoded varint bytes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Encoded varint bytes'), findsOneWidget);
+      expect(find.text('00 7F 80 01 AC 02 80 80 01'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: JalaliDateConverterScreen()),
+      );
+      expect(find.text('Jalali Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian → Jalali'), findsOneWidget);
+      expect(find.text('Jalali → Gregorian'), findsOneWidget);
+      expect(find.text('Gregorian date (YYYY-MM-DD)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Jalali date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Jalali date'), findsOneWidget);
+      expect(find.text('1403-01-01'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OvenTemperatureScreen()));
+      expect(find.text('Oven Temperature Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Scale'), findsOneWidget);
+      expect(find.text('Gas mark'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Oven temperature conversion'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Oven temperature conversion'), findsOneWidget);
+      expect(find.text('180°C'), findsOneWidget);
+      expect(find.text('160°C fan'), findsOneWidget);
+      expect(find.text('356°F'), findsOneWidget);
     },
   );
 
