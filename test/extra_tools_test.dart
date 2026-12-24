@@ -475,6 +475,11 @@ import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
 import 'package:dexor/features/security/blake2/blake2_screen.dart';
 import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
 import 'package:dexor/features/image/core/tools/image_overlay.dart';
+import 'package:dexor/features/developer_tools/json_to_ruby/json_to_ruby_screen.dart';
+import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_screen.dart';
+import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
+import 'package:dexor/features/audio/core/tools/midi_csv.dart';
+import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -51390,5 +51395,961 @@ struct Root {
         );
       },
     );
+  });
+  group('JSON to Ruby Class', () {
+    const defaultExpected = r'''# frozen_string_literal: true
+
+class Root
+  attr_accessor :id, :name, :active, :score, :tags, :address, :contacts
+
+  def initialize(
+    id: nil,
+    name: nil,
+    active: nil,
+    score: nil,
+    tags: [],
+    address: nil,
+    contacts: []
+  )
+    @id = id
+    @name = name
+    @active = active
+    @score = score
+    @tags = tags
+    @address = address
+    @contacts = contacts
+  end
+end
+
+class Address
+  attr_accessor :city, :zip
+
+  def initialize(
+    city: nil,
+    zip: nil
+  )
+    @city = city
+    @zip = zip
+  end
+end
+
+class Contact
+  attr_accessor :kind, :value
+
+  def initialize(
+    kind: nil,
+    value: nil
+  )
+    @kind = kind
+    @value = value
+  end
+end
+''';
+
+    test(
+      'generates Ruby classes with attr_accessor and keyword initializers',
+      () {
+        const input =
+            '{\n'
+            '  "id": 1,\n'
+            '  "name": "Ada Lovelace",\n'
+            '  "active": true,\n'
+            '  "score": 98.5,\n'
+            '  "tags": ["math", "computing"],\n'
+            '  "address": {"city": "London", "zip": "SW1A"},\n'
+            '  "contacts": [{"kind": "email", "value": "ada@example.com"}]\n'
+            '}';
+        expect(buildRubyClasses(input), defaultExpected);
+      },
+    );
+
+    test(
+      'handles nullable fields, lists, mixed values, and merged objects',
+      () {
+        const input =
+            '{\n'
+            '  "profile": null,\n'
+            '  "addresses": [{"city": "A"}, null],\n'
+            '  "scores": [1, 2.5],\n'
+            '  "tags": []\n'
+            '}';
+        final output = buildRubyClasses(input);
+        expect(output, contains('class Root'));
+        expect(output, contains('class Address'));
+        expect(
+          output,
+          contains('attr_accessor :profile, :addresses, :scores, :tags'),
+        );
+        expect(output, contains('    profile: nil,'));
+        expect(output, contains('    addresses: [],'));
+        expect(output, contains('    scores: [],'));
+        expect(output, contains('    tags: []'));
+        expect(output, contains('    @profile = profile'));
+        expect(output, contains('class Address'));
+        expect(output, contains('attr_accessor :city'));
+        expect(output, contains('    city: nil'));
+
+        final merged = buildRubyClasses('[{"tags": [1]}, {"tags": null}]');
+        expect(merged, contains('class RootItem'));
+        expect(merged, contains('    tags: nil'));
+      },
+    );
+
+    test(
+      'sanitizes names, handles duplicate fields, and resolves root names',
+      () {
+        final named = buildRubyClasses(
+          '{"first-name": "Ada", "foo_bar": 1, "fooBar": 2, '
+          '"class": true, "2fa": false, "if": 1, '
+          '"homeAddress": {"zip": 1}}',
+          rootName: 'User Profile',
+        );
+        expect(named, contains('class UserProfile'));
+        expect(named, contains('class HomeAddress'));
+        expect(
+          named,
+          contains(
+            'attr_accessor :first_name, :foo_bar, :foo_bar_2, :class_, '
+            ':field_2fa, :if_, :home_address',
+          ),
+        );
+        expect(named, contains('    class_: nil,'));
+        expect(named, contains('    field_2fa: nil,'));
+        expect(named, contains('    if_: nil,'));
+        expect(named, contains('    home_address: nil'));
+
+        expect(
+          buildRubyClasses('{"x": 1}', rootName: 'String'),
+          contains('class StringModel'),
+        );
+        expect(
+          buildRubyClasses('{"x": 1}', rootName: 'Object'),
+          contains('class ObjectModel'),
+        );
+        final array = buildRubyClasses(
+          '[{"x": 1}, {"x": 2, "name": "n"}]',
+          rootName: 'User',
+        );
+        expect(array, contains('class UserItem'));
+        expect(array, contains('attr_accessor :x, :name'));
+        expect(array, contains('    name: nil'));
+      },
+    );
+
+    test('handles empty objects and empty nested objects', () {
+      expect(
+        buildRubyClasses('{}'),
+        '# frozen_string_literal: true\n\nclass Root\nend\n',
+      );
+      final nested = buildRubyClasses('{"empty": {}}');
+      expect(nested, contains('class Root'));
+      expect(nested, contains('class Empty\nend'));
+    });
+
+    test(
+      'rejects invalid JSON, invalid roots, deep nesting, and huge input',
+      () {
+        expect(() => buildRubyClasses('{bad'), throwsFormatException);
+        expect(() => buildRubyClasses('42'), throwsFormatException);
+        expect(() => buildRubyClasses('"text"'), throwsFormatException);
+        expect(() => buildRubyClasses('true'), throwsFormatException);
+        expect(() => buildRubyClasses('null'), throwsFormatException);
+        expect(() => buildRubyClasses('[]'), throwsFormatException);
+        expect(() => buildRubyClasses('[1, 2]'), throwsFormatException);
+        expect(() => buildRubyClasses('["a"]'), throwsFormatException);
+        expect(() => buildRubyClasses('[{"a": 1}, 2]'), throwsFormatException);
+        final deep =
+            '${List.filled(102, '[').join()}0'
+            '${List.filled(102, ']').join()}';
+        expect(() => buildRubyClasses(deep), throwsFormatException);
+        expect(
+          () => buildRubyClasses(List.filled(500001, ' ').join()),
+          throwsArgumentError,
+        );
+      },
+    );
+  });
+
+  group('AsciiDoc to Markdown', () {
+    const sample =
+        '= Project Guide\n\n'
+        '== Features\n\n'
+        'Write *bold*, _italic_, +monospace+, and '
+        'https://example.com[links].\n\n'
+        '- Offline processing\n'
+        '- Fast conversions\n\n'
+        '[source,dart]\n'
+        '----\n'
+        'final value = 1;\n'
+        '----\n';
+
+    test(
+      'converts headings, inline markup, links, lists, and source blocks',
+      () {
+        expect(
+          asciidocToMarkdown(sample),
+          '# Project Guide\n\n'
+          '## Features\n\n'
+          'Write **bold**, *italic*, `monospace`, and '
+          '[links](https://example.com).\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '```dart\n'
+          'final value = 1;\n'
+          '```',
+        );
+      },
+    );
+
+    test('handles inline links, images, code spans, and bare URLs', () {
+      expect(
+        asciidocToMarkdown(
+          '*bold* _italic_ +mono+ `tick` '
+          'image:logo.png[Logo] link:https://x.test[Site]',
+        ),
+        '**bold** *italic* `mono` `tick` '
+        '![Logo](logo.png) [Site](https://x.test)',
+      );
+      expect(
+        asciidocToMarkdown('Visit https://example.com/a/b now'),
+        'Visit https://example.com/a/b now',
+      );
+      expect(asciidocToMarkdown('C++ and 1+2'), 'C++ and 1+2');
+      expect(asciidocToMarkdown('image:logo.png[]'), '![](logo.png)');
+      expect(
+        asciidocToMarkdown('https://example.com[]'),
+        '<https://example.com>',
+      );
+    });
+
+    test('converts headings, horizontal rules, images, and comments', () {
+      expect(
+        asciidocToMarkdown(
+          '= One\n'
+          '== Two\n'
+          '====== Six\n'
+          '// a comment\n'
+          ':toc:\n'
+          "'''\n"
+          'image::logo.png[Logo]',
+        ),
+        '# One\n\n## Two\n\n###### Six\n\n---\n\n![Logo](logo.png)',
+      );
+    });
+
+    test('converts lists, tables, quotes, and delimited blocks', () {
+      expect(
+        asciidocToMarkdown(
+          '- One\n'
+          '  * Nested *bold*\n'
+          '. First\n'
+          '  1. Second\n',
+        ),
+        '- One\n'
+        '  - Nested **bold**\n'
+        '1. First\n'
+        '  1. Second',
+      );
+      expect(
+        asciidocToMarkdown(
+          '|===\n'
+          '| Name | Age\n'
+          '| *Ada* | 36\n'
+          '| Bob | 40\n'
+          '|===\n',
+        ),
+        '| Name | Age |\n'
+        '| --- | --- |\n'
+        '| **Ada** | 36 |\n'
+        '| Bob | 40 |',
+      );
+      expect(
+        asciidocToMarkdown(
+          '[source,python,linenums]\n'
+          '----\n'
+          'print(1)\n'
+          '----\n\n'
+          '----\n'
+          'plain\n'
+          '----\n\n'
+          '[quote, Ada]\n'
+          '____\n'
+          'Quoted *bold*\n'
+          '____\n',
+        ),
+        '```python\nprint(1)\n```\n\n'
+        '```\nplain\n```\n\n'
+        '> Quoted **bold**',
+      );
+      expect(asciidocToMarkdown('[quote]\n____\n____'), '>');
+      expect(asciidocToMarkdown('____\nLine\n____'), '> Line');
+    });
+
+    test('normalizes whitespace and validates input limits', () {
+      expect(
+        asciidocToMarkdown('\uFEFF= Title\r\n\r\nBody\r\n'),
+        '# Title\n\nBody',
+      );
+      expect(asciidocToMarkdown('line one\nline two'), 'line one line two');
+      expect(asciidocToMarkdown(''), '');
+      expect(asciidocToMarkdown('   \n'), '');
+      expect(
+        () => asciidocToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ChaCha20 Cipher', () {
+    List<int> chaChaKey() => List<int>.generate(32, (index) => index);
+    List<int> chaChaNonce() => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    String hexOf(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches RFC 8439 block and encryption vectors', () {
+      final key = chaChaKey();
+      final rfcNonce = [
+        0x00,
+        0x00,
+        0x00,
+        0x09,
+        0x00,
+        0x00,
+        0x00,
+        0x4A,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+      ];
+      expect(
+        hexOf(chacha20Block(key: key, nonce: rfcNonce, counter: 1)),
+        '10f1e7e4d13b5915500fdd1fa32071c4'
+        'c7d1f4c733c068030422aa9ac3d46c4e'
+        'd2826446079faa0914c2d705d98b02a2'
+        'b5129cd1de164eb9cbd083e8a2503c4e',
+      );
+      expect(
+        hexOf(chacha20Block(key: key, nonce: rfcNonce, counter: 0)),
+        '8adc91fd9ff4f0f51b0fad50ff15d637'
+        'e40efda206cc52c783a74200503c1582'
+        'cd9833367d0a54d57d3c9e998f490ee6'
+        '9ca34c1ff9e939a75584c52d690a35d4',
+      );
+
+      final plaintext = utf8.encode(
+        "Ladies and Gentlemen of the class of '99: If I could offer you only "
+        'one tip for the future, sunscreen would be it.',
+      );
+      final ciphertext = chacha20Xor(
+        key: key,
+        nonce: rfcNonce,
+        counter: 1,
+        input: plaintext,
+      );
+      expect(
+        hexOf(ciphertext),
+        '5c90838db44879743e6bfd58c64e05a8a2bc91a913af0e23704acfbaa0b80d3d'
+        'a1a20b2027b893302ee29e63f9c222c1da67f0b5fe7928dfaea2a391cd251c21'
+        '64e4fa5756b9da6e8ca5dc908c44cbf6e93ea6b4cc406988d7da69bf795bf19b'
+        '84539df73bd9b3e9ca4d03bc0a586ff528dc',
+      );
+      expect(
+        chacha20Xor(key: key, nonce: rfcNonce, counter: 1, input: ciphertext),
+        plaintext,
+      );
+    });
+
+    test('encrypts custom vectors and round-trips text', () {
+      final key = chaChaKey();
+      final nonce = [
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x4A,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+      ];
+      final ciphertext = chacha20Xor(
+        key: key,
+        nonce: nonce,
+        counter: 7,
+        input: utf8.encode('The quick brown fox jumps over the lazy dog'),
+      );
+      expect(
+        hexOf(ciphertext),
+        '4ef3c7f4ca1b1ded1700ec3f07564cb4e850157552dd8ab53ef774362b876794'
+        'dfbec5c876736fa87cc62a',
+      );
+      expect(
+        utf8.decode(
+          chacha20Xor(key: key, nonce: nonce, counter: 7, input: ciphertext),
+        ),
+        'The quick brown fox jumps over the lazy dog',
+      );
+
+      final zeroKey = List<int>.filled(32, 0);
+      final hello = chacha20Xor(
+        key: zeroKey,
+        nonce: chaChaNonce(),
+        input: utf8.encode('Hello, ChaCha20!'),
+      );
+      expect(hexOf(hello), '3edd8cc1cfdd1dd3283c298d32b48d09');
+      expect(
+        utf8.decode(
+          chacha20Xor(key: zeroKey, nonce: chaChaNonce(), input: hello),
+        ),
+        'Hello, ChaCha20!',
+      );
+      expect(
+        chacha20Xor(key: zeroKey, nonce: chaChaNonce(), input: const []),
+        isEmpty,
+      );
+    });
+
+    test('parses hex input and rejects invalid parameters', () {
+      expect(parseChaCha20Hex('0x00:01-02, ff'), [0, 1, 2, 255]);
+      expect(parseChaCha20Hex(''), isEmpty);
+      expect(() => parseChaCha20Hex('0'), throwsFormatException);
+      expect(() => parseChaCha20Hex('zz'), throwsFormatException);
+      expect(
+        () => chacha20Block(key: List<int>.filled(31, 0), nonce: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Block(key: List<int>.filled(32, 0), nonce: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Block(
+          key: List<int>.filled(32, 0),
+          nonce: List<int>.filled(13, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Block(
+          key: List<int>.filled(32, 0),
+          nonce: List<int>.filled(12, 0),
+          counter: -1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Block(
+          key: List<int>.filled(32, 0),
+          nonce: List<int>.filled(12, 0),
+          counter: 0x100000000,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Xor(
+          key: List<int>.filled(32, 0),
+          nonce: List<int>.filled(12, 0),
+          counter: 0xFFFFFFFF,
+          input: List<int>.filled(65, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Xor(
+          key: List<int>.filled(32, 0),
+          nonce: List<int>.filled(12, 0),
+          input: const [256],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Xor(
+          key: List<int>.filled(32, 256),
+          nonce: List<int>.filled(12, 0),
+          input: const [1],
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MIDI to CSV Converter', () {
+    List<int> midiVlq(int value) {
+      var remaining = value;
+      final bytes = [remaining & 0x7F];
+      remaining >>= 7;
+      while (remaining > 0) {
+        bytes.insert(0, (remaining & 0x7F) | 0x80);
+        remaining >>= 7;
+      }
+      return bytes;
+    }
+
+    List<int> midiMeta(int delta, int type, List<int> data) => [
+      ...midiVlq(delta),
+      0xFF,
+      type,
+      ...midiVlq(data.length),
+      ...data,
+    ];
+
+    List<int> midiTrackName(String name) =>
+        midiMeta(0, 0x03, utf8.encode(name));
+
+    List<int> midiTempoAt(int delta, int microseconds) =>
+        midiMeta(delta, 0x51, [
+          (microseconds >> 16) & 0xFF,
+          (microseconds >> 8) & 0xFF,
+          microseconds & 0xFF,
+        ]);
+
+    List<int> midiProgram(int delta, int channel, int program) => [
+      ...midiVlq(delta),
+      0xC0 | (channel - 1),
+      program,
+    ];
+
+    List<int> midiNoteOn(int delta, int channel, int note, int velocity) => [
+      ...midiVlq(delta),
+      0x90 | (channel - 1),
+      note,
+      velocity,
+    ];
+
+    List<int> midiNoteOff(int delta, int channel, int note) => [
+      ...midiVlq(delta),
+      0x80 | (channel - 1),
+      note,
+      0,
+    ];
+
+    List<int> midiEnd() => [0, 0xFF, 0x2F, 0];
+
+    List<int> midiChunk(String type, List<int> data) => [
+      ...type.codeUnits,
+      (data.length >> 24) & 0xFF,
+      (data.length >> 16) & 0xFF,
+      (data.length >> 8) & 0xFF,
+      data.length & 0xFF,
+      ...data,
+    ];
+
+    List<int> midiFile({
+      required int format,
+      required int division,
+      required List<List<int>> tracks,
+      List<int> extraChunks = const [],
+    }) => [
+      ...'MThd'.codeUnits,
+      0,
+      0,
+      0,
+      6,
+      (format >> 8) & 0xFF,
+      format & 0xFF,
+      (tracks.length >> 8) & 0xFF,
+      tracks.length & 0xFF,
+      (division >> 8) & 0xFF,
+      division & 0xFF,
+      ...extraChunks,
+      for (final track in tracks) ...midiChunk('MTrk', track),
+    ];
+
+    test('exports notes with CSV escaping, ticks, seconds, and programs', () {
+      final track = <int>[
+        ...midiTrackName('Piano, "Lead"'),
+        ...midiProgram(0, 1, 40),
+        ...midiNoteOn(0, 1, 60, 100),
+        ...midiNoteOn(0, 1, 64, 90),
+        ...midiNoteOff(480, 1, 60),
+        ...midiNoteOff(0, 1, 64),
+        ...midiNoteOn(0, 1, 67, 80),
+        ...midiNoteOff(240, 1, 67),
+        ...midiEnd(),
+      ];
+      final bytes = midiFile(format: 0, division: 480, tracks: [track]);
+      final result = parseMidiCsv(bytes);
+      expect(result.format, 0);
+      expect(result.trackCount, 1);
+      expect(result.isSmpte, isFalse);
+      expect(result.ticksPerQuarter, 480);
+      expect(result.divisionLabel, '480 PPQ');
+      expect(result.notes.length, 3);
+      expect(result.notes[0].noteName, 'C4');
+      expect(result.notes[0].durationTicks, 480);
+      expect(result.notes[0].startSeconds, 0);
+      expect(result.notes[0].endSeconds, 0.5);
+      expect(result.notes[0].program, 40);
+      expect(
+        result.csv,
+        'track,track_name,channel,note,note_name,velocity,start_tick,'
+        'end_tick,duration_ticks,start_seconds,end_seconds,duration_seconds,'
+        'program\n'
+        '0,"Piano, ""Lead""",1,60,C4,100,0,480,480,0.000000,0.500000,'
+        '0.500000,40\n'
+        '0,"Piano, ""Lead""",1,64,E4,90,0,480,480,0.000000,0.500000,'
+        '0.500000,40\n'
+        '0,"Piano, ""Lead""",1,67,G4,80,480,720,240,0.500000,0.750000,'
+        '0.250000,40\n',
+      );
+      expect(
+        midiToCsv(bytes, includeHeader: false),
+        startsWith('0,"Piano, ""Lead""",1,60,C4'),
+      );
+    });
+
+    test(
+      'handles tempo maps, running status, velocity zero, and multi-track',
+      () {
+        final tempoTrack = <int>[
+          ...midiTempoAt(0, 500000),
+          ...midiTempoAt(480, 250000),
+          ...midiEnd(),
+        ];
+        final melodyTrack = <int>[
+          ...midiNoteOn(0, 2, 60, 100),
+          ...midiVlq(0),
+          62,
+          80,
+          ...midiNoteOff(480, 2, 60),
+          ...midiVlq(0),
+          62,
+          0,
+          ...midiNoteOn(0, 2, 67, 90),
+          ...midiNoteOff(480, 2, 67),
+          ...midiEnd(),
+        ];
+        final bassTrack = <int>[
+          ...midiProgram(0, 3, 5),
+          ...midiNoteOn(0, 3, 60, 50),
+          ...midiNoteOff(480, 3, 60),
+          ...midiEnd(),
+        ];
+        final bytes = midiFile(
+          format: 1,
+          division: 480,
+          tracks: [tempoTrack, melodyTrack, bassTrack],
+          extraChunks: [
+            ...midiChunk('JUNK', [1, 2, 3]),
+          ],
+        );
+        final result = parseMidiCsv(bytes);
+        expect(result.format, 1);
+        expect(result.trackCount, 3);
+        expect(result.notes.length, 4);
+        expect(result.notes[0].track, 1);
+        expect(result.notes[0].channel, 2);
+        expect(result.notes[0].note, 60);
+        expect(result.notes[0].startSeconds, 0);
+        expect(result.notes[0].endSeconds, 0.5);
+        expect(result.notes[1].track, 1);
+        expect(result.notes[1].note, 62);
+        expect(result.notes[2].track, 2);
+        expect(result.notes[2].channel, 3);
+        expect(result.notes[2].velocity, 50);
+        expect(result.notes[2].program, 5);
+        expect(result.notes[2].endSeconds, 0.5);
+        expect(result.notes[3].track, 1);
+        expect(result.notes[3].note, 67);
+        expect(result.notes[3].startTick, 480);
+        expect(result.notes[3].endTick, 960);
+        expect(result.notes[3].startSeconds, 0.5);
+        expect(result.notes[3].endSeconds, 0.75);
+        expect(result.notes[3].durationSeconds, 0.25);
+        expect(
+          result.csv,
+          contains('1,,2,67,G4,90,480,960,480,0.500000,0.750000,0.250000,0'),
+        );
+        expect(
+          result.csv,
+          contains('2,,3,60,C4,50,0,480,480,0.000000,0.500000,0.500000,5'),
+        );
+      },
+    );
+
+    test('supports SMPTE timing and per-track tempo maps in format 2', () {
+      final smpteTrack = <int>[
+        ...midiNoteOn(0, 1, 60, 100),
+        ...midiNoteOff(960, 1, 60),
+        ...midiEnd(),
+      ];
+      final smpte = parseMidiCsv(
+        midiFile(format: 0, division: 0xE828, tracks: [smpteTrack]),
+      );
+      expect(smpte.isSmpte, isTrue);
+      expect(smpte.ticksPerQuarter, isNull);
+      expect(smpte.smpteFramesPerSecond, 24);
+      expect(smpte.smpteTicksPerFrame, 40);
+      expect(smpte.divisionLabel, 'SMPTE 24 fps, 40 ticks/frame');
+      expect(smpte.notes.single.startSeconds, 0);
+      expect(smpte.notes.single.endSeconds, 1);
+
+      final slowTrack = <int>[
+        ...midiTempoAt(0, 500000),
+        ...midiNoteOn(0, 1, 60, 100),
+        ...midiNoteOff(480, 1, 60),
+        ...midiEnd(),
+      ];
+      final fastTrack = <int>[
+        ...midiTempoAt(0, 250000),
+        ...midiNoteOn(0, 1, 64, 100),
+        ...midiNoteOff(480, 1, 64),
+        ...midiEnd(),
+      ];
+      final formatTwo = parseMidiCsv(
+        midiFile(format: 2, division: 480, tracks: [slowTrack, fastTrack]),
+      );
+      expect(formatTwo.notes.length, 2);
+      expect(formatTwo.notes[0].track, 0);
+      expect(formatTwo.notes[0].endSeconds, 0.5);
+      expect(formatTwo.notes[1].track, 1);
+      expect(formatTwo.notes[1].endSeconds, 0.25);
+    });
+
+    test(
+      'ignores unmatched note events and formats note names and empty CSV',
+      () {
+        final track = <int>[
+          ...midiNoteOff(0, 1, 60),
+          ...midiNoteOn(0, 1, 61, 90),
+          ...midiNoteOn(0, 1, 62, 90),
+          ...midiNoteOff(240, 1, 62),
+          ...midiEnd(),
+        ];
+        final result = parseMidiCsv(
+          midiFile(format: 0, division: 480, tracks: [track]),
+        );
+        expect(result.notes.length, 1);
+        expect(result.notes.single.note, 62);
+        expect(midiCsvNoteName(0), 'C-1');
+        expect(midiCsvNoteName(60), 'C4');
+        expect(midiCsvNoteName(69), 'A4');
+        expect(midiCsvNoteName(127), 'G9');
+        expect(() => midiCsvNoteName(-1), throwsArgumentError);
+        expect(() => midiCsvNoteName(128), throwsArgumentError);
+        expect(midiNotesToCsv(const [], includeHeader: false), '');
+        expect(midiNotesToCsv(const []), '$midiCsvHeader\n');
+      },
+    );
+
+    test('rejects malformed MIDI files and invalid bytes', () {
+      expect(() => parseMidiCsv(const []), throwsFormatException);
+      expect(() => parseMidiCsv('NOPE'.codeUnits), throwsFormatException);
+      expect(
+        () => parseMidiCsv([
+          ...'MThd'.codeUnits,
+          0,
+          0,
+          0,
+          6,
+          0,
+          3,
+          0,
+          1,
+          1,
+          0xE0,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv([
+          ...'MThd'.codeUnits,
+          0,
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0xE0,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv([...'MThd'.codeUnits, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv([
+          ...'MThd'.codeUnits,
+          0,
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          1,
+          0xE0,
+          0x28,
+        ]),
+        throwsFormatException,
+      );
+      expect(() => parseMidiCsv([256]), throwsArgumentError);
+
+      List<int> badTrack(List<int> track) =>
+          midiFile(format: 0, division: 480, tracks: [track]);
+      expect(() => parseMidiCsv(badTrack([0, 0x90])), throwsFormatException);
+      expect(
+        () => parseMidiCsv(badTrack([0, 0x90, 60, 0x80, 0])),
+        throwsFormatException,
+      );
+      expect(() => parseMidiCsv(badTrack([0, 0xF1, 0])), throwsFormatException);
+      expect(
+        () => parseMidiCsv(badTrack([...midiVlq(0), 0xFF, 0x51, 2, 1, 2])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv(badTrack([...midiTempoAt(0, 0), ...midiEnd()])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv(
+          badTrack([
+            ...midiMeta(0, 0x2F, [1]),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      final truncatedChunk = [
+        ...'MThd'.codeUnits,
+        0,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0xE0,
+        ...'MTrk'.codeUnits,
+        0,
+        0,
+        0,
+        10,
+        0,
+      ];
+      expect(() => parseMidiCsv(truncatedChunk), throwsFormatException);
+      expect(
+        () => parseMidiCsv(badTrack([0, 0xFF, 0x03])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMidiCsv(badTrack([0, 0xF0, 5, 1])),
+        throwsFormatException,
+      );
+      final truncatedVlq = midiFile(
+        format: 0,
+        division: 480,
+        tracks: [
+          [0x81, 0x81, 0x81, 0x81, 0x01, 0xFF, 0x2F, 0],
+        ],
+      );
+      expect(() => parseMidiCsv(truncatedVlq), throwsFormatException);
+    });
+  });
+
+  group('GPS Coordinate Converter', () {
+    test('parses decimal and DMS latitude/longitude values', () {
+      expect(parseLatitude('40.7128'), closeTo(40.7128, 1e-12));
+      expect(parseLongitude('-74.0060'), closeTo(-74.006, 1e-12));
+      expect(parseLatitude('40°42\'46.08"N'), closeTo(40.7128, 1e-9));
+      expect(parseLatitude('40°42′46.08″N'), closeTo(40.7128, 1e-9));
+      expect(parseLongitude('74°00\'21.60"W'), closeTo(-74.006, 1e-9));
+      expect(parseLatitude('40 42 46.08 N'), closeTo(40.7128, 1e-9));
+      expect(parseLatitude('S 33°51\'54"'), closeTo(-33.865, 1e-9));
+      expect(parseLongitude('E 10°30\'0"'), closeTo(10.5, 1e-9));
+      expect(parseLatitude('40°N'), 40);
+      expect(parseLatitude('-90'), -90);
+      expect(parseLatitude('90'), 90);
+      expect(parseLongitude('-180'), -180);
+      expect(parseLongitude('180'), 180);
+      expect(parseLatitude('40.7128 S'), closeTo(-40.7128, 1e-12));
+      expect(parseLongitude('74.006 W'), closeTo(-74.006, 1e-12));
+    });
+
+    test('formats decimal coordinates as DMS with carry and precision', () {
+      expect(formatLatitudeDms(40.7128), '40°42′46.08″N');
+      expect(formatLongitudeDms(-74.006), '74°00′21.60″W');
+      expect(formatLatitudeDms(-33.8688), '33°52′07.68″S');
+      expect(formatLongitudeDms(0), '0°00′00.00″E');
+      expect(formatLatitudeDms(40.7128, precision: 1), '40°42′46.1″N');
+      expect(formatLatitudeDms(12.999999), '13°00′00.00″N');
+      expect(
+        formatCoordinatesDms(40.7128, -74.006),
+        '40°42′46.08″N, 74°00′21.60″W',
+      );
+      expect(() => formatLatitudeDms(91), throwsFormatException);
+      expect(() => formatLatitudeDms(10, precision: 7), throwsArgumentError);
+    });
+
+    test('rejects invalid coordinates and hemispheres', () {
+      expect(() => parseLatitude(''), throwsFormatException);
+      expect(() => parseLatitude('abc'), throwsFormatException);
+      expect(() => parseLatitude('NaN'), throwsFormatException);
+      expect(() => parseLatitude('91'), throwsFormatException);
+      expect(() => parseLatitude('-91'), throwsFormatException);
+      expect(() => parseLongitude('181'), throwsFormatException);
+      expect(() => parseLongitude('-181'), throwsFormatException);
+      expect(() => parseLatitude('40°60\'0"N'), throwsFormatException);
+      expect(() => parseLatitude('40°0\'60"N'), throwsFormatException);
+      expect(() => parseLatitude('40°E'), throwsFormatException);
+      expect(() => parseLongitude('40°N'), throwsFormatException);
+      expect(() => parseLatitude('-40.5 N'), throwsFormatException);
+      expect(() => parseLatitude('40.5°30\'N'), throwsFormatException);
+      expect(() => parseLatitude('1°2\'3"X'), throwsFormatException);
+    });
+
+    test('encodes and decodes geohashes with correct bounds', () {
+      expect(encodeGeohash(42.6, -5.6, precision: 5), 'ezs42');
+      expect(encodeGeohash(57.64911, 10.40744, precision: 11), 'u4pruydqqvj');
+      expect(encodeGeohash(40.7128, -74.006, precision: 9), 'dr5regw3p');
+      expect(encodeGeohash(40.7128, -74.006, precision: 10), 'dr5regw3pp');
+
+      final decoded = decodeGeohash('ezs42');
+      expect(decoded.geohash, 'ezs42');
+      expect(decoded.precision, 5);
+      expect(decoded.latitude, closeTo(42.60498046875, 1e-12));
+      expect(decoded.longitude, closeTo(-5.60302734375, 1e-12));
+      expect(decoded.minLatitude, closeTo(42.5830078125, 1e-12));
+      expect(decoded.maxLatitude, closeTo(42.626953125, 1e-12));
+      expect(decoded.minLongitude, closeTo(-5.625, 1e-12));
+      expect(decoded.maxLongitude, closeTo(-5.5810546875, 1e-12));
+      expect(
+        decoded.boundsLabel,
+        '42.583008, -5.625000 to 42.626953, -5.581055',
+      );
+      expect(decodeGeohash('EZS42').geohash, 'ezs42');
+
+      final roundTrip = decodeGeohash(
+        encodeGeohash(40.7128, -74.006, precision: 10),
+      );
+      expect(roundTrip.latitude, closeTo(40.7128, 1e-5));
+      expect(roundTrip.longitude, closeTo(-74.006, 1e-5));
+      expect(roundTrip.latitude, greaterThan(roundTrip.minLatitude));
+      expect(roundTrip.latitude, lessThan(roundTrip.maxLatitude));
+      expect(roundTrip.longitude, greaterThan(roundTrip.minLongitude));
+      expect(roundTrip.longitude, lessThan(roundTrip.maxLongitude));
+    });
+
+    test('rejects invalid geohash values and precision', () {
+      expect(() => encodeGeohash(91, 0), throwsArgumentError);
+      expect(() => encodeGeohash(0, 181), throwsArgumentError);
+      expect(() => encodeGeohash(double.nan, 0), throwsArgumentError);
+      expect(() => encodeGeohash(0, 0, precision: 0), throwsArgumentError);
+      expect(() => encodeGeohash(0, 0, precision: 13), throwsArgumentError);
+      expect(() => decodeGeohash(''), throwsFormatException);
+      expect(() => decodeGeohash('ezs4!'), throwsFormatException);
+      expect(() => decodeGeohash('abc'), throwsFormatException);
+      expect(() => decodeGeohash('0123456789bcd'), throwsArgumentError);
+    });
   });
 }

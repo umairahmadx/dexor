@@ -584,6 +584,11 @@ import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
 import 'package:dexor/features/security/blake2/blake2_screen.dart';
 import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
 import 'package:dexor/features/image/image_overlay/image_overlay_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_ruby/json_to_ruby_screen.dart';
+import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_screen.dart';
+import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
+import 'package:dexor/features/audio/midi_csv/midi_csv_screen.dart';
+import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4693,6 +4698,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageOverlayScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-ruby') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToRubyScreen(),
+      );
+    }
+
+    if (name == '/text/asciidoc-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AsciiDocMarkdownScreen(),
+      );
+    }
+
+    if (name == '/encoding/chacha20') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ChaCha20Screen(),
+      );
+    }
+
+    if (name == '/audio/midi-csv') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MidiCsvScreen(),
+      );
+    }
+
+    if (name == '/converters/gps-coordinates') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GpsCoordinatesScreen(),
       );
     }
 

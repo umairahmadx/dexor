@@ -533,6 +533,11 @@ import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
 import 'package:dexor/features/security/blake2/blake2_screen.dart';
 import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
 import 'package:dexor/features/image/image_overlay/image_overlay_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_ruby/json_to_ruby_screen.dart';
+import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_screen.dart';
+import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
+import 'package:dexor/features/audio/midi_csv/midi_csv_screen.dart';
+import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7551,6 +7556,103 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Composite Images'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON Ruby, AsciiDoc Markdown, ChaCha20, MIDI CSV, and GPS coordinate '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonToRubyScreen()));
+      expect(find.text('JSON to Ruby Class'), findsAtLeastNWidgets(1));
+      expect(find.text('Root class name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ruby classes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ruby classes'), findsOneWidget);
+      expect(find.textContaining('class Root'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('attr_accessor :id, :name'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('def initialize('), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: AsciiDocMarkdownScreen()),
+      );
+      expect(find.text('AsciiDoc to Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('AsciiDoc input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown output'), findsOneWidget);
+      expect(find.textContaining('# Project Guide'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('**bold**'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[links](https://example.com)'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('```dart'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ChaCha20Screen()));
+      expect(find.text('ChaCha20 Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Encrypt'), findsOneWidget);
+      expect(find.text('Decrypt'), findsOneWidget);
+      expect(find.text('Key (hex)'), findsOneWidget);
+      expect(find.text('Nonce (hex)'), findsOneWidget);
+      expect(find.text('Counter'), findsOneWidget);
+      expect(find.text('Plaintext'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ciphertext hex'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ciphertext hex'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MidiCsvScreen()));
+      expect(find.text('MIDI to CSV Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick MIDI file'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MIDI notes CSV'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MIDI notes CSV'), findsOneWidget);
+      expect(
+        find.text('Pick a MIDI file to export note events as CSV.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GpsCoordinatesScreen()));
+      expect(find.text('GPS Coordinate Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Latitude'), findsOneWidget);
+      expect(find.text('Longitude'), findsOneWidget);
+      expect(find.text('Geohash precision'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Converted coordinates'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Converted coordinates'), findsOneWidget);
+      expect(find.textContaining('40°42′46.08″N'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('dr5regw3p'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Decoded geohash'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Decoded geohash'), findsOneWidget);
+      expect(find.textContaining('42.604980'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('-5.603027'), findsAtLeastNWidgets(1));
     },
   );
 
