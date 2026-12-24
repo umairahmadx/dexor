@@ -564,6 +564,11 @@ import 'package:dexor/features/developer_tools/properties_json/properties_json_s
 import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
 import 'package:dexor/features/image/image_trim/image_trim_screen.dart';
 import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_swift/json_to_swift_screen.dart';
+import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_screen.dart';
+import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
+import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
+import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4533,6 +4538,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ScytaleCipherScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-swift') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToSwiftScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-mediawiki') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownMediaWikiScreen(),
+      );
+    }
+
+    if (name == '/security/caa-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CaaValidatorScreen(),
+      );
+    }
+
+    if (name == '/datetime/us-federal-holidays') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UsFederalHolidaysScreen(),
+      );
+    }
+
+    if (name == '/encoding/autokey') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AutokeyCipherScreen(),
       );
     }
 

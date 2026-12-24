@@ -454,6 +454,11 @@ import 'package:dexor/features/developer_tools/properties_json/properties_json_s
 import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
 import 'package:dexor/features/image/core/tools/image_trim.dart';
 import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_swift/json_to_swift_screen.dart';
+import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_screen.dart';
+import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
+import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
+import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -47903,6 +47908,636 @@ next=value
         expect(() => scytaleDecrypt('ABC', diameter), throwsArgumentError);
       }
       expect(() => scytaleEncrypt('', 1), throwsArgumentError);
+    });
+  });
+  group('JSON to Swift Codable', () {
+    test('generates structs, nested types, and CodingKeys', () {
+      const input =
+          '{\n'
+          '  "name": "Ada Lovelace",\n'
+          '  "age": 36,\n'
+          '  "height": 1.68,\n'
+          '  "active": true,\n'
+          '  "first-name": "Ada",\n'
+          '  "class": "VIP",\n'
+          '  "address": {"city": "London", "zip": "SW1A"},\n'
+          '  "tags": ["math", "computing"],\n'
+          '  "contacts": [{"kind": "email", "value": "ada@example.com"}]\n'
+          '}';
+      const expected =
+          'struct Root: Codable {\n'
+          '  let name: String\n'
+          '  let age: Int\n'
+          '  let height: Double\n'
+          '  let active: Bool\n'
+          '  let firstName: String\n'
+          '  let `class`: String\n'
+          '  let address: Address\n'
+          '  let tags: [String]\n'
+          '  let contacts: [Contact]\n'
+          '\n'
+          '  enum CodingKeys: String, CodingKey {\n'
+          '    case name\n'
+          '    case age\n'
+          '    case height\n'
+          '    case active\n'
+          '    case firstName = "first-name"\n'
+          '    case `class` = "class"\n'
+          '    case address\n'
+          '    case tags\n'
+          '    case contacts\n'
+          '  }\n'
+          '}\n'
+          '\n'
+          'struct Address: Codable {\n'
+          '  let city: String\n'
+          '  let zip: String\n'
+          '}\n'
+          '\n'
+          'struct Contact: Codable {\n'
+          '  let kind: String\n'
+          '  let value: String\n'
+          '}\n';
+      expect(buildSwiftCodable(input), expected);
+    });
+
+    test('handles root arrays, mixed numbers, and custom root names', () {
+      expect(
+        buildSwiftCodable(
+          '[{"id": 1, "label": "A"}, '
+          '{"id": 2, "label": "B", "note": "x"}]',
+        ),
+        'struct RootItem: Codable {\n'
+        '  let id: Int\n'
+        '  let label: String\n'
+        '  let note: String?\n'
+        '}\n'
+        '\n'
+        'typealias Root = [RootItem]\n',
+      );
+      expect(buildSwiftCodable('["a", "b"]'), 'typealias Root = [String]\n');
+      expect(buildSwiftCodable('[1, 2.5]'), 'typealias Root = [Double]\n');
+      expect(
+        buildSwiftCodable('{"id": 1}', rootName: 'User Profile'),
+        'struct UserProfile: Codable {\n'
+        '  let id: Int\n'
+        '}\n',
+      );
+      expect(
+        buildSwiftCodable('{"id": 1}', rootName: ''),
+        'struct Root: Codable {\n'
+        '  let id: Int\n'
+        '}\n',
+      );
+    });
+
+    test(
+      'renames collisions, escapes keywords, and maps invalid identifiers',
+      () {
+        const input =
+            '{"first-name":"A","firstName":"B","default":"x","123":"n",'
+            '"q\\"uote":"v"}';
+        const expected =
+            'struct Root: Codable {\n'
+            '  let firstName: String\n'
+            '  let firstName2: String\n'
+            '  let `default`: String\n'
+            '  let field123: String\n'
+            '  let qUote: String\n'
+            '\n'
+            '  enum CodingKeys: String, CodingKey {\n'
+            '    case firstName = "first-name"\n'
+            '    case firstName2 = "firstName"\n'
+            '    case `default` = "default"\n'
+            '    case field123 = "123"\n'
+            '    case qUote = "q\\"uote"\n'
+            '  }\n'
+            '}\n';
+        expect(buildSwiftCodable(input), expected);
+      },
+    );
+
+    test('emits JSONValue fallback for mixed and null values', () {
+      final output = buildSwiftCodable(
+        '{"id":1,"mixed":[1,"a",true,null],"maybe":null}',
+      );
+      expect(output, contains('struct Root: Codable {\n'));
+      expect(output, contains('  let id: Int\n'));
+      expect(output, contains('  let mixed: [JSONValue?]\n'));
+      expect(output, contains('  let maybe: JSONValue?\n'));
+      expect(output, contains('enum JSONValue: Codable {\n'));
+      expect(output, contains('  case string(String)\n'));
+      expect(output, contains('  case null\n'));
+
+      final emptyArray = buildSwiftCodable('[]');
+      expect(emptyArray, contains('typealias Root = [JSONValue]\n'));
+      expect(emptyArray, contains('enum JSONValue: Codable {'));
+    });
+
+    test('rejects malformed and oversized JSON', () {
+      expect(() => buildSwiftCodable('{bad'), throwsFormatException);
+      expect(() => buildSwiftCodable('42'), throwsFormatException);
+      expect(() => buildSwiftCodable('"text"'), throwsFormatException);
+      expect(() => buildSwiftCodable('true'), throwsFormatException);
+      expect(
+        () => buildSwiftCodable(
+          '${List.filled(102, '[').join()}"x"'
+          '${List.filled(102, ']').join()}',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildSwiftCodable(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Markdown to MediaWiki', () {
+    test('converts headings, inline markup, lists, and quotes', () {
+      const input =
+          '# Project Guide\n\n'
+          'Write **bold**, *italic*, `code`, ~~strike~~, and '
+          '[links](https://example.com).\n\n'
+          '## Features\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '1. First step\n'
+          '2. Second step\n\n'
+          '> Note: **MediaWiki** is great for docs.\n';
+      const expected =
+          '= Project Guide =\n\n'
+          "Write '''bold''', ''italic'', <code>code</code>, "
+          '<s>strike</s>, and [https://example.com links].\n\n'
+          '== Features ==\n\n'
+          '* Offline processing\n'
+          '* Fast conversions\n\n'
+          '# First step\n'
+          '# Second step\n\n'
+          '<blockquote>\n'
+          "Note: '''MediaWiki''' is great for docs.\n"
+          '</blockquote>';
+      expect(markdownToMediaWiki(input), expected);
+    });
+
+    test('converts links, images, emphasis fallbacks, and underscores', () {
+      expect(
+        markdownToMediaWiki(
+          '![Logo](https://example.com/logo.png) and '
+          '[site](https://example.com)',
+        ),
+        '[[File:https://example.com/logo.png|Logo]] and '
+        '[https://example.com site]',
+      );
+      expect(
+        markdownToMediaWiki('![Alt](https://example.com/a.png)'),
+        '[[File:https://example.com/a.png|Alt]]',
+      );
+      expect(
+        markdownToMediaWiki('![](https://example.com/b.png)'),
+        '[[File:https://example.com/b.png]]',
+      );
+      expect(
+        markdownToMediaWiki(
+          '[plain](https://example.com) and [] (https://x.test)',
+        ),
+        '[https://example.com plain] and [] (https://x.test)',
+      );
+      expect(
+        markdownToMediaWiki(
+          '[plain](https://example.com) and [](https://x.test)',
+        ),
+        '[https://example.com plain] and [https://x.test]',
+      );
+      expect(
+        markdownToMediaWiki('Use __bold__ and _italic_ and snake_case_name'),
+        "Use '''bold''' and ''italic'' and snake_case_name",
+      );
+      expect(
+        markdownToMediaWiki('**bold *nested* text**'),
+        "'''bold ''nested'' text'''",
+      );
+    });
+
+    test('renders tables, nested lists, rules, images, and fences', () {
+      const input =
+          '| Name | Age |\n'
+          '| --- | ---: |\n'
+          '| Ada | 36 |\n'
+          '| Bob | 7 |\n\n'
+          '---\n\n'
+          '- parent\n'
+          '  - nested\n\n'
+          '```dart\n'
+          'void main() {}\n'
+          '```\n\n'
+          '~~~\n'
+          'no language\n'
+          '~~~';
+      const expected =
+          '{| class="wikitable"\n'
+          '|-\n'
+          '! Name !! Age\n'
+          '|-\n'
+          '| Ada || 36\n'
+          '|-\n'
+          '| Bob || 7\n'
+          '|}\n\n'
+          '----\n\n'
+          '* parent\n'
+          '** nested\n\n'
+          '<syntaxhighlight lang="dart">\n'
+          'void main() {}\n'
+          '</syntaxhighlight>\n\n'
+          '<syntaxhighlight lang="text">\n'
+          'no language\n'
+          '</syntaxhighlight>';
+      expect(markdownToMediaWiki(input), expected);
+    });
+
+    test('normalizes input and validates limits', () {
+      expect(markdownToMediaWiki(''), '');
+      expect(markdownToMediaWiki('   \n\t'), '');
+      expect(
+        markdownToMediaWiki('\uFEFF# Title\r\n\r\nLine one\r\nline two'),
+        '= Title =\n\nLine one line two',
+      );
+      expect(
+        markdownToMediaWiki('> first\n>\n> second'),
+        '<blockquote>\nfirst\n\nsecond\n</blockquote>',
+      );
+      expect(
+        () => markdownToMediaWiki(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CAA record validator', () {
+    test('validates a basic issue record and formats a report', () {
+      final record = parseCaaRecord('0 issue "letsencrypt.org"');
+      expect(record.flags, 0);
+      expect(record.tag, 'issue');
+      expect(record.value, 'letsencrypt.org');
+      expect(record.issuer, 'letsencrypt.org');
+      expect(record.parameters, isEmpty);
+      expect(record.warnings, isEmpty);
+      expect(record.errors, isEmpty);
+      expect(record.isValid, isTrue);
+      expect(record.isCritical, isFalse);
+      expect(record.hasReservedFlags, isFalse);
+      expect(record.status, 'Valid CAA record');
+      expect(record.flagsLabel, '0 (non-critical)');
+      expect(record.tagLabel, 'issue');
+      expect(record.valueLabel, 'letsencrypt.org');
+      expect(record.issuerLabel, 'letsencrypt.org');
+      expect(record.parametersLabel, 'None');
+      final report = formatCaaReport(record);
+      expect(report, contains('Type: DNS CAA record'));
+      expect(report, contains('Status: Valid CAA record'));
+      expect(report, contains('Flags: 0 (non-critical)'));
+      expect(report, contains('Issuer: letsencrypt.org'));
+
+      final unquoted = parseCaaRecord('0 issue letsencrypt.org');
+      expect(unquoted.isValid, isTrue);
+      expect(unquoted.issuer, 'letsencrypt.org');
+      final wildcard = parseCaaRecord('0 issuewild "digicert.com"');
+      expect(wildcard.isValid, isTrue);
+      expect(wildcard.tag, 'issuewild');
+      final mail = parseCaaRecord('0 issuemail "sectigo.com"');
+      expect(mail.isValid, isTrue);
+      expect(mail.tag, 'issuemail');
+      final disallow = parseCaaRecord('0 issue ";"');
+      expect(disallow.isValid, isTrue);
+      expect(disallow.issuer, '');
+      expect(disallow.issuerLabel, '(none - issuance disallowed)');
+    });
+
+    test('parses issue parameters and flags', () {
+      final record = parseCaaRecord(
+        '1 issue "letsencrypt.org; validationmethods=dns-01,http-01; '
+        'accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/123"',
+      );
+      expect(record.isValid, isTrue);
+      expect(record.warnings, isEmpty);
+      expect(record.errors, isEmpty);
+      expect(record.flags, 1);
+      expect(record.isCritical, isTrue);
+      expect(record.flagsLabel, '1 (issuer critical)');
+      expect(record.issuer, 'letsencrypt.org');
+      expect(record.parameters, {
+        'validationmethods': 'dns-01,http-01',
+        'accounturi': 'https://acme-v02.api.letsencrypt.org/acme/acct/123',
+      });
+      expect(
+        record.parametersLabel,
+        'validationmethods=dns-01,http-01; '
+        'accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/123',
+      );
+
+      final reserved = parseCaaRecord('128 issue "digicert.com"');
+      expect(reserved.isValid, isTrue);
+      expect(reserved.hasReservedFlags, isTrue);
+      expect(
+        reserved.warnings,
+        contains('Reserved CAA flag bits are set in flags 128.'),
+      );
+      expect(reserved.flagsLabel, '128 (reserved bits set)');
+      expect(reserved.status, 'Valid CAA record with warnings');
+      final both = parseCaaRecord('129 issue "digicert.com"');
+      expect(both.flagsLabel, '129 (issuer critical, reserved bits set)');
+    });
+
+    test('validates iodef URIs', () {
+      final mailto = parseCaaRecord('0 iodef "mailto:security@example.com"');
+      expect(mailto.isValid, isTrue);
+      expect(mailto.tag, 'iodef');
+      expect(mailto.issuer, isNull);
+      expect(mailto.issuerLabel, '(none)');
+      expect(mailto.value, 'mailto:security@example.com');
+
+      expect(
+        parseCaaRecord('0 iodef "https://example.com/caa"').isValid,
+        isTrue,
+      );
+      expect(
+        parseCaaRecord('0 iodef "mailto:security"').errors,
+        contains('CAA iodef mailto address "security" is not valid.'),
+      );
+      expect(
+        parseCaaRecord('0 iodef "ftp://example.com/caa"').errors,
+        contains('CAA iodef value must be a mailto:, http:, or https: URI.'),
+      );
+      expect(
+        parseCaaRecord('0 iodef "https://"').errors,
+        contains('CAA iodef URL must include a host.'),
+      );
+      expect(
+        parseCaaRecord('0 iodef "https://example.com/a b"').errors,
+        contains('CAA iodef URL must not contain whitespace.'),
+      );
+    });
+
+    test('warns about unknown tags and validates parameters and domains', () {
+      final unknown = parseCaaRecord('0 foo "bar"');
+      expect(unknown.isValid, isTrue);
+      expect(unknown.warnings, contains('Unknown CAA tag "foo".'));
+      expect(unknown.status, 'Valid CAA record with warnings');
+      final criticalUnknown = parseCaaRecord('1 foo "bar"');
+      expect(criticalUnknown.isValid, isTrue);
+      expect(
+        criticalUnknown.warnings,
+        contains(
+          'Critical flag is set on unknown CAA tag "foo"; CAs that do not '
+          'understand it must refuse issuance.',
+        ),
+      );
+      final upperTag = parseCaaRecord('0 ISSUE "letsencrypt.org"');
+      expect(upperTag.tag, 'issue');
+      expect(
+        upperTag.warnings,
+        contains('CAA tag "ISSUE" should be lowercase.'),
+      );
+      final upperDomain = parseCaaRecord('0 issue "LetsEncrypt.org"');
+      expect(upperDomain.issuer, 'letsencrypt.org');
+      expect(
+        upperDomain.warnings,
+        contains('CAA issuer "LetsEncrypt.org" should be lowercase.'),
+      );
+      expect(upperDomain.isValid, isTrue);
+
+      final issue = parseCaaRecord(
+        '0 issue "letsencrypt.org; unknown=value; accounturi=not-a-uri; '
+        'validationmethods=dns_01; validationmethods=http-01; badparam; '
+        'bad_key=1"',
+      );
+      expect(issue.isValid, isFalse);
+      expect(issue.warnings, contains('Unknown CAA parameter "unknown".'));
+      expect(issue.errors, contains('CAA accounturi must be an absolute URI.'));
+      expect(issue.errors, contains('Invalid CAA validation method "dns_01".'));
+      expect(
+        issue.errors,
+        contains('Duplicate CAA parameter "validationmethods".'),
+      );
+      expect(issue.errors, contains('Malformed CAA parameter "badparam".'));
+      expect(issue.errors, contains('Invalid CAA parameter name "bad_key".'));
+
+      expect(
+        parseCaaRecord(
+          '0 issue "letsencrypt.org; validationmethods=,,"',
+        ).errors,
+        contains('CAA validationmethods must list at least one method.'),
+      );
+      expect(
+        parseCaaRecord('0 issue "; foo=bar"').errors,
+        contains(
+          'CAA issue value must include an issuer domain (or ";" to disallow issuance).',
+        ),
+      );
+      for (final badDomain in [
+        'letsencrypt.org.',
+        'https://letsencrypt.org',
+        'localhost',
+        '192.0.2.1',
+        'bad_domain.com',
+        'bad..example.com',
+        '-bad.example.com',
+      ]) {
+        final parsed = parseCaaRecord('0 issue "$badDomain"');
+        expect(parsed.isValid, isFalse, reason: badDomain);
+      }
+    });
+
+    test('reports malformed records and limits', () {
+      expect(parseCaaRecord('').errors, contains('CAA record is required.'));
+      expect(
+        parseCaaRecord('abc issue "letsencrypt.org"').errors,
+        contains('CAA flags must be an integer from 0 to 255.'),
+      );
+      expect(
+        parseCaaRecord('256 issue "letsencrypt.org"').errors,
+        contains('CAA flags must be between 0 and 255.'),
+      );
+      expect(
+        parseCaaRecord('0').errors,
+        contains('CAA record is missing a tag.'),
+      );
+      expect(
+        parseCaaRecord('0').errors,
+        contains('CAA record is missing a value.'),
+      );
+      expect(
+        parseCaaRecord(
+          '0 is_sue "x"',
+        ).errors.any((error) => error.contains('only letters and digits')),
+        isTrue,
+      );
+      expect(
+        parseCaaRecord('0 issue "letsencrypt.org').errors,
+        contains('Unterminated quoted CAA value.'),
+      );
+      expect(
+        parseCaaRecord('0 issue ""').errors,
+        contains('CAA value must not be empty.'),
+      );
+      expect(
+        parseCaaRecord('0 issue').errors,
+        contains('CAA record is missing a value.'),
+      );
+      expect(
+        () => parseCaaRecord(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      final report = formatCaaReport(parseCaaRecord('256 bad "bad"'));
+      expect(report, contains('Errors:'));
+    });
+  });
+
+  group('US federal holidays', () {
+    test('computes holidays and observed shifts for 2026', () {
+      final holidays = federalHolidaysForYear(2026);
+      expect(holidays.length, 11);
+      final names = holidays.map((holiday) => holiday.name).toList();
+      expect(names, [
+        "New Year's Day",
+        'Martin Luther King Jr. Day',
+        "Washington's Birthday",
+        'Memorial Day',
+        'Juneteenth National Independence Day',
+        'Independence Day',
+        'Labor Day',
+        'Columbus Day',
+        'Veterans Day',
+        'Thanksgiving Day',
+        'Christmas Day',
+      ]);
+      final dates = {
+        for (final holiday in holidays)
+          holiday.name: (holiday.dateLabel, holiday.observedLabel),
+      };
+      expect(dates["New Year's Day"], ('2026-01-01', '2026-01-01'));
+      expect(dates['Martin Luther King Jr. Day'], ('2026-01-19', '2026-01-19'));
+      expect(dates["Washington's Birthday"], ('2026-02-16', '2026-02-16'));
+      expect(dates['Memorial Day'], ('2026-05-25', '2026-05-25'));
+      expect(dates['Juneteenth National Independence Day'], (
+        '2026-06-19',
+        '2026-06-19',
+      ));
+      expect(dates['Independence Day'], ('2026-07-04', '2026-07-03'));
+      expect(dates['Labor Day'], ('2026-09-07', '2026-09-07'));
+      expect(dates['Columbus Day'], ('2026-10-12', '2026-10-12'));
+      expect(dates['Veterans Day'], ('2026-11-11', '2026-11-11'));
+      expect(dates['Thanksgiving Day'], ('2026-11-26', '2026-11-26'));
+      expect(dates['Christmas Day'], ('2026-12-25', '2026-12-25'));
+      final independence = holidays.firstWhere(
+        (holiday) => holiday.name == 'Independence Day',
+      );
+      expect(independence.isShifted, isTrue);
+      expect(independence.displayLabel, '2026-07-04 (observed 2026-07-03)');
+      expect(
+        independence.reportLine,
+        'Independence Day: 2026-07-04 (observed 2026-07-03)',
+      );
+      final report = formatFederalHolidayReport(2026, holidays);
+      expect(report, contains('US Federal Holidays (2026)'));
+      expect(
+        report,
+        contains('Independence Day: 2026-07-04 (observed 2026-07-03)'),
+      );
+    });
+
+    test('tracks weekend shifts and year boundaries', () {
+      final holidays2021 = federalHolidaysForYear(2021);
+      expect(holidays2021.length, 11);
+      final byName2021 = {
+        for (final holiday in holidays2021) holiday.name: holiday,
+      };
+      expect(
+        byName2021['Juneteenth National Independence Day']!.observedLabel,
+        '2021-06-18',
+      );
+      expect(byName2021['Independence Day']!.observedLabel, '2021-07-05');
+      expect(byName2021['Christmas Day']!.observedLabel, '2021-12-24');
+      expect(
+        byName2021['Christmas Day']!.displayLabel,
+        '2021-12-25 (observed 2021-12-24)',
+      );
+
+      final holidays2022 = federalHolidaysForYear(2022);
+      final newYear2022 = holidays2022.first;
+      expect(newYear2022.name, "New Year's Day");
+      expect(newYear2022.dateLabel, '2022-01-01');
+      expect(newYear2022.observedLabel, '2021-12-31');
+      expect(newYear2022.displayLabel, '2022-01-01 (observed 2021-12-31)');
+      final christmas2022 = holidays2022.last;
+      expect(christmas2022.dateLabel, '2022-12-25');
+      expect(christmas2022.observedLabel, '2022-12-26');
+
+      final holidays2023 = federalHolidaysForYear(2023);
+      final byName2023 = {
+        for (final holiday in holidays2023) holiday.name: holiday,
+      };
+      expect(byName2023["New Year's Day"]!.observedLabel, '2023-01-02');
+      expect(byName2023['Veterans Day']!.observedLabel, '2023-11-10');
+    });
+
+    test('omits Juneteenth before 2021 and validates years', () {
+      final holidays2020 = federalHolidaysForYear(2020);
+      expect(holidays2020.length, 10);
+      expect(
+        holidays2020.any((holiday) => holiday.name.contains('Juneteenth')),
+        isFalse,
+      );
+      final report = formatFederalHolidayReport(2020, holidays2020);
+      expect(
+        report,
+        contains(
+          '(Juneteenth is included starting with the 2021 holiday year.)',
+        ),
+      );
+      expect(() => federalHolidaysForYear(1899), throwsArgumentError);
+      expect(() => federalHolidaysForYear(10000), throwsArgumentError);
+      expect(formatFederalHolidayDate(DateTime.utc(999, 1, 5)), '0999-01-05');
+    });
+  });
+
+  group('Autokey cipher', () {
+    test('matches known plaintext autokey vectors', () {
+      expect(autokeyEncrypt('ATTACKATDAWN', 'QUEENLY'), 'QNXEPVYTWTWP');
+      expect(autokeyDecrypt('QNXEPVYTWTWP', 'QUEENLY'), 'ATTACKATDAWN');
+      expect(autokeyEncrypt('ATTACK AT DAWN!', 'QUEENLY'), 'QNXEPV YT WTWP!');
+      expect(autokeyDecrypt('QNXEPV YT WTWP!', 'QUEENLY'), 'ATTACK AT DAWN!');
+      expect(autokeyEncrypt('Attack at dawn!', 'QUEENLY'), 'Qnxepv yt wtwp!');
+      expect(autokeyDecrypt('Qnxepv yt wtwp!', 'QUEENLY'), 'Attack at dawn!');
+      expect(autokeyEncrypt('Hello, World!', 'key'), 'Rijss, Hzfhr!');
+      expect(autokeyDecrypt('Rijss, Hzfhr!', 'key'), 'Hello, World!');
+    });
+
+    test('preserves non-letters, case, Unicode, and key handling', () {
+      expect(
+        autokeyEncrypt('Attack at dawn!', 'Q-U E E N L Y'),
+        'Qnxepv yt wtwp!',
+      );
+      expect(autokeyEncrypt('café!', 'KEY'), 'medé!');
+      expect(autokeyDecrypt('medé!', 'KEY'), 'café!');
+      expect(autokeyEncrypt('', 'KEY'), '');
+      expect(autokeyDecrypt('', 'KEY'), '');
+      expect(autokeyEncrypt('123 !?', 'KEY'), '123 !?');
+      expect(autokeyDecrypt('123 !?', 'KEY'), '123 !?');
+      expect(autokeyEncrypt('HI', 'LONGKEY'), 'SW');
+      expect(autokeyDecrypt('SW', 'LONGKEY'), 'HI');
+      const text = 'Meet me at 10:30, café!';
+      for (final key in ['A', 'KEY', 'Long Keyword', 'Q-U E E N L Y']) {
+        final encrypted = autokeyEncrypt(text, key);
+        expect(autokeyDecrypt(encrypted, key), text);
+      }
+    });
+
+    test('rejects keys without letters', () {
+      expect(() => autokeyEncrypt('ABC', ''), throwsArgumentError);
+      expect(() => autokeyDecrypt('ABC', ''), throwsArgumentError);
+      expect(() => autokeyEncrypt('ABC', '123 -_!'), throwsArgumentError);
+      expect(() => autokeyDecrypt('ABC', '   '), throwsArgumentError);
     });
   });
 }

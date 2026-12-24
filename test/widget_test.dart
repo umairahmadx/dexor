@@ -513,6 +513,11 @@ import 'package:dexor/features/developer_tools/properties_json/properties_json_s
 import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
 import 'package:dexor/features/image/image_trim/image_trim_screen.dart';
 import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_swift/json_to_swift_screen.dart';
+import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_screen.dart';
+import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
+import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
+import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7142,6 +7147,103 @@ void main() {
       );
       expect(find.text('Cipher output'), findsOneWidget);
       expect(find.text('HELLO WORLD'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'JSON Swift, Markdown MediaWiki, CAA, holidays, and Autokey screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonToSwiftScreen()));
+      expect(find.text('JSON to Swift Codable'), findsAtLeastNWidgets(1));
+      expect(find.text('Root struct name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Swift Codable output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Swift Codable output'), findsOneWidget);
+      expect(
+        find.textContaining('struct Root: Codable {'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('let firstName: String'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('case firstName = "first-name"'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MarkdownMediaWikiScreen()),
+      );
+      expect(find.text('Markdown to MediaWiki'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MediaWiki output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MediaWiki output'), findsOneWidget);
+      expect(
+        find.textContaining("Write '''bold''', ''italic'', <code>code</code>"),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('= Project Guide ='), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CaaValidatorScreen()));
+      expect(find.text('CAA Record Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('CAA record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CAA record validation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CAA record validation'), findsOneWidget);
+      expect(find.text('Valid CAA record'), findsOneWidget);
+      expect(find.text('0 (non-critical)'), findsOneWidget);
+      expect(find.text('issue'), findsOneWidget);
+      expect(find.text('letsencrypt.org'), findsAtLeastNWidgets(1));
+      expect(find.text('None'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: UsFederalHolidaysScreen()),
+      );
+      expect(
+        find.text('US Federal Holidays Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Year'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Federal holidays'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Federal holidays'), findsOneWidget);
+      expect(find.text('11 federal holidays in 2026'), findsOneWidget);
+      expect(find.text("New Year's Day"), findsOneWidget);
+      expect(find.text('Martin Luther King Jr. Day'), findsOneWidget);
+      expect(find.text('2026-01-01'), findsOneWidget);
+      expect(find.text('2026-07-04 (observed 2026-07-03)'), findsOneWidget);
+      expect(find.text('2026-12-25'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AutokeyCipherScreen()));
+      expect(find.text('Autokey Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Plaintext'), findsOneWidget);
+      expect(find.text('Autokey key'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cipher output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher output'), findsOneWidget);
+      expect(find.text('QNXEPVYTWTWP'), findsOneWidget);
     },
   );
 
