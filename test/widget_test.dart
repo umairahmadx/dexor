@@ -488,6 +488,11 @@ import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart'
 import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
 import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
 import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
+import 'package:dexor/features/text_data/git_conflict_resolver/git_conflict_resolver_screen.dart';
+import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
+import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
+import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
+import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6597,6 +6602,87 @@ void main() {
       expect(find.text('UHF (300 MHz–3 GHz)'), findsOneWidget);
       expect(find.text('0.3454 m'), findsOneWidget);
       expect(find.text('0.4318 m'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: GitConflictResolverScreen()),
+      );
+      expect(find.text('Git Conflict Resolver'), findsAtLeastNWidgets(1));
+      expect(find.text('Resolution strategy'), findsOneWidget);
+      expect(find.text('Text with conflict markers'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Resolved text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Resolved text'), findsOneWidget);
+      expect(find.text('Conflicts found'), findsOneWidget);
+      expect(find.text('Strategy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: XxteaCipherScreen()));
+      expect(find.text('XXTEA Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Plaintext input'), findsOneWidget);
+      expect(find.text('Key'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex → Text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cipher output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ProtobufWireDecoderScreen()),
+      );
+      expect(find.text('Protobuf Wire Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Protobuf bytes (hex)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Decoded fields'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Decoded fields'), findsOneWidget);
+      expect(find.text('Top-level fields'), findsOneWidget);
+      expect(find.text('3 fields'), findsOneWidget);
+      expect(find.text('17 bytes'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: GplPaletteConverterScreen()),
+      );
+      expect(find.text('GPL Palette Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Conversion'), findsOneWidget);
+      expect(find.text('Palette input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Palette output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Palette output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: RoomModeCalculatorScreen()),
+      );
+      expect(find.text('Room Mode Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Length (m)'), findsOneWidget);
+      expect(find.text('Width (m)'), findsOneWidget);
+      expect(find.text('Height (m)'), findsOneWidget);
+      expect(find.text('Max frequency (Hz)'), findsOneWidget);
+      expect(find.text('Speed of sound (m/s)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Room modes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Room modes'), findsOneWidget);
+      expect(find.text('Total modes'), findsOneWidget);
+      expect(find.text('43 modes'), findsOneWidget);
+      expect(find.text('21 tangential'), findsOneWidget);
+      expect(find.text('13 oblique'), findsOneWidget);
+      expect(find.text('9 axial'), findsOneWidget);
     },
   );
 

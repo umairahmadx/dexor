@@ -115,6 +115,11 @@ import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart'
 import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
 import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
 import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
+import 'package:dexor/features/text_data/git_conflict_resolver/git_conflict_resolver_screen.dart';
+import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
+import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
+import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
+import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -44085,6 +44090,640 @@ printf 'Hello %s\\n' "\$1"
       );
       expect(formatRfLength(0), '—');
       expect(formatRfLength(double.infinity), '—');
+    });
+  });
+
+  group('Git conflict resolver', () {
+    test('resolves across strategies and preserves surrounding text', () {
+      const conflict =
+          'before\n'
+          '<<<<<<< HEAD\n'
+          'ours 1\n'
+          'ours 2\n'
+          '=======\n'
+          'theirs 1\n'
+          '>>>>>>> feature\n'
+          'after';
+      final ours = resolveGitConflicts(
+        conflict,
+        strategy: GitConflictStrategy.ours,
+      );
+      expect(ours.conflictCount, 1);
+      expect(ours.output, 'before\nours 1\nours 2\nafter');
+      final hunk = ours.conflicts.single;
+      expect(hunk.index, 1);
+      expect(hunk.startLine, 2);
+      expect(hunk.oursLabel, 'HEAD');
+      expect(hunk.theirsLabel, 'feature');
+      expect(hunk.baseLabel, isNull);
+      expect(hunk.oursLines, ['ours 1', 'ours 2']);
+      expect(hunk.baseLines, isEmpty);
+      expect(hunk.theirsLines, ['theirs 1']);
+      expect(
+        resolveGitConflicts(
+          conflict,
+          strategy: GitConflictStrategy.theirs,
+        ).output,
+        'before\ntheirs 1\nafter',
+      );
+      expect(
+        resolveGitConflicts(
+          conflict,
+          strategy: GitConflictStrategy.both,
+        ).output,
+        'before\nours 1\nours 2\ntheirs 1\nafter',
+      );
+      expect(
+        resolveGitConflicts(
+          conflict,
+          strategy: GitConflictStrategy.bothReversed,
+        ).output,
+        'before\ntheirs 1\nours 1\nours 2\nafter',
+      );
+    });
+
+    test('supports multiple conflicts, diff3 base sections, and CRLF', () {
+      const text =
+          '<<<<<<< HEAD\n'
+          'a\n'
+          '||||||| base\n'
+          'b\n'
+          '=======\n'
+          'c\n'
+          '>>>>>>> branch\n'
+          'mid\n'
+          '<<<<<<< HEAD\n'
+          'd\n'
+          '=======\n'
+          'e\n'
+          '>>>>>>> branch\n';
+      final result = resolveGitConflicts(
+        text,
+        strategy: GitConflictStrategy.theirs,
+      );
+      expect(result.conflictCount, 2);
+      expect(result.output, 'c\nmid\ne\n');
+      expect(result.conflicts.first.baseLabel, 'base');
+      expect(result.conflicts.first.baseLines, ['b']);
+      expect(result.conflicts.last.startLine, 9);
+      final crlf = resolveGitConflicts(
+        'x\r\n<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> branch\r\ny',
+        strategy: GitConflictStrategy.both,
+      );
+      expect(crlf.output, 'x\na\nb\ny');
+    });
+
+    test(
+      'handles empty hunks, no conflicts, labels, and trailing newlines',
+      () {
+        final none = resolveGitConflicts('plain text\n======= heading\n');
+        expect(none.conflictCount, 0);
+        expect(none.output, 'plain text\n======= heading\n');
+        const empty = '<<<<<<< HEAD\n=======\n>>>>>>> branch';
+        expect(resolveGitConflicts(empty).output, '');
+        final labeled = resolveGitConflicts(
+          '<<<<<<<\nold\n=======\nnew\n>>>>>>>',
+        );
+        expect(labeled.conflicts.single.oursLabel, '');
+        expect(labeled.conflicts.single.theirsLabel, '');
+        expect(labeled.output, 'old');
+        final whitespace = resolveGitConflicts(
+          '<<<<<<< HEAD   \na\n=======\nb\n>>>>>>> feature/x  ',
+        );
+        expect(whitespace.conflicts.single.oursLabel, 'HEAD');
+        expect(whitespace.conflicts.single.theirsLabel, 'feature/x');
+      },
+    );
+
+    test('rejects malformed conflicts and oversized input', () {
+      expect(
+        () => resolveGitConflicts('<<<<<<< HEAD\na\n=======\nb\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveGitConflicts('<<<<<<< HEAD\na\n>>>>>>> branch\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveGitConflicts('<<<<<<< HEAD\na\n||||||| base\nb\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveGitConflicts(
+          '<<<<<<< HEAD\na\n||||||| base\n<<<<<<< x\n=======\nb\n'
+          '>>>>>>> y\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => resolveGitConflicts(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(gitConflictStrategyLabel(GitConflictStrategy.ours), 'Ours (HEAD)');
+      expect(
+        gitConflictStrategyLabel(GitConflictStrategy.theirs),
+        'Theirs (incoming)',
+      );
+      expect(
+        gitConflictStrategyLabel(GitConflictStrategy.both),
+        'Both (ours then theirs)',
+      );
+      expect(
+        gitConflictStrategyLabel(GitConflictStrategy.bothReversed),
+        'Both (theirs then ours)',
+      );
+    });
+  });
+
+  group('XXTEA cipher', () {
+    test('matches reference word and byte vectors', () {
+      const keyWords = [0x01234567, 0x89abcdef, 0xfedcba98, 0x76543210];
+      const plainWords = [0x01020304, 0x05060708, 0x090a0b0c, 0x0d0e0f10];
+      final encryptedWords = xxteaEncryptWords(plainWords, keyWords);
+      expect(encryptedWords, [0xd41febb8, 0x83221318, 0x4280f195, 0xd6f28f72]);
+      expect(xxteaDecryptWords(encryptedWords, keyWords), plainWords);
+      expect(
+        xxteaEncryptText('Hello, World!', '0123456789ABCDEF'),
+        '1088056d1fc9002d1c3a4cdd8c8e6b21',
+      );
+      expect(
+        xxteaDecryptHex('1088056d1fc9002d1c3a4cdd8c8e6b21', '0123456789ABCDEF'),
+        'Hello, World!',
+      );
+      expect(
+        xxteaEncryptText('héllo 🌍', 'secret'),
+        '860dc68a458138c890ef7fc6daef5e33',
+      );
+      expect(
+        xxteaDecryptHex('860dc68a458138c890ef7fc6daef5e33', 'secret'),
+        'héllo 🌍',
+      );
+      expect(
+        xxteaEncryptText('Attack at dawn', 'Secret'),
+        'db5649f91e21991089ff640c24611df7',
+      );
+      expect(
+        xxteaDecryptHex('DB5649F91E21991089FF640C24611DF7', 'Secret'),
+        'Attack at dawn',
+      );
+      final emptyCipher = xxteaEncryptText('', 'Key');
+      expect(emptyCipher, 'd0c7d54735886c20');
+      expect(xxteaDecryptHex(emptyCipher, 'Key'), '');
+    });
+
+    test('round-trips bytes and validates padding', () {
+      final data = List<int>.generate(33, (index) => index % 256);
+      final encrypted = xxteaEncryptBytes(data, 'k');
+      expect(encrypted.length % 8, 0);
+      expect(xxteaDecryptBytes(encrypted, 'k'), data);
+      expect(parseXxteaHex(' 10 20\n30 '), [16, 32, 48]);
+      expect(parseXxteaHex('  '), isEmpty);
+      final aligned = List<int>.generate(8, (index) => index);
+      final alignedCipher = xxteaEncryptBytes(aligned, 'abcdefghijklmnop');
+      expect(alignedCipher.length, 16);
+      expect(xxteaDecryptBytes(alignedCipher, 'abcdefghijklmnop'), aligned);
+    });
+
+    test('validates keys, ciphertext, padding, UTF-8, and limits', () {
+      expect(() => xxteaEncryptWords([1], [1, 2, 3, 4]), throwsArgumentError);
+      expect(() => xxteaEncryptWords([1, 2], [1, 2, 3]), throwsArgumentError);
+      expect(() => xxteaDecryptWords([1], [1, 2, 3, 4]), throwsArgumentError);
+      expect(() => xxteaEncryptText('data', ''), throwsArgumentError);
+      expect(
+        () => xxteaEncryptText('data', List.filled(17, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => xxteaDecryptBytes([], 'Key'), throwsFormatException);
+      expect(
+        () => xxteaDecryptBytes(List.filled(7, 0), 'Key'),
+        throwsFormatException,
+      );
+      expect(() => parseXxteaHex('abc'), throwsFormatException);
+      expect(() => parseXxteaHex('zz'), throwsFormatException);
+      expect(
+        () => xxteaDecryptHex('1088056d1fc9002d1c3a4cdd8c8e6b21', 'wrongkey'),
+        throwsFormatException,
+      );
+      final badCipher = xxteaEncryptBytes([0xff], 'Key');
+      final badHex = badCipher
+          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+          .join();
+      expect(() => xxteaDecryptHex(badHex, 'Key'), throwsFormatException);
+      expect(
+        () => xxteaEncryptText(List.filled(500001, 'a').join(), 'Key'),
+        throwsArgumentError,
+      );
+      expect(
+        () => xxteaDecryptHex(List.filled(1000001, 'a').join(), 'Key'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Protobuf wire decoder', () {
+    test('decodes varints, strings, nested messages, and fixed values', () {
+      final fields = decodeProtobufWireHex(
+        '08 96 01 12 07 74 65 73 74 69 6e 67 1a 03 08 96 01',
+      );
+      expect(fields.length, 3);
+      expect(fields[0].fieldNumber, 1);
+      expect(fields[0].wireType, 0);
+      expect(fields[0].wireTypeName, 'varint');
+      expect(fields[0].value, '150');
+      expect(fields[1].fieldNumber, 2);
+      expect(fields[1].wireType, 2);
+      expect(fields[1].bytes, [116, 101, 115, 116, 105, 110, 103]);
+      expect(fields[1].stringValue, 'testing');
+      expect(fields[1].nestedFields, isNull);
+      expect(fields[2].fieldNumber, 3);
+      expect(fields[2].nestedFields!.single.fieldNumber, 1);
+      expect(fields[2].nestedFields!.single.value, '150');
+      final report = formatProtobufFields(fields);
+      expect(report, contains('#1 varint: 150'));
+      expect(report, contains('#2 length-delimited (7 bytes): "testing"'));
+      expect(report, contains('#3 length-delimited (3 bytes): 089601'));
+      expect(report, contains('  #1 varint: 150'));
+      final fixed = decodeProtobufWireHex(
+        '0d 01 00 00 00 09 01 00 00 00 00 00 00 00',
+      );
+      expect(fixed.length, 2);
+      expect(fixed[0].fieldNumber, 1);
+      expect(fixed[0].wireType, 5);
+      expect(fixed[0].value, '0x00000001 (1)');
+      expect(fixed[1].fieldNumber, 1);
+      expect(fixed[1].wireType, 1);
+      expect(fixed[1].value, '0x0000000000000001 (1)');
+    });
+
+    test('parses hex variants and formats multi-byte values', () {
+      expect(parseProtobufWireHex('0x08 96 01'), [8, 150, 1]);
+      expect(parseProtobufWireHex('089601'), [8, 150, 1]);
+      expect(parseProtobufWireHex(''), isEmpty);
+      final fields = decodeProtobufWireBytes([8, 0xac, 0x02]);
+      expect(fields.single.value, '300');
+      final maxVarint = decodeProtobufWireBytes([
+        8,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+        0x01,
+      ]);
+      expect(maxVarint.single.value, '18446744073709551615');
+      final rawBytes = decodeProtobufWireBytes([0x12, 0x02, 0xff, 0x00]);
+      expect(rawBytes.single.stringValue, isNull);
+      expect(formatProtobufFields(rawBytes), contains('(2 bytes): ff00'));
+      expect(protobufWireTypeName(0), 'varint');
+      expect(protobufWireTypeName(1), 'fixed64');
+      expect(protobufWireTypeName(2), 'length-delimited');
+      expect(protobufWireTypeName(5), 'fixed32');
+    });
+
+    test('rejects malformed, truncated, unsupported, and oversized input', () {
+      expect(() => decodeProtobufWireHex('08 96'), throwsFormatException);
+      expect(
+        () => decodeProtobufWireHex('08 ${List.filled(10, '80').join(' ')} 01'),
+        throwsFormatException,
+      );
+      expect(() => decodeProtobufWireHex('00'), throwsFormatException);
+      expect(() => decodeProtobufWireHex('0b'), throwsFormatException);
+      expect(() => decodeProtobufWireHex('0e'), throwsFormatException);
+      expect(() => decodeProtobufWireHex('12 05 61'), throwsFormatException);
+      expect(() => decodeProtobufWireHex('0d 01 02'), throwsFormatException);
+      expect(() => decodeProtobufWireHex('09 01 02'), throwsFormatException);
+      expect(() => parseProtobufWireHex('abc'), throwsFormatException);
+      expect(() => parseProtobufWireHex('zz'), throwsFormatException);
+      expect(
+        () => decodeProtobufWireHex(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('GPL palette converter', () {
+    const gpl =
+        'GIMP Palette\n'
+        'Name: Demo\n'
+        'Columns: 3\n'
+        '# comment\n'
+        '255 0 0 Red\n'
+        '  0 255   0 Green\n'
+        '  0 0 255 Dark Blue\n';
+    test('parses GPL palettes with metadata, comments, and CRLF/BOM', () {
+      final palette = parseGplPalette(gpl);
+      expect(palette.name, 'Demo');
+      expect(palette.columns, 3);
+      expect(palette.colors.length, 3);
+      expect(palette.colors[0].name, 'Red');
+      expect(palette.colors[0].hex, '#FF0000');
+      expect(palette.colors[1].green, 255);
+      expect(palette.colors[1].hex, '#00FF00');
+      expect(palette.colors[2].blue, 255);
+      final crlf = parseGplPalette(
+        '\uFEFFGIMP Palette\r\nName: CRLF\r\n255 10 20\r\n',
+      );
+      expect(crlf.name, 'CRLF');
+      expect(crlf.columns, 0);
+      expect(crlf.colors.single.name, '');
+      expect(crlf.colors.single.hex, '#FF0A14');
+      expect(parseGplPalette('GIMP Palette\n').colors, isEmpty);
+    });
+
+    test('converts palettes to JSON, CSS variables, and hex lists', () {
+      final palette = parseGplPalette(gpl);
+      final decoded =
+          jsonDecode(gplPaletteToJson(palette)) as Map<String, dynamic>;
+      expect(decoded['name'], 'Demo');
+      expect(decoded['columns'], 3);
+      final colors = decoded['colors'] as List;
+      expect(colors.length, 3);
+      expect((colors.first as Map)['hex'], '#FF0000');
+      expect((colors.first as Map)['rgb'], [255, 0, 0]);
+      final css = gplPaletteToCss(palette);
+      expect(css, contains(':root {'));
+      expect(css, contains('--red: #FF0000; /* Red */'));
+      expect(css, contains('--dark-blue: #0000FF; /* Dark Blue */'));
+      expect(
+        gplPaletteToHexList(palette),
+        '#FF0000 Red\n#00FF00 Green\n#0000FF Dark Blue',
+      );
+      const duplicate = GplPalette(
+        name: 'x',
+        columns: 0,
+        colors: [
+          GplPaletteEntry(name: 'Blue', red: 0, green: 0, blue: 255),
+          GplPaletteEntry(name: 'Blue', red: 0, green: 0, blue: 128),
+          GplPaletteEntry(name: '123', red: 1, green: 2, blue: 3),
+          GplPaletteEntry(name: '', red: 4, green: 5, blue: 6),
+        ],
+      );
+      final cssDuplicate = gplPaletteToCss(duplicate);
+      expect(cssDuplicate, contains('--blue: #0000FF;'));
+      expect(cssDuplicate, contains('--blue-2: #000080;'));
+      expect(cssDuplicate, contains('--color-123: #010203;'));
+      expect(cssDuplicate, contains('--color-4: #040506;'));
+    });
+
+    test('parses hex lists and round-trips through GPL', () {
+      final palette = parseHexPalette(
+        '  #ff0000 Red\n00FF00\n; comment\n// ignored\n# comment\n'
+        ' 0000FF Blue  \n',
+      );
+      expect(palette.name, 'Converted Palette');
+      expect(palette.colors.length, 3);
+      expect(palette.colors[0].name, 'Red');
+      expect(palette.colors[0].hex, '#FF0000');
+      expect(palette.colors[1].name, 'Color 2');
+      expect(palette.colors[1].hex, '#00FF00');
+      expect(palette.colors[2].name, 'Blue');
+      expect(palette.colors[2].hex, '#0000FF');
+      final gplText = gplPaletteToString(palette);
+      expect(gplText, contains('GIMP Palette'));
+      expect(gplText, contains('Name: Converted Palette'));
+      expect(gplText, contains('Columns: 3'));
+      expect(gplText, contains('255   0   0 Red'));
+      final roundTrip = parseGplPalette(gplText);
+      expect(roundTrip.colors.map((entry) => entry.hex).toList(), [
+        '#FF0000',
+        '#00FF00',
+        '#0000FF',
+      ]);
+      expect(roundTrip.colors.map((entry) => entry.name).toList(), [
+        'Red',
+        'Color 2',
+        'Blue',
+      ]);
+      final custom = parseGplPalette(gpl);
+      expect(
+        gplPaletteToHexList(parseGplPalette(gplPaletteToString(custom))),
+        '#FF0000 Red\n#00FF00 Green\n#0000FF Dark Blue',
+      );
+      expect(
+        convertGplPalette('  #FF0000 Red\n', mode: 'hex-gpl'),
+        contains('255   0   0 Red'),
+      );
+      expect(
+        convertGplPalette(gpl, mode: 'gpl-hex'),
+        '#FF0000 Red\n#00FF00 Green\n#0000FF Dark Blue',
+      );
+      expect(
+        convertGplPalette(gpl, mode: 'gpl-json'),
+        contains('"name": "Demo"'),
+      );
+      expect(
+        convertGplPalette(gpl, mode: 'gpl-css'),
+        contains('--red: #FF0000;'),
+      );
+    });
+
+    test('rejects malformed palettes and unknown modes', () {
+      expect(() => parseGplPalette(''), throwsFormatException);
+      expect(
+        () => parseGplPalette('Not a palette\n255 0 0 Red'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseGplPalette('GIMP Palette\n255 0 Red'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseGplPalette('GIMP Palette\n300 0 0 Red'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseGplPalette('GIMP Palette\nColumns: 0'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseGplPalette('GIMP Palette\nColumns: abc'),
+        throwsFormatException,
+      );
+      expect(() => parseHexPalette('not-hex'), throwsFormatException);
+      expect(() => parseHexPalette('#FFF'), throwsFormatException);
+      expect(
+        () => convertGplPalette(gpl, mode: 'unknown'),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertGplPalette(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseGplPalette(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseHexPalette(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Room mode calculator', () {
+    test('calculates sorted axial, tangential, and oblique modes', () {
+      final modes = calculateRoomModes(
+        lengthMeters: 4,
+        widthMeters: 3,
+        heightMeters: 2.5,
+        maxFrequencyHz: 200,
+      );
+      expect(modes.length, 43);
+      expect(modes.first.nx, 1);
+      expect(modes.first.ny, 0);
+      expect(modes.first.nz, 0);
+      expect(modes.first.type, 'Axial (L)');
+      expect(modes.first.frequencyHz, closeTo(42.875, 1e-9));
+      expect(modes.first.orderLabel, '(1, 0, 0)');
+      expect(modes.first.frequencyLabel, '42.88 Hz');
+      final widthMode = modes.firstWhere((mode) => mode.type == 'Axial (W)');
+      expect(widthMode.frequencyHz, closeTo(57.1666667, 1e-6));
+      final heightMode = modes.firstWhere((mode) => mode.type == 'Axial (H)');
+      expect(heightMode.frequencyHz, closeTo(68.6, 1e-9));
+      final firstTangential = modes.firstWhere(
+        (mode) => mode.type == 'Tangential',
+      );
+      expect(firstTangential.orderLabel, '(1, 1, 0)');
+      expect(firstTangential.frequencyHz, closeTo(71.4583333, 1e-6));
+      final firstOblique = modes.firstWhere((mode) => mode.type == 'Oblique');
+      expect(firstOblique.orderLabel, '(1, 1, 1)');
+      expect(firstOblique.frequencyHz, closeTo(99.0568191, 1e-6));
+      for (var index = 1; index < modes.length; index++) {
+        expect(
+          modes[index].frequencyHz,
+          greaterThanOrEqualTo(modes[index - 1].frequencyHz - 1e-12),
+        );
+      }
+      expect(modes.where((mode) => mode.type.startsWith('Axial')).length, 9);
+      expect(modes.where((mode) => mode.type == 'Tangential').length, 21);
+      expect(modes.where((mode) => mode.type == 'Oblique').length, 13);
+      final report = formatRoomModeReport(modes);
+      expect(report, contains('42.88 Hz  (1, 0, 0)  Axial (L)'));
+      expect(report.split('\n').length, 43);
+    });
+
+    test('supports custom speed, dimensions, and frequency cutoffs', () {
+      final modes = calculateRoomModes(
+        lengthMeters: 4,
+        widthMeters: 3,
+        heightMeters: 2.5,
+        maxFrequencyHz: 100,
+        speedOfSound: 340,
+      );
+      expect(modes, isNotEmpty);
+      expect(modes.first.frequencyHz, closeTo(42.5, 1e-9));
+      expect(modes.every((mode) => mode.frequencyHz <= 100 + 1e-9), isTrue);
+      final small = calculateRoomModes(
+        lengthMeters: 2,
+        widthMeters: 2,
+        heightMeters: 2,
+        maxFrequencyHz: 120,
+      );
+      expect(small, isNotEmpty);
+      expect(small.first.frequencyHz, closeTo(85.75, 1e-9));
+    });
+
+    test('validates dimensions, frequency, speed, and mode range', () {
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 0,
+          widthMeters: 3,
+          heightMeters: 2.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: -1,
+          heightMeters: 2.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: double.infinity,
+          widthMeters: 3,
+          heightMeters: 2.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          maxFrequencyHz: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          maxFrequencyHz: -10,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          maxFrequencyHz: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          maxFrequencyHz: 20001,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          speedOfSound: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 4,
+          widthMeters: 3,
+          heightMeters: 2.5,
+          speedOfSound: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRoomModes(
+          lengthMeters: 1,
+          widthMeters: 1,
+          heightMeters: 1,
+          maxFrequencyHz: 20000,
+        ),
+        throwsArgumentError,
+      );
+      expect(formatRoomModeReport([]), '');
     });
   });
 }

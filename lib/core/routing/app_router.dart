@@ -539,6 +539,11 @@ import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart'
 import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
 import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
 import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
+import 'package:dexor/features/text_data/git_conflict_resolver/git_conflict_resolver_screen.dart';
+import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
+import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
+import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
+import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4333,6 +4338,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const RfWavelengthCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/git-conflict-resolver') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GitConflictResolverScreen(),
+      );
+    }
+
+    if (name == '/encoding/xxtea') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const XxteaCipherScreen(),
+      );
+    }
+
+    if (name == '/developer/protobuf-wire-decoder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ProtobufWireDecoderScreen(),
+      );
+    }
+
+    if (name == '/colors/gpl-palette') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GplPaletteConverterScreen(),
+      );
+    }
+
+    if (name == '/audio/room-modes') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RoomModeCalculatorScreen(),
       );
     }
 
