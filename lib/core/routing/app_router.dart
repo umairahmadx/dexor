@@ -594,6 +594,11 @@ import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
 import 'package:dexor/features/audio/midi_wav/midi_wav_screen.dart';
 import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
 import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
+import 'package:dexor/features/security_tools/chacha20_poly1305/chacha20_poly1305_screen.dart';
+import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart';
+import 'package:dexor/features/audio/midi_writer/midi_writer_screen.dart';
+import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
+import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4773,6 +4778,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const GzipScreen(),
+      );
+    }
+
+    if (name == '/security/chacha20-poly1305') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ChaCha20Poly1305Screen(),
+      );
+    }
+
+    if (name == '/text/markdown-jira') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownJiraScreen(),
+      );
+    }
+
+    if (name == '/audio/csv-midi') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvMidiScreen(),
+      );
+    }
+
+    if (name == '/converters/weather-comfort') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WeatherComfortScreen(),
+      );
+    }
+
+    if (name == '/image/wifi-qr') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WifiQrScreen(),
       );
     }
 

@@ -543,6 +543,11 @@ import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
 import 'package:dexor/features/audio/midi_wav/midi_wav_screen.dart';
 import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
 import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
+import 'package:dexor/features/security_tools/chacha20_poly1305/chacha20_poly1305_screen.dart';
+import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart';
+import 'package:dexor/features/audio/midi_writer/midi_writer_screen.dart';
+import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
+import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7749,6 +7754,126 @@ void main() {
       );
       expect(find.text('Gzip Base64'), findsAtLeastNWidgets(1));
       expect(find.textContaining('H4sI'), findsAtLeastNWidgets(1));
+    },
+  );
+  testWidgets(
+    'ChaCha20-Poly1305, Markdown Jira, CSV MIDI, weather comfort, and WiFi QR '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: ChaCha20Poly1305Screen()),
+      );
+      expect(find.text('ChaCha20-Poly1305 AEAD'), findsAtLeastNWidgets(1));
+      expect(find.text('Encrypt'), findsOneWidget);
+      expect(find.text('Decrypt'), findsOneWidget);
+      expect(find.text('Key (hex)'), findsOneWidget);
+      expect(find.text('Nonce (hex)'), findsOneWidget);
+      expect(find.text('AAD'), findsOneWidget);
+      expect(find.text('Plaintext'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ciphertext (hex)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ciphertext (hex)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tag (hex)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Tag (hex)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownJiraScreen()));
+      expect(find.text('Markdown ↔ Jira Wiki'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown → Jira'), findsOneWidget);
+      expect(find.text('Jira → Markdown'), findsOneWidget);
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Jira wiki output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Jira wiki output'), findsOneWidget);
+      expect(find.textContaining('h1. Project Guide'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[links|https://example.com]'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvMidiScreen()));
+      expect(find.text('CSV to MIDI Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Note events CSV'), findsOneWidget);
+      expect(find.text('Tempo (BPM)'), findsOneWidget);
+      expect(find.text('Ticks per quarter'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MIDI summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MIDI summary'), findsOneWidget);
+      expect(find.text('Notes: 3'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Create MIDI file'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Create MIDI file'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WeatherComfortScreen()));
+      expect(
+        find.text('Wind Chill & Heat Index Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Temperature'), findsOneWidget);
+      expect(find.text('Temperature unit'), findsOneWidget);
+      expect(find.text('Celsius'), findsAtLeastNWidgets(1));
+      expect(find.text('Wind speed'), findsOneWidget);
+      expect(find.text('Wind speed unit'), findsOneWidget);
+      expect(find.text('Relative humidity (%)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Comfort indices'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Comfort indices'), findsOneWidget);
+      expect(find.text('Wind chill'), findsOneWidget);
+      expect(find.text('Heat index'), findsOneWidget);
+      expect(find.text('7.4°C'), findsAtLeastNWidgets(1));
+      expect(find.text('10.0°C'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WifiQrScreen()));
+      expect(find.text('WiFi QR Code Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Network name (SSID)'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Security'), findsOneWidget);
+      expect(find.text('WPA/WPA2'), findsAtLeastNWidgets(1));
+      expect(find.text('Hidden network'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('WiFi QR preview'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('WiFi QR preview'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('WiFi QR payload'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('WiFi QR payload'), findsOneWidget);
+      expect(
+        find.textContaining('WIFI:T:WPA;S:Dexor Guest;P:offline-tools;;'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Save QR PNG'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Save QR PNG'), findsOneWidget);
     },
   );
   testWidgets('Implemented tool screens keep registry title consistency', (

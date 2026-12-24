@@ -485,6 +485,11 @@ import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
 import 'package:dexor/features/audio/core/tools/midi_wav.dart';
 import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
 import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
+import 'package:dexor/features/security_tools/chacha20_poly1305/chacha20_poly1305_screen.dart';
+import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart';
+import 'package:dexor/features/audio/core/tools/midi_writer.dart';
+import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
+import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -53130,6 +53135,1076 @@ end
         throwsArgumentError,
       );
       expect(gunzipBytes(compressed, maxOutputBytes: 100).length, 100);
+    });
+  });
+
+  group('ChaCha20-Poly1305 AEAD', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches the RFC 8439 AEAD vector', () {
+      final key = parseChaCha20Hex(
+        '808182838485868788898a8b8c8d8e8f'
+        '909192939495969798999a9b9c9d9e9f',
+      );
+      final nonce = parseChaCha20Hex('070000004041424344454647');
+      final aad = parseChaCha20Hex('50515253c0c1c2c3c4c5c6c7');
+      final plaintext = utf8.encode(
+        "Ladies and Gentlemen of the class of '99: If I could offer you "
+        'only one tip for the future, sunscreen would be it.',
+      );
+      final result = chacha20Poly1305Encrypt(
+        key: key,
+        nonce: nonce,
+        aad: aad,
+        plaintext: plaintext,
+      );
+      expect(result.ciphertext.length, 114);
+      expect(
+        hex(result.ciphertext),
+        'd31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6'
+        '3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36'
+        '92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc'
+        '3ff4def08e4b7a9de576d26586cec64b6116',
+      );
+      expect(hex(result.tag), '1ae10b594f09e26a7e902ecbd0600691');
+      expect(
+        chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: aad,
+          ciphertext: result.ciphertext,
+          tag: result.tag,
+        ),
+        plaintext,
+      );
+    });
+
+    test('matches additional vectors and handles empty payloads', () {
+      final key = List<int>.generate(32, (index) => index);
+      final nonce = List<int>.generate(12, (index) => index);
+      final aad = utf8.encode('header');
+      final plaintext = utf8.encode('Héllo AEAD 🌍');
+      final result = chacha20Poly1305Encrypt(
+        key: key,
+        nonce: nonce,
+        aad: aad,
+        plaintext: plaintext,
+      );
+      expect(hex(result.ciphertext), 'c138a16c45788501f2c27bd3688282ee');
+      expect(hex(result.tag), '48473a35f9069be2d327f01e110f5ffd');
+      expect(
+        chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: aad,
+          ciphertext: result.ciphertext,
+          tag: result.tag,
+        ),
+        plaintext,
+      );
+      final rfcKey = parseChaCha20Hex(
+        '808182838485868788898a8b8c8d8e8f'
+        '909192939495969798999a9b9c9d9e9f',
+      );
+      final rfcNonce = parseChaCha20Hex('070000004041424344454647');
+      final empty = chacha20Poly1305Encrypt(
+        key: rfcKey,
+        nonce: rfcNonce,
+        aad: const [],
+        plaintext: const [],
+      );
+      expect(empty.ciphertext, isEmpty);
+      expect(hex(empty.tag), 'a0784d7a4716f3feb4f64e7f4b39bf04');
+      expect(
+        chacha20Poly1305Decrypt(
+          key: rfcKey,
+          nonce: rfcNonce,
+          aad: const [],
+          ciphertext: const [],
+          tag: empty.tag,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('handles padding boundaries and verifies tampering', () {
+      final key = List<int>.generate(32, (index) => index + 1);
+      final nonce = List<int>.generate(12, (index) => index + 1);
+      for (final length in [0, 1, 15, 16, 17, 31, 32, 33, 64, 100]) {
+        final plaintext = List<int>.generate(
+          length,
+          (index) => (index * 7 + 3) & 0xFF,
+        );
+        final aad = List<int>.generate(
+          length == 0 ? 0 : length % 19,
+          (index) => index,
+        );
+        final encrypted = chacha20Poly1305Encrypt(
+          key: key,
+          nonce: nonce,
+          aad: aad,
+          plaintext: plaintext,
+        );
+        expect(encrypted.ciphertext.length, plaintext.length);
+        expect(encrypted.tag.length, 16);
+        expect(
+          chacha20Poly1305Decrypt(
+            key: key,
+            nonce: nonce,
+            aad: aad,
+            ciphertext: encrypted.ciphertext,
+            tag: encrypted.tag,
+          ),
+          plaintext,
+        );
+      }
+      final encrypted = chacha20Poly1305Encrypt(
+        key: key,
+        nonce: nonce,
+        aad: utf8.encode('header'),
+        plaintext: utf8.encode('authenticated text'),
+      );
+      expect(
+        () => chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: utf8.encode('Header'),
+          ciphertext: encrypted.ciphertext,
+          tag: encrypted.tag,
+        ),
+        throwsFormatException,
+      );
+      final badCipher = List<int>.from(encrypted.ciphertext);
+      badCipher[0] ^= 0x01;
+      expect(
+        () => chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: utf8.encode('header'),
+          ciphertext: badCipher,
+          tag: encrypted.tag,
+        ),
+        throwsFormatException,
+      );
+      final badTag = List<int>.from(encrypted.tag);
+      badTag[15] ^= 0x80;
+      expect(
+        () => chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: utf8.encode('header'),
+          ciphertext: encrypted.ciphertext,
+          tag: badTag,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects invalid keys, nonces, tags, bytes, and sizes', () {
+      final key = List<int>.filled(32, 0);
+      final nonce = List<int>.filled(12, 0);
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: List<int>.filled(31, 0),
+          nonce: nonce,
+          aad: const [],
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: key,
+          nonce: List<int>.filled(13, 0),
+          aad: const [],
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: [...List<int>.filled(31, 0), 256],
+          nonce: nonce,
+          aad: const [],
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: key,
+          nonce: nonce,
+          aad: const [-1],
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: key,
+          nonce: nonce,
+          aad: const [],
+          plaintext: const [256],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: key,
+          nonce: nonce,
+          aad: List<int>.filled(40001, 0),
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Encrypt(
+          key: key,
+          nonce: nonce,
+          aad: const [],
+          plaintext: List<int>.filled(40001, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: const [],
+          ciphertext: const [],
+          tag: List<int>.filled(15, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => chacha20Poly1305Decrypt(
+          key: key,
+          nonce: nonce,
+          aad: const [],
+          ciphertext: const [],
+          tag: List<int>.filled(16, 0),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('Markdown ↔ Jira Wiki', () {
+    test('converts the Markdown sample to Jira wiki markup', () {
+      const input =
+          '# Project Guide\n\n'
+          'Write **bold**, *italic*, `code`, and '
+          '[links](https://example.com).\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '```dart\n'
+          'final value = 1;\n'
+          '```\n';
+      expect(
+        markdownToJiraWiki(input),
+        'h1. Project Guide\n\n'
+        'Write *bold*, _italic_, {{code}}, and '
+        '[links|https://example.com].\n\n'
+        '* Offline processing\n'
+        '* Fast conversions\n\n'
+        '{code:dart}\n'
+        'final value = 1;\n'
+        '{code}',
+      );
+    });
+
+    test('converts Markdown blocks, tables, quotes, and inline styles', () {
+      const input =
+          '## Section\n\n'
+          '> Quoted **text**\n\n'
+          '![Logo](https://example.com/logo.png)\n\n'
+          '| Name | Value |\n'
+          '| --- | --- |\n'
+          '| Alpha | **1** |\n'
+          '| Beta | 2 |\n\n'
+          '- One\n'
+          '  - Nested\n'
+          '- Two\n\n'
+          '1. First\n'
+          '2. Second\n\n'
+          '---\n\n'
+          '~~old~~ and [Docs](https://example.com/docs).\n';
+      expect(
+        markdownToJiraWiki(input),
+        'h2. Section\n\n'
+        '{quote}\nQuoted *text*\n{quote}\n\n'
+        '!https://example.com/logo.png|alt=Logo!\n\n'
+        '||Name||Value||\n'
+        '|Alpha|*1*|\n'
+        '|Beta|2|\n\n'
+        '* One\n'
+        '** Nested\n'
+        '* Two\n\n'
+        '# First\n'
+        '# Second\n\n'
+        '----\n\n'
+        '-old- and [Docs|https://example.com/docs].',
+      );
+    });
+
+    test('converts the Jira sample to Markdown', () {
+      const input =
+          'h1. Project Guide\n\n'
+          'Write *bold* _italic_ {{code}} and '
+          '[links|https://example.com].\n\n'
+          '* Offline processing\n'
+          '* Fast conversions\n\n'
+          '{code:dart}\n'
+          'final value = 1;\n'
+          '{code}\n';
+      expect(
+        jiraWikiToMarkdown(input),
+        '# Project Guide\n\n'
+        'Write **bold** *italic* `code` and '
+        '[links](https://example.com).\n\n'
+        '- Offline processing\n'
+        '- Fast conversions\n\n'
+        '```dart\n'
+        'final value = 1;\n'
+        '```',
+      );
+    });
+
+    test('converts Jira tables, lists, quotes, images, and inline styles', () {
+      const input =
+          'h2. Section\n\n'
+          'bq. Quoted *text*\n\n'
+          '!https://example.com/logo.png|alt=Logo!\n\n'
+          '||Name||Value||\n'
+          '|Alpha|*1*|\n'
+          '|Beta|2|\n\n'
+          '* One\n'
+          '** Nested\n'
+          '* Two\n\n'
+          '# First\n'
+          '## Sub\n'
+          '# Second\n\n'
+          '----\n\n'
+          '+under+ -strike- ^sup^ ~sub~ and '
+          '[Docs|https://example.com/docs].\n';
+      expect(
+        jiraWikiToMarkdown(input),
+        '## Section\n\n'
+        '> Quoted **text**\n\n'
+        '![Logo](https://example.com/logo.png)\n\n'
+        '| Name | Value |\n'
+        '| --- | --- |\n'
+        '| Alpha | **1** |\n'
+        '| Beta | 2 |\n\n'
+        '- One\n'
+        '  - Nested\n'
+        '- Two\n\n'
+        '1. First\n'
+        '  1. Sub\n'
+        '1. Second\n\n'
+        '---\n\n'
+        '<u>under</u> ~~strike~~ <sup>sup</sup> <sub>sub</sub> and '
+        '[Docs](https://example.com/docs).',
+      );
+    });
+
+    test('handles directives, escaping, links, images, and input limits', () {
+      const jira =
+          '{quote}\n'
+          'A quote with _emphasis_.\n'
+          '{quote}\n\n'
+          '{code:python}\n'
+          'print("hi")\n'
+          '{code}\n\n'
+          '{noformat}\n'
+          'raw text\n'
+          '{noformat}\n\n'
+          '{panel:title=Warning}\n'
+          '*bold*\n'
+          '{panel}\n\n'
+          '\\*not bold\\* [https://example.com] !img.png!\n';
+      expect(
+        jiraWikiToMarkdown(jira),
+        '> A quote with *emphasis*.\n\n'
+        '```python\n'
+        'print("hi")\n'
+        '```\n\n'
+        '```\n'
+        'raw text\n'
+        '```\n\n'
+        '> **Warning:** **bold**\n\n'
+        r'\*not bold\*'
+        ' [https://example.com](https://example.com) '
+        '![](img.png)',
+      );
+      const markdown =
+          'Escaped \\*star\\* and ``code`` and '
+          '[blank](https://example.com) and ![Alt](pic.png).\n';
+      expect(
+        markdownToJiraWiki(markdown),
+        r'Escaped \*star\* and {{code}} and [blank|https://example.com] and '
+        '!pic.png|alt=Alt!.',
+      );
+      expect(markdownToJiraWiki(''), '');
+      expect(jiraWikiToMarkdown('  \n\n'), '');
+      expect(
+        markdownToJiraWiki('\uFEFF# Title\r\n\r\nBody'),
+        'h1. Title\n\nBody',
+      );
+      expect(
+        jiraWikiToMarkdown('\uFEFFh1. Title\r\n\r\nBody'),
+        '# Title\n\nBody',
+      );
+      expect(
+        () => markdownToJiraWiki(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => jiraWikiToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSV to MIDI Converter', () {
+    test('parses CSV note events and writes a valid MIDI file', () {
+      const csv =
+          'track,track_name,channel,note,velocity,start_seconds,'
+          'duration_seconds,program\n'
+          '0,Piano,1,60,100,0,0.5,40\n'
+          '0,Piano,1,64,90,0,0.5,40\n'
+          '0,Piano,1,67,80,0.5,0.5,40\n';
+      final result = midiCsvToMidi(csv);
+      expect(result.noteCount, 3);
+      expect(result.noteTrackCount, 1);
+      expect(result.totalTrackCount, 2);
+      expect(result.ticksPerQuarter, 480);
+      expect(result.tempoBpm, 120);
+      expect(result.durationSeconds, closeTo(1.0, 1e-9));
+      expect(result.durationLabel, '1.00 s');
+      expect(String.fromCharCodes(result.bytes.sublist(0, 4)), 'MThd');
+      final header = ByteData.sublistView(result.bytes);
+      expect(header.getUint16(8, Endian.big), 1);
+      expect(header.getUint16(10, Endian.big), 2);
+      expect(header.getUint16(12, Endian.big), 480);
+      final parsed = parseMidiCsv(result.bytes);
+      expect(parsed.format, 1);
+      expect(parsed.trackCount, 2);
+      expect(parsed.ticksPerQuarter, 480);
+      expect(parsed.notes.length, 3);
+      expect(parsed.notes[0].noteName, 'C4');
+      expect(parsed.notes[0].trackName, 'Piano');
+      expect(parsed.notes[0].channel, 1);
+      expect(parsed.notes[0].velocity, 100);
+      expect(parsed.notes[0].program, 40);
+      expect(parsed.notes[0].startSeconds, 0);
+      expect(parsed.notes[0].endSeconds, closeTo(0.5, 1e-9));
+      expect(parsed.notes[1].noteName, 'E4');
+      expect(parsed.notes[1].startSeconds, 0);
+      expect(parsed.notes[2].noteName, 'G4');
+      expect(parsed.notes[2].startSeconds, closeTo(0.5, 1e-9));
+      expect(parsed.notes[2].endSeconds, closeTo(1.0, 1e-9));
+      expect(midiToCsv(result.bytes), contains('1,Piano,1,60,C4,100'));
+    });
+
+    test('supports note names, multiple tracks, programs, and tempo', () {
+      expect(parseMidiWriterNote('C#4'), 61);
+      expect(parseMidiWriterNote('Db4'), 61);
+      expect(parseMidiWriterNote('C4'), 60);
+      expect(parseMidiWriterNote('A4'), 69);
+      expect(parseMidiWriterNote('C-1'), 0);
+      expect(parseMidiWriterNote('G9'), 127);
+      expect(parseMidiWriterNote('69'), 69);
+      expect(() => parseMidiWriterNote('H4'), throwsFormatException);
+      expect(() => parseMidiWriterNote('C10'), throwsFormatException);
+      expect(() => parseMidiWriterNote('128'), throwsFormatException);
+      expect(() => parseMidiWriterNote('-1'), throwsFormatException);
+      expect(() => parseMidiWriterNote(''), throwsFormatException);
+      const csv =
+          'track,track_name,channel,note,velocity,start_seconds,'
+          'duration_seconds,program\n'
+          '0,"Lead, ""Main""",2,C#4,110,0,0.25,80\n'
+          '1,Bass,3,36,100,0.25,0.5,33\n'
+          '1,Bass,3,G2,90,0.75,0.25,33\n';
+      final result = midiCsvToMidi(csv, ticksPerQuarter: 240, tempoBpm: 90);
+      expect(result.noteCount, 3);
+      expect(result.noteTrackCount, 2);
+      expect(result.totalTrackCount, 3);
+      expect(result.durationSeconds, closeTo(1.0, 1e-9));
+      final parsed = parseMidiCsv(result.bytes);
+      expect(parsed.format, 1);
+      expect(parsed.trackCount, 3);
+      expect(parsed.notes.length, 3);
+      expect(parsed.notes[0].note, 61);
+      expect(parsed.notes[0].trackName, 'Lead, "Main"');
+      expect(parsed.notes[0].channel, 2);
+      expect(parsed.notes[0].velocity, 110);
+      expect(parsed.notes[0].program, 80);
+      expect(parsed.notes[0].startSeconds, closeTo(0, 1e-9));
+      expect(parsed.notes[0].endSeconds, closeTo(0.25, 1e-4));
+      expect(parsed.notes[1].note, 36);
+      expect(parsed.notes[1].trackName, 'Bass');
+      expect(parsed.notes[1].channel, 3);
+      expect(parsed.notes[1].program, 33);
+      expect(parsed.notes[1].startSeconds, closeTo(0.25, 1e-4));
+      expect(parsed.notes[2].note, 43);
+      expect(parsed.notes[2].startSeconds, closeTo(0.75, 1e-4));
+      expect(parsed.notes[2].endSeconds, closeTo(1.0, 1e-4));
+    });
+
+    test('supports tick columns, end times, defaults, and tick parsing', () {
+      const tickCsv =
+          'note_name,start_tick,duration_ticks,velocity,channel\n'
+          'C4,480,480,90,2\n'
+          'E4,480,480,,3\n';
+      final tickResult = midiCsvToMidi(tickCsv);
+      expect(tickResult.noteCount, 2);
+      final tickParsed = parseMidiCsv(tickResult.bytes);
+      expect(tickParsed.notes.length, 2);
+      expect(tickParsed.notes[0].noteName, 'C4');
+      expect(tickParsed.notes[0].channel, 2);
+      expect(tickParsed.notes[0].velocity, 90);
+      expect(tickParsed.notes[0].startSeconds, closeTo(0.5, 1e-9));
+      expect(tickParsed.notes[0].endSeconds, closeTo(1.0, 1e-9));
+      expect(tickParsed.notes[1].noteName, 'E4');
+      expect(tickParsed.notes[1].channel, 3);
+      expect(tickParsed.notes[1].velocity, 100);
+      expect(tickParsed.notes[1].program, 0);
+      const endCsv =
+          ' Note , Start_Seconds , End_Seconds \n'
+          ' 60 , 0 , 0.25 \n';
+      final endResult = midiCsvToMidi(endCsv);
+      expect(endResult.noteCount, 1);
+      expect(endResult.durationSeconds, closeTo(0.25, 1e-9));
+      final endParsed = parseMidiCsv(endResult.bytes);
+      expect(endParsed.notes.single.note, 60);
+      expect(endParsed.notes.single.startSeconds, 0);
+      expect(endParsed.notes.single.endSeconds, closeTo(0.25, 1e-9));
+      final notes = parseMidiNoteCsv(tickCsv);
+      expect(notes.length, 2);
+      expect(notes[0].track, 0);
+      expect(notes[1].trackName, isNull);
+    });
+
+    test('round-trips MIDI notes through CSV', () {
+      const csv =
+          'track,track_name,channel,note,velocity,start_seconds,'
+          'duration_seconds,program\n'
+          '0,Melody,1,60,100,0,0.25,12\n'
+          '1,Chords,2,64,80,0,0.5,48\n'
+          '1,Chords,2,67,70,0.25,0.5,48\n';
+      final first = midiCsvToMidi(csv);
+      final exported = midiToCsv(first.bytes);
+      expect(exported, startsWith('track,track_name,channel,note,'));
+      final second = midiCsvToMidi(exported);
+      expect(second.noteCount, first.noteCount);
+      expect(second.noteTrackCount, first.noteTrackCount);
+      final originalNotes = parseMidiCsv(first.bytes).notes;
+      final roundTripNotes = parseMidiCsv(second.bytes).notes;
+      expect(roundTripNotes.length, originalNotes.length);
+      for (var index = 0; index < originalNotes.length; index++) {
+        final original = originalNotes[index];
+        final roundTrip = roundTripNotes[index];
+        expect(roundTrip.note, original.note);
+        expect(roundTrip.channel, original.channel);
+        expect(roundTrip.velocity, original.velocity);
+        expect(roundTrip.program, original.program);
+        expect(roundTrip.trackName, original.trackName);
+        expect(roundTrip.startSeconds, closeTo(original.startSeconds, 1e-6));
+        expect(roundTrip.endSeconds, closeTo(original.endSeconds, 1e-6));
+      }
+    });
+
+    test('rejects malformed CSV and invalid note values', () {
+      expect(() => midiCsvToMidi(''), throwsFormatException);
+      expect(
+        () => midiCsvToMidi('note,start_seconds,duration_seconds\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi(
+          'velocity,start_seconds,duration_seconds\n100,0,0.5\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('note,velocity\n60,100\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('note,start_seconds,duration_seconds\n,0,0.5\n'),
+        throwsFormatException,
+      );
+      const header =
+          'note,velocity,channel,program,start_seconds,'
+          'duration_seconds,track,track_name\n';
+      expect(
+        () => midiCsvToMidi('${header}H4,100,1,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}128,100,1,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,0,1,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,128,1,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,0,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,17,0,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,128,0,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,0,-1,0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,0,0,0,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,0,0,-0.5,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,0,0,NaN,0,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('${header}60,100,1,0,0,0.5,-1,Piano\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi(
+          '${header}60,100,1,0,0,0.5,0,${List.filled(129, "a").join()}\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi('note,start_seconds,duration_seconds\n"C4,0,0.5\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => midiCsvToMidi(
+          'note,start_seconds,duration_seconds\n60,0,0.5\n',
+          ticksPerQuarter: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => midiCsvToMidi(
+          'note,start_seconds,duration_seconds\n60,0,0.5\n',
+          tempoBpm: 401,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => midiCsvToMidi(List.filled(1000001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => midiNotesToFile(const []), throwsFormatException);
+      expect(
+        () => midiNotesToFile(const [
+          MidiNoteInput(
+            track: 0,
+            trackName: null,
+            channel: 1,
+            note: 60,
+            velocity: 100,
+            startSeconds: 0,
+            durationSeconds: 0.5,
+            program: 0,
+          ),
+        ], ticksPerQuarter: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => midiNotesToFile(const [
+          MidiNoteInput(
+            track: 0,
+            trackName: null,
+            channel: 1,
+            note: 60,
+            velocity: 100,
+            startSeconds: 0,
+            durationSeconds: 0.5,
+            program: 0,
+          ),
+        ], tempoBpm: 10),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Wind Chill & Heat Index Calculator', () {
+    test('converts temperature and wind speed units', () {
+      expect(
+        convertWeatherTemperature(
+          0,
+          from: TemperatureScale.celsius,
+          to: TemperatureScale.fahrenheit,
+        ),
+        32,
+      );
+      expect(
+        convertWeatherTemperature(
+          100,
+          from: TemperatureScale.celsius,
+          to: TemperatureScale.fahrenheit,
+        ),
+        212,
+      );
+      expect(
+        convertWeatherTemperature(
+          -40,
+          from: TemperatureScale.celsius,
+          to: TemperatureScale.fahrenheit,
+        ),
+        -40,
+      );
+      expect(
+        convertWeatherTemperature(
+          212,
+          from: TemperatureScale.fahrenheit,
+          to: TemperatureScale.celsius,
+        ),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertWeatherTemperature(
+          10,
+          from: TemperatureScale.celsius,
+          to: TemperatureScale.celsius,
+        ),
+        10,
+      );
+      expect(
+        convertWindSpeed(
+          1,
+          from: WindSpeedUnit.milesPerHour,
+          to: WindSpeedUnit.kilometersPerHour,
+        ),
+        closeTo(1.609344, 1e-9),
+      );
+      expect(
+        convertWindSpeed(
+          10,
+          from: WindSpeedUnit.metersPerSecond,
+          to: WindSpeedUnit.kilometersPerHour,
+        ),
+        closeTo(36, 1e-9),
+      );
+      expect(
+        convertWindSpeed(
+          36,
+          from: WindSpeedUnit.kilometersPerHour,
+          to: WindSpeedUnit.metersPerSecond,
+        ),
+        closeTo(10, 1e-9),
+      );
+      expect(
+        convertWindSpeed(
+          60,
+          from: WindSpeedUnit.milesPerHour,
+          to: WindSpeedUnit.metersPerSecond,
+        ),
+        closeTo(26.8224, 1e-9),
+      );
+      expect(TemperatureScale.celsius.label, 'Celsius');
+      expect(TemperatureScale.fahrenheit.symbol, '°F');
+      expect(WindSpeedUnit.milesPerHour.label, 'mph');
+      expect(
+        () => convertWeatherTemperature(
+          double.infinity,
+          from: TemperatureScale.celsius,
+          to: TemperatureScale.fahrenheit,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertWindSpeed(
+          -1,
+          from: WindSpeedUnit.kilometersPerHour,
+          to: WindSpeedUnit.milesPerHour,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('calculates wind chill in Fahrenheit and Celsius', () {
+      expect(windChillF(32, 10), closeTo(23.727144, 1e-5));
+      expect(windChillF(10, 15), closeTo(-6.589534, 1e-5));
+      expect(windChillF(-10, 25), closeTo(-37.46373, 1e-5));
+      expect(windChillF(60, 10), 60);
+      expect(windChillF(50, 2), 50);
+      expect(windChillC(10, 20), closeTo(7.376138, 1e-5));
+      expect(windChillC(0, 30), closeTo(-6.472952, 1e-5));
+      expect(windChillC(-10, 40), closeTo(-20.765269, 1e-5));
+      expect(windChillC(50, 5), 50);
+      expect(windChillC(10, 4), 10);
+      expect(windChillC(10, 4.8), lessThan(10));
+      expect(() => windChillF(10, double.nan), throwsArgumentError);
+      expect(() => windChillC(10, -1), throwsArgumentError);
+    });
+
+    test('calculates heat index in Fahrenheit and Celsius', () {
+      expect(heatIndexF(90, 70), closeTo(105.922021, 1e-5));
+      expect(heatIndexF(95, 50), closeTo(105.215772, 1e-5));
+      expect(heatIndexF(100, 40), closeTo(109.255562, 1e-5));
+      expect(heatIndexF(80, 40), closeTo(79.929373, 1e-5));
+      expect(heatIndexF(88, 10), closeTo(83.691181, 1e-5));
+      expect(heatIndexF(80, 90), closeTo(86.341892, 1e-5));
+      expect(heatIndexF(75, 80), 75);
+      expect(heatIndexF(104, 30), closeTo(109.642272, 1e-5));
+      expect(heatIndexC(35, 70), closeTo(50.340578, 1e-5));
+      expect(heatIndexC(30, 60), closeTo(32.832032, 1e-5));
+      expect(heatIndexC(20, 80), 20);
+      expect(() => heatIndexF(90, -1), throwsArgumentError);
+      expect(() => heatIndexF(90, 101), throwsArgumentError);
+      expect(() => heatIndexF(double.nan, 50), throwsArgumentError);
+    });
+
+    test('combines weather comfort values in metric and imperial units', () {
+      final metric = weatherComfort(
+        temperature: 10,
+        scale: TemperatureScale.celsius,
+        windSpeed: 20,
+        windUnit: WindSpeedUnit.kilometersPerHour,
+        humidityPercent: 60,
+      );
+      expect(metric.windChillApplicable, isTrue);
+      expect(metric.heatIndexApplicable, isFalse);
+      expect(metric.windChill, closeTo(7.376138, 1e-5));
+      expect(metric.heatIndex, 10);
+      expect(metric.windChillLabel, '7.4°C');
+      expect(metric.heatIndexLabel, '10.0°C');
+      expect(metric.scale, TemperatureScale.celsius);
+      final imperial = weatherComfort(
+        temperature: 50,
+        scale: TemperatureScale.fahrenheit,
+        windSpeed: 10,
+        windUnit: WindSpeedUnit.milesPerHour,
+        humidityPercent: 50,
+      );
+      expect(imperial.windChillApplicable, isTrue);
+      expect(imperial.heatIndexApplicable, isFalse);
+      expect(imperial.windChill, closeTo(46.036803, 1e-5));
+      expect(imperial.heatIndex, 50);
+      expect(imperial.windChillLabel, '46.0°F');
+      expect(imperial.heatIndexLabel, '50.0°F');
+      final hot = weatherComfort(
+        temperature: 90,
+        scale: TemperatureScale.fahrenheit,
+        windSpeed: 0,
+        windUnit: WindSpeedUnit.milesPerHour,
+        humidityPercent: 70,
+      );
+      expect(hot.windChillApplicable, isFalse);
+      expect(hot.heatIndexApplicable, isTrue);
+      expect(hot.windChill, 90);
+      expect(hot.heatIndex, closeTo(105.922021, 1e-5));
+      expect(hot.heatIndexLabel, '105.9°F');
+      final hotMetric = weatherComfort(
+        temperature: 35,
+        scale: TemperatureScale.celsius,
+        windSpeed: 10,
+        windUnit: WindSpeedUnit.kilometersPerHour,
+        humidityPercent: 70,
+      );
+      expect(hotMetric.windChillApplicable, isFalse);
+      expect(hotMetric.heatIndexApplicable, isTrue);
+      expect(hotMetric.windChill, 35);
+      expect(hotMetric.heatIndex, closeTo(50.340578, 1e-5));
+      final viaMs = weatherComfort(
+        temperature: 10,
+        scale: TemperatureScale.celsius,
+        windSpeed: 5,
+        windUnit: WindSpeedUnit.metersPerSecond,
+        humidityPercent: 60,
+      );
+      final viaKmh = weatherComfort(
+        temperature: 10,
+        scale: TemperatureScale.celsius,
+        windSpeed: 18,
+        windUnit: WindSpeedUnit.kilometersPerHour,
+        humidityPercent: 60,
+      );
+      expect(viaMs.windChill, closeTo(viaKmh.windChill, 1e-9));
+      expect(viaMs.windChillApplicable, isTrue);
+    });
+
+    test('validates weather inputs and formats temperatures', () {
+      expect(
+        () => weatherComfort(
+          temperature: double.nan,
+          scale: TemperatureScale.celsius,
+          windSpeed: 10,
+          windUnit: WindSpeedUnit.kilometersPerHour,
+          humidityPercent: 50,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => weatherComfort(
+          temperature: 10,
+          scale: TemperatureScale.celsius,
+          windSpeed: -1,
+          windUnit: WindSpeedUnit.kilometersPerHour,
+          humidityPercent: 50,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => weatherComfort(
+          temperature: 10,
+          scale: TemperatureScale.celsius,
+          windSpeed: 10,
+          windUnit: WindSpeedUnit.kilometersPerHour,
+          humidityPercent: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => weatherComfort(
+          temperature: 10,
+          scale: TemperatureScale.celsius,
+          windSpeed: 10,
+          windUnit: WindSpeedUnit.kilometersPerHour,
+          humidityPercent: -0.1,
+        ),
+        throwsArgumentError,
+      );
+      expect(formatWeatherTemperature(0, TemperatureScale.celsius), '0.0°C');
+      expect(formatWeatherTemperature(-0.0, TemperatureScale.celsius), '0.0°C');
+      expect(
+        formatWeatherTemperature(12.345, TemperatureScale.celsius),
+        '12.3°C',
+      );
+      expect(
+        formatWeatherTemperature(32, TemperatureScale.fahrenheit),
+        '32.0°F',
+      );
+      expect(
+        () =>
+            formatWeatherTemperature(double.infinity, TemperatureScale.celsius),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('WiFi QR Code Generator', () {
+    test('builds standard WPA, WEP, open, and hidden payloads', () {
+      expect(
+        buildWifiQrPayload(ssid: 'Dexor Guest', password: 'offline-tools'),
+        'WIFI:T:WPA;S:Dexor Guest;P:offline-tools;;',
+      );
+      expect(
+        buildWifiQrPayload(
+          ssid: 'Legacy',
+          password: 'wep-pass',
+          security: WifiSecurity.wep,
+        ),
+        'WIFI:T:WEP;S:Legacy;P:wep-pass;;',
+      );
+      expect(
+        buildWifiQrPayload(
+          ssid: 'Cafe Guest',
+          password: 'ignored',
+          security: WifiSecurity.open,
+        ),
+        'WIFI:T:nopass;S:Cafe Guest;;',
+      );
+      expect(
+        buildWifiQrPayload(ssid: 'Office', password: 'secret', hidden: true),
+        'WIFI:T:WPA;S:Office;P:secret;H:true;;',
+      );
+      expect(
+        buildWifiQrPayload(
+          ssid: 'Office',
+          password: '',
+          security: WifiSecurity.open,
+          hidden: true,
+        ),
+        'WIFI:T:nopass;S:Office;H:true;;',
+      );
+    });
+
+    test('escapes delimiter and escape characters in SSID and password', () {
+      expect(
+        buildWifiQrPayload(
+          ssid: r'Cafe;Guest,Main:WiFi"5G\lab',
+          password: r'p:a,s"s\word',
+        ),
+        r'WIFI:T:WPA;S:Cafe\;Guest\,Main\:WiFi\"5G\\lab;'
+        r'P:p\:a\,s\"s\\word;;',
+      );
+      expect(
+        buildWifiQrPayload(
+          ssid: 'Café ☕',
+          password: 'päss wörd',
+          security: WifiSecurity.wpa,
+        ),
+        'WIFI:T:WPA;S:Café ☕;P:päss wörd;;',
+      );
+    });
+
+    test('validates network names, passwords, and security labels', () {
+      expect(WifiSecurity.wpa.label, 'WPA/WPA2');
+      expect(WifiSecurity.wpa.token, 'WPA');
+      expect(WifiSecurity.wep.label, 'WEP');
+      expect(WifiSecurity.wep.token, 'WEP');
+      expect(WifiSecurity.open.label, 'Open (no password)');
+      expect(WifiSecurity.open.token, 'nopass');
+      expect(
+        () => buildWifiQrPayload(ssid: '', password: 'secret'),
+        throwsFormatException,
+      );
+      expect(
+        () => buildWifiQrPayload(ssid: 'Office', password: ''),
+        throwsFormatException,
+      );
+      expect(
+        () => buildWifiQrPayload(
+          ssid: 'Office',
+          password: '',
+          security: WifiSecurity.wep,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => buildWifiQrPayload(
+          ssid: List.filled(129, "a").join(),
+          password: 'secret',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildWifiQrPayload(
+          ssid: 'Office',
+          password: List.filled(129, 'b').join(),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        buildWifiQrPayload(
+          ssid: 'Office',
+          password: List.filled(128, 'b').join(),
+        ).length,
+        greaterThan(140),
+      );
     });
   });
 }
