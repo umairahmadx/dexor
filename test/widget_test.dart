@@ -528,6 +528,11 @@ import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dar
 import 'package:dexor/features/security/sha3/sha3_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
 import 'package:dexor/features/image/image_convolution/image_convolution_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_cpp/json_to_cpp_screen.dart';
+import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
+import 'package:dexor/features/security/blake2/blake2_screen.dart';
+import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
+import 'package:dexor/features/image/image_overlay/image_overlay_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7443,6 +7448,109 @@ void main() {
         find.textContaining('contacts: [Contact!]!'),
         findsAtLeastNWidgets(1),
       );
+    },
+  );
+
+  testWidgets(
+    'JSON C++, Org Markdown, BLAKE2b, developer timestamp, and image overlay '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: JsonToCppScreen()));
+      expect(find.text('JSON to C++ Struct'), findsAtLeastNWidgets(1));
+      expect(find.text('Root struct name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('C++ structs'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('C++ structs'), findsOneWidget);
+      expect(find.textContaining('struct Root {'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('struct Address {'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining(r'std::optional<JsonValue> nickname{};'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OrgMarkdownScreen()));
+      expect(find.text('Org Mode to Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('Org input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown output'), findsOneWidget);
+      expect(find.textContaining('# Overview'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('**bold**'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[links](https://example.com)'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('## Features'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Blake2Screen()));
+      expect(find.text('BLAKE2b Hasher'), findsAtLeastNWidgets(1));
+      expect(find.text('Input text'), findsOneWidget);
+      expect(find.text('Key (optional)'), findsOneWidget);
+      expect(find.text('Digest length (bytes)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hex digest'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hex digest'), findsOneWidget);
+      expect(find.text('Base64'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DeveloperTimestampScreen()),
+      );
+      expect(
+        find.text('Developer Timestamp Converter'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Timestamp value'), findsOneWidget);
+      expect(find.text('Input format'), findsOneWidget);
+      expect(find.text('Unix seconds'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.textContaining('134116992000000000'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Windows FILETIME'), findsOneWidget);
+      expect(
+        find.textContaining('134116992000000000'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('46023'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('46023'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageOverlayScreen()));
+      expect(find.text('Image Overlay'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Background Image'), findsOneWidget);
+      expect(find.text('Pick Overlay Image'), findsOneWidget);
+      expect(find.text('Position'), findsOneWidget);
+      expect(find.text('Center'), findsOneWidget);
+      expect(find.text('Offset X'), findsOneWidget);
+      expect(find.text('Offset Y'), findsOneWidget);
+      expect(find.textContaining('Opacity: 100%'), findsOneWidget);
+      expect(find.textContaining('Scale: 1.00×'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('PNG'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Composite Images'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Composite Images'), findsOneWidget);
     },
   );
 

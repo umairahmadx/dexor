@@ -470,6 +470,11 @@ import 'package:dexor/features/security/sha3/sha3_screen.dart';
 import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
 import 'package:dexor/features/image/core/tools/image_convolution.dart';
+import 'package:dexor/features/developer_tools/json_to_cpp/json_to_cpp_screen.dart';
+import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
+import 'package:dexor/features/security/blake2/blake2_screen.dart';
+import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
+import 'package:dexor/features/image/core/tools/image_overlay.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -50362,6 +50367,1025 @@ type Contact {
         expect(() => buildGraphqlSchema(deep), throwsFormatException);
         expect(
           () => buildGraphqlSchema(List.filled(500001, ' ').join()),
+          throwsArgumentError,
+        );
+      },
+    );
+  });
+  group('JSON to C++ Struct', () {
+    const defaultExpected = r'''#pragma once
+
+#include <any>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+using JsonValue = std::any;
+
+struct Address {
+    std::string city{};
+    std::string zip{};
+};
+
+struct Contact {
+    std::string kind{};
+    std::string value{};
+};
+
+struct Root {
+    std::int64_t id{};
+    std::string name{};
+    bool active{};
+    double score{};
+    std::optional<JsonValue> nickname{};
+    std::vector<std::string> tags{};
+    Address address{};
+    std::vector<Contact> contacts{};
+};
+''';
+
+    test('generates nested C++ structs with includes and ordering', () {
+      const input =
+          '{\n'
+          '  "id": 1,\n'
+          '  "name": "Ada Lovelace",\n'
+          '  "active": true,\n'
+          '  "score": 98.5,\n'
+          '  "nickname": null,\n'
+          '  "tags": ["math", "computing"],\n'
+          '  "address": {"city": "London", "zip": "SW1A"},\n'
+          '  "contacts": [{"kind": "email", "value": "ada@example.com"}]\n'
+          '}';
+      expect(buildCppStructs(input), defaultExpected);
+      expect(defaultExpected, contains('    Address address{};'));
+    });
+
+    test(
+      'supports nullable fields, arrays, mixed values, and object merging',
+      () {
+        const input =
+            '{\n'
+            '  "profile": null,\n'
+            '  "addresses": [{"city": "A"}, null],\n'
+            '  "scores": [1, 2.5],\n'
+            '  "mixed": [1, "two"],\n'
+            '  "notes": []\n'
+            '}';
+        final output = buildCppStructs(input);
+        expect(output, contains('#include <any>'));
+        expect(output, contains('using JsonValue = std::any;'));
+        expect(output, contains('struct Address {'));
+        expect(output, contains('    std::string city{};'));
+        expect(output, contains('    std::optional<JsonValue> profile{};'));
+        expect(
+          output,
+          contains('    std::vector<std::optional<Address>> addresses{};'),
+        );
+        expect(output, contains('    std::vector<double> scores{};'));
+        expect(output, contains('    std::vector<JsonValue> mixed{};'));
+        expect(output, contains('    std::vector<JsonValue> notes{};'));
+        expect(
+          output.indexOf('struct Address'),
+          lessThan(output.indexOf('struct Root')),
+        );
+
+        expect(buildCppStructs('[{"a": 1}, {"b": "x"}]'), r'''#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct RootItem {
+    std::optional<std::int64_t> a{};
+    std::optional<std::string> b{};
+};
+''');
+      },
+    );
+
+    test('orders deeply nested structs before parents and resolves names', () {
+      final nested = buildCppStructs(
+        '{"groups": [{"name": "g", "members": [{"id": 1}]}]}',
+      );
+      expect(nested, contains('struct Member {'));
+      expect(nested, contains('struct Group {'));
+      expect(nested, contains('struct Root {'));
+      expect(
+        nested.indexOf('struct Member'),
+        lessThan(nested.indexOf('struct Group')),
+      );
+      expect(
+        nested.indexOf('struct Group'),
+        lessThan(nested.indexOf('struct Root')),
+      );
+      expect(nested, contains('    std::vector<Member> members{};'));
+
+      final named = buildCppStructs(
+        '{"first-name": "Ada", "foo_bar": 1, "fooBar": 2, '
+        '"class": true, "2fa": false, "if": 1, '
+        '"homeAddress": {"zip": 1}}',
+        rootName: 'Class',
+      );
+      expect(named, contains('struct ClassModel {'));
+      expect(named, contains('    std::string first_name{};'));
+      expect(named, contains('    std::int64_t foo_bar{};'));
+      expect(named, contains('    std::int64_t foo_bar_2{};'));
+      expect(named, contains('    bool class_{};'));
+      expect(named, contains('    bool field_2fa{};'));
+      expect(named, contains('    std::int64_t if_{};'));
+      expect(named, contains('    HomeAddress home_address{};'));
+      expect(named, contains('struct HomeAddress {'));
+      expect(named, contains('    std::int64_t zip{};'));
+      expect(
+        named.indexOf('struct HomeAddress'),
+        lessThan(named.indexOf('struct ClassModel')),
+      );
+    });
+
+    test('handles empty objects and root arrays of objects', () {
+      expect(buildCppStructs('{}'), r'''#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct Root {
+};
+''');
+      final arrayOutput = buildCppStructs(
+        '[{"id": 1, "name": "Ada"}]',
+        rootName: 'User',
+      );
+      expect(arrayOutput, contains('struct UserItem {'));
+      expect(arrayOutput, contains('    std::int64_t id{};'));
+      expect(arrayOutput, contains('    std::string name{};'));
+      expect(arrayOutput, isNot(contains('#include <any>')));
+    });
+
+    test(
+      'rejects invalid JSON, invalid roots, deep nesting, and huge input',
+      () {
+        expect(() => buildCppStructs('{bad'), throwsFormatException);
+        expect(() => buildCppStructs('42'), throwsFormatException);
+        expect(() => buildCppStructs('"text"'), throwsFormatException);
+        expect(() => buildCppStructs('true'), throwsFormatException);
+        expect(() => buildCppStructs('null'), throwsFormatException);
+        expect(() => buildCppStructs('[]'), throwsFormatException);
+        expect(() => buildCppStructs('[1, 2]'), throwsFormatException);
+        expect(() => buildCppStructs('["a"]'), throwsFormatException);
+        expect(() => buildCppStructs('[{"a": 1}, 2]'), throwsFormatException);
+        final deep =
+            '${List.filled(102, '[').join()}0'
+            '${List.filled(102, ']').join()}';
+        expect(() => buildCppStructs(deep), throwsFormatException);
+        expect(
+          () => buildCppStructs(List.filled(500001, ' ').join()),
+          throwsArgumentError,
+        );
+      },
+    );
+  });
+
+  group('Org Mode to Markdown', () {
+    test(
+      'converts headings, inline markup, links, lists, and source blocks',
+      () {
+        const input =
+            '#+TITLE: Project Guide\n\n'
+            '* Overview\n\n'
+            'Write *bold*, /italic/, =code=, ~verbatim~, +strike+, and '
+            '[[https://example.com][links]].\n\n'
+            '** Features\n\n'
+            '- Offline processing\n'
+            '- Fast conversions\n\n'
+            '1. First step\n'
+            '2. Second step\n\n'
+            '#+BEGIN_SRC dart\n'
+            'final value = 1;\n'
+            '#+END_SRC\n';
+        expect(
+          orgToMarkdown(input),
+          '# Overview\n\n'
+          'Write **bold**, *italic*, `code`, `verbatim`, ~~strike~~, and '
+          '[links](https://example.com).\n\n'
+          '## Features\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '1. First step\n'
+          '2. Second step\n\n'
+          '```dart\n'
+          'final value = 1;\n'
+          '```',
+        );
+      },
+    );
+
+    test('handles inline markers, links, escaped code, and nested markup', () {
+      expect(
+        orgToMarkdown(
+          '*bold* /italic/ _under_ +strike+ =code= ~verb~ '
+          '[[https://x.test]] [[https://y.test][Site]]',
+        ),
+        '**bold** *italic* <u>under</u> ~~strike~~ `code` `verb` '
+        '[https://x.test](https://x.test) [Site](https://y.test)',
+      );
+      expect(orgToMarkdown('*bold and /italic/*'), '**bold and *italic***');
+      expect(orgToMarkdown(r'=a `b` c='), r'`a \`b\` c`');
+      expect(orgToMarkdown('[[https://x.test][]]'), '<https://x.test>');
+      expect(
+        orgToMarkdown('https://example.com/a/b'),
+        'https://example.com/a/b',
+      );
+    });
+
+    test('converts heading levels, horizontal rules, and comments', () {
+      expect(
+        orgToMarkdown(
+          '* One\n'
+          '** Two\n'
+          '******* Seven\n'
+          '# a comment\n'
+          '#+AUTHOR: Ada\n'
+          '-----',
+        ),
+        '# One\n\n## Two\n\n###### Seven\n\n---',
+      );
+      expect(orgToMarkdown('* TODO Task'), '# TODO Task');
+      expect(orgToMarkdown('*** Deep *bold*'), '### Deep **bold**');
+    });
+
+    test('converts lists, tables, source flags, examples, and quotes', () {
+      expect(
+        orgToMarkdown(
+          '- One\n'
+          '  - Nested *bold*\n'
+          '1. First\n'
+          '  + Nested bullet\n'
+          '2. Second\n',
+        ),
+        '- One\n'
+        '  - Nested **bold**\n'
+        '1. First\n'
+        '  - Nested bullet\n'
+        '2. Second',
+      );
+      expect(
+        orgToMarkdown(
+          '| Name | Age |\n'
+          '|------+-----|\n'
+          '| *Ada* | 36 |\n'
+          '| Bob | 40 |\n',
+        ),
+        '| Name | Age |\n'
+        '| --- | --- |\n'
+        '| **Ada** | 36 |\n'
+        '| Bob | 40 |',
+      );
+      expect(
+        orgToMarkdown(
+          '#+BEGIN_SRC python -n\nprint(1)\n#+END_SRC\n\n'
+          '#+begin_example\nraw *text*\n#+end_example\n\n'
+          '#+BEGIN_QUOTE\nQuoted *bold*\n#+END_QUOTE\n',
+        ),
+        '```python\nprint(1)\n```\n\n'
+        '```\nraw *text*\n```\n\n'
+        '> Quoted **bold**',
+      );
+      expect(orgToMarkdown('#+BEGIN_QUOTE\n#+END_QUOTE'), '>');
+    });
+
+    test('normalizes whitespace and validates input limits', () {
+      expect(orgToMarkdown('\uFEFF* Title\r\n\r\nBody\r\n'), '# Title\n\nBody');
+      expect(orgToMarkdown('line one\nline two'), 'line one line two');
+      expect(orgToMarkdown(''), '');
+      expect(orgToMarkdown('   \n'), '');
+      expect(
+        () => orgToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('BLAKE2b Hasher', () {
+    test('matches RFC 7693 and standard BLAKE2b vectors', () {
+      expect(
+        blake2bHex(utf8.encode('')),
+        '786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419'
+        'd25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce',
+      );
+      expect(
+        blake2bHex(utf8.encode('abc')),
+        'ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d'
+        '17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923',
+      );
+      expect(
+        blake2bHex(utf8.encode(''), digestLength: 32),
+        '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8',
+      );
+      expect(
+        blake2bHex(utf8.encode('abc'), digestLength: 32),
+        'bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319',
+      );
+      expect(
+        blake2bHex(utf8.encode('abc'), digestLength: 16),
+        'cf4ab791c62b8d2b2109c90275287816',
+      );
+      expect(
+        blake2bHex(utf8.encode('café')),
+        'dacff471846a1633006e09690254404df4cf1d6f9a1c331392b41879be0e1d0a'
+        'f1a2b30109b1ce73c3bae75098097c40404eac93c6dab5ef49b214eb8dab4e59',
+      );
+    });
+
+    test('supports keyed hashing and multi-block inputs', () {
+      expect(
+        blake2bHex(utf8.encode('abc'), key: utf8.encode('key')),
+        '5c6a9a4ae911c02fb7e71a991eb9aea371ae993d4842d206e6020d46f5e41358'
+        'c6d5c277c110ef86c959ed63e6ecaaaceaaff38019a43264ae06acf73b9550b1',
+      );
+      expect(
+        blake2bHex(
+          utf8.encode('abc'),
+          digestLength: 32,
+          key: utf8.encode('key'),
+        ),
+        '0330531d097355a3f72e80d55c1245ccf79f1704431c6e3887938320442c23c0',
+      );
+      expect(
+        blake2bHex(utf8.encode(''), key: utf8.encode('key')),
+        '5b3cfd8f422b490b764b55eceb330b500c79cbefa9a928ad00202b8b3c5dd778'
+        'a81122570434a2e3b8bfd028d105dfefd0a9576e88ed66de742ca9fbb5f8d2b6',
+      );
+      expect(
+        blake2bHex(utf8.encode(List.filled(128, 'a').join())),
+        'fc6c71f688f43ea7d60817478808f3cac753e61571865c95adbc2d9122c943a7'
+        '6b92c2cb1047ef3fe7bf6e436ec1d0a99a9e5b216780bf7fed9d7ca91d3a8f3b',
+      );
+      expect(
+        blake2bHex(utf8.encode(List.filled(129, 'a').join())),
+        '55e6e0eb418149a8af92fd9ddc99254781b2f522a131b4f4d984404b71a00e11'
+        '67b8124d5dcddd4c6977b299392335d6edd303da6d344d74bbef2d38101b232b',
+      );
+      expect(
+        blake2bHex(utf8.encode(List.filled(200, 'a').join())),
+        '932355851d75f09c18646a9da87c25e055bc57f113121ad1ec63d45e7a1d62ab'
+        '9133f8b7d1d7de9e0afa784eb6a8a11d78683013d0a672611f17668d9577d209',
+      );
+      expect(
+        blake2bHex(utf8.encode('abc'), key: const []),
+        blake2bHex(utf8.encode('abc')),
+      );
+    });
+
+    test('returns digest bytes and validates parameters', () {
+      expect(blake2bBytes(utf8.encode('abc')).length, 64);
+      expect(blake2bBytes(utf8.encode('abc'), digestLength: 32).length, 32);
+      expect(blake2bBytes(const <int>[]).length, 64);
+      expect(
+        blake2bBytes(const <int>[], key: List<int>.filled(64, 1)).length,
+        64,
+      );
+      expect(
+        () => blake2bBytes(const [1], digestLength: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => blake2bBytes(const [1], digestLength: 65),
+        throwsArgumentError,
+      );
+      expect(
+        () => blake2bBytes(const [1], key: List<int>.filled(65, 1)),
+        throwsArgumentError,
+      );
+      expect(() => blake2bBytes(const [256]), throwsArgumentError);
+      expect(() => blake2bBytes(const [-1]), throwsArgumentError);
+      expect(
+        () => blake2bBytes(const [1], key: const [256]),
+        throwsArgumentError,
+      );
+      expect(() => blake2bBytes(Uint8List(1000001)), throwsArgumentError);
+    });
+  });
+
+  group('Developer Timestamp Converter', () {
+    test('converts known date to platform timestamp representations', () {
+      final epoch = developerTimestampFromDateTime(DateTime.utc(1970));
+      expect(epoch.unixSeconds, 0);
+      expect(epoch.unixMilliseconds, 0);
+      expect(epoch.unixMicroseconds, 0);
+      expect(epoch.windowsFileTime, 116444736000000000);
+      expect(epoch.dotNetTicks, 621355968000000000);
+      expect(epoch.macHfsSeconds, 2082844800);
+      expect(epoch.excelSerial, 25569);
+      expect(epoch.excelSerialLabel, '25569');
+      expect(epoch.isoUtc, '1970-01-01T00:00:00.000Z');
+
+      final known = developerTimestampFromDateTime(DateTime.utc(2026, 1, 1));
+      expect(known.unixSeconds, 1767225600);
+      expect(known.unixMilliseconds, 1767225600000);
+      expect(known.unixMicroseconds, 1767225600000000);
+      expect(known.windowsFileTime, 134116992000000000);
+      expect(known.dotNetTicks, 639028224000000000);
+      expect(known.macHfsSeconds, 3850070400);
+      expect(known.excelSerial, 46023);
+      expect(known.excelSerialLabel, '46023');
+      expect(known.isoUtc, '2026-01-01T00:00:00.000Z');
+      expect(known.report, contains('Unix seconds: 1767225600'));
+      expect(known.report, contains('Windows FILETIME: 134116992000000000'));
+
+      final precise = developerTimestampFromDateTime(
+        DateTime.utc(2026, 1, 1, 0, 0, 0, 123, 456),
+      );
+      expect(precise.unixSeconds, 1767225600);
+      expect(precise.unixMilliseconds, 1767225600123);
+      expect(precise.unixMicroseconds, 1767225600123456);
+      expect(precise.isoUtc, '2026-01-01T00:00:00.123456Z');
+    });
+
+    test('parses every supported timestamp input format', () {
+      DeveloperTimestamp parse(String value, String format) =>
+          parseDeveloperTimestamp(value, format: format);
+
+      expect(
+        parse('1767225600', 'unix-seconds').isoUtc,
+        '2026-01-01T00:00:00.000Z',
+      );
+      expect(
+        parse('1767225600.5', 'unix-seconds').isoUtc,
+        '2026-01-01T00:00:00.500Z',
+      );
+      expect(
+        parse('1767225600123', 'unix-milliseconds').isoUtc,
+        '2026-01-01T00:00:00.123Z',
+      );
+      expect(
+        parse('1767225600123456', 'unix-microseconds').isoUtc,
+        '2026-01-01T00:00:00.123456Z',
+      );
+      expect(
+        parse('134116992000000000', 'windows-filetime').isoUtc,
+        '2026-01-01T00:00:00.000Z',
+      );
+      expect(
+        parse('639028224000000000', 'dotnet-ticks').isoUtc,
+        '2026-01-01T00:00:00.000Z',
+      );
+      expect(parse('3850070400', 'mac-hfs').isoUtc, '2026-01-01T00:00:00.000Z');
+      expect(parse('46023', 'excel-serial').isoUtc, '2026-01-01T00:00:00.000Z');
+      expect(
+        parse('46023.5', 'excel-serial').isoUtc,
+        '2026-01-01T12:00:00.000Z',
+      );
+      expect(
+        parse('2026-01-01T00:00:00Z', 'iso-8601').isoUtc,
+        '2026-01-01T00:00:00.000Z',
+      );
+      expect(
+        parse('2026-01-01T12:30:00', 'iso-8601').isoUtc,
+        '2026-01-01T12:30:00.000Z',
+      );
+      expect(parse('1970-01-01', 'iso-8601').unixSeconds, 0);
+
+      expect(parse('116444736000000000', 'windows-filetime').unixSeconds, 0);
+      expect(parse('621355968000000000', 'dotnet-ticks').unixSeconds, 0);
+      expect(parse('2082844800', 'mac-hfs').unixSeconds, 0);
+      expect(parse('25569', 'excel-serial').unixSeconds, 0);
+      expect(parse('0', 'unix-seconds').unixSeconds, 0);
+      expect(parse('-1', 'unix-seconds').isoUtc, '1969-12-31T23:59:59.000Z');
+      expect(parse('0', 'Windows_FileTime').unixSeconds, -11644473600);
+      expect(parse('1767225600', 'UNIX_SECONDS').unixSeconds, 1767225600);
+      expect(parse('1767225600', 'unix').unixSeconds, 1767225600);
+      expect(
+        parse('1767225600123', 'unix-ms').isoUtc,
+        '2026-01-01T00:00:00.123Z',
+      );
+      expect(
+        parse('1767225600123456', 'unix-us').isoUtc,
+        '2026-01-01T00:00:00.123456Z',
+      );
+      expect(parse('134116992000000000', 'filetime').unixSeconds, 1767225600);
+      expect(parse('639028224000000000', 'ticks').unixSeconds, 1767225600);
+      expect(parse('3850070400', 'hfs').unixSeconds, 1767225600);
+      expect(parse('46023', 'excel').unixSeconds, 1767225600);
+      expect(parse('2026-01-01T00:00:00Z', 'iso').unixSeconds, 1767225600);
+    });
+
+    test(
+      'rejects invalid values, negative platform ticks, and unknown formats',
+      () {
+        expect(
+          () => parseDeveloperTimestamp('', format: 'unix-seconds'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('abc', format: 'unix-seconds'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('NaN', format: 'unix-seconds'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('Infinity', format: 'unix-seconds'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('abc', format: 'unix-milliseconds'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('-1', format: 'windows-filetime'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('-1', format: 'dotnet-ticks'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('NaN', format: 'excel-serial'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('not-a-date', format: 'iso-8601'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('0', format: 'unknown-format'),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp(
+            '999999999999999999999999999',
+            format: 'unix-milliseconds',
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => parseDeveloperTimestamp('9e30', format: 'unix-seconds'),
+          throwsFormatException,
+        );
+      },
+    );
+  });
+
+  group('Image Overlay', () {
+    img.Image solidOverlayTestImage({
+      required int width,
+      required int height,
+      int red = 10,
+      int green = 20,
+      int blue = 30,
+      int alpha = 255,
+      int channels = 4,
+    }) {
+      final image = img.Image(
+        width: width,
+        height: height,
+        numChannels: channels,
+      );
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          image.setPixelRgba(x, y, red, green, blue, alpha);
+        }
+      }
+      return image;
+    }
+
+    void expectOverlayPixel(
+      img.Image image,
+      int x,
+      int y,
+      int red,
+      int green,
+      int blue,
+      int alpha,
+    ) {
+      final pixel = image.getPixel(x, y);
+      expect(pixel.r.toInt(), red);
+      expect(pixel.g.toInt(), green);
+      expect(pixel.b.toInt(), blue);
+      expect(pixel.a.toInt(), alpha);
+    }
+
+    test('supports all nine anchor positions and position normalization', () {
+      expect(imageOverlayPositions.length, 9);
+      expect(imageOverlayPositions['center'], 'Center');
+      expect(imageOverlayPositions['bottom-right'], 'Bottom Right');
+      final background = solidOverlayTestImage(width: 4, height: 4);
+      final foreground = solidOverlayTestImage(
+        width: 2,
+        height: 2,
+        red: 200,
+        green: 100,
+        blue: 50,
+      );
+      final expectedPositions = <String, (int, int)>{
+        'top-left': (0, 0),
+        'top-center': (1, 0),
+        'top-right': (2, 0),
+        'center-left': (0, 1),
+        'center': (1, 1),
+        'center-right': (2, 1),
+        'bottom-left': (0, 2),
+        'bottom-center': (1, 2),
+        'bottom-right': (2, 2),
+      };
+      for (final entry in expectedPositions.entries) {
+        final result = ImageOverlay.apply(
+          background,
+          foreground,
+          position: entry.key,
+        );
+        final (expectedX, expectedY) = entry.value;
+        expect(result.x, expectedX);
+        expect(result.y, expectedY);
+        expect(result.overlayWidth, 2);
+        expect(result.overlayHeight, 2);
+        expect(
+          result.summary,
+          'Background 4×4 · overlay 2×2 at ($expectedX, $expectedY)',
+        );
+        expectOverlayPixel(
+          result.image,
+          expectedX,
+          expectedY,
+          200,
+          100,
+          50,
+          255,
+        );
+        expectOverlayPixel(
+          result.image,
+          expectedX + 1,
+          expectedY + 1,
+          200,
+          100,
+          50,
+          255,
+        );
+        final backgroundX = expectedX == 2 ? 0 : 3;
+        final backgroundY = expectedY == 2 ? 0 : 3;
+        expectOverlayPixel(
+          result.image,
+          backgroundX,
+          backgroundY,
+          10,
+          20,
+          30,
+          255,
+        );
+      }
+      final normalized = ImageOverlay.apply(
+        background,
+        foreground,
+        position: 'Bottom_Right',
+      );
+      expect(normalized.x, 2);
+      expect(normalized.y, 2);
+    });
+
+    test('applies offsets, clipping, and foreground pixel mapping', () {
+      final background = solidOverlayTestImage(width: 4, height: 4);
+      final foreground = img.Image(width: 2, height: 2, numChannels: 4);
+      foreground.setPixelRgba(0, 0, 255, 0, 0, 255);
+      foreground.setPixelRgba(1, 0, 0, 255, 0, 255);
+      foreground.setPixelRgba(0, 1, 0, 0, 255, 255);
+      foreground.setPixelRgba(1, 1, 255, 255, 0, 255);
+
+      final centered = ImageOverlay.apply(
+        background,
+        foreground,
+        position: 'center',
+      );
+      expectOverlayPixel(centered.image, 1, 1, 255, 0, 0, 255);
+      expectOverlayPixel(centered.image, 2, 1, 0, 255, 0, 255);
+      expectOverlayPixel(centered.image, 1, 2, 0, 0, 255, 255);
+      expectOverlayPixel(centered.image, 2, 2, 255, 255, 0, 255);
+      expectOverlayPixel(centered.image, 0, 0, 10, 20, 30, 255);
+
+      final shifted = ImageOverlay.apply(
+        background,
+        foreground,
+        offsetX: 1,
+        offsetY: -1,
+      );
+      expect(shifted.x, 2);
+      expect(shifted.y, 0);
+      expectOverlayPixel(shifted.image, 2, 0, 255, 0, 0, 255);
+      expectOverlayPixel(shifted.image, 3, 1, 255, 255, 0, 255);
+      expectOverlayPixel(shifted.image, 0, 0, 10, 20, 30, 255);
+
+      final clipped = ImageOverlay.apply(
+        background,
+        foreground,
+        position: 'top-left',
+        offsetX: 3,
+        offsetY: 3,
+      );
+      expect(clipped.x, 3);
+      expect(clipped.y, 3);
+      expectOverlayPixel(clipped.image, 3, 3, 255, 0, 0, 255);
+      expectOverlayPixel(clipped.image, 0, 3, 10, 20, 30, 255);
+
+      final offCanvas = ImageOverlay.apply(
+        background,
+        foreground,
+        offsetX: -100,
+      );
+      expect(offCanvas.x, -99);
+      expectOverlayPixel(offCanvas.image, 0, 0, 10, 20, 30, 255);
+      expectOverlayPixel(offCanvas.image, 3, 3, 10, 20, 30, 255);
+    });
+
+    test(
+      'blends opacity and alpha over opaque and transparent backgrounds',
+      () {
+        final white = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 255,
+          green: 255,
+          blue: 255,
+          alpha: 255,
+        );
+        final red = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 255,
+          green: 0,
+          blue: 0,
+          alpha: 255,
+        );
+        final half = ImageOverlay.apply(white, red, opacity: 0.5);
+        expectOverlayPixel(half.image, 0, 0, 255, 128, 128, 255);
+
+        final zeroOpacity = ImageOverlay.apply(white, red, opacity: 0);
+        expectOverlayPixel(zeroOpacity.image, 0, 0, 255, 255, 255, 255);
+
+        final full = ImageOverlay.apply(white, red, opacity: 1);
+        expectOverlayPixel(full.image, 0, 0, 255, 0, 0, 255);
+
+        final black = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 0,
+          green: 0,
+          blue: 0,
+          alpha: 255,
+        );
+        final translucentWhite = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 255,
+          green: 255,
+          blue: 255,
+          alpha: 128,
+        );
+        final blended = ImageOverlay.apply(black, translucentWhite);
+        expectOverlayPixel(blended.image, 0, 0, 128, 128, 128, 255);
+
+        final transparent = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 0,
+          green: 0,
+          blue: 0,
+          alpha: 0,
+        );
+        final overTransparent = ImageOverlay.apply(
+          transparent,
+          translucentWhite,
+        );
+        expectOverlayPixel(overTransparent.image, 0, 0, 255, 255, 255, 128);
+
+        final semiBackground = solidOverlayTestImage(
+          width: 2,
+          height: 1,
+          red: 100,
+          green: 100,
+          blue: 100,
+          alpha: 128,
+        );
+        final onePixel = solidOverlayTestImage(
+          width: 1,
+          height: 1,
+          red: 200,
+          green: 0,
+          blue: 0,
+          alpha: 255,
+        );
+        final result = ImageOverlay.apply(
+          semiBackground,
+          onePixel,
+          position: 'top-left',
+        );
+        expectOverlayPixel(result.image, 0, 0, 200, 0, 0, 255);
+        expectOverlayPixel(result.image, 1, 0, 100, 100, 100, 128);
+      },
+    );
+
+    test('scales foreground images and handles grayscale inputs', () {
+      final background = solidOverlayTestImage(width: 4, height: 4);
+      final foreground = solidOverlayTestImage(
+        width: 2,
+        height: 2,
+        red: 200,
+        green: 100,
+        blue: 50,
+      );
+      final doubled = ImageOverlay.apply(
+        background,
+        foreground,
+        position: 'top-left',
+        scale: 2,
+      );
+      expect(doubled.overlayWidth, 4);
+      expect(doubled.overlayHeight, 4);
+      expectOverlayPixel(doubled.image, 0, 0, 200, 100, 50, 255);
+      expectOverlayPixel(doubled.image, 3, 3, 200, 100, 50, 255);
+
+      final halved = ImageOverlay.apply(
+        background,
+        foreground,
+        position: 'center',
+        scale: 0.5,
+      );
+      expect(halved.overlayWidth, 1);
+      expect(halved.overlayHeight, 1);
+      expect(halved.x, 1);
+      expect(halved.y, 1);
+      expectOverlayPixel(halved.image, 1, 1, 200, 100, 50, 255);
+      expectOverlayPixel(halved.image, 0, 0, 10, 20, 30, 255);
+
+      final grayBackground = solidOverlayTestImage(
+        width: 2,
+        height: 1,
+        red: 200,
+        green: 200,
+        blue: 200,
+        channels: 1,
+      );
+      final grayOverlay = solidOverlayTestImage(
+        width: 1,
+        height: 1,
+        red: 50,
+        green: 50,
+        blue: 50,
+        channels: 1,
+      );
+      final grayResult = ImageOverlay.apply(
+        grayBackground,
+        grayOverlay,
+        position: 'top-left',
+      );
+      expectOverlayPixel(grayResult.image, 0, 0, 50, 50, 50, 255);
+      expectOverlayPixel(grayResult.image, 1, 0, 200, 200, 200, 255);
+
+      final grayAlphaOverlay = solidOverlayTestImage(
+        width: 1,
+        height: 1,
+        red: 100,
+        green: 255,
+        blue: 100,
+        alpha: 100,
+        channels: 2,
+      );
+      final transparentBackground = solidOverlayTestImage(
+        width: 1,
+        height: 1,
+        red: 0,
+        green: 0,
+        blue: 0,
+        alpha: 0,
+      );
+      final grayAlphaResult = ImageOverlay.apply(
+        transparentBackground,
+        grayAlphaOverlay,
+      );
+      expectOverlayPixel(grayAlphaResult.image, 0, 0, 100, 100, 100, 255);
+    });
+
+    test(
+      'round-trips PNG bytes, outputs JPEG, and rejects invalid options',
+      () {
+        final backgroundPng = Uint8List.fromList(
+          img.encodePng(
+            solidOverlayTestImage(
+              width: 2,
+              height: 2,
+              red: 255,
+              green: 255,
+              blue: 255,
+            ),
+          ),
+        );
+        final overlayPng = Uint8List.fromList(
+          img.encodePng(
+            solidOverlayTestImage(
+              width: 1,
+              height: 1,
+              red: 255,
+              green: 0,
+              blue: 0,
+            ),
+          ),
+        );
+        final result = ImageOverlay.applyBytes(
+          backgroundPng,
+          overlayPng,
+          position: 'top-left',
+        );
+        expectOverlayPixel(result.image, 0, 0, 255, 0, 0, 255);
+        expectOverlayPixel(result.image, 1, 1, 255, 255, 255, 255);
+
+        final encodedPng = ImageOverlay.encodeResult(result);
+        final decodedPng = img.decodeImage(encodedPng);
+        expect(decodedPng, isNotNull);
+        expect(decodedPng!.width, 2);
+        expect(decodedPng.height, 2);
+        expectOverlayPixel(decodedPng, 0, 0, 255, 0, 0, 255);
+
+        final encodedJpg = ImageOverlay.encodeResult(
+          result,
+          outputFormat: 'JPEG',
+          jpegQuality: 90,
+        );
+        expect(encodedJpg[0], 0xff);
+        expect(encodedJpg[1], 0xd8);
+        final decodedJpg = img.decodeImage(encodedJpg);
+        expect(decodedJpg, isNotNull);
+        expect(decodedJpg!.width, 2);
+        expect(decodedJpg.height, 2);
+
+        final background = solidOverlayTestImage(width: 2, height: 2);
+        final foreground = solidOverlayTestImage(width: 1, height: 1);
+        expect(
+          () => ImageOverlay.apply(background, foreground, position: 'middle'),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, opacity: -0.1),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, opacity: 1.1),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, opacity: double.nan),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, scale: 0),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, scale: -1),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, scale: 21),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(background, foreground, scale: double.nan),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.applyBytes(
+            Uint8List.fromList([1, 2, 3]),
+            overlayPng,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => ImageOverlay.applyBytes(
+            backgroundPng,
+            Uint8List.fromList([1, 2, 3]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => ImageOverlay.encodeResult(result, outputFormat: 'gif'),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.encodeResult(result, jpegQuality: 0),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.encodeResult(result, jpegQuality: 101),
+          throwsArgumentError,
+        );
+        expect(
+          () => ImageOverlay.apply(
+            background,
+            solidOverlayTestImage(width: 1, height: 1),
+            scale: 0.05,
+          ),
           throwsArgumentError,
         );
       },

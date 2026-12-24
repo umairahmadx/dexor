@@ -579,6 +579,11 @@ import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dar
 import 'package:dexor/features/security/sha3/sha3_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
 import 'package:dexor/features/image/image_convolution/image_convolution_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_cpp/json_to_cpp_screen.dart';
+import 'package:dexor/features/text_data/org_markdown/org_markdown_screen.dart';
+import 'package:dexor/features/security/blake2/blake2_screen.dart';
+import 'package:dexor/features/datetime/developer_timestamp/developer_timestamp_screen.dart';
+import 'package:dexor/features/image/image_overlay/image_overlay_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4653,6 +4658,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageConvolutionScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-cpp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToCppScreen(),
+      );
+    }
+
+    if (name == '/text/org-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OrgMarkdownScreen(),
+      );
+    }
+
+    if (name == '/security/blake2b') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Blake2Screen(),
+      );
+    }
+
+    if (name == '/datetime/developer-timestamp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DeveloperTimestampScreen(),
+      );
+    }
+
+    if (name == '/image/overlay') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageOverlayScreen(),
       );
     }
 
