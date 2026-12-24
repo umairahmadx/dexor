@@ -523,6 +523,11 @@ import 'package:dexor/features/audio/dtmf_decoder/dtmf_decoder_screen.dart';
 import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
 import 'package:dexor/features/image/image_flatten/image_flatten_screen.dart';
+import 'package:dexor/features/text_data/markdown_typst/markdown_typst_screen.dart';
+import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dart';
+import 'package:dexor/features/security/sha3/sha3_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
+import 'package:dexor/features/image/image_convolution/image_convolution_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7350,6 +7355,94 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Flatten Image'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Markdown Typst, MessagePack, SHA-3, image convolution, and JSON GraphQL '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: MarkdownTypstScreen()));
+      expect(find.text('Markdown to Typst'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Typst output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Typst output'), findsOneWidget);
+      expect(find.textContaining('= Project Guide'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('#strike[strike]'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('#link("https://example.com")[links]'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MessagePackScreen()));
+      expect(find.text('MessagePack Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Encode'), findsOneWidget);
+      expect(find.text('Decode'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MessagePack hex output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MessagePack hex output'), findsOneWidget);
+      expect(find.textContaining('84 A4 6E 61 6D 65'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Sha3Screen()));
+      expect(find.text('SHA-3 / Keccak Hasher'), findsAtLeastNWidgets(1));
+      expect(find.text('Input text'), findsOneWidget);
+      expect(find.text('Hash algorithm'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hex digest'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hex digest'), findsOneWidget);
+      expect(find.text('Base64'), findsOneWidget);
+      expect(find.text('SHA3-256'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ImageConvolutionScreen()),
+      );
+      expect(find.text('Image Convolution Matrix'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Image'), findsOneWidget);
+      expect(find.text('Preset'), findsOneWidget);
+      expect(find.text('Sharpen'), findsOneWidget);
+      expect(find.text('Kernel (3×3)'), findsOneWidget);
+      expect(find.text('Divisor'), findsOneWidget);
+      expect(find.text('Bias'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Apply Convolution'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Apply Convolution'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToGraphqlScreen()));
+      expect(find.text('JSON to GraphQL Schema'), findsAtLeastNWidgets(1));
+      expect(find.text('Root type name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('GraphQL schema'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('GraphQL schema'), findsOneWidget);
+      expect(find.textContaining('scalar JSON'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('type Root {'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('address: Address!'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('contacts: [Contact!]!'),
+        findsAtLeastNWidgets(1),
+      );
     },
   );
 

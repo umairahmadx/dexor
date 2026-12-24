@@ -465,6 +465,11 @@ import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.da
     as subtitle_plain;
 import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
 import 'package:dexor/features/image/core/tools/image_flatten.dart';
+import 'package:dexor/features/text_data/markdown_typst/markdown_typst_screen.dart';
+import 'package:dexor/features/security/sha3/sha3_screen.dart';
+import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
+import 'package:dexor/features/image/core/tools/image_convolution.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -49380,5 +49385,986 @@ class Contact
         throwsArgumentError,
       );
     });
+  });
+  group('Markdown to Typst', () {
+    const sampleMarkdown =
+        '# Project Guide\n\n'
+        'Write **bold**, *italic*, `code`, ~~strike~~, and '
+        '[links](https://example.com).\n\n'
+        '## Features\n\n'
+        '- Offline processing\n'
+        '- Fast conversions\n\n'
+        '1. First step\n'
+        '2. Second step\n\n'
+        '> Note: **Typst** is great for docs.\n';
+
+    test('converts headings, inline markup, links, lists, and quotes', () {
+      expect(
+        markdownToTypst(sampleMarkdown),
+        '= Project Guide\n\n'
+        'Write *bold*, _italic_, #raw("code"), #strike[strike], and '
+        '#link("https://example.com")[links].\n\n'
+        '== Features\n\n'
+        '- Offline processing\n'
+        '- Fast conversions\n\n'
+        '+ First step\n'
+        '+ Second step\n\n'
+        '#quote(block: true)[\n'
+        'Note: *Typst* is great for docs.\n'
+        ']',
+      );
+    });
+
+    test('handles emphasis, code, images, and strike combinations', () {
+      const input =
+          '**bold** *italic* _italic2_ __bold2__ **_both_** '
+          '`a "quote"` ~~strike~~ '
+          '[Site](https://x.test) ![Alt](img.png) ![](empty.png)';
+      expect(
+        markdownToTypst(input),
+        r'*bold* _italic_ _italic2_ *bold2* *_both_* '
+        r'#raw("a \"quote\"") #strike[strike] '
+        r'#link("https://x.test")[Site] #image("img.png", alt: "Alt") '
+        r'#image("empty.png")',
+      );
+    });
+
+    test('escapes Typst special characters in plain text', () {
+      expect(
+        markdownToTypst(r'C# costs $5; a_b <c> @d ~e [f] \g'),
+        r'C\# costs \$5; a\_b \<c\> \@d \~e \[f\] \\g',
+      );
+    });
+
+    test(
+      'renders headings, horizontal rules, standalone images, and tables',
+      () {
+        expect(
+          markdownToTypst(
+            '# H1\n\n'
+            '###### H6\n\n'
+            '---\n\n'
+            '![Logo](logo.png)\n',
+          ),
+          '= H1\n\n'
+          '====== H6\n\n'
+          '#line(length: 100%)\n\n'
+          '#image("logo.png", alt: "Logo")',
+        );
+        expect(markdownToTypst('![](logo.png)'), '#image("logo.png")');
+        expect(
+          markdownToTypst(
+            '| Name | Link |\n'
+            '| --- | --- |\n'
+            '| **Ada** | [Site](https://example.com) |\n',
+          ),
+          '#table(\n'
+          '  columns: 2,\n'
+          '  [Name], [Link],\n'
+          '  [*Ada*], [#link("https://example.com")[Site]]\n'
+          ')',
+        );
+        expect(
+          markdownToTypst(
+            '| A | B |\n'
+            '| :--- | ---: |\n'
+            '| 1 | 2 |\n'
+            '| 3 |\n',
+          ),
+          '#table(\n'
+          '  columns: 2,\n'
+          '  [A], [B],\n'
+          '  [1], [2],\n'
+          '  [3], []\n'
+          ')',
+        );
+      },
+    );
+
+    test('renders lists, quotes, and fenced code blocks', () {
+      expect(
+        markdownToTypst(
+          '- One\n'
+          '  - Nested **two**\n'
+          '1. First\n'
+          '  - Mixed bullet\n'
+          '2. Second\n',
+        ),
+        '- One\n'
+        '  - Nested *two*\n'
+        '+ First\n'
+        '  - Mixed bullet\n'
+        '+ Second',
+      );
+      expect(
+        markdownToTypst('> Quote **bold**\n> second line\n'),
+        '#quote(block: true)[\n'
+        'Quote *bold* second line\n'
+        ']',
+      );
+      expect(markdownToTypst('>\n'), '#quote(block: true)[]');
+      expect(
+        markdownToTypst('```dart\nfinal x = 1;\nprint(x);\n```\n'),
+        r'#raw("final x = 1;\nprint(x);", block: true, lang: "dart")',
+      );
+      expect(
+        markdownToTypst('~~~\nconst s = "hi";\n~~~\n'),
+        r'#raw("const s = \"hi\";", block: true)',
+      );
+      expect(markdownToTypst('```\n```\n'), '#raw("", block: true)');
+    });
+
+    test('normalizes whitespace and validates input limits', () {
+      expect(
+        markdownToTypst('\uFEFF# Title\r\n\r\nBody\r\n'),
+        '= Title\n\nBody',
+      );
+      expect(markdownToTypst('line one\nline two'), 'line one line two');
+      expect(markdownToTypst(''), '');
+      expect(markdownToTypst('   \n'), '');
+      expect(
+        () => markdownToTypst(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('SHA-3 / Keccak Hasher', () {
+    test('matches SHA-3 vectors for empty, abc, Unicode, and long input', () {
+      expect(
+        sha3Hex(utf8.encode(''), variant: 'SHA3-224'),
+        '6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'SHA3-224'),
+        'e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf',
+      );
+      expect(
+        sha3Hex(utf8.encode(''), variant: 'SHA3-256'),
+        'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'SHA3-256'),
+        '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'SHA3-384'),
+        'ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b2'
+        '98d88cea927ac7f539f1edf228376d25',
+      );
+      expect(
+        sha3Hex(utf8.encode(''), variant: 'SHA3-512'),
+        'a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a6'
+        '15b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'SHA3-512'),
+        'b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e'
+        '10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0',
+      );
+      expect(
+        sha3Hex(utf8.encode('café'), variant: 'SHA3-256'),
+        'df3af2d3f8303dfe0037b32bd8cd080ff2df0e82d79fef74724858e02166e90c',
+      );
+      expect(
+        sha3Hex(utf8.encode(List.filled(200, 'a').join()), variant: 'SHA3-256'),
+        'cce34485baf2bf2aca99b94833892a4f52896d3d153f7b840cc4f9fe695f1387',
+      );
+    });
+
+    test('matches Keccak vectors and accepts normalized variant names', () {
+      expect(
+        sha3Hex(utf8.encode(''), variant: 'Keccak-256'),
+        'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'Keccak-256'),
+        '4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45',
+      );
+      expect(
+        sha3Hex(utf8.encode(''), variant: 'Keccak-512'),
+        '0eab42de4c3ceb9235fc91acffe746b29c29a8c366b7c60e4e67c466f36a4304'
+        'c00fa9caf9d87976ba469bcbe06713b435f091ef2769fb160cdab33d3670680e',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'Keccak-512'),
+        '18587dc2ea106b9a1563e32b3312421ca164c7f1f07bc922a9c83d77cea3a1e5'
+        'd0c69910739025372dc14ac9642629379540c17e2a65b19d77aa511a9d00bb96',
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'sha-3-256'),
+        sha3Hex(utf8.encode('abc'), variant: 'SHA3_256'),
+      );
+      expect(
+        sha3Hex(utf8.encode('abc'), variant: 'Keccak256'),
+        sha3Hex(utf8.encode('abc'), variant: 'keccak-256'),
+      );
+    });
+
+    test('returns digest lengths and validates variant and input bytes', () {
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'SHA3-224').length, 28);
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'SHA3-256').length, 32);
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'SHA3-384').length, 48);
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'SHA3-512').length, 64);
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'Keccak-256').length, 32);
+      expect(sha3Bytes(utf8.encode('abc'), variant: 'Keccak-512').length, 64);
+      expect(
+        sha3Hex(const [0, 1, 2, 255], variant: 'SHA3-256'),
+        sha3Hex(const [0, 1, 2, 255]),
+      );
+      expect(
+        () => sha3Hex(utf8.encode('abc'), variant: 'md5'),
+        throwsArgumentError,
+      );
+      expect(() => sha3Bytes(const [256]), throwsArgumentError);
+      expect(() => sha3Bytes(const [-1]), throwsArgumentError);
+      expect(() => sha3Bytes(Uint8List(1000001)), throwsArgumentError);
+    });
+  });
+
+  group('MessagePack Encoder/Decoder', () {
+    test('encodes scalar values to canonical MessagePack hex', () {
+      expect(formatMessagePackHex(encodeMessagePack(null)), 'C0');
+      expect(formatMessagePackHex(encodeMessagePack(true)), 'C3');
+      expect(formatMessagePackHex(encodeMessagePack(false)), 'C2');
+      expect(formatMessagePackHex(encodeMessagePack(0)), '00');
+      expect(formatMessagePackHex(encodeMessagePack(127)), '7F');
+      expect(formatMessagePackHex(encodeMessagePack(128)), 'CC 80');
+      expect(formatMessagePackHex(encodeMessagePack(255)), 'CC FF');
+      expect(formatMessagePackHex(encodeMessagePack(256)), 'CD 01 00');
+      expect(formatMessagePackHex(encodeMessagePack(65535)), 'CD FF FF');
+      expect(formatMessagePackHex(encodeMessagePack(65536)), 'CE 00 01 00 00');
+      expect(
+        formatMessagePackHex(encodeMessagePack(0xFFFFFFFF)),
+        'CE FF FF FF FF',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(0x100000000)),
+        'CF 00 00 00 01 00 00 00 00',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(0x7FFFFFFFFFFFFFFF)),
+        'CF 7F FF FF FF FF FF FF FF',
+      );
+      expect(formatMessagePackHex(encodeMessagePack(-1)), 'FF');
+      expect(formatMessagePackHex(encodeMessagePack(-32)), 'E0');
+      expect(formatMessagePackHex(encodeMessagePack(-33)), 'D0 DF');
+      expect(formatMessagePackHex(encodeMessagePack(-128)), 'D0 80');
+      expect(formatMessagePackHex(encodeMessagePack(-129)), 'D1 FF 7F');
+      expect(formatMessagePackHex(encodeMessagePack(-32768)), 'D1 80 00');
+      expect(formatMessagePackHex(encodeMessagePack(-32769)), 'D2 FF FF 7F FF');
+      expect(
+        formatMessagePackHex(encodeMessagePack(-2147483648)),
+        'D2 80 00 00 00',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(-2147483649)),
+        'D3 FF FF FF FF 7F FF FF FF',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(1.5)),
+        'CB 3F F8 00 00 00 00 00 00',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(-0.5)),
+        'CB BF E0 00 00 00 00 00 00',
+      );
+    });
+
+    test('encodes strings, arrays, maps, and markers', () {
+      expect(formatMessagePackHex(encodeMessagePack('')), 'A0');
+      expect(formatMessagePackHex(encodeMessagePack('hi')), 'A2 68 69');
+      expect(formatMessagePackHex(encodeMessagePack('é')), 'A2 C3 A9');
+      expect(
+        formatMessagePackHex(encodeMessagePack(List.filled(32, 'a').join())),
+        startsWith('D9 20 61 61'),
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(List.filled(256, 'a').join())),
+        startsWith('DA 01 00 61 61'),
+      );
+      expect(formatMessagePackHex(encodeMessagePack([])), '90');
+      expect(
+        formatMessagePackHex(encodeMessagePack([1, 'a', true])),
+        '93 01 A1 61 C3',
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack(List.filled(16, 0))),
+        startsWith('DC 00 10 00'),
+      );
+      expect(formatMessagePackHex(encodeMessagePack({})), '80');
+      expect(formatMessagePackHex(encodeMessagePack({'a': 1})), '81 A1 61 01');
+      expect(
+        formatMessagePackHex(encodeMessagePack({'b': 2, 'a': 1})),
+        '82 A1 62 02 A1 61 01',
+      );
+      final bigMap = {
+        for (var index = 0; index < 16; index++) 'k$index': index,
+      };
+      expect(
+        formatMessagePackHex(encodeMessagePack(bigMap)),
+        startsWith('DE 00 10 A2 6B 30 00'),
+      );
+      expect(
+        formatMessagePackHex(encodeMessagePack({r'$bytes': 'AQID'})),
+        'C4 03 01 02 03',
+      );
+      final bigBytes = base64Encode(List.filled(256, 0));
+      expect(
+        formatMessagePackHex(encodeMessagePack({r'$bytes': bigBytes})),
+        startsWith('C5 01 00 00'),
+      );
+      expect(
+        formatMessagePackHex(
+          encodeMessagePack({
+            r'$ext': {'type': 5, 'data': 'AQID'},
+          }),
+        ),
+        'C7 03 05 01 02 03',
+      );
+      expect(
+        formatMessagePackHex(
+          encodeMessagePack({
+            r'$ext': {'type': -1, 'data': 'AQI='},
+          }),
+        ),
+        'D5 FF 01 02',
+      );
+    });
+
+    test('round-trips complex JSON-compatible values and markers', () {
+      final original = <String, Object?>{
+        'name': 'Dexor',
+        'count': 577,
+        'ratio': 1.5,
+        'active': true,
+        'nothing': null,
+        'tags': ['a', 'é'],
+        'nested': {'small': -33, 'big': 70000},
+        'bytes': {r'$bytes': 'AQID'},
+        'ext': {
+          r'$ext': {'type': -1, 'data': 'AQID'},
+        },
+      };
+      final encoded = encodeMessagePack(original);
+      final decoded = decodeMessagePack(encoded);
+      expect(decoded, equals(original));
+      expect(
+        decodeMessagePack(encodeMessagePack([1, -1, 300, 'hello'])),
+        equals([1, -1, 300, 'hello']),
+      );
+    });
+
+    test('decodes known binary encodings and extended types', () {
+      expect(decodeMessagePack(parseMessagePackHex('C0')), isNull);
+      expect(decodeMessagePack(parseMessagePackHex('C3')), isTrue);
+      expect(decodeMessagePack(parseMessagePackHex('C2')), isFalse);
+      expect(decodeMessagePack(parseMessagePackHex('E0')), -32);
+      expect(decodeMessagePack(parseMessagePackHex('CC FF')), 255);
+      expect(decodeMessagePack(parseMessagePackHex('CD 01 00')), 256);
+      expect(decodeMessagePack(parseMessagePackHex('CE 00 01 00 00')), 65536);
+      expect(
+        decodeMessagePack(parseMessagePackHex('CF 7F FF FF FF FF FF FF FF')),
+        0x7FFFFFFFFFFFFFFF,
+      );
+      expect(decodeMessagePack(parseMessagePackHex('D0 80')), -128);
+      expect(decodeMessagePack(parseMessagePackHex('D1 80 00')), -32768);
+      expect(
+        decodeMessagePack(parseMessagePackHex('D2 80 00 00 00')),
+        -2147483648,
+      );
+      expect(
+        decodeMessagePack(parseMessagePackHex('D3 FF FF FF FF 7F FF FF FF')),
+        -2147483649,
+      );
+      expect(decodeMessagePack(parseMessagePackHex('CA 3F C0 00 00')), 1.5);
+      expect(
+        decodeMessagePack(parseMessagePackHex('CB 40 09 21 FB 54 44 2D 18')),
+        closeTo(math.pi, 1e-12),
+      );
+      expect(decodeMessagePack(parseMessagePackHex('D9 02 68 69')), 'hi');
+      expect(decodeMessagePack(parseMessagePackHex('DA 00 02 68 69')), 'hi');
+      expect(
+        decodeMessagePack(parseMessagePackHex('DB 00 00 00 02 68 69')),
+        'hi',
+      );
+      expect(decodeMessagePack(parseMessagePackHex('C4 03 01 02 03')), {
+        r'$bytes': 'AQID',
+      });
+      expect(decodeMessagePack(parseMessagePackHex('C5 00 03 01 02 03')), {
+        r'$bytes': 'AQID',
+      });
+      expect(
+        decodeMessagePack(parseMessagePackHex('C6 00 00 00 03 01 02 03')),
+        {r'$bytes': 'AQID'},
+      );
+      expect(decodeMessagePack(parseMessagePackHex('D4 FF 05')), {
+        r'$ext': {'type': -1, 'data': 'BQ=='},
+      });
+      expect(decodeMessagePack(parseMessagePackHex('C8 00 03 05 01 02 03')), {
+        r'$ext': {'type': 5, 'data': 'AQID'},
+      });
+      expect(decodeMessagePack(parseMessagePackHex('91 01')), [1]);
+      expect(decodeMessagePack(parseMessagePackHex('DC 00 01 01')), [1]);
+      expect(decodeMessagePack(parseMessagePackHex('DD 00 00 00 01 01')), [1]);
+      expect(decodeMessagePack(parseMessagePackHex('81 A1 61 01')), {'a': 1});
+      expect(decodeMessagePack(parseMessagePackHex('DE 00 01 A1 61 01')), {
+        'a': 1,
+      });
+      expect(
+        decodeMessagePack(parseMessagePackHex('DF 00 00 00 01 A1 61 01')),
+        {'a': 1},
+      );
+    });
+
+    test('parses and formats hex input and rejects malformed data', () {
+      expect(parseMessagePackHex('0x81:a1-61,01'), [0x81, 0xA1, 0x61, 0x01]);
+      expect(formatMessagePackHex([0x81, 0xA1, 0x61, 0x01]), '81 A1 61 01');
+      expect(() => parseMessagePackHex(''), throwsFormatException);
+      expect(() => parseMessagePackHex('8'), throwsFormatException);
+      expect(() => parseMessagePackHex('ZZ'), throwsFormatException);
+      expect(() => parseMessagePackHex('0x'), throwsFormatException);
+      expect(() => decodeMessagePack([0xC1]), throwsFormatException);
+      expect(
+        () => decodeMessagePack(parseMessagePackHex('00 00')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeMessagePack(parseMessagePackHex('D9 05 61')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeMessagePack(parseMessagePackHex('A1 FF')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeMessagePack(parseMessagePackHex('81 01 02')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeMessagePack(parseMessagePackHex('82 A1 61 01 A1 61 02')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeMessagePack(
+          parseMessagePackHex('CF 80 00 00 00 00 00 00 00'),
+        ),
+        throwsFormatException,
+      );
+      expect(() => decodeMessagePack([]), throwsFormatException);
+      expect(() => decodeMessagePack([256]), throwsArgumentError);
+      final deepBytes = Uint8List(131);
+      deepBytes.fillRange(0, 130, 0x91);
+      deepBytes[130] = 0x00;
+      expect(() => decodeMessagePack(deepBytes), throwsFormatException);
+    });
+
+    test(
+      'rejects invalid markers, map keys, floats, and unsupported types',
+      () {
+        expect(
+          () => encodeMessagePack({r'$bytes': '!!!'}),
+          throwsFormatException,
+        );
+        expect(
+          () => encodeMessagePack({
+            r'$ext': {'type': 'bad', 'data': 'AQID'},
+          }),
+          throwsFormatException,
+        );
+        expect(
+          () => encodeMessagePack({
+            r'$ext': {'type': 5, 'data': '!!!'},
+          }),
+          throwsFormatException,
+        );
+        expect(() => encodeMessagePack({1: 'a'}), throwsArgumentError);
+        expect(() => encodeMessagePack(double.nan), throwsArgumentError);
+        expect(() => encodeMessagePack(double.infinity), throwsArgumentError);
+        expect(
+          () => encodeMessagePack(DateTime.utc(2026)),
+          throwsArgumentError,
+        );
+        Object? nested = 0;
+        for (var index = 0; index < 130; index++) {
+          nested = [nested];
+        }
+        expect(() => encodeMessagePack(nested), throwsFormatException);
+      },
+    );
+  });
+
+  group('Image Convolution Matrix', () {
+    img.Image solidImage({
+      int width = 1,
+      int height = 1,
+      int red = 100,
+      int green = 50,
+      int blue = 200,
+      int alpha = 77,
+    }) {
+      final image = img.Image(width: width, height: height, numChannels: 4);
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          image.setPixelRgba(x, y, red, green, blue, alpha);
+        }
+      }
+      return image;
+    }
+
+    void expectPixel(
+      img.Image image,
+      int x,
+      int y,
+      int red,
+      int green,
+      int blue,
+      int alpha,
+    ) {
+      final pixel = image.getPixel(x, y);
+      expect(pixel.r.toInt(), red);
+      expect(pixel.g.toInt(), green);
+      expect(pixel.b.toInt(), blue);
+      expect(pixel.a.toInt(), alpha);
+    }
+
+    test('parses, formats, and validates 3×3 kernels and presets', () {
+      expect(parseImageKernel('0 -1 0\n-1 5 -1\n0, -1, 0;'), [
+        0.0,
+        -1.0,
+        0.0,
+        -1.0,
+        5.0,
+        -1.0,
+        0.0,
+        -1.0,
+        0.0,
+      ]);
+      expect(parseImageKernel('0.5, 1, 2, 3, 4, 5, 6, 7, 8.25'), [
+        0.5,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.25,
+      ]);
+      expect(
+        formatImageKernel([0, -1, 0, -1, 5, -1, 0, -1, 0]),
+        '0, -1, 0\n-1, 5, -1\n0, -1, 0',
+      );
+      expect(
+        formatImageKernel([0.5, 1.25, -2.5, 0, 0, 0, 0, 0, 0.333333]),
+        '0.5, 1.25, -2.5\n0, 0, 0\n0, 0, 0.333',
+      );
+      expect(
+        imageConvolutionPresets.map((preset) => preset.name),
+        containsAll([
+          'Identity',
+          'Sharpen',
+          'Box Blur',
+          'Gaussian Blur',
+          'Edge Detect',
+          'Emboss',
+        ]),
+      );
+      final box = imageConvolutionPresets.firstWhere(
+        (preset) => preset.name == 'Box Blur',
+      );
+      expect(box.divisor, 9);
+      expect(box.kernel.length, 9);
+      final emboss = imageConvolutionPresets.firstWhere(
+        (preset) => preset.name == 'Emboss',
+      );
+      expect(emboss.bias, 128);
+
+      expect(() => parseImageKernel(''), throwsFormatException);
+      expect(() => parseImageKernel('1 2 3'), throwsFormatException);
+      expect(
+        () => parseImageKernel('1 2 3 4 5 6 7 8 9 10'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseImageKernel('1 2 3 4 x 6 7 8 9'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseImageKernel('NaN 0 0 0 0 0 0 0 0'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseImageKernel('Infinity 0 0 0 0 0 0 0 0'),
+        throwsFormatException,
+      );
+      expect(() => formatImageKernel([1, 2, 3]), throwsArgumentError);
+      expect(
+        () => formatImageKernel([double.nan, 0, 0, 0, 0, 0, 0, 0, 0]),
+        throwsArgumentError,
+      );
+    });
+
+    test('applies identity, scaling, bias, and clamping on single pixels', () {
+      final source = solidImage();
+      final identity = ImageConvolution.apply(
+        source,
+        kernel: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+      );
+      expect(identity.width, 1);
+      expect(identity.height, 1);
+      expect(identity.numChannels, 4);
+      expectPixel(identity, 0, 0, 100, 50, 200, 77);
+
+      final uniformBox = ImageConvolution.apply(
+        source,
+        kernel: [1, 1, 1, 1, 1, 1, 1, 1, 1],
+        divisor: 9,
+      );
+      expectPixel(uniformBox, 0, 0, 100, 50, 200, 77);
+
+      final brightened = ImageConvolution.apply(
+        source,
+        kernel: [0, 0, 0, 0, 2, 0, 0, 0, 0],
+        bias: 10,
+      );
+      expectPixel(brightened, 0, 0, 210, 110, 255, 77);
+
+      final negative = ImageConvolution.apply(
+        source,
+        kernel: [0, 0, 0, 0, -1, 0, 0, 0, 0],
+      );
+      expectPixel(negative, 0, 0, 0, 0, 0, 77);
+
+      final darkened = ImageConvolution.apply(
+        source,
+        kernel: [0, 0, 0, 0, 2, 0, 0, 0, 0],
+        bias: -255,
+      );
+      expectPixel(darkened, 0, 0, 0, 0, 145, 77);
+    });
+
+    test('preserves grayscale and alpha channels', () {
+      final gray = img.Image(width: 1, height: 1, numChannels: 1);
+      gray.setPixelRgba(0, 0, 90, 90, 90, 255);
+      final grayResult = ImageConvolution.apply(
+        gray,
+        kernel: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+      );
+      expectPixel(grayResult, 0, 0, 90, 90, 90, 255);
+
+      final grayAlpha = img.Image(width: 1, height: 1, numChannels: 2);
+      grayAlpha.setPixelRgba(0, 0, 90, 200, 90, 90);
+      final alphaResult = ImageConvolution.apply(
+        grayAlpha,
+        kernel: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+      );
+      expectPixel(alphaResult, 0, 0, 90, 90, 90, 200);
+
+      final transparent = solidImage(alpha: 0);
+      final result = ImageConvolution.apply(
+        transparent,
+        kernel: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+      );
+      expectPixel(result, 0, 0, 100, 50, 200, 0);
+    });
+
+    test('convolves multi-pixel neighborhoods with clamping and divisors', () {
+      final source = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          final value = y * 3 + x;
+          source.setPixelRgba(x, y, value, value, value, 255);
+        }
+      }
+      final box = ImageConvolution.apply(
+        source,
+        kernel: [1, 1, 1, 1, 1, 1, 1, 1, 1],
+        divisor: 9,
+      );
+      expectPixel(box, 1, 1, 4, 4, 4, 255);
+
+      final derived = ImageConvolution.apply(
+        source,
+        kernel: [-1, 0, 1, -1, 0, 1, -1, 0, 1],
+      );
+      expectPixel(derived, 1, 1, 6, 6, 6, 255);
+      expectPixel(derived, 0, 0, 3, 3, 3, 255);
+
+      final divided = ImageConvolution.apply(
+        source,
+        kernel: [-1, 0, 1, -1, 0, 1, -1, 0, 1],
+        divisor: 2,
+        bias: 10,
+      );
+      expectPixel(divided, 1, 1, 13, 13, 13, 255);
+
+      final withAlphaSource = img.Image(width: 3, height: 3, numChannels: 4);
+      for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+          final value = y * 3 + x;
+          withAlphaSource.setPixelRgba(x, y, value, value, value, x * 40);
+        }
+      }
+      final preserved = ImageConvolution.apply(
+        withAlphaSource,
+        kernel: [1, 1, 1, 1, 1, 1, 1, 1, 1],
+        divisor: 9,
+      );
+      expectPixel(preserved, 1, 1, 4, 4, 4, 40);
+      expectPixel(preserved, 2, 2, 7, 7, 7, 80);
+    });
+
+    test('round-trips PNG bytes and outputs JPEG', () {
+      final png = Uint8List.fromList(
+        img.encodePng(solidImage(width: 2, height: 2, alpha: 255)),
+      );
+      final processedPng = ImageConvolution.applyBytes(
+        png,
+        kernel: [0, 0, 0, 0, 2, 0, 0, 0, 0],
+        bias: 10,
+      );
+      final decodedPng = img.decodeImage(processedPng);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 2);
+      expect(decodedPng.height, 2);
+      expectPixel(decodedPng, 0, 0, 210, 110, 255, 255);
+
+      final processedJpg = ImageConvolution.applyBytes(
+        png,
+        kernel: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+        outputFormat: 'JPEG',
+        jpegQuality: 90,
+      );
+      expect(processedJpg[0], 0xff);
+      expect(processedJpg[1], 0xd8);
+      final decodedJpg = img.decodeImage(processedJpg);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 2);
+      expect(decodedJpg.height, 2);
+      final corner = decodedJpg.getPixel(0, 0);
+      expect(corner.r.toInt(), closeTo(100, 10));
+      expect(corner.g.toInt(), closeTo(50, 10));
+      expect(corner.b.toInt(), closeTo(200, 10));
+    });
+
+    test('rejects invalid kernel, divisor, bias, format, and image bytes', () {
+      final source = solidImage();
+      const identity = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+      expect(
+        () => ImageConvolution.apply(source, kernel: [1, 2, 3]),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.apply(
+          source,
+          kernel: [double.nan, 0, 0, 0, 0, 0, 0, 0, 0],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.apply(source, kernel: identity, divisor: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.apply(
+          source,
+          kernel: identity,
+          divisor: double.infinity,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.apply(source, kernel: identity, bias: -256),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.apply(source, kernel: identity, bias: 256),
+        throwsArgumentError,
+      );
+      final png = Uint8List.fromList(img.encodePng(source));
+      expect(
+        () => ImageConvolution.applyBytes(
+          png,
+          kernel: identity,
+          outputFormat: 'gif',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            ImageConvolution.applyBytes(png, kernel: identity, jpegQuality: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.applyBytes(
+          png,
+          kernel: identity,
+          jpegQuality: 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ImageConvolution.applyBytes(
+          Uint8List.fromList([1, 2, 3]),
+          kernel: identity,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('JSON to GraphQL Schema', () {
+    const defaultExpected = r'''scalar JSON
+
+type Root {
+  id: Int!
+  name: String!
+  active: Boolean!
+  score: Float!
+  tags: [String!]!
+  address: Address!
+  contacts: [Contact!]!
+  nickname: JSON
+}
+
+type Address {
+  city: String!
+  zip: String!
+}
+
+type Contact {
+  kind: String!
+  value: String!
+}
+''';
+
+    test('generates SDL for nested JSON objects and lists', () {
+      const input =
+          '{\n'
+          '  "id": 1,\n'
+          '  "name": "Ada Lovelace",\n'
+          '  "active": true,\n'
+          '  "score": 98.5,\n'
+          '  "tags": ["math", "computing"],\n'
+          '  "address": {"city": "London", "zip": "SW1A"},\n'
+          '  "contacts": [{"kind": "email", "value": "ada@example.com"}],\n'
+          '  "nickname": null\n'
+          '}';
+      expect(buildGraphqlSchema(input), defaultExpected);
+    });
+
+    test('handles nullable fields, mixed arrays, and merged object types', () {
+      const input =
+          '{\n'
+          '  "profile": null,\n'
+          '  "addresses": [{"city": "A"}, null],\n'
+          '  "scores": [1, 2.5],\n'
+          '  "mixed": [1, "two"],\n'
+          '  "nothing": null\n'
+          '}';
+      final output = buildGraphqlSchema(input);
+      expect(output, startsWith('scalar JSON\n\ntype Root {\n'));
+      expect(output, contains('  profile: JSON\n'));
+      expect(output, contains('  addresses: [Address]!\n'));
+      expect(output, contains('  scores: [Float!]!\n'));
+      expect(output, contains('  mixed: [JSON!]!\n'));
+      expect(output, contains('  nothing: JSON\n'));
+      expect(output, contains('type Address {\n  city: String!\n}'));
+
+      final merged = buildGraphqlSchema('[{"a": 1}, {"b": "x"}]');
+      expect(merged, 'type RootItem {\n  a: Int\n  b: String\n}\n');
+      expect(
+        buildGraphqlSchema('[{"name": "a", "age": 1}, {"name": "b"}]'),
+        'type RootItem {\n  name: String!\n  age: Int\n}\n',
+      );
+      expect(
+        buildGraphqlSchema('{"empty": {}}'),
+        'type Root {\n  empty: Empty!\n}\n\ntype Empty {\n}\n',
+      );
+    });
+
+    test('generates nested list and duplicate nested type names', () {
+      const input =
+          '{\n'
+          '  "groups": [\n'
+          '    {"name": "g", "members": [{"id": 1}, {"id": 2}]}\n'
+          '  ],\n'
+          '  "home": {"city": "A"},\n'
+          '  "work": {"city": "B"}\n'
+          '}';
+      final output = buildGraphqlSchema(input);
+      expect(output, contains('  groups: [Group!]!\n'));
+      expect(output, contains('  home: Home!\n'));
+      expect(output, contains('  work: Work!\n'));
+      expect(
+        output,
+        contains('type Group {\n  name: String!\n  members: [Member!]!\n}'),
+      );
+      expect(output, contains('type Member {\n  id: Int!\n}'));
+      expect(output, contains('type Home {\n  city: String!\n}'));
+      expect(output, contains('type Work {\n  city: String!\n}'));
+      expect(output, isNot(contains('scalar JSON')));
+
+      final duplicate = buildGraphqlSchema(
+        '{"a": {"meta": {"x": 1}}, "b": {"meta": {"y": 2}}}',
+      );
+      expect(duplicate, contains('type A {'));
+      expect(duplicate, contains('type B {'));
+      expect(duplicate, contains('type Meta {'));
+      expect(duplicate, contains('type Meta2 {'));
+    });
+
+    test('sanitizes names, handles reserved names, and empty objects', () {
+      expect(buildGraphqlSchema('{}'), 'type Root {\n}\n');
+      final named = buildGraphqlSchema(
+        '{"foo-bar": 1, "foo_bar": 2, "2fa": true, "meta": {}}',
+        rootName: 'User Profile',
+      );
+      expect(named, contains('type UserProfile {'));
+      expect(named, contains('  fooBar: Int!\n'));
+      expect(named, contains('  fooBar2: Int!\n'));
+      expect(named, contains('  field2fa: Boolean!\n'));
+      expect(named, contains('  meta: Meta!\n'));
+      expect(named, contains('type Meta {\n}'));
+      expect(
+        buildGraphqlSchema('{"x": 1}', rootName: 'String'),
+        contains('type StringType {'),
+      );
+      expect(
+        buildGraphqlSchema('{"x": 1}', rootName: 'Query'),
+        contains('type QueryType {'),
+      );
+      expect(
+        buildGraphqlSchema('[{"x": 1}]', rootName: 'String'),
+        contains('type StringTypeItem {'),
+      );
+    });
+
+    test(
+      'rejects invalid JSON, invalid roots, deep nesting, and huge input',
+      () {
+        expect(() => buildGraphqlSchema('{bad'), throwsFormatException);
+        expect(() => buildGraphqlSchema('42'), throwsFormatException);
+        expect(() => buildGraphqlSchema('"hello"'), throwsFormatException);
+        expect(() => buildGraphqlSchema('true'), throwsFormatException);
+        expect(() => buildGraphqlSchema('null'), throwsFormatException);
+        expect(() => buildGraphqlSchema('[]'), throwsFormatException);
+        expect(() => buildGraphqlSchema('[1, 2]'), throwsFormatException);
+        expect(() => buildGraphqlSchema('["a"]'), throwsFormatException);
+        expect(
+          () => buildGraphqlSchema('[{"a": 1}, 2]'),
+          throwsFormatException,
+        );
+        final deep =
+            '${List.filled(102, '[').join()}0'
+            '${List.filled(102, ']').join()}';
+        expect(() => buildGraphqlSchema(deep), throwsFormatException);
+        expect(
+          () => buildGraphqlSchema(List.filled(500001, ' ').join()),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 }

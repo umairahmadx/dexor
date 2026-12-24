@@ -574,6 +574,11 @@ import 'package:dexor/features/audio/dtmf_decoder/dtmf_decoder_screen.dart';
 import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.dart';
 import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
 import 'package:dexor/features/image/image_flatten/image_flatten_screen.dart';
+import 'package:dexor/features/text_data/markdown_typst/markdown_typst_screen.dart';
+import 'package:dexor/features/encoding_tools/messagepack/messagepack_screen.dart';
+import 'package:dexor/features/security/sha3/sha3_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_graphql/json_to_graphql_screen.dart';
+import 'package:dexor/features/image/image_convolution/image_convolution_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4613,6 +4618,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const ImageFlattenScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-typst') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownTypstScreen(),
+      );
+    }
+
+    if (name == '/encoding/messagepack') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MessagePackScreen(),
+      );
+    }
+
+    if (name == '/security/sha3') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Sha3Screen(),
+      );
+    }
+
+    if (name == '/developer/json-to-graphql') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToGraphqlScreen(),
+      );
+    }
+
+    if (name == '/image/convolution') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageConvolutionScreen(),
       );
     }
 
