@@ -493,6 +493,11 @@ import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
 import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
 import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
 import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_zod/json_to_zod_screen.dart';
+import 'package:dexor/features/text_data/markdown_rst/markdown_rst_screen.dart';
+import 'package:dexor/features/encoding_tools/fnv_murmur/fnv_murmur_screen.dart';
+import 'package:dexor/features/converters/gear_speed/gear_speed_screen.dart';
+import 'package:dexor/features/datetime/coptic_date/coptic_date_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6683,6 +6688,89 @@ void main() {
       expect(find.text('21 tangential'), findsOneWidget);
       expect(find.text('13 oblique'), findsOneWidget);
       expect(find.text('9 axial'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToZodScreen()));
+      expect(find.text('JSON to Zod Schema'), findsAtLeastNWidgets(1));
+      expect(find.text('Schema name'), findsOneWidget);
+      expect(find.text('All properties required'), findsOneWidget);
+      expect(find.text('Detect string formats'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Zod schema'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Zod schema'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownRstScreen()));
+      expect(
+        find.text('Markdown to reStructuredText'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('reStructuredText output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('reStructuredText output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: FnvMurmurHashScreen()));
+      expect(find.text('FNV & MurmurHash Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Text input'), findsOneWidget);
+      expect(find.text('MurmurHash3 seed'), findsOneWidget);
+      expect(find.text('Hex'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hash results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hash results'), findsOneWidget);
+      expect(find.text('FNV-1a 32-bit'), findsOneWidget);
+      expect(find.text('FNV-1a 64-bit'), findsOneWidget);
+      expect(find.text('MurmurHash3 x86_32'), findsOneWidget);
+      expect(find.text('0x4f9f2cab (1335831723)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: GearSpeedCalculatorScreen()),
+      );
+      expect(
+        find.text('Gear Ratio & Speed Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Engine RPM'), findsOneWidget);
+      expect(find.text('Gear ratio'), findsAtLeastNWidgets(1));
+      expect(find.text('Final drive ratio'), findsAtLeastNWidgets(1));
+      expect(find.text('Tire diameter (in)'), findsOneWidget);
+      expect(find.text('Speed → RPM'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Gear & speed results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Gear & speed results'), findsOneWidget);
+      expect(find.text('56.60 mph (91.08 km/h)'), findsOneWidget);
+      expect(find.text('731.71 RPM'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CopticDateConverterScreen()),
+      );
+      expect(find.text('Coptic Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian date (YYYY-MM-DD)'), findsOneWidget);
+      expect(find.text('Coptic → Gregorian'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Date conversion'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Date conversion'), findsOneWidget);
+      expect(find.text('1 Thout 1741'), findsOneWidget);
+      expect(find.text('1741-01-01'), findsOneWidget);
     },
   );
 

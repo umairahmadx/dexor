@@ -120,6 +120,11 @@ import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
 import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
 import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
 import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_zod/json_to_zod_screen.dart';
+import 'package:dexor/features/text_data/markdown_rst/markdown_rst_screen.dart';
+import 'package:dexor/features/encoding_tools/fnv_murmur/fnv_murmur_screen.dart';
+import 'package:dexor/features/converters/gear_speed/gear_speed_screen.dart';
+import 'package:dexor/features/datetime/coptic_date/coptic_date_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -44724,6 +44729,519 @@ printf 'Hello %s\\n' "\$1"
         throwsArgumentError,
       );
       expect(formatRoomModeReport([]), '');
+    });
+  });
+
+  group('JSON to Zod schema', () {
+    test('generates nested object and array schemas with formats', () {
+      const json =
+          '{"id":1,"name":"Ada","email":"ada@example.com","active":true,'
+          '"tags":["a","b"],"address":{"city":"London"},'
+          '"items":[{"sku":"A1","qty":2}]}';
+      final output = jsonToZodSchema(json);
+      expect(output, contains('import { z } from "zod";'));
+      expect(output, contains('export const RootSchema = z.object({'));
+      expect(output, contains('  id: z.number().int(),'));
+      expect(output, contains('  name: z.string(),'));
+      expect(output, contains('  email: z.string().email(),'));
+      expect(output, contains('  active: z.boolean(),'));
+      expect(output, contains('  tags: z.array(z.string()),'));
+      expect(output, contains('  address: z.object({'));
+      expect(output, contains('    city: z.string(),'));
+      expect(output, contains('  }),'));
+      expect(output, contains('  items: z.array(z.object({'));
+      expect(output, contains('    sku: z.string(),'));
+      expect(output, contains('    qty: z.number().int(),'));
+      final custom = jsonToZodSchema(json, schemaName: 'User');
+      expect(custom, contains('export const UserSchema = z.object({'));
+      final alreadySuffixed = jsonToZodSchema(json, schemaName: 'UserSchema');
+      expect(alreadySuffixed, contains('export const UserSchema = z.object({'));
+      expect(alreadySuffixed, isNot(contains('UserSchemaSchema')));
+    });
+
+    test('supports optional fields, disabled formats, and unions', () {
+      final optional = jsonToZodSchema(
+        '{"a":1,"b":"x"}',
+        allPropertiesRequired: false,
+      );
+      expect(optional, contains('  a: z.number().int().optional(),'));
+      expect(optional, contains('  b: z.string().optional(),'));
+      final noFormats = jsonToZodSchema(
+        '{"email":"a@b.com"}',
+        detectFormats: false,
+      );
+      expect(noFormats, contains('  email: z.string(),'));
+      expect(noFormats, isNot(contains('.email()')));
+      final mixedArray = jsonToZodSchema('[1,"a",true]');
+      expect(mixedArray, contains('export const RootSchema = z.array('));
+      expect(mixedArray, contains('z.union(['));
+      expect(mixedArray, contains('z.number().int()'));
+      expect(mixedArray, contains('z.string()'));
+      expect(mixedArray, contains('z.boolean()'));
+      const formatsJson =
+          '{"date":"2024-01-02","time":"12:30:00",'
+          '"uri":"https://x.test",'
+          '"uuid":"550e8400-e29b-41d4-a716-446655440000",'
+          '"ip":"127.0.0.1","when":"2024-01-02T03:04:05Z"}';
+      final formats = jsonToZodSchema(formatsJson);
+      expect(formats, contains(r'.regex(/^\d{4}-\d{2}-\d{2}$/)'));
+      expect(formats, contains(r'.regex(/^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/)'));
+      expect(formats, contains('.url()'));
+      expect(formats, contains('.uuid()'));
+      expect(formats, contains(r'.regex(/^(?:\d{1,3}\.){3}\d{1,3}$/)'));
+      expect(formats, contains('.datetime()'));
+    });
+
+    test('handles root primitives, empty containers, and mixed objects', () {
+      expect(
+        jsonToZodSchema('"hi"'),
+        contains('export const RootSchema = z.string();'),
+      );
+      expect(
+        jsonToZodSchema('null'),
+        contains('export const RootSchema = z.null();'),
+      );
+      expect(
+        jsonToZodSchema('[]'),
+        contains('export const RootSchema = z.array(z.unknown());'),
+      );
+      expect(
+        jsonToZodSchema('{}'),
+        contains('export const RootSchema = z.object({});'),
+      );
+      final mixedObjects = jsonToZodSchema('[{"a":1},{"b":2}]');
+      expect(mixedObjects, contains('  a: z.number().int().optional(),'));
+      expect(mixedObjects, contains('  b: z.number().int().optional(),'));
+    });
+
+    test('validates JSON, schema names, and input limits', () {
+      expect(() => jsonToZodSchema('{bad'), throwsFormatException);
+      expect(() => jsonToZodSchema('{}', schemaName: ''), throwsArgumentError);
+      expect(
+        () => jsonToZodSchema('{}', schemaName: '1Bad'),
+        throwsArgumentError,
+      );
+      expect(
+        () => jsonToZodSchema('{}', schemaName: 'bad-name'),
+        throwsArgumentError,
+      );
+      expect(
+        () => jsonToZodSchema(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Markdown to reStructuredText', () {
+    test('converts headings and inline formatting', () {
+      const md =
+          '# Title\n\n'
+          'Some **bold**, *italic*, `code`, and '
+          '[link](https://example.com).\n\n'
+          '## Sub\n\n'
+          '### Deep';
+      final rst = markdownToRst(md);
+      expect(rst, contains('Title\n====='));
+      expect(rst, contains('Sub\n---'));
+      expect(rst, contains('Deep\n~~~~'));
+      expect(
+        rst,
+        contains(
+          'Some **bold**, *italic*, ``code``, and '
+          '`link <https://example.com>`_.',
+        ),
+      );
+    });
+
+    test('converts code fences, images, rules, and strikethrough', () {
+      const md =
+          '```python\n'
+          'print("hi")\n'
+          '```\n\n'
+          '~~~\n'
+          'plain\n'
+          '~~~\n\n'
+          '---\n\n'
+          '![Logo](https://example.com/logo.png)\n\n'
+          '~~old~~';
+      final rst = markdownToRst(md);
+      expect(rst, contains('.. code-block:: python\n\n   print("hi")'));
+      expect(rst, contains('.. code-block:: text\n\n   plain'));
+      expect(rst, contains('----'));
+      expect(
+        rst,
+        contains('.. image:: https://example.com/logo.png\n   :alt: Logo'),
+      );
+      expect(rst, contains('old'));
+      expect(rst, isNot(contains('~~')));
+    });
+
+    test('converts lists, blockquotes, and tables', () {
+      const md =
+          '- one\n'
+          '- **two**\n\n'
+          '1. first\n'
+          '2. second\n\n'
+          '> quoted *text*\n'
+          '> next line\n\n'
+          '| Name | Age |\n'
+          '| --- | --- |\n'
+          '| Ada | 36 |\n'
+          '| Bob | 40 |';
+      final rst = markdownToRst(md);
+      expect(rst, contains('* one\n* **two**'));
+      expect(rst, contains('#. first\n#. second'));
+      expect(rst, contains('   quoted *text* next line'));
+      expect(rst, contains('.. list-table::\n   :header-rows: 1\n'));
+      expect(rst, contains('   * - Name\n     - Age'));
+      expect(rst, contains('   * - Ada\n     - 36'));
+      expect(rst, contains('   * - Bob\n     - 40'));
+    });
+
+    test('normalizes input, handles empty text, and limits input', () {
+      expect(markdownToRst(''), '');
+      expect(markdownToRst('   \n'), '');
+      expect(markdownToRst('\uFEFF# Hi'), 'Hi\n==');
+      expect(markdownToRst('line one\r\nline two'), 'line one line two');
+      expect(
+        () => markdownToRst(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('FNV and MurmurHash calculator', () {
+    test('matches published and reference vectors', () {
+      expect(fnv1a32(utf8.encode('')), 0x811c9dc5);
+      expect(fnv1a32(utf8.encode('a')), 0xe40c292c);
+      expect(fnv1a32(utf8.encode('foobar')), 0xbf9cf968);
+      expect(fnv1a32(utf8.encode('hello')), 0x4f9f2cab);
+      expect(fnv1a64(utf8.encode('')).toRadixString(16), 'cbf29ce484222325');
+      expect(fnv1a64(utf8.encode('a')).toRadixString(16), 'af63dc4c8601ec8c');
+      expect(
+        fnv1a64(utf8.encode('foobar')).toRadixString(16),
+        '85944171f73967e8',
+      );
+      expect(
+        fnv1a64(utf8.encode('hello')).toRadixString(16),
+        'a430d84680aabd0b',
+      );
+      expect(murmurHash3x86_32(utf8.encode('')), 0);
+      expect(murmurHash3x86_32(utf8.encode('a')), 0x3c2569b2);
+      expect(murmurHash3x86_32(utf8.encode('hello')), 0x248bfa47);
+      expect(
+        murmurHash3x86_32(
+          utf8.encode('The quick brown fox jumps over the lazy dog'),
+        ),
+        0x2e4ff723,
+      );
+      expect(murmurHash3x86_32(utf8.encode('hello'), seed: 1234), 0x8631ff67);
+      expect(
+        murmurHash3x86_32(utf8.encode('hello'), seed: 0xffffffff),
+        0x237b85cb,
+      );
+    });
+
+    test('computes combined results and formatting', () {
+      final result = computeFnvMurmurHashes(utf8.encode('hello'));
+      expect(result.fnv1a32Display, '0x4f9f2cab (1335831723)');
+      expect(result.fnv1a64Hex, '0xa430d84680aabd0b');
+      expect(
+        result.fnv1a64Display,
+        '0xa430d84680aabd0b (11831194018420276491)',
+      );
+      expect(result.murmur3Hex, '0x248bfa47');
+      expect(result.murmur3Display, '0x248bfa47 (613153351)');
+      expect(result.seed, 0);
+      final report = formatFnvMurmurReport(result);
+      expect(report, contains('FNV-1a 32-bit: 0x4f9f2cab (1335831723)'));
+      expect(
+        report,
+        contains('MurmurHash3 x86_32 (seed 0): 0x248bfa47 (613153351)'),
+      );
+      final seeded = computeFnvMurmurHashes(utf8.encode('hello'), seed: 1234);
+      expect(seeded.murmur3, 0x8631ff67);
+      expect(formatFnvMurmurReport(seeded), contains('seed 1234'));
+    });
+
+    test('supports raw bytes, hex parsing, and validation', () {
+      final bytes = parseFnvMurmurHex(' 68 65 6c 6c 6f ');
+      expect(bytes, utf8.encode('hello'));
+      expect(parseFnvMurmurHex(''), isEmpty);
+      expect(computeFnvMurmurHashes(bytes).fnv1a32, 0x4f9f2cab);
+      expect(() => parseFnvMurmurHex('abc'), throwsFormatException);
+      expect(() => parseFnvMurmurHex('zz'), throwsFormatException);
+      expect(
+        () => parseFnvMurmurHex(List.filled(1000001, '0').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeFnvMurmurHashes(bytes, seed: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeFnvMurmurHashes(bytes, seed: 0x100000000),
+        throwsArgumentError,
+      );
+      expect(() => murmurHash3x86_32(bytes, seed: -5), throwsArgumentError);
+    });
+  });
+
+  group('Gear ratio and speed calculator', () {
+    test('computes speed from RPM and gearing', () {
+      final result = gearSpeedFromRpm(
+        engineRpm: 3000,
+        gearRatio: 1.0,
+        finalDriveRatio: 4.10,
+        tireDiameterInches: 26.0,
+      );
+      expect(result.wheelRpm, closeTo(731.7073171, 1e-6));
+      expect(result.speedMph, closeTo(56.59742863, 1e-6));
+      expect(result.speedKmh, closeTo(91.08473218, 1e-6));
+      expect(result.mphPer1000Rpm, closeTo(18.86580954, 1e-6));
+      expect(result.speedLabel, '56.60 mph (91.08 km/h)');
+      expect(result.wheelRpmLabel, '731.71 RPM');
+      expect(result.engineRpmLabel, '3000.00 RPM');
+      expect(result.mphPer1000Label, '18.87 mph');
+      final second = gearSpeedFromRpm(
+        engineRpm: 3000,
+        gearRatio: 0.8,
+        finalDriveRatio: 3.73,
+        tireDiameterInches: 28.5,
+      );
+      expect(second.wheelRpm, closeTo(1005.3619303, 1e-6));
+      expect(second.speedMph, closeTo(85.24192533, 1e-6));
+    });
+
+    test('computes RPM from speed and round-trips', () {
+      final result = gearSpeedFromSpeed(
+        speedMph: 60,
+        gearRatio: 1.0,
+        finalDriveRatio: 4.10,
+        tireDiameterInches: 26.0,
+      );
+      expect(result.wheelRpm, closeTo(775.6967073, 1e-6));
+      expect(result.engineRpm, closeTo(3180.3564997, 1e-6));
+      expect(result.speedKmh, closeTo(96.56064, 1e-6));
+      expect(result.engineRpmLabel, '3180.36 RPM');
+      expect(result.wheelRpmLabel, '775.70 RPM');
+      final forward = gearSpeedFromRpm(
+        engineRpm: 3000,
+        gearRatio: 2.5,
+        finalDriveRatio: 4.1,
+        tireDiameterInches: 31.0,
+      );
+      final reverse = gearSpeedFromSpeed(
+        speedMph: forward.speedMph,
+        gearRatio: 2.5,
+        finalDriveRatio: 4.1,
+        tireDiameterInches: 31.0,
+      );
+      expect(reverse.engineRpm, closeTo(3000, 1e-6));
+    });
+
+    test('formats reports and validates inputs', () {
+      final result = gearSpeedFromRpm(
+        engineRpm: 3000,
+        gearRatio: 1,
+        finalDriveRatio: 4.1,
+        tireDiameterInches: 26,
+      );
+      final report = formatGearSpeedReport(result);
+      expect(report, contains('Vehicle speed: 56.60 mph (91.08 km/h)'));
+      expect(report, contains('Wheel speed: 731.71 RPM'));
+      expect(report, contains('Gear ratio: 1.0'));
+      expect(
+        () => gearSpeedFromRpm(
+          engineRpm: 0,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromRpm(
+          engineRpm: 3000,
+          gearRatio: 0,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromRpm(
+          engineRpm: 3000,
+          gearRatio: 1,
+          finalDriveRatio: -1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromRpm(
+          engineRpm: 3000,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromRpm(
+          engineRpm: double.nan,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromSpeed(
+          speedMph: 0,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromSpeed(
+          speedMph: -10,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromSpeed(
+          speedMph: double.infinity,
+          gearRatio: 1,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => gearSpeedFromSpeed(
+          speedMph: 60,
+          gearRatio: double.nan,
+          finalDriveRatio: 4.1,
+          tireDiameterInches: 26,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Coptic date converter', () {
+    test('converts known Gregorian and Coptic dates', () {
+      final christmas = gregorianToCoptic(2022, 1, 7);
+      expect(christmas.year, 1738);
+      expect(christmas.month, 4);
+      expect(christmas.day, 29);
+      expect(christmas.monthName, 'Koiak');
+      expect(formatCopticDate(christmas), '29 Koiak 1738');
+      final newYear2021 = gregorianToCoptic(2021, 9, 11);
+      expect(newYear2021.year, 1738);
+      expect(newYear2021.month, 1);
+      expect(newYear2021.day, 1);
+      expect(newYear2021.iso, '1738-01-01');
+      expect(gregorianToCoptic(2023, 9, 12).iso, '1740-01-01');
+      expect(gregorianToCoptic(2024, 9, 11).iso, '1741-01-01');
+      expect(gregorianToCoptic(284, 8, 29).iso, '0001-01-01');
+      expect(
+        formatGregorianIsoDate(
+          copticToGregorian(const CopticDate(year: 1738, month: 4, day: 29)),
+        ),
+        '2022-01-07',
+      );
+      expect(
+        formatGregorianIsoDate(
+          copticToGregorian(const CopticDate(year: 1739, month: 13, day: 6)),
+        ),
+        '2023-09-11',
+      );
+      expect(
+        formatGregorianIsoDate(
+          copticToGregorian(const CopticDate(year: 1740, month: 13, day: 5)),
+        ),
+        '2024-09-10',
+      );
+      expect(
+        formatGregorianIsoDate(
+          copticToGregorian(const CopticDate(year: 1, month: 1, day: 1)),
+        ),
+        '0284-08-29',
+      );
+    });
+
+    test('handles Coptic leap years and month lengths', () {
+      expect(isCopticLeapYear(1739), isTrue);
+      expect(isCopticLeapYear(1738), isFalse);
+      expect(isCopticLeapYear(1740), isFalse);
+      expect(daysInCopticMonth(1739, 13), 6);
+      expect(daysInCopticMonth(1738, 13), 5);
+      expect(daysInCopticMonth(1738, 1), 30);
+      expect(daysInCopticMonth(1738, 12), 30);
+      final roundTrip = gregorianToCoptic(2023, 9, 11);
+      expect(roundTrip.iso, '1739-13-06');
+      expect(roundTrip.isLeapYear, isTrue);
+    });
+
+    test('round-trips sampled dates and validates ranges', () {
+      for (final date in [
+        DateTime.utc(284, 8, 29),
+        DateTime.utc(1900, 1, 1),
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2024, 9, 11),
+        DateTime.utc(9999, 12, 31),
+      ]) {
+        final coptic = gregorianToCoptic(date.year, date.month, date.day);
+        final back = copticToGregorian(coptic);
+        expect(formatGregorianIsoDate(back), formatGregorianIsoDate(date));
+      }
+      expect(() => gregorianToCoptic(284, 8, 28), throwsFormatException);
+      expect(() => gregorianToCoptic(2023, 2, 29), throwsFormatException);
+      expect(() => gregorianToCoptic(2024, 13, 1), throwsFormatException);
+      expect(() => gregorianToCoptic(283, 12, 31), throwsFormatException);
+      expect(() => gregorianToCoptic(10000, 1, 1), throwsFormatException);
+      expect(
+        () => copticToGregorian(const CopticDate(year: 0, month: 1, day: 1)),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            copticToGregorian(const CopticDate(year: 1738, month: 14, day: 1)),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            copticToGregorian(const CopticDate(year: 1738, month: 1, day: 31)),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            copticToGregorian(const CopticDate(year: 1738, month: 13, day: 6)),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            copticToGregorian(const CopticDate(year: 1739, month: 13, day: 7)),
+        throwsFormatException,
+      );
+      expect(
+        () => copticToGregorian(const CopticDate(year: 1740, month: 1, day: 0)),
+        throwsFormatException,
+      );
+      expect(() => isCopticLeapYear(0), throwsArgumentError);
+      expect(() => daysInCopticMonth(0, 1), throwsArgumentError);
+      expect(() => daysInCopticMonth(1738, 14), throwsArgumentError);
+      expect(
+        () => copticToGregorian(const CopticDate(year: 9999, month: 1, day: 1)),
+        throwsFormatException,
+      );
     });
   });
 }

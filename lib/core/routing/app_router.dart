@@ -544,6 +544,11 @@ import 'package:dexor/features/encoding_tools/xxtea/xxtea_screen.dart';
 import 'package:dexor/features/developer_tools/protobuf_decoder/protobuf_decoder_screen.dart';
 import 'package:dexor/features/colors/gpl_palette/gpl_palette_screen.dart';
 import 'package:dexor/features/audio/room_modes/room_modes_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_zod/json_to_zod_screen.dart';
+import 'package:dexor/features/text_data/markdown_rst/markdown_rst_screen.dart';
+import 'package:dexor/features/encoding_tools/fnv_murmur/fnv_murmur_screen.dart';
+import 'package:dexor/features/converters/gear_speed/gear_speed_screen.dart';
+import 'package:dexor/features/datetime/coptic_date/coptic_date_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4373,6 +4378,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const RoomModeCalculatorScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-zod') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToZodScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-rst') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownRstScreen(),
+      );
+    }
+
+    if (name == '/encoding/fnv-murmur') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FnvMurmurHashScreen(),
+      );
+    }
+
+    if (name == '/converters/gear-speed') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GearSpeedCalculatorScreen(),
+      );
+    }
+
+    if (name == '/datetime/coptic-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CopticDateConverterScreen(),
       );
     }
 
