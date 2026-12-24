@@ -480,6 +480,11 @@ import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_scr
 import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
 import 'package:dexor/features/audio/core/tools/midi_csv.dart';
 import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
+import 'package:dexor/features/security_tools/poly1305/poly1305_screen.dart';
+import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
+import 'package:dexor/features/audio/core/tools/midi_wav.dart';
+import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
+import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -52350,6 +52355,781 @@ end
       expect(() => decodeGeohash('ezs4!'), throwsFormatException);
       expect(() => decodeGeohash('abc'), throwsFormatException);
       expect(() => decodeGeohash('0123456789bcd'), throwsArgumentError);
+    });
+  });
+
+  group('Poly1305 MAC', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches the RFC 8439 Poly1305 vector', () {
+      final key = parsePoly1305Hex(
+        '85d6be7857556d337f4452fe42d506a8'
+        '0103808afb0db2fd4abff6af4149f51b',
+      );
+      final message = utf8.encode('Cryptographic Forum Research Group');
+      final tag = poly1305Tag(key: key, message: message);
+      expect(tag.length, 16);
+      expect(hex(tag), 'a8061dc1305136c6c22b8baf0c0127a9');
+      expect(
+        poly1305TagHex(key: key, message: message),
+        'a8061dc1305136c6c22b8baf0c0127a9',
+      );
+    });
+
+    test('matches empty, partial, full, and multi-block vectors', () {
+      final key = List<int>.generate(32, (index) => index);
+      expect(
+        poly1305TagHex(key: key, message: const []),
+        '101112131415161718191a1b1c1d1e1f',
+      );
+      expect(
+        poly1305TagHex(key: key, message: utf8.encode('a')),
+        '2972d5389cff62c6298df053b71a7ee1',
+      );
+      expect(
+        poly1305TagHex(
+          key: key,
+          message: List<int>.generate(16, (index) => index),
+        ),
+        'a2291a363def0b53845fa4126a6ad364',
+      );
+      expect(
+        poly1305TagHex(
+          key: key,
+          message: List<int>.generate(17, (index) => index),
+        ),
+        'f735c97f7308fd79222447fe76a96872',
+      );
+      expect(
+        poly1305TagHex(
+          key: key,
+          message: List<int>.generate(48, (index) => index),
+        ),
+        '9776a22e188632fc9b7aa2c96f0c4943',
+      );
+      expect(
+        poly1305TagHex(
+          key: key,
+          message: utf8.encode('Cryptographic Forum Research Group'),
+        ),
+        '6a1c0d19f72175c9009b6e8162c58fc4',
+      );
+    });
+
+    test('parses hex input formats', () {
+      expect(parsePoly1305Hex('00 01:02-ff,AA'), [0, 1, 2, 255, 0xAA]);
+      expect(parsePoly1305Hex('0x0102'), [1, 2]);
+      expect(parsePoly1305Hex('   '), isEmpty);
+      expect(() => parsePoly1305Hex('abc'), throwsFormatException);
+      expect(() => parsePoly1305Hex('zz'), throwsFormatException);
+      expect(
+        () => parsePoly1305Hex(List.filled(2000001, '0').join()),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects invalid keys, messages, and byte values', () {
+      final key = List<int>.filled(32, 0);
+      expect(
+        () => poly1305Tag(key: List<int>.filled(31, 0), message: const []),
+        throwsArgumentError,
+      );
+      expect(
+        () => poly1305Tag(
+          key: [...List<int>.filled(31, 0), 256],
+          message: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => poly1305Tag(key: key, message: const [-1]),
+        throwsArgumentError,
+      );
+      expect(
+        () => poly1305Tag(key: key, message: List<int>.filled(100001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        poly1305TagHex(key: key, message: const []),
+        '00000000000000000000000000000000',
+      );
+    });
+  });
+
+  group('reStructuredText to Markdown', () {
+    test('converts the sample document', () {
+      const input =
+          'Project Guide\n'
+          '=============\n\n'
+          'Features\n'
+          '--------\n\n'
+          'Write **bold**, *italic*, ``code``, and '
+          '`links <https://example.com>`_.\n\n'
+          '* Offline processing\n'
+          '* Fast conversions\n\n'
+          '.. code-block:: dart\n\n'
+          '   final value = 1;\n';
+      expect(
+        restructuredTextToMarkdown(input),
+        '# Project Guide\n\n'
+        '## Features\n\n'
+        'Write **bold**, *italic*, `code`, and '
+        '[links](https://example.com).\n\n'
+        '- Offline processing\n'
+        '- Fast conversions\n\n'
+        '```dart\n'
+        'final value = 1;\n'
+        '```',
+      );
+    });
+
+    test('converts heading levels, overlines, transitions, and comments', () {
+      const input =
+          '==========\n'
+          'Main Title\n'
+          '==========\n\n'
+          'First Section\n'
+          '-------------\n\n'
+          'Sub Section\n'
+          '~~~~~~~~~~~\n\n'
+          '----\n\n'
+          '.. This comment is ignored.\n'
+          '   Continued comment.\n\n'
+          'Visible paragraph.\n';
+      expect(
+        restructuredTextToMarkdown(input),
+        '# Main Title\n\n'
+        '## First Section\n\n'
+        '### Sub Section\n\n'
+        '---\n\n'
+        'Visible paragraph.',
+      );
+    });
+
+    test('converts inline markup, escapes, roles, and links', () {
+      const input =
+          'Use **bold**, *italic*, ``code with ` tick``, :code:`inline`, '
+          r'and \*literal\*.'
+          '\n\n'
+          'Links: `Docs <https://example.com/docs>`_ and `plain`_.\n';
+      expect(
+        restructuredTextToMarkdown(input),
+        'Use **bold**, *italic*, ``code with ` tick``, `inline`, '
+        r'and \*literal\*.'
+        '\n\n'
+        'Links: [Docs](https://example.com/docs) and plain.',
+      );
+      expect(
+        restructuredTextToMarkdown('A ``simple`` and `title` here.'),
+        'A `simple` and *title* here.',
+      );
+    });
+
+    test('converts nested lists, quotes, and literal blocks', () {
+      const input =
+          '* First\n'
+          '* Second\n'
+          '  * Nested\n'
+          '* Third\n\n'
+          '1. One\n'
+          '2. Two\n\n'
+          '   Quoted paragraph\n'
+          '   second line\n\n'
+          '::\n\n'
+          '   literal line 1\n'
+          '   literal line 2\n';
+      expect(
+        restructuredTextToMarkdown(input),
+        '- First\n'
+        '- Second\n'
+        '  - Nested\n'
+        '- Third\n\n'
+        '1. One\n'
+        '2. Two\n\n'
+        '> Quoted paragraph\n'
+        '> second line\n\n'
+        '```\n'
+        'literal line 1\n'
+        'literal line 2\n'
+        '```',
+      );
+    });
+
+    test('converts directives and validates input limits', () {
+      const input =
+          '.. image:: logo.png\n'
+          '   :alt: Project logo\n\n'
+          '.. list-table::\n'
+          '   :header-rows: 1\n\n'
+          '   * - Name\n'
+          '     - Value\n'
+          '   * - Alpha\n'
+          '     - 1\n'
+          '   * - Beta | pipe\n'
+          '     - 2\n\n'
+          '.. note::\n\n'
+          '   Keep **everything** offline.\n\n'
+          '.. admonition:: Tip\n\n'
+          '   Use `code`_ carefully.\n';
+      expect(
+        restructuredTextToMarkdown(input),
+        '![Project logo](logo.png)\n\n'
+        '| Name | Value |\n'
+        '| --- | --- |\n'
+        '| Alpha | 1 |\n'
+        r'| Beta \| pipe | 2 |'
+        '\n\n'
+        '> **Note:** Keep **everything** offline.\n\n'
+        '> **Tip:** Use code carefully.',
+      );
+      expect(restructuredTextToMarkdown(''), '');
+      expect(restructuredTextToMarkdown('   \n\n'), '');
+      expect(
+        restructuredTextToMarkdown('\uFEFFTitle\r\n=====\r\n\r\nBody'),
+        '# Title\n\nBody',
+      );
+      expect(
+        () => restructuredTextToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MIDI to WAV Renderer', () {
+    List<int> midiVlq(int value) {
+      var remaining = value;
+      final bytes = [remaining & 0x7F];
+      remaining >>= 7;
+      while (remaining > 0) {
+        bytes.insert(0, (remaining & 0x7F) | 0x80);
+        remaining >>= 7;
+      }
+      return bytes;
+    }
+
+    List<int> midiMeta(int delta, int type, List<int> data) => [
+      ...midiVlq(delta),
+      0xFF,
+      type,
+      ...midiVlq(data.length),
+      ...data,
+    ];
+
+    List<int> midiTempoAt(int delta, int microseconds) =>
+        midiMeta(delta, 0x51, [
+          (microseconds >> 16) & 0xFF,
+          (microseconds >> 8) & 0xFF,
+          microseconds & 0xFF,
+        ]);
+
+    List<int> midiNoteOn(int delta, int channel, int note, int velocity) => [
+      ...midiVlq(delta),
+      0x90 | (channel - 1),
+      note,
+      velocity,
+    ];
+
+    List<int> midiNoteOff(int delta, int channel, int note) => [
+      ...midiVlq(delta),
+      0x80 | (channel - 1),
+      note,
+      0,
+    ];
+
+    List<int> midiEnd() => [0, 0xFF, 0x2F, 0];
+
+    List<int> midiChunk(String type, List<int> data) => [
+      ...type.codeUnits,
+      (data.length >> 24) & 0xFF,
+      (data.length >> 16) & 0xFF,
+      (data.length >> 8) & 0xFF,
+      data.length & 0xFF,
+      ...data,
+    ];
+
+    List<int> midiFile({
+      required List<List<int>> tracks,
+      int format = 0,
+      int division = 480,
+    }) => [
+      ...'MThd'.codeUnits,
+      0,
+      0,
+      0,
+      6,
+      (format >> 8) & 0xFF,
+      format & 0xFF,
+      (tracks.length >> 8) & 0xFF,
+      tracks.length & 0xFF,
+      (division >> 8) & 0xFF,
+      division & 0xFF,
+      for (final track in tracks) ...midiChunk('MTrk', track),
+    ];
+
+    List<int> singleNoteMidi({
+      int note = 69,
+      int velocity = 127,
+      int ticks = 480,
+      int microseconds = 500000,
+    }) => midiFile(
+      tracks: [
+        [
+          ...midiTempoAt(0, microseconds),
+          ...midiNoteOn(0, 1, note, velocity),
+          ...midiNoteOff(ticks, 1, note),
+          ...midiEnd(),
+        ],
+      ],
+    );
+
+    test('renders a valid mono 16-bit PCM WAV with a tail', () {
+      final bytes = singleNoteMidi();
+      final result = renderMidiToWav(
+        bytes,
+        sampleRate: 8000,
+        waveform: MidiWaveform.sine,
+        gain: 0.5,
+        tailSeconds: 0.25,
+      );
+      expect(result.noteCount, 1);
+      expect(result.sampleRate, 8000);
+      expect(result.waveform, MidiWaveform.sine);
+      expect(result.channels, 1);
+      expect(result.bitsPerSample, 16);
+      expect(result.durationSeconds, closeTo(0.75, 1e-9));
+      expect(result.durationLabel, '0.75 s');
+      expect(String.fromCharCodes(result.bytes.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(result.bytes.sublist(8, 12)), 'WAVE');
+      final info = inspectWav(result.bytes);
+      expect(info.audioFormat, 1);
+      expect(info.channels, 1);
+      expect(info.sampleRate, 8000);
+      expect(info.bitsPerSample, 16);
+      expect(info.frameCount, 6000);
+      expect(info.durationSeconds, closeTo(0.75, 1e-9));
+      final header = ByteData.sublistView(result.bytes);
+      expect(header.getUint32(40, Endian.little), result.bytes.length - 44);
+      expect(header.getInt16(44, Endian.little), 0);
+      var maxAbs = 0;
+      for (var offset = 44; offset < result.bytes.length; offset += 2) {
+        final sample = header.getInt16(offset, Endian.little).abs();
+        if (sample > maxAbs) maxAbs = sample;
+      }
+      expect(maxAbs, greaterThan(15000));
+      expect(maxAbs, lessThan(17000));
+      for (var index = 4000; index < 6000; index++) {
+        expect(header.getInt16(44 + index * 2, Endian.little), 0);
+      }
+      expect(header.getInt16(44 + 3999 * 2, Endian.little), 0);
+    });
+
+    test('supports waveforms, polyphony, and tempo changes', () {
+      final track = [
+        ...midiTempoAt(0, 250000),
+        ...midiNoteOn(0, 1, 60, 110),
+        ...midiNoteOn(0, 1, 64, 90),
+        ...midiNoteOff(480, 1, 60),
+        ...midiNoteOff(0, 1, 64),
+        ...midiEnd(),
+      ];
+      final midi = midiFile(tracks: [track]);
+      MidiWavResult? previous;
+      for (final waveform in MidiWaveform.values) {
+        final result = renderMidiToWav(
+          midi,
+          sampleRate: 8000,
+          waveform: waveform,
+          gain: 0.4,
+          tailSeconds: 0,
+        );
+        expect(result.noteCount, 2);
+        expect(result.durationSeconds, closeTo(0.25, 1e-9));
+        expect(result.waveform.label, isNotEmpty);
+        expect(inspectWav(result.bytes).frameCount, 2000);
+        var hasSignal = false;
+        final header = ByteData.sublistView(result.bytes);
+        for (var offset = 44; offset < result.bytes.length; offset += 2) {
+          if (header.getInt16(offset, Endian.little) != 0) {
+            hasSignal = true;
+            break;
+          }
+        }
+        expect(hasSignal, isTrue);
+        if (previous != null) {
+          expect(result.bytes, isNot(equals(previous.bytes)));
+        }
+        previous = result;
+      }
+      expect(MidiWaveform.sine.label, 'Sine');
+      expect(MidiWaveform.triangle.label, 'Triangle');
+      expect(MidiWaveform.sawtooth.label, 'Sawtooth');
+      expect(MidiWaveform.square.label, 'Square');
+    });
+
+    test('handles silence, velocity levels, and repeated notes', () {
+      final track = [
+        ...midiNoteOn(0, 1, 69, 40),
+        ...midiNoteOff(240, 1, 69),
+        ...midiNoteOn(0, 1, 69, 127),
+        ...midiNoteOff(240, 1, 69),
+        ...midiEnd(),
+      ];
+      final result = renderMidiToWav(
+        midiFile(tracks: [track]),
+        sampleRate: 8000,
+        gain: 0.5,
+        tailSeconds: 0,
+      );
+      expect(result.noteCount, 2);
+      expect(result.durationSeconds, closeTo(0.5, 1e-9));
+      final header = ByteData.sublistView(result.bytes);
+      var maxAbs = 0;
+      for (var offset = 44; offset < result.bytes.length; offset += 2) {
+        final sample = header.getInt16(offset, Endian.little).abs();
+        if (sample > maxAbs) maxAbs = sample;
+      }
+      expect(maxAbs, greaterThan(12000));
+    });
+
+    test('rejects invalid render options and note-less MIDI', () {
+      final bytes = singleNoteMidi();
+      expect(
+        () => renderMidiToWav(bytes, sampleRate: 7999),
+        throwsArgumentError,
+      );
+      expect(
+        () => renderMidiToWav(bytes, sampleRate: 96001),
+        throwsArgumentError,
+      );
+      expect(() => renderMidiToWav(bytes, gain: 0), throwsArgumentError);
+      expect(() => renderMidiToWav(bytes, gain: -0.1), throwsArgumentError);
+      expect(() => renderMidiToWav(bytes, gain: 1.1), throwsArgumentError);
+      expect(
+        () => renderMidiToWav(bytes, gain: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => renderMidiToWav(bytes, tailSeconds: -0.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => renderMidiToWav(bytes, tailSeconds: 11),
+        throwsArgumentError,
+      );
+      expect(() => renderMidiToWav([1, 2, 3]), throwsFormatException);
+      final emptyMidi = midiFile(
+        tracks: [
+          [...midiEnd()],
+        ],
+      );
+      expect(() => renderMidiToWav(emptyMidi), throwsFormatException);
+    });
+  });
+
+  group('Radiation Unit Converter', () {
+    test('converts radioactivity units', () {
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.curie,
+          to: RadiationUnit.gigabecquerel,
+        ),
+        closeTo(37, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.curie,
+          to: RadiationUnit.megabecquerel,
+        ),
+        closeTo(37000, 1e-6),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.millicurie,
+          to: RadiationUnit.megabecquerel,
+        ),
+        closeTo(37, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.microcurie,
+          to: RadiationUnit.kilobecquerel,
+        ),
+        closeTo(37, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.nanocurie,
+          to: RadiationUnit.becquerel,
+        ),
+        closeTo(37, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          37,
+          from: RadiationUnit.gigabecquerel,
+          to: RadiationUnit.curie,
+        ),
+        closeTo(1, 1e-12),
+      );
+      expect(radiationUnitsFor(RadiationQuantity.radioactivity).length, 8);
+      expect(RadiationUnit.curie.displayLabel, 'Curie (Ci)');
+    });
+
+    test('converts absorbed dose units', () {
+      expect(
+        convertRadiation(1, from: RadiationUnit.gray, to: RadiationUnit.rad),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.rad,
+          to: RadiationUnit.milligray,
+        ),
+        closeTo(10, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.kilorad,
+          to: RadiationUnit.gray,
+        ),
+        closeTo(10, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.milligray,
+          to: RadiationUnit.microgray,
+        ),
+        closeTo(1000, 1e-6),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.gray,
+          to: RadiationUnit.millirad,
+        ),
+        closeTo(100000, 1e-3),
+      );
+      expect(radiationUnitsFor(RadiationQuantity.absorbedDose).length, 6);
+    });
+
+    test('converts equivalent dose and exposure units', () {
+      expect(
+        convertRadiation(1, from: RadiationUnit.sievert, to: RadiationUnit.rem),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.rem,
+          to: RadiationUnit.millisievert,
+        ),
+        closeTo(10, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.millisievert,
+          to: RadiationUnit.millirem,
+        ),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.microsievert,
+          to: RadiationUnit.microrem,
+        ),
+        closeTo(100, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.roentgen,
+          to: RadiationUnit.coulombPerKilogram,
+        ),
+        closeTo(2.58e-4, 1e-15),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.roentgen,
+          to: RadiationUnit.milliroentgen,
+        ),
+        closeTo(1000, 1e-9),
+      );
+      expect(
+        convertRadiation(
+          1,
+          from: RadiationUnit.coulombPerKilogram,
+          to: RadiationUnit.roentgen,
+        ),
+        closeTo(3875.968992248062, 1e-9),
+      );
+      expect(radiationUnitsFor(RadiationQuantity.equivalentDose).length, 6);
+      expect(radiationUnitsFor(RadiationQuantity.exposure).length, 4);
+    });
+
+    test('formats values and returns full conversion result lists', () {
+      expect(formatRadiationValue(0), '0');
+      expect(formatRadiationValue(-0.0), '0');
+      expect(formatRadiationValue(1.5), '1.5');
+      expect(formatRadiationValue(1000), '1000');
+      expect(formatRadiationValue(0.0001), '0.0001');
+      expect(formatRadiationValue(3.7e10), '3.7e+10');
+      expect(formatRadiationValue(1e-9), '1e-9');
+      expect(formatRadiationValue(-2.5e-7), '-2.5e-7');
+      final conversions = radiationConvertAll(1, RadiationUnit.curie);
+      expect(conversions.length, 8);
+      expect(conversions.first.unit, RadiationUnit.becquerel);
+      expect(conversions.first.formattedValue, '3.7e+10');
+      expect(conversions.first.displayText, '3.7e+10 Bq');
+      final curie = conversions.firstWhere(
+        (entry) => entry.unit == RadiationUnit.curie,
+      );
+      expect(curie.formattedValue, '1');
+      expect(curie.displayText, '1 Ci');
+      expect(
+        radiationConvertAll(
+          0,
+          RadiationUnit.sievert,
+        ).every((entry) => entry.value == 0),
+        isTrue,
+      );
+    });
+
+    test('rejects invalid and cross-quantity conversions', () {
+      expect(
+        () => convertRadiation(
+          1,
+          from: RadiationUnit.curie,
+          to: RadiationUnit.gray,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertRadiation(
+          double.infinity,
+          from: RadiationUnit.gray,
+          to: RadiationUnit.rad,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => convertRadiation(
+          double.nan,
+          from: RadiationUnit.gray,
+          to: RadiationUnit.rad,
+        ),
+        throwsArgumentError,
+      );
+      expect(() => formatRadiationValue(double.infinity), throwsArgumentError);
+      final negative = convertRadiation(
+        -1,
+        from: RadiationUnit.millisievert,
+        to: RadiationUnit.microsievert,
+      );
+      expect(negative, closeTo(-1000, 1e-9));
+    });
+  });
+
+  group('Gzip Compressor / Decompressor', () {
+    test('decompresses a known Base64 gzip sample', () {
+      const sample = 'H4sIAAAAAAACA/NIzcnJV0grys9VSK/KLFDkAgAjjaI0EQAAAA==';
+      expect(gzipDecompressBase64ToText(sample), 'Hello from gzip!\n');
+      expect(gzipDecompressBase64ToText('  $sample\n'), 'Hello from gzip!\n');
+      expect(
+        gzipDecompressBase64ToText('data:application/gzip;base64,$sample'),
+        'Hello from gzip!\n',
+      );
+    });
+
+    test('compresses and decompresses UTF-8 text and binary bytes', () {
+      const text = 'Dexor offline gzip — café\nline 2';
+      final encoded = gzipCompressTextToBase64(text);
+      final raw = base64Decode(encoded);
+      expect(raw[0], 0x1F);
+      expect(raw[1], 0x8B);
+      expect(gzipDecompressBase64ToText(encoded), text);
+      expect(gzipDecompressBase64ToText(gzipCompressTextToBase64('')), '');
+      final bytes = [for (var index = 0; index < 256; index++) index];
+      final compressed = gzipCompressBytes(bytes, level: 9);
+      expect(compressed[0], 0x1F);
+      expect(compressed[1], 0x8B);
+      expect(gunzipBytes(compressed), bytes);
+      for (final level in [0, 1, 6, 9]) {
+        final value = gzipCompressBytes(
+          utf8.encode('level $level'),
+          level: level,
+        );
+        expect(utf8.decode(gunzipBytes(value)), 'level $level');
+      }
+    });
+
+    test('rejects malformed Base64, gzip, and UTF-8 data', () {
+      expect(() => gzipDecompressBase64ToText(''), throwsFormatException);
+      expect(
+        () => gzipDecompressBase64ToText('not base64!!'),
+        throwsFormatException,
+      );
+      expect(
+        () => gzipDecompressBase64ToText(base64Encode([1, 2, 3])),
+        throwsFormatException,
+      );
+      final valid = base64Decode(
+        'H4sIAAAAAAACA/NIzcnJV0grys9VSK/KLFDkAgAjjaI0EQAAAA==',
+      );
+      expect(() => gunzipBytes(valid.sublist(0, 10)), throwsFormatException);
+      final corrupted = Uint8List.fromList(valid);
+      corrupted[corrupted.length - 6] ^= 0xFF;
+      expect(() => gunzipBytes(corrupted), throwsFormatException);
+      final invalidUtf8 = base64Encode(gzipCompressBytes([0xFF, 0xFE]));
+      expect(
+        () => gzipDecompressBase64ToText(invalidUtf8),
+        throwsFormatException,
+      );
+    });
+
+    test('validates compression levels, sizes, and output limits', () {
+      final input = List<int>.filled(100, 65);
+      expect(() => gzipCompressBytes(input, level: -1), throwsArgumentError);
+      expect(() => gzipCompressBytes(input, level: 10), throwsArgumentError);
+      expect(() => gzipCompressBytes(const [-1]), throwsArgumentError);
+      expect(() => gzipCompressBytes(const [256]), throwsArgumentError);
+      expect(
+        () => gzipCompressBytes(List<int>.filled(1000001, 65)),
+        throwsArgumentError,
+      );
+      final compressed = gzipCompressBytes(input);
+      expect(
+        () => gunzipBytes(compressed, maxOutputBytes: 99),
+        throwsArgumentError,
+      );
+      expect(
+        () => gunzipBytes(compressed, maxOutputBytes: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => gunzipBytes(compressed, maxOutputBytes: 10000001),
+        throwsArgumentError,
+      );
+      expect(
+        () => gunzipBytes(List<int>.filled(2000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => gzipDecompressBase64ToText(List.filled(4000001, 'A').join()),
+        throwsArgumentError,
+      );
+      expect(gunzipBytes(compressed, maxOutputBytes: 100).length, 100);
     });
   });
 }

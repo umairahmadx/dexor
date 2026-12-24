@@ -538,6 +538,11 @@ import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_scr
 import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
 import 'package:dexor/features/audio/midi_csv/midi_csv_screen.dart';
 import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
+import 'package:dexor/features/security_tools/poly1305/poly1305_screen.dart';
+import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
+import 'package:dexor/features/audio/midi_wav/midi_wav_screen.dart';
+import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
+import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7656,6 +7661,96 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Poly1305, reStructuredText Markdown, MIDI WAV, radiation, and gzip '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Poly1305Screen()));
+      expect(find.text('Poly1305 MAC'), findsAtLeastNWidgets(1));
+      expect(find.text('Key (hex)'), findsOneWidget);
+      expect(find.text('Message'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Authentication tag'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Authentication tag'), findsOneWidget);
+      expect(
+        find.textContaining('a8061dc1305136c6c22b8baf0c0127a9'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RstMarkdownScreen()));
+      expect(
+        find.text('reStructuredText to Markdown'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('reStructuredText input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown output'), findsOneWidget);
+      expect(find.textContaining('# Project Guide'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[links](https://example.com)'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('```dart'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MidiWavScreen()));
+      expect(find.text('MIDI to WAV Renderer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick MIDI file'), findsOneWidget);
+      expect(find.text('Waveform'), findsOneWidget);
+      expect(find.text('Sine'), findsAtLeastNWidgets(1));
+      expect(find.text('Sample rate'), findsOneWidget);
+      expect(find.text('Gain'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Render WAV'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Render WAV'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: RadiationConverterScreen()),
+      );
+      expect(find.text('Radiation Unit Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Quantity'), findsOneWidget);
+      expect(find.text('Radioactivity'), findsAtLeastNWidgets(1));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text('From unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Conversion results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Conversion results'), findsOneWidget);
+      expect(find.text('Becquerel (Bq)'), findsAtLeastNWidgets(1));
+      expect(find.text('1 Bq'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GzipScreen()));
+      expect(
+        find.text('Gzip Compressor / Decompressor'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Compress'), findsOneWidget);
+      expect(find.text('Decompress'), findsOneWidget);
+      expect(find.text('Plain text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Gzip Base64'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Gzip Base64'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('H4sI'), findsAtLeastNWidgets(1));
+    },
+  );
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

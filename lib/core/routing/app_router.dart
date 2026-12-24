@@ -589,6 +589,11 @@ import 'package:dexor/features/text_data/asciidoc_markdown/asciidoc_markdown_scr
 import 'package:dexor/features/encoding_tools/chacha20/chacha20_screen.dart';
 import 'package:dexor/features/audio/midi_csv/midi_csv_screen.dart';
 import 'package:dexor/features/converters/gps_coordinates/gps_coordinates_screen.dart';
+import 'package:dexor/features/security_tools/poly1305/poly1305_screen.dart';
+import 'package:dexor/features/text_data/rst_markdown/rst_markdown_screen.dart';
+import 'package:dexor/features/audio/midi_wav/midi_wav_screen.dart';
+import 'package:dexor/features/converters/radiation_units/radiation_units_screen.dart';
+import 'package:dexor/features/encoding_tools/gzip/gzip_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4733,6 +4738,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const GpsCoordinatesScreen(),
+      );
+    }
+
+    if (name == '/security/poly1305') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Poly1305Screen(),
+      );
+    }
+
+    if (name == '/text/rst-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RstMarkdownScreen(),
+      );
+    }
+
+    if (name == '/audio/midi-wav') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MidiWavScreen(),
+      );
+    }
+
+    if (name == '/converters/radiation-units') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RadiationConverterScreen(),
+      );
+    }
+
+    if (name == '/encoding/gzip') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GzipScreen(),
       );
     }
 
