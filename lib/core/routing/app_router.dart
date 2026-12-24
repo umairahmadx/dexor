@@ -599,6 +599,11 @@ import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart
 import 'package:dexor/features/audio/midi_writer/midi_writer_screen.dart';
 import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
 import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
+import 'package:dexor/features/converters/dew_point/dew_point_screen.dart';
+import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.dart';
+import 'package:dexor/features/audio/midi_transpose/midi_transpose_screen.dart';
+import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
+import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4813,6 +4818,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WifiQrScreen(),
+      );
+    }
+
+    if (name == '/converters/dew-point') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DewPointScreen(),
+      );
+    }
+
+    if (name == '/developer/snowflake-id') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SnowflakeIdScreen(),
+      );
+    }
+
+    if (name == '/audio/midi-transpose') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MidiTransposeScreen(),
+      );
+    }
+
+    if (name == '/developer/toml-formatter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TomlFormatterScreen(),
+      );
+    }
+
+    if (name == '/text/bbcode-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BbcodeMarkdownScreen(),
       );
     }
 

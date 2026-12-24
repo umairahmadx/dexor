@@ -548,6 +548,11 @@ import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart
 import 'package:dexor/features/audio/midi_writer/midi_writer_screen.dart';
 import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
 import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
+import 'package:dexor/features/converters/dew_point/dew_point_screen.dart';
+import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.dart';
+import 'package:dexor/features/audio/midi_transpose/midi_transpose_screen.dart';
+import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
+import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7874,6 +7879,117 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Save QR PNG'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'Dew point, Snowflake ID, MIDI transposer, TOML formatter, and BBCode '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: DewPointScreen()));
+      expect(
+        find.text('Dew Point & Humidity Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Temperature'), findsOneWidget);
+      expect(find.text('Temperature unit'), findsOneWidget);
+      expect(find.text('Celsius'), findsAtLeastNWidgets(1));
+      expect(find.text('Relative humidity (%)'), findsOneWidget);
+      expect(find.text('Pressure (hPa)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Humidity results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Humidity results'), findsOneWidget);
+      expect(find.text('Dew point'), findsOneWidget);
+      expect(find.text('9.26°C'), findsOneWidget);
+      expect(find.text('Dew point spread'), findsOneWidget);
+      expect(find.text('Vapor pressure'), findsOneWidget);
+      expect(find.text('11.66 hPa'), findsOneWidget);
+      expect(find.text('8.62 g/m³'), findsOneWidget);
+      expect(find.text('7.24 g/kg'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SnowflakeIdScreen()));
+      expect(
+        find.text('Snowflake ID Generator & Decoder'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Generate'), findsOneWidget);
+      expect(find.text('Decode'), findsOneWidget);
+      expect(find.text('Epoch (ms)'), findsAtLeastNWidgets(1));
+      expect(find.text('Datacenter ID (0–31)'), findsOneWidget);
+      expect(find.text('Worker ID (0–31)'), findsOneWidget);
+      expect(find.text('Sequence (0–4095)'), findsOneWidget);
+      expect(find.text('Timestamp (ms, optional)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate Snowflake ID'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate Snowflake ID'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generated Snowflake ID'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generated Snowflake ID'), findsOneWidget);
+      expect(find.text('Hex'), findsOneWidget);
+      expect(find.text('Worker'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MidiTransposeScreen()));
+      expect(find.text('MIDI Transposer'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick MIDI file'), findsOneWidget);
+      expect(find.text('Semitones'), findsOneWidget);
+      expect(find.text('Output tempo (BPM)'), findsOneWidget);
+      expect(find.text('Ticks per quarter'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Transpose MIDI'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Transpose MIDI'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TomlFormatterScreen()));
+      expect(find.text('TOML Formatter'), findsAtLeastNWidgets(1));
+      expect(find.text('TOML input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Formatted TOML'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Formatted TOML'), findsOneWidget);
+      expect(find.textContaining('title = "Dexor"'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('host = "localhost"'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('tags = ["offline", "tools"]'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BbcodeMarkdownScreen()));
+      expect(find.text('BBCode to Markdown'), findsAtLeastNWidgets(1));
+      expect(find.text('BBCode input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown output'), findsOneWidget);
+      expect(find.textContaining('**Bold**'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('[Example](https://example.com)'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.textContaining('- Offline processing'),
+        findsAtLeastNWidgets(1),
+      );
     },
   );
   testWidgets('Implemented tool screens keep registry title consistency', (

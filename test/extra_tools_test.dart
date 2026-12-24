@@ -490,6 +490,11 @@ import 'package:dexor/features/text_data/markdown_jira/markdown_jira_screen.dart
 import 'package:dexor/features/audio/core/tools/midi_writer.dart';
 import 'package:dexor/features/converters/weather_comfort/weather_comfort_screen.dart';
 import 'package:dexor/features/image/wifi_qr/wifi_qr_screen.dart';
+import 'package:dexor/features/converters/dew_point/dew_point_screen.dart';
+import 'package:dexor/features/developer_tools/snowflake_id/snowflake_id_screen.dart';
+import 'package:dexor/features/audio/core/tools/midi_transpose.dart';
+import 'package:dexor/features/developer_tools/toml_formatter/toml_formatter_screen.dart';
+import 'package:dexor/features/text_data/bbcode_markdown/bbcode_markdown_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -54204,6 +54209,706 @@ end
           password: List.filled(128, 'b').join(),
         ).length,
         greaterThan(140),
+      );
+    });
+  });
+
+  group('Dew Point & Humidity Calculator', () {
+    test('computes known dew point and vapor pressure values', () {
+      expect(saturationVaporPressureHpa(20), closeTo(23.325960, 1e-5));
+      expect(saturationVaporPressureHpa(0), closeTo(6.112, 1e-9));
+      expect(saturationVaporPressureHpa(-10), closeTo(2.870310, 1e-5));
+      expect(dewPointC(20, 50), closeTo(9.255175, 1e-5));
+      expect(dewPointC(25, 60), closeTo(16.693149, 1e-5));
+      expect(dewPointC(0, 100), closeTo(0, 1e-9));
+      expect(dewPointC(20, 100), closeTo(20, 1e-9));
+      expect(dewPointC(-10, 50), closeTo(-18.473786, 1e-5));
+      expect(vaporPressureHpa(20, 50), closeTo(11.66298, 1e-5));
+      final metrics = computeHumidityMetrics(
+        temperatureC: 20,
+        humidityPercent: 50,
+      );
+      expect(metrics.temperatureC, 20);
+      expect(metrics.humidityPercent, 50);
+      expect(metrics.pressureHpa, 1013.25);
+      expect(metrics.dewPointC, closeTo(9.255175, 1e-5));
+      expect(metrics.vaporPressureHpa, closeTo(11.66298, 1e-5));
+      expect(metrics.dewPointSpreadC, closeTo(10.744825, 1e-5));
+    });
+
+    test('computes absolute humidity and mixing ratio', () {
+      expect(absoluteHumidityGm3(20, 50), closeTo(8.621415, 1e-5));
+      expect(absoluteHumidityGm3(20, 100), closeTo(17.24283, 1e-5));
+      expect(absoluteHumidityGm3(0, 100), closeTo(4.848876, 1e-5));
+      expect(absoluteHumidityGm3(-10, 50), closeTo(1.181828, 1e-5));
+      expect(mixingRatioGkg(20, 50), closeTo(7.24253, 1e-5));
+      expect(mixingRatioGkg(20, 50, pressureHpa: 900), closeTo(8.165846, 1e-5));
+      expect(
+        mixingRatioGkg(20, 50, pressureHpa: 500),
+        greaterThan(mixingRatioGkg(20, 50)),
+      );
+      final metrics = computeHumidityMetrics(
+        temperatureC: 30,
+        humidityPercent: 70,
+        pressureHpa: 1000,
+      );
+      expect(metrics.dewPointC, closeTo(23.92722, 1e-5));
+      expect(metrics.vaporPressureHpa, closeTo(29.636067, 1e-5));
+      expect(metrics.absoluteHumidityGm3, closeTo(21.18468, 1e-5));
+      expect(metrics.mixingRatioGkg, closeTo(18.995703, 1e-5));
+      final warm = computeHumidityMetrics(
+        temperatureC: 35,
+        humidityPercent: 20,
+      );
+      expect(warm.dewPointC, closeTo(8.688246, 1e-5));
+      expect(warm.absoluteHumidityGm3, closeTo(7.894226, 1e-5));
+    });
+
+    test('handles humidity trends and extreme valid inputs', () {
+      expect(dewPointC(20, 100), closeTo(20, 1e-9));
+      expect(dewPointC(20, 80), greaterThan(dewPointC(20, 50)));
+      expect(dewPointC(20, 1), lessThan(dewPointC(20, 50)));
+      expect(
+        saturationVaporPressureHpa(20),
+        greaterThan(saturationVaporPressureHpa(10)),
+      );
+      expect(
+        saturationVaporPressureHpa(10),
+        greaterThan(saturationVaporPressureHpa(0)),
+      );
+      expect(
+        saturationVaporPressureHpa(0),
+        greaterThan(saturationVaporPressureHpa(-10)),
+      );
+      final dry = computeHumidityMetrics(temperatureC: 30, humidityPercent: 1);
+      expect(dry.dewPointC, closeTo(-31.990100, 1e-4));
+      expect(dry.mixingRatioGkg, lessThan(0.3));
+      expect(
+        computeHumidityMetrics(
+          temperatureC: -40,
+          humidityPercent: 50,
+        ).dewPointC,
+        lessThan(-40),
+      );
+      expect(DewPointScale.celsius.label, 'Celsius');
+      expect(DewPointScale.fahrenheit.symbol, '°F');
+    });
+
+    test('validates humidity, temperature, and pressure inputs', () {
+      expect(() => dewPointC(20, 0), throwsArgumentError);
+      expect(() => dewPointC(20, -1), throwsArgumentError);
+      expect(() => dewPointC(20, 101), throwsArgumentError);
+      expect(() => dewPointC(20, double.nan), throwsArgumentError);
+      expect(() => dewPointC(double.nan, 50), throwsArgumentError);
+      expect(() => dewPointC(101, 50), throwsArgumentError);
+      expect(() => dewPointC(-101, 50), throwsArgumentError);
+      expect(
+        () => saturationVaporPressureHpa(double.infinity),
+        throwsArgumentError,
+      );
+      expect(() => vaporPressureHpa(20, 0), throwsArgumentError);
+      expect(() => absoluteHumidityGm3(20, -1), throwsArgumentError);
+      expect(() => mixingRatioGkg(20, 50, pressureHpa: 0), throwsArgumentError);
+      expect(
+        () => mixingRatioGkg(20, 50, pressureHpa: 2001),
+        throwsArgumentError,
+      );
+      expect(() => mixingRatioGkg(20, 50, pressureHpa: 5), throwsArgumentError);
+      expect(
+        () => mixingRatioGkg(20, 50, pressureHpa: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeHumidityMetrics(temperatureC: 20, humidityPercent: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeHumidityMetrics(
+          temperatureC: 20,
+          humidityPercent: 50,
+          pressureHpa: -1,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Snowflake ID Generator & Decoder', () {
+    test('encodes and decodes known Snowflake IDs', () {
+      final epoch = defaultSnowflakeEpochMs;
+      expect(encodeSnowflakeId(timestampMs: epoch), 0);
+      final zero = decodeSnowflakeId(0);
+      expect(zero.id, 0);
+      expect(zero.timestampMs, epoch);
+      expect(zero.timestampIso, '2010-11-04T01:42:54.657Z');
+      expect(zero.datacenterId, 0);
+      expect(zero.workerId, 0);
+      expect(zero.sequence, 0);
+      expect(zero.epochMs, epoch);
+      final encoded = encodeSnowflakeId(
+        timestampMs: epoch + 1000,
+        datacenterId: 1,
+        workerId: 2,
+        sequence: 3,
+      );
+      expect(encoded, 4194443267);
+      final decoded = decodeSnowflakeId(encoded);
+      expect(decoded.timestampMs, epoch + 1000);
+      expect(decoded.timestampIso, '2010-11-04T01:42:55.657Z');
+      expect(decoded.datacenterId, 1);
+      expect(decoded.workerId, 2);
+      expect(decoded.sequence, 3);
+      expect(decoded.hexId, '0x${encoded.toRadixString(16)}');
+      final sample = decodeSnowflakeId(1741610183685185539);
+      expect(sample.timestampMs, 1704067200000);
+      expect(sample.timestampIso, '2024-01-01T00:00:00.000Z');
+      expect(sample.datacenterId, 1);
+      expect(sample.workerId, 2);
+      expect(sample.sequence, 3);
+    });
+
+    test('supports maximum fields, custom epochs, and field boundaries', () {
+      final epoch = defaultSnowflakeEpochMs;
+      final maxDelta = (1 << 41) - 1;
+      final maxId = encodeSnowflakeId(
+        timestampMs: epoch + maxDelta,
+        datacenterId: 31,
+        workerId: 31,
+        sequence: 4095,
+      );
+      expect(maxId, 9223372036854775807);
+      final maxDecoded = decodeSnowflakeId(maxId);
+      expect(maxDecoded.timestampMs, epoch + maxDelta);
+      expect(maxDecoded.datacenterId, 31);
+      expect(maxDecoded.workerId, 31);
+      expect(maxDecoded.sequence, 4095);
+      expect(maxDecoded.hexId, '0x7fffffffffffffff');
+      const customEpoch = 1609459200000;
+      final customId = encodeSnowflakeId(
+        timestampMs: 1704067200000,
+        datacenterId: 7,
+        workerId: 9,
+        sequence: 123,
+        epochMs: customEpoch,
+      );
+      final customDecoded = decodeSnowflakeId(customId, epochMs: customEpoch);
+      expect(customDecoded.timestampMs, 1704067200000);
+      expect(customDecoded.timestampIso, '2024-01-01T00:00:00.000Z');
+      expect(customDecoded.datacenterId, 7);
+      expect(customDecoded.workerId, 9);
+      expect(customDecoded.sequence, 123);
+      expect(customDecoded.epochMs, customEpoch);
+      final defaultInterpretation = decodeSnowflakeId(customId);
+      expect(
+        defaultInterpretation.timestampMs,
+        defaultSnowflakeEpochMs + (1704067200000 - customEpoch),
+      );
+    });
+
+    test('generates sequential IDs and handles sequence overflow', () {
+      var now = 1704067200000;
+      final generator = SnowflakeGenerator(
+        datacenterId: 3,
+        workerId: 4,
+        clock: () => now,
+      );
+      final first = generator.nextId();
+      final second = generator.nextId();
+      final third = generator.nextId();
+      final firstDecoded = decodeSnowflakeId(first);
+      final secondDecoded = decodeSnowflakeId(second);
+      final thirdDecoded = decodeSnowflakeId(third);
+      expect(firstDecoded.timestampMs, now);
+      expect(firstDecoded.datacenterId, 3);
+      expect(firstDecoded.workerId, 4);
+      expect(firstDecoded.sequence, 0);
+      expect(secondDecoded.sequence, 1);
+      expect(thirdDecoded.sequence, 2);
+      now += 5;
+      final nextMillisecond = generator.nextId();
+      final nextDecoded = decodeSnowflakeId(nextMillisecond);
+      expect(nextDecoded.timestampMs, now);
+      expect(nextDecoded.sequence, 0);
+      final explicit = generator.nextId(timestampMs: now + 10);
+      expect(decodeSnowflakeId(explicit).timestampMs, now + 10);
+      expect(() => generator.nextId(timestampMs: now), throwsStateError);
+
+      const fixed = 1704067200000;
+      final wrapping = SnowflakeGenerator(
+        datacenterId: 1,
+        workerId: 2,
+        clock: () => fixed,
+      );
+      var last = 0;
+      for (var index = 0; index < 4096; index++) {
+        last = wrapping.nextId();
+        expect(decodeSnowflakeId(last).sequence, index);
+      }
+      final overflow = wrapping.nextId();
+      final overflowDecoded = decodeSnowflakeId(overflow);
+      expect(overflowDecoded.timestampMs, fixed + 1);
+      expect(overflowDecoded.sequence, 0);
+      expect(overflowDecoded.datacenterId, 1);
+      expect(overflowDecoded.workerId, 2);
+      expect(() => wrapping.nextId(), throwsStateError);
+    });
+
+    test('rejects invalid Snowflake parameters', () {
+      final epoch = defaultSnowflakeEpochMs;
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch - 1),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch + (1 << 41)),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, epochMs: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, epochMs: 8640000000000001),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, datacenterId: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, datacenterId: 32),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, workerId: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, workerId: 32),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, sequence: -1),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeSnowflakeId(timestampMs: epoch, sequence: 4096),
+        throwsArgumentError,
+      );
+      expect(() => decodeSnowflakeId(-1), throwsFormatException);
+      expect(() => decodeSnowflakeId(0, epochMs: -1), throwsArgumentError);
+      expect(() => SnowflakeGenerator(datacenterId: 32), throwsArgumentError);
+      expect(() => SnowflakeGenerator(workerId: -1), throwsArgumentError);
+      expect(() => SnowflakeGenerator(epochMs: -1), throwsArgumentError);
+    });
+  });
+
+  group('MIDI Transposer', () {
+    const header =
+        'track,track_name,channel,note,velocity,start_seconds,'
+        'duration_seconds,program\n';
+
+    test('transposes notes up while preserving metadata and timing', () {
+      const csv =
+          '$header'
+          '0,Piano,1,60,100,0,0.5,40\n'
+          '1,Bass,2,36,90,0.25,0.5,33\n';
+      final original = midiCsvToMidi(csv);
+      final result = transposeMidi(original.bytes, semitones: 12);
+      expect(result.noteCount, 2);
+      expect(result.skippedNotes, 0);
+      expect(result.semitones, 12);
+      expect(result.semitoneLabel, '+12');
+      expect(result.tempoBpm, 120);
+      expect(result.ticksPerQuarter, 480);
+      expect(result.durationSeconds, closeTo(0.75, 1e-9));
+      expect(result.durationLabel, '0.75 s');
+      expect(String.fromCharCodes(result.bytes.sublist(0, 4)), 'MThd');
+      final parsed = parseMidiCsv(result.bytes);
+      expect(parsed.format, 1);
+      expect(parsed.notes.length, 2);
+      expect(parsed.notes[0].note, 72);
+      expect(parsed.notes[0].noteName, 'C5');
+      expect(parsed.notes[0].trackName, 'Piano');
+      expect(parsed.notes[0].channel, 1);
+      expect(parsed.notes[0].velocity, 100);
+      expect(parsed.notes[0].program, 40);
+      expect(parsed.notes[0].startSeconds, 0);
+      expect(parsed.notes[0].endSeconds, closeTo(0.5, 1e-6));
+      expect(parsed.notes[1].note, 48);
+      expect(parsed.notes[1].noteName, 'C3');
+      expect(parsed.notes[1].trackName, 'Bass');
+      expect(parsed.notes[1].channel, 2);
+      expect(parsed.notes[1].velocity, 90);
+      expect(parsed.notes[1].program, 33);
+      expect(parsed.notes[1].startSeconds, closeTo(0.25, 1e-6));
+      expect(parsed.notes[1].endSeconds, closeTo(0.75, 1e-6));
+    });
+
+    test('transposes down, skips out-of-range notes, and handles zero', () {
+      const csv =
+          '$header'
+          '0,Melody,1,60,100,0,0.5,0\n'
+          '0,Melody,1,120,100,0.5,0.5,0\n'
+          '0,Melody,1,5,100,1.0,0.5,0\n';
+      final original = midiCsvToMidi(csv);
+      final down = transposeMidi(original.bytes, semitones: -12);
+      expect(down.noteCount, 2);
+      expect(down.skippedNotes, 1);
+      expect(down.semitones, -12);
+      expect(down.semitoneLabel, '-12');
+      expect(down.durationSeconds, closeTo(1.0, 1e-9));
+      final parsed = parseMidiCsv(down.bytes);
+      expect(parsed.notes.length, 2);
+      expect(parsed.notes[0].note, 48);
+      expect(parsed.notes[0].startSeconds, 0);
+      expect(parsed.notes[1].note, 108);
+      expect(parsed.notes[1].startSeconds, closeTo(0.5, 1e-6));
+      final unchanged = transposeMidi(original.bytes, semitones: 0);
+      expect(unchanged.noteCount, 3);
+      expect(unchanged.skippedNotes, 0);
+      expect(unchanged.semitones, 0);
+      expect(unchanged.semitoneLabel, '0');
+      final parsedUnchanged = parseMidiCsv(unchanged.bytes);
+      expect(parsedUnchanged.notes.map((note) => note.note), [60, 120, 5]);
+      const lowCsv =
+          '$header'
+          '0,Low,1,10,100,0,0.5,0\n';
+      final low = midiCsvToMidi(lowCsv);
+      expect(
+        () => transposeMidi(low.bytes, semitones: -48),
+        throwsFormatException,
+      );
+      const highCsv =
+          '$header'
+          '0,High,1,100,100,0,0.5,0\n';
+      final high = midiCsvToMidi(highCsv);
+      expect(
+        () => transposeMidi(high.bytes, semitones: 48),
+        throwsFormatException,
+      );
+    });
+
+    test('preserves timing with custom tempo and PPQ settings', () {
+      const csv =
+          '$header'
+          '0,Lead,1,69,110,0,0.25,12\n'
+          '1,Pad,2,57,80,0.25,0.5,48\n'
+          '1,Pad,2,64,70,0.75,0.25,48\n';
+      final original = midiCsvToMidi(csv, tempoBpm: 90, ticksPerQuarter: 240);
+      final originalNotes = parseMidiCsv(original.bytes).notes;
+      final result = transposeMidi(
+        original.bytes,
+        semitones: -7,
+        tempoBpm: 90,
+        ticksPerQuarter: 240,
+      );
+      expect(result.noteCount, 3);
+      expect(result.tempoBpm, 90);
+      expect(result.ticksPerQuarter, 240);
+      final parsed = parseMidiCsv(result.bytes);
+      expect(parsed.ticksPerQuarter, 240);
+      expect(parsed.notes.length, 3);
+      for (var index = 0; index < originalNotes.length; index++) {
+        final before = originalNotes[index];
+        final after = parsed.notes[index];
+        expect(after.note, before.note - 7);
+        expect(after.trackName, before.trackName);
+        expect(after.channel, before.channel);
+        expect(after.velocity, before.velocity);
+        expect(after.program, before.program);
+        expect(after.startSeconds, closeTo(before.startSeconds, 1e-3));
+        expect(after.endSeconds, closeTo(before.endSeconds, 1e-3));
+      }
+    });
+
+    test('rejects invalid offsets, options, and MIDI inputs', () {
+      const csv =
+          '$header'
+          '0,Piano,1,60,100,0,0.5,0\n';
+      final original = midiCsvToMidi(csv);
+      expect(
+        () => transposeMidi(original.bytes, semitones: 49),
+        throwsArgumentError,
+      );
+      expect(
+        () => transposeMidi(original.bytes, semitones: -49),
+        throwsArgumentError,
+      );
+      expect(
+        () => transposeMidi(original.bytes, semitones: 12, tempoBpm: 401),
+        throwsArgumentError,
+      );
+      expect(
+        () => transposeMidi(original.bytes, semitones: 12, ticksPerQuarter: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => transposeMidi([1, 2, 3], semitones: 12),
+        throwsFormatException,
+      );
+      final emptyMidi = <int>[
+        ...'MThd'.codeUnits,
+        0,
+        0,
+        0,
+        6,
+        0,
+        1,
+        0,
+        1,
+        0x01,
+        0xE0,
+        ...'MTrk'.codeUnits,
+        0,
+        0,
+        0,
+        4,
+        0x00,
+        0xFF,
+        0x2F,
+        0x00,
+      ];
+      expect(
+        () => transposeMidi(emptyMidi, semitones: 12),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('TOML Formatter', () {
+    test('formats the sample configuration', () {
+      const input =
+          '# Project configuration\n'
+          'title="Dexor"\n'
+          '[server]\n'
+          'host="localhost"\n'
+          'port=8080\n'
+          'enabled=true\n'
+          'tags=["offline","tools"]\n';
+      expect(
+        formatToml(input),
+        '# Project configuration\n'
+        'title = "Dexor"\n\n'
+        '[server]\n'
+        'host = "localhost"\n'
+        'port = 8080\n'
+        'enabled = true\n'
+        'tags = ["offline", "tools"]\n',
+      );
+    });
+
+    test('preserves comments, quoted values, and array strings', () {
+      const input =
+          '# top comment\n'
+          'url = "https://example.com/a#b=c" # trailing comment\n'
+          'pattern=\'a,b\' # comma string\n'
+          'count=3#comment\n'
+          'arr=["a,b","c",\'d\'] # list\n'
+          'spaced = [ 1 , 2 , 3 ]\n';
+      expect(
+        formatToml(input),
+        '# top comment\n'
+        'url = "https://example.com/a#b=c" # trailing comment\n'
+        "pattern = 'a,b' # comma string\n"
+        'count = 3 #comment\n'
+        'arr = ["a,b", "c", \'d\'] # list\n'
+        'spaced = [ 1 , 2 , 3 ]\n',
+      );
+    });
+
+    test('normalizes blank lines and table sections', () {
+      const input =
+          'title="Dexor"\n'
+          '\n\n'
+          '[server]\n'
+          'host="localhost"\n'
+          '\n\n'
+          '# second section\n'
+          '[server.tls]\n'
+          'enabled=true\n'
+          '[[plugins]]\n'
+          'name="a"\n'
+          '[[plugins]]\n'
+          'name="b"\n';
+      expect(
+        formatToml(input),
+        'title = "Dexor"\n\n'
+        '[server]\n'
+        'host = "localhost"\n\n'
+        '# second section\n'
+        '[server.tls]\n'
+        'enabled = true\n\n'
+        '[[plugins]]\n'
+        'name = "a"\n\n'
+        '[[plugins]]\n'
+        'name = "b"\n',
+      );
+    });
+
+    test('preserves multiline strings and inline triple-quoted values', () {
+      const input =
+          'description = """\n'
+          'Line #1\n'
+          'line = 2\n'
+          '"""\n'
+          "literal = '''\n"
+          'raw # text\n'
+          "'''\n"
+          'same = """a = b # c"""\n';
+      expect(
+        formatToml(input),
+        'description = """\n'
+        'Line #1\n'
+        'line = 2\n'
+        '"""\n'
+        "literal = '''\n"
+        'raw # text\n'
+        "'''\n"
+        'same = """a = b # c"""\n',
+      );
+    });
+
+    test('handles empty input and rejects malformed TOML', () {
+      expect(formatToml(''), '');
+      expect(formatToml('   \n\n'), '');
+      expect(
+        formatToml('\uFEFFtitle="Dexor"\r\n[server]\r\nport=80\r\n'),
+        'title = "Dexor"\n\n[server]\nport = 80\n',
+      );
+      expect(() => formatToml('port 8080\n'), throwsFormatException);
+      expect(() => formatToml('= 1\n'), throwsFormatException);
+      expect(() => formatToml('key=\n'), throwsFormatException);
+      expect(() => formatToml('key = # comment\n'), throwsFormatException);
+      expect(() => formatToml('[server\n'), throwsFormatException);
+      expect(() => formatToml('[]\n'), throwsFormatException);
+      expect(() => formatToml('[server] extra\n'), throwsFormatException);
+      expect(() => formatToml('[[server]\n'), throwsFormatException);
+      expect(
+        () => formatToml('x = """\nunterminated\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => formatToml(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('BBCode to Markdown', () {
+    test('converts inline formatting, links, images, and code', () {
+      const input =
+          '[b]Bold[/b], [i]italic[/i], [u]underline[/u], [s]strike[/s], '
+          'and [code]inline()[/code].\n\n'
+          '[url=https://example.com]Example[/url] and '
+          '[img]https://example.com/logo.png[/img].\n';
+      expect(
+        bbcodeToMarkdown(input),
+        '**Bold**, *italic*, <u>underline</u>, ~~strike~~, and '
+        '`inline()`.\n\n'
+        '[Example](https://example.com) and '
+        '![](https://example.com/logo.png).',
+      );
+    });
+
+    test('converts quotes, ordered and unordered lists, and code blocks', () {
+      const input =
+          '[quote]\n'
+          'Offline [b]tools[/b] work everywhere.\n'
+          '[/quote]\n\n'
+          '[list]\n'
+          '[*]First\n'
+          '[*]Second\n'
+          '[/list]\n\n'
+          '[list=1]\n'
+          '[*]One\n'
+          '[*]Two\n'
+          '[*]Three\n'
+          '[/list]\n\n'
+          '[code=python]\n'
+          'print("hello")\n'
+          '[/code]\n';
+      expect(
+        bbcodeToMarkdown(input),
+        '> Offline **tools** work everywhere.\n\n'
+        '- First\n'
+        '- Second\n\n'
+        '1. One\n'
+        '1. Two\n'
+        '1. Three\n\n'
+        '```python\n'
+        'print("hello")\n'
+        '```',
+      );
+    });
+
+    test('converts nested lists, quoted authors, and link variants', () {
+      const input =
+          '[quote=Alice]\n'
+          'Hello [i]there[/i].\n'
+          '[/quote]\n\n'
+          '[list]\n'
+          '[*]Parent\n'
+          '[list]\n'
+          '[*]Child\n'
+          '[*]Child 2\n'
+          '[/list]\n'
+          '[*]Next\n'
+          '[/list]\n\n'
+          '[url]https://example.com[/url]\n'
+          '[email]me@example.com[/email]\n'
+          '[color=red][b]Red[/b][/color] [size=20]Big[/size]\n';
+      expect(
+        bbcodeToMarkdown(input),
+        '> **Alice:**\n>\n> Hello *there*.\n\n'
+        '- Parent\n'
+        '  - Child\n'
+        '  - Child 2\n'
+        '- Next\n\n'
+        '[https://example.com](https://example.com)\n'
+        '[me@example.com](mailto:me@example.com)\n'
+        '**Red** Big',
+      );
+    });
+
+    test('handles line breaks, rules, unmatched tags, and code blocks', () {
+      const input =
+          'Line 1[br]Line 2\n'
+          '[hr]\n'
+          'Unmatched [b]tag and [unknown]tag[/unknown].\n'
+          '[code]x = 1[/code]\n';
+      expect(
+        bbcodeToMarkdown(input),
+        'Line 1\n'
+        'Line 2\n\n'
+        '---\n\n'
+        'Unmatched [b]tag and [unknown]tag[/unknown].\n\n'
+        '```\n'
+        'x = 1\n'
+        '```',
+      );
+    });
+
+    test('handles empty input, CRLF/BOM, code spans, and limits', () {
+      expect(bbcodeToMarkdown(''), '');
+      expect(bbcodeToMarkdown('  \n\n'), '');
+      expect(bbcodeToMarkdown('\uFEFF[b]Hi[/b]\r\n'), '**Hi**');
+      expect(
+        bbcodeToMarkdown('[img=Logo]https://example.com/a.png[/img]'),
+        '![Logo](https://example.com/a.png)',
+      );
+      expect(
+        bbcodeToMarkdown('[url=https://example.com][/url]'),
+        '[https://example.com](https://example.com)',
+      );
+      expect(
+        bbcodeToMarkdown('Text [code]a`b[/code] here.'),
+        'Text ``a`b`` here.',
+      );
+      expect(bbcodeToMarkdown('[center]Centered[/center]'), 'Centered');
+      expect(
+        () => bbcodeToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
       );
     });
   });
