@@ -453,6 +453,11 @@ import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_scr
 import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
 import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
 import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
+import 'package:dexor/features/text_data/csv_yaml/csv_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
+import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
+import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
+import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6049,6 +6054,68 @@ void main() {
       );
       expect(find.text('Sidereal time'), findsOneWidget);
       expect(find.textContaining('18:41:51'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvYamlScreen()));
+      expect(find.text('CSV to YAML Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('First row contains column names'), findsOneWidget);
+      expect(find.text('Infer numbers, booleans, and null'), findsOneWidget);
+      expect(find.text('CSV input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('YAML output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('YAML output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SRecordScreen()));
+      expect(find.text('S-Record Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Byte values (hex)'), findsOneWidget);
+      expect(find.text('Base address'), findsOneWidget);
+      expect(find.text('Bytes per record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('S-Record output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('S-Record output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: TlsCipherScreen()));
+      expect(find.text('TLS Cipher Suite Lookup'), findsAtLeastNWidgets(1));
+      expect(find.text('Cipher suite search'), findsOneWidget);
+      expect(find.text('Cipher suites'), findsOneWidget);
+      expect(find.textContaining('of 27 suite(s)'), findsOneWidget);
+      expect(find.text('TLS_AES_128_GCM_SHA256'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: RingSizeConverterScreen()),
+      );
+      expect(find.text('Ring Size Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Size system'), findsOneWidget);
+      expect(find.text('Ring size'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ring size conversion'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ring size conversion'), findsOneWidget);
+      expect(find.text('51.9 mm'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: EasterDateScreen()));
+      expect(find.text('Easter Date Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Year'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Easter dates'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Easter dates'), findsOneWidget);
+      expect(find.text('2024-03-31'), findsOneWidget);
+      expect(find.text('2024-05-05'), findsOneWidget);
     },
   );
 

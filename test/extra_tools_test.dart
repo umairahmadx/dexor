@@ -80,6 +80,11 @@ import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_scr
 import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
 import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
 import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
+import 'package:dexor/features/text_data/csv_yaml/csv_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
+import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
+import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
+import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -40228,6 +40233,451 @@ printf 'Hello %s\\n' "\$1"
         () => formatSiderealTime(double.nan),
         throwsA(isA<ArgumentError>()),
       );
+    });
+  });
+
+  group('CSV to YAML converter', () {
+    test('renders YAML mappings with inferred scalar types', () {
+      expect(
+        csvToYaml('name,age\nAda,36\nGrace,85'),
+        '- name: Ada\n'
+        '  age: 36\n'
+        '\n'
+        '- name: Grace\n'
+        '  age: 85\n',
+      );
+      expect(
+        csvToYaml('name,active,score,note\nAda,true,-12.5,hello world'),
+        '- name: Ada\n'
+        '  active: true\n'
+        '  score: -12.5\n'
+        '  note: hello world\n',
+      );
+    });
+
+    test('formats scalars safely with and without type inference', () {
+      expect(formatYamlScalar('36'), '36');
+      expect(formatYamlScalar('-12.5'), '-12.5');
+      expect(formatYamlScalar('TRUE'), 'true');
+      expect(formatYamlScalar('false'), 'false');
+      expect(formatYamlScalar(''), 'null');
+      expect(formatYamlScalar('null'), 'null');
+      expect(formatYamlScalar('~'), 'null');
+      expect(formatYamlScalar('hello world'), 'hello world');
+      expect(formatYamlScalar('COBOL: pioneer'), '"COBOL: pioneer"');
+      expect(formatYamlScalar('say "hi"'), r'"say \"hi\""');
+      expect(formatYamlScalar('- item'), '"- item"');
+      expect(formatYamlScalar('yes'), '"yes"');
+      expect(formatYamlScalar('00123'), '"00123"');
+      expect(formatYamlScalar('36', inferTypes: false), '"36"');
+      expect(formatYamlScalar('true', inferTypes: false), '"true"');
+      expect(formatYamlScalar('', inferTypes: false), '""');
+    });
+
+    test('handles quoted keys, duplicate headers, and missing cells', () {
+      expect(
+        csvToYaml('first name,first name,,x\nAda,lovelace,1,2'),
+        '- first name: Ada\n'
+        '  first name_2: lovelace\n'
+        '  column_3: 1\n'
+        '  x: 2\n',
+      );
+      expect(
+        csvToYaml('a:b,c\n1,2'),
+        '- "a:b": 1\n'
+        '  c: 2\n',
+      );
+      expect(
+        csvToYaml('1,2\n3,4', firstRowIsHeader: false),
+        '- column_1: 1\n'
+        '  column_2: 2\n'
+        '\n'
+        '- column_1: 3\n'
+        '  column_2: 4\n',
+      );
+      expect(
+        csvToYaml('name,note\nAda,"line1\nline2"'),
+        '- name: Ada\n'
+        r'  note: "line1\nline2"'
+        '\n',
+      );
+      expect(
+        csvToYaml('a,b\n1'),
+        '- a: 1\n'
+        '  b: null\n',
+      );
+      expect(csvToYaml('only,header\n'), '[]\n');
+    });
+
+    test('supports delimiters, CRLF, BOM, blank rows, and validation', () {
+      expect(
+        csvToYaml('a;b\n1;2', delimiter: ';'),
+        '- a: 1\n'
+        '  b: 2\n',
+      );
+      expect(
+        csvToYaml('\uFEFFa|b\r\n\r\n1|2\r\n', delimiter: '|'),
+        '- a: 1\n'
+        '  b: 2\n',
+      );
+      expect(() => csvToYaml(''), throwsA(isA<FormatException>()));
+      expect(() => csvToYaml('   \n'), throwsA(isA<FormatException>()));
+      expect(
+        () => csvToYaml('a,"unterminated'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => csvToYaml('a,b', delimiter: ''),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => csvToYaml(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('S-Record converter', () {
+    test('encodes and parses basic S1 records with count and termination', () {
+      const encoded = 'S107000001020304EE\nS5030001FB\nS9030000FC\n';
+      expect(encodeSRecords([1, 2, 3, 4]), encoded);
+      final image = parseSRecords(encoded);
+      expect(image.baseAddress, 0);
+      expect(image.startAddress, 0);
+      expect(image.header, '');
+      expect(image.bytes, [1, 2, 3, 4]);
+      expect(parseSRecords(encodeSRecords(<int>[])).bytes, isEmpty);
+      expect(parseSRecords(encodeSRecords(<int>[])).startAddress, 0);
+    });
+
+    test('supports headers, S2/S3 addressing, and gap filling', () {
+      final withHeader = encodeSRecords([1, 2], header: 'fw');
+      expect(withHeader, startsWith('S005000066771D\n'));
+      final parsedHeader = parseSRecords(withHeader);
+      expect(parsedHeader.header, 'fw');
+      expect(parsedHeader.bytes, [1, 2]);
+
+      final bytes = List<int>.generate(10, (index) => index);
+      final s2 = encodeSRecords(bytes, baseAddress: 0xFFF8);
+      expect(s2, contains('S2'));
+      expect(s2, contains('S8'));
+      final s2Image = parseSRecords(s2);
+      expect(s2Image.baseAddress, 0xFFF8);
+      expect(s2Image.startAddress, 0xFFF8);
+      expect(s2Image.bytes, bytes);
+
+      final s3 = encodeSRecords([1, 2], baseAddress: 0x01000000);
+      expect(s3, contains('S3'));
+      expect(s3, contains('S7'));
+      final s3Image = parseSRecords(s3);
+      expect(s3Image.baseAddress, 0x01000000);
+      expect(s3Image.startAddress, 0x01000000);
+      expect(s3Image.bytes, [1, 2]);
+
+      final gapped = parseSRecords(
+        'S1040000AA51\n'
+        'S1040003BB3D\n'
+        'S9030000FC\n',
+      );
+      expect(gapped.bytes, [0xAA, 0xFF, 0xFF, 0xBB]);
+      final headerInput = parseSRecords(
+        'S005000066771D\n'
+        'S1040000AA51\n'
+        'S9030000FC\n',
+      );
+      expect(headerInput.header, 'fw');
+      expect(headerInput.bytes, [0xAA]);
+    });
+
+    test('rejects malformed S-Records, bad checksums, and count errors', () {
+      expect(() => parseSRecords(''), throwsA(isA<FormatException>()));
+      expect(() => parseSRecords('   '), throwsA(isA<FormatException>()));
+      expect(
+        () => parseSRecords('X107000001020304EE'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('Sx07000001020304EE'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S4030000FC'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => parseSRecords('S1ZZ'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseSRecords('S107000001020304E'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => parseSRecords('S9'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseSRecords('S106000001020304EE'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S107000001020304EF'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => parseSRecords('S101FE'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseSRecords('S1040000AA51\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S9030000FC\nS1040000AA51\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S1040000AA51\nS5030002FA\nS9030000FC\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S904000000FB\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords('S504000000FB\n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords(
+          'S3060000000000F9\n'
+          'S3060200000000F7\n'
+          'S5030002FA\n'
+          'S70500000000FA\n',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseSRecords(List.filled(500001, 'S').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('rejects invalid S-Record encode arguments', () {
+      expect(
+        () => encodeSRecords([1], bytesPerRecord: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeSRecords([1], bytesPerRecord: 251),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeSRecords([1], baseAddress: -1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeSRecords([1], baseAddress: 0x100000000),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => encodeSRecords([256]), throwsA(isA<ArgumentError>()));
+      expect(
+        () => encodeSRecords([1, 2], baseAddress: 0xFFFFFFFF),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => encodeSRecords([1], header: List.filled(253, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('TLS cipher suite lookup', () {
+    test('exposes accurate common suite metadata and unique IDs', () {
+      expect(tlsCipherSuites.length, greaterThanOrEqualTo(25));
+      final ids = tlsCipherSuites.map((suite) => suite.id).toSet();
+      expect(ids.length, tlsCipherSuites.length);
+      final suite = tlsCipherSuiteById(0x1301)!;
+      expect(suite.hexId, '0x1301');
+      expect(suite.name, 'TLS_AES_128_GCM_SHA256');
+      expect(suite.protocol, 'TLS 1.3');
+      expect(suite.keyExchange, 'TLS 1.3');
+      expect(suite.encryption, 'AES-128-GCM');
+      expect(suite.bits, 128);
+      expect(suite.aead, isTrue);
+      expect(suite.deprecated, isFalse);
+      expect(tlsCipherSuiteById(0x9999), isNull);
+      final legacy = tlsCipherSuiteById(0x000A)!;
+      expect(legacy.hexId, '0x000A');
+      expect(legacy.deprecated, isTrue);
+      expect(legacy.bits, 112);
+      expect(legacy.aead, isFalse);
+    });
+
+    test('searches by ID, protocol, key exchange, cipher, and status', () {
+      expect(searchTlsCipherSuites('').length, tlsCipherSuites.length);
+      final byId = searchTlsCipherSuites('1301');
+      expect(byId.length, 1);
+      expect(byId.single.name, 'TLS_AES_128_GCM_SHA256');
+      expect(searchTlsCipherSuites('0x1301').length, 1);
+      expect(searchTlsCipherSuites('4865').single.id, 0x1301);
+
+      final tls13 = searchTlsCipherSuites('tls 1.3');
+      expect(tls13.length, 5);
+      expect(tls13.every((suite) => suite.protocol == 'TLS 1.3'), isTrue);
+
+      final rsaGcm = searchTlsCipherSuites('ECDHE RSA GCM');
+      final rsaGcmIds = rsaGcm.map((suite) => suite.id).toSet();
+      expect(rsaGcmIds, containsAll({0xC02F, 0xC030}));
+      expect(rsaGcmIds, isNot(contains(0xC02B)));
+
+      final chacha = searchTlsCipherSuites('chacha');
+      expect(chacha.map((suite) => suite.id).toSet(), {
+        0x1303,
+        0xCCA8,
+        0xCCA9,
+        0xCCAA,
+      });
+      expect(searchTlsCipherSuites('3des').single.id, 0x000A);
+      final deprecated = searchTlsCipherSuites('deprecated');
+      expect(deprecated.every((suite) => suite.deprecated), isTrue);
+      expect(deprecated.any((suite) => suite.id == 0x002F), isTrue);
+      final aes256Gcm = searchTlsCipherSuites('  AES   256   GCM ');
+      expect(aes256Gcm.any((suite) => suite.id == 0x1302), isTrue);
+      expect(aes256Gcm.any((suite) => suite.id == 0x009F), isTrue);
+      expect(aes256Gcm.any((suite) => suite.id == 0xC02F), isTrue);
+      expect(aes256Gcm.any((suite) => suite.id == 0xC023), isFalse);
+      expect(searchTlsCipherSuites('zzz-no-suite'), isEmpty);
+    });
+  });
+
+  group('Ring size converter', () {
+    test('normalizes systems and converts between common units', () {
+      expect(normalizeRingSystem('US'), 'us');
+      expect(normalizeRingSystem('uk_au'), 'uk');
+      expect(normalizeRingSystem('EU_SIZE'), 'eu');
+      expect(normalizeRingSystem('diameter'), 'diameter_mm');
+      expect(normalizeRingSystem('circumference'), 'circumference_mm');
+      expect(() => normalizeRingSystem('jp'), throwsA(isA<ArgumentError>()));
+      expect(formatRingSize(6), '6');
+      expect(formatRingSize(6.5), '6.5');
+
+      final us6 = convertRingSize('6', system: 'us');
+      expect(us6.usSize, 6);
+      expect(us6.usLabel, '6');
+      expect(us6.ukSize, 'L');
+      expect(us6.euSize, 52);
+      expect(us6.euLabel, '52');
+      expect(us6.diameterMm, closeTo(16.5068, 1e-6));
+      expect(us6.circumferenceMm, closeTo(16.5068 * math.pi, 1e-6));
+      expect(us6.diameterLabel, '16.5 mm');
+      expect(us6.circumferenceLabel, '51.9 mm');
+
+      final uk = convertRingSize('l', system: 'uk');
+      expect(uk.usSize, 6);
+      expect(uk.ukSize, 'L');
+      expect(uk.euSize, 52);
+      final eu = convertRingSize('52', system: 'eu');
+      expect(eu.usSize, 6);
+      final diameter = convertRingSize('16.5', system: 'diameter_mm');
+      expect(diameter.usSize, 6);
+      final circumference = convertRingSize('54.4', system: 'circumference_mm');
+      expect(circumference.usSize, 7);
+      expect(circumference.ukSize, 'N');
+      expect(circumference.euSize, 54);
+      expect(convertRingSize('6.3', system: 'us').ukSize, 'M');
+      expect(convertRingSize('6.2', system: 'us').ukSize, 'L');
+    });
+
+    test('round-trips all half-size rows between US, UK, and EU', () {
+      for (var index = 0; index < 21; index++) {
+        final us = 3.0 + index * 0.5;
+        final expectedUk = String.fromCharCode(70 + index);
+        final byUs = convertRingSize(formatRingSize(us), system: 'us');
+        expect(byUs.usSize, closeTo(us, 1e-9));
+        expect(byUs.ukSize, expectedUk);
+        final byUk = convertRingSize(expectedUk.toLowerCase(), system: 'uk');
+        expect(byUk.usSize, closeTo(us, 1e-9));
+        final byEu = convertRingSize(byUs.euSize.toString(), system: 'eu');
+        expect(byEu.usSize, closeTo(us, 1e-9));
+      }
+    });
+
+    test('rejects out-of-range and invalid ring sizes', () {
+      expect(
+        () => convertRingSize('2.5', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('13.5', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('A', system: 'uk'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('AA', system: 'uk'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('39', system: 'eu'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('76', system: 'eu'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('11.9', system: 'diameter_mm'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('24.1', system: 'diameter_mm'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('39', system: 'circumference_mm'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('abc', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('-1', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('NaN', system: 'us'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => convertRingSize('1', system: 'jp'),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Easter date calculator', () {
+    test('computes known Western and Orthodox Easter dates', () {
+      expect(formatEasterDate(westernEasterDate(2000)), '2000-04-23');
+      expect(formatEasterDate(westernEasterDate(2024)), '2024-03-31');
+      expect(formatEasterDate(westernEasterDate(2025)), '2025-04-20');
+      expect(formatEasterDate(westernEasterDate(2026)), '2026-04-05');
+      expect(formatEasterDate(westernEasterDate(2027)), '2027-03-28');
+      expect(formatEasterDate(orthodoxEasterDate(2000)), '2000-04-30');
+      expect(formatEasterDate(orthodoxEasterDate(2024)), '2024-05-05');
+      expect(formatEasterDate(orthodoxEasterDate(2025)), '2025-04-20');
+      expect(formatEasterDate(orthodoxEasterDate(2026)), '2026-04-12');
+      expect(formatEasterDate(orthodoxEasterDate(2027)), '2027-05-02');
+      final dates = calculateEasterDates(2025);
+      expect(formatEasterDate(dates.western), '2025-04-20');
+      expect(formatEasterDate(dates.orthodox), '2025-04-20');
+      expect(formatEasterDate(westernEasterDate(1583)).length, 10);
+      expect(formatEasterDate(orthodoxEasterDate(4099)).length, 10);
+    });
+
+    test('rejects years outside the supported range', () {
+      expect(() => westernEasterDate(1582), throwsA(isA<ArgumentError>()));
+      expect(() => westernEasterDate(4100), throwsA(isA<ArgumentError>()));
+      expect(() => orthodoxEasterDate(0), throwsA(isA<ArgumentError>()));
+      expect(() => calculateEasterDates(5000), throwsA(isA<ArgumentError>()));
     });
   });
 }

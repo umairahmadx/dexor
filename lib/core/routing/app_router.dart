@@ -504,6 +504,11 @@ import 'package:dexor/features/developer_tools/json_to_csharp/json_to_csharp_scr
 import 'package:dexor/features/security/pem_der/pem_der_screen.dart';
 import 'package:dexor/features/encoding_tools/intel_hex/intel_hex_screen.dart';
 import 'package:dexor/features/datetime/sidereal_time/sidereal_time_screen.dart';
+import 'package:dexor/features/text_data/csv_yaml/csv_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/srecord/srecord_screen.dart';
+import 'package:dexor/features/security/tls_cipher/tls_cipher_screen.dart';
+import 'package:dexor/features/converters/ring_size/ring_size_screen.dart';
+import 'package:dexor/features/datetime/easter_date/easter_date_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4053,6 +4058,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SiderealTimeScreen(),
+      );
+    }
+
+    if (name == '/text/csv-to-yaml') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvYamlScreen(),
+      );
+    }
+
+    if (name == '/encoding/srecord') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SRecordScreen(),
+      );
+    }
+
+    if (name == '/security/tls-cipher') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TlsCipherScreen(),
+      );
+    }
+
+    if (name == '/converters/ring-size') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RingSizeConverterScreen(),
+      );
+    }
+
+    if (name == '/datetime/easter-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const EasterDateScreen(),
       );
     }
 
