@@ -100,6 +100,11 @@ import 'package:dexor/features/security/confusable_detector/confusable_detector_
 import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
 import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
 import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
+import 'package:dexor/features/text_data/yaml_csv/yaml_csv_screen.dart';
+import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
+import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
+import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
+import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -42655,6 +42660,546 @@ printf 'Hello %s\\n' "\$1"
         ),
         throwsA(isA<FormatException>()),
       );
+    });
+  });
+
+  group('YAML to CSV converter', () {
+    test('converts YAML lists of mappings and unions columns', () {
+      expect(
+        yamlToCsv(
+          '- name: Ada Lovelace\n'
+          '  age: 36\n'
+          '  active: true\n'
+          '- name: Grace Hopper\n'
+          '  age: 85\n'
+          '  active: false\n',
+        ),
+        'name,age,active\n'
+        'Ada Lovelace,36,true\n'
+        'Grace Hopper,85,false\n',
+      );
+      final csv = yamlToCsv(
+        '- name: Ada\n'
+        '  tags:\n'
+        '    - math\n'
+        '    - code\n'
+        '- name: Grace\n'
+        '  note: null\n'
+        '  score: 98.5\n'
+        '  meta:\n'
+        '    role: admin\n',
+      );
+      final lines = csv.trimRight().split('\n');
+      expect(lines[0], 'name,tags,note,score,meta');
+      expect(lines[1], 'Ada,"[""math"",""code""]",,,');
+      expect(lines[2], 'Grace,,,98.5,"{""role"":""admin""}"');
+    });
+
+    test(
+      'supports single mappings, delimiters, quoting, and header toggles',
+      () {
+        expect(
+          yamlToCsv(
+            'name: Ada\n'
+            'age: 36\n'
+            'message: Hello, world\n',
+          ),
+          'name,age,message\n'
+          'Ada,36,"Hello, world"\n',
+        );
+        expect(
+          yamlToCsv('name: Ada\nage: 36\n', includeHeader: false),
+          'Ada,36\n',
+        );
+        expect(
+          yamlToCsv('- name: Ada\n  age: 36\n', delimiter: ';'),
+          'name;age\nAda;36\n',
+        );
+        expect(
+          yamlToCsv('- name: Ada\n  age: 36\n', delimiter: '|'),
+          'name|age\nAda|36\n',
+        );
+        final quoted = yamlToCsv(
+          'title: \'He said "hi"\'\n'
+          'note: "line1\\nline2"\n',
+        );
+        expect(quoted, contains('"He said ""hi"""'));
+        expect(quoted, contains('"line1\nline2"'));
+      },
+    );
+
+    test('rejects invalid roots, empty input, and bad options', () {
+      expect(() => yamlToCsv(''), throwsA(isA<FormatException>()));
+      expect(() => yamlToCsv('   \n'), throwsA(isA<FormatException>()));
+      expect(() => yamlToCsv('42'), throwsA(isA<FormatException>()));
+      expect(() => yamlToCsv('- a\n- b\n'), throwsA(isA<FormatException>()));
+      expect(() => yamlToCsv('[]'), throwsA(isA<FormatException>()));
+      expect(() => yamlToCsv('{}'), throwsA(isA<FormatException>()));
+      expect(
+        () => yamlToCsv('a: 1', delimiter: ''),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => yamlToCsv('a: 1', delimiter: 'ab'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => yamlToCsv('a: 1', delimiter: '"'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => yamlToCsv('a: 1', delimiter: '\n'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => yamlToCsv(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('DTMF tone generator', () {
+    test('exposes standard DTMF frequency pairs and valid WAV headers', () {
+      expect(dtmfFrequencies.length, 16);
+      expect(dtmfFrequencies['1']!.low, 697);
+      expect(dtmfFrequencies['1']!.high, 1209);
+      expect(dtmfFrequencies['5']!.low, 770);
+      expect(dtmfFrequencies['5']!.high, 1336);
+      expect(dtmfFrequencies['9']!.low, 852);
+      expect(dtmfFrequencies['9']!.high, 1477);
+      expect(dtmfFrequencies['*']!.low, 941);
+      expect(dtmfFrequencies['*']!.high, 1209);
+      expect(dtmfFrequencies['0']!.low, 941);
+      expect(dtmfFrequencies['0']!.high, 1336);
+      expect(dtmfFrequencies['#']!.low, 941);
+      expect(dtmfFrequencies['#']!.high, 1477);
+      expect(dtmfFrequencies['A']!.low, 697);
+      expect(dtmfFrequencies['A']!.high, 1633);
+      expect(dtmfFrequencies['D']!.low, 941);
+      expect(dtmfFrequencies['D']!.high, 1633);
+
+      final bytes = generateDtmfWav('1');
+      expect(bytes.length, 44 + 960 * 2);
+      expect(String.fromCharCodes(bytes.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(bytes.sublist(8, 12)), 'WAVE');
+      expect(String.fromCharCodes(bytes.sublist(12, 16)), 'fmt ');
+      expect(String.fromCharCodes(bytes.sublist(36, 40)), 'data');
+      final view = ByteData.sublistView(bytes);
+      expect(view.getUint32(4, Endian.little), 36 + 1920);
+      expect(view.getUint16(20, Endian.little), 1);
+      expect(view.getUint16(22, Endian.little), 1);
+      expect(view.getUint32(24, Endian.little), 8000);
+      expect(view.getUint32(28, Endian.little), 16000);
+      expect(view.getUint16(32, Endian.little), 2);
+      expect(view.getUint16(34, Endian.little), 16);
+      expect(view.getUint32(40, Endian.little), 1920);
+      var peak = 0;
+      var nonZero = 0;
+      for (var index = 0; index < 100; index++) {
+        final sample = view.getInt16(44 + index * 2, Endian.little);
+        if (sample != 0) nonZero++;
+        if (sample.abs() > peak) peak = sample.abs();
+      }
+      expect(nonZero, greaterThan(0));
+      expect(peak, lessThanOrEqualTo(16384));
+    });
+
+    test('inserts silent gaps, normalizes lowercase, and scales lengths', () {
+      final bytes = generateDtmfWav(
+        '12',
+        toneMs: 100,
+        gapMs: 50,
+        sampleRate: 8000,
+      );
+      expect(bytes.length, 44 + 2000 * 2);
+      final view = ByteData.sublistView(bytes);
+      expect(view.getUint32(40, Endian.little), 4000);
+      final gapStart = 44 + 800 * 2;
+      final gapEnd = gapStart + 400 * 2;
+      for (var offset = gapStart; offset < gapEnd; offset++) {
+        expect(bytes[offset], 0);
+      }
+      expect(bytes.sublist(44, gapStart).any((byte) => byte != 0), isTrue);
+      expect(bytes.sublist(gapEnd).any((byte) => byte != 0), isTrue);
+      expect(
+        generateDtmfWav('a', toneMs: 20, gapMs: 0),
+        generateDtmfWav('A', toneMs: 20, gapMs: 0),
+      );
+      final highRate = generateDtmfWav('5', toneMs: 100, sampleRate: 44100);
+      expect(highRate.length, 44 + 4410 * 2);
+      expect(
+        ByteData.sublistView(highRate).getUint32(24, Endian.little),
+        44100,
+      );
+    });
+
+    test('rejects invalid digits and numeric settings', () {
+      expect(() => generateDtmfWav(''), throwsA(isA<FormatException>()));
+      expect(() => generateDtmfWav('   '), throwsA(isA<FormatException>()));
+      expect(() => generateDtmfWav('12x'), throwsA(isA<FormatException>()));
+      expect(() => generateDtmfWav('1 2'), throwsA(isA<FormatException>()));
+      expect(
+        () => generateDtmfWav(List.filled(201, '1').join()),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => generateDtmfWav('1', toneMs: 9),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', toneMs: 5001),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', gapMs: -1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', gapMs: 5001),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', sampleRate: 3999),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', sampleRate: 48001),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', amplitude: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', amplitude: 1.1),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => generateDtmfWav('1', amplitude: double.nan),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Discord timestamp generator', () {
+    test('formats Unix timestamps and UTC date-time inputs', () {
+      final fromUnix = buildDiscordTimestampFromUnix(1700000000);
+      expect(fromUnix.unixSeconds, 1700000000);
+      expect(fromUnix.utc, DateTime.utc(2023, 11, 14, 22, 13, 20));
+      expect(formatDiscordUtc(fromUnix.utc), '2023-11-14 22:13:20 UTC');
+      expect(fromUnix.shortTime, '<t:1700000000:t>');
+      expect(fromUnix.longTime, '<t:1700000000:T>');
+      expect(fromUnix.shortDate, '<t:1700000000:d>');
+      expect(fromUnix.longDate, '<t:1700000000:D>');
+      expect(fromUnix.shortDateTime, '<t:1700000000:f>');
+      expect(fromUnix.longDateTime, '<t:1700000000:F>');
+      expect(fromUnix.relative, '<t:1700000000:R>');
+
+      final fromDate = buildDiscordTimestamp(DateTime.utc(2024, 4, 20, 16, 20));
+      expect(fromDate.unixSeconds, 1713630000);
+      expect(fromDate.utc, DateTime.utc(2024, 4, 20, 16, 20));
+      expect(fromDate.longDateTime, '<t:1713630000:F>');
+      expect(
+        buildDiscordTimestamp(
+          DateTime.parse('2024-04-20T18:20:00+02:00'),
+        ).unixSeconds,
+        1713630000,
+      );
+      final truncated = buildDiscordTimestamp(
+        DateTime.utc(2024, 4, 20, 16, 20, 0, 500),
+      );
+      expect(truncated.unixSeconds, 1713630000);
+      expect(truncated.utc.second, 0);
+      expect(
+        formatDiscordUtc(DateTime.utc(2024, 1, 2, 3, 4, 5)),
+        '2024-01-02 03:04:05 UTC',
+      );
+    });
+
+    test('handles boundaries and rejects out-of-range timestamps', () {
+      final epoch = buildDiscordTimestampFromUnix(0);
+      expect(epoch.utc, DateTime.utc(1970, 1, 1));
+      expect(epoch.shortTime, '<t:0:t>');
+      final max = buildDiscordTimestampFromUnix(253402300799);
+      expect(max.utc, DateTime.utc(9999, 12, 31, 23, 59, 59));
+      expect(
+        () => buildDiscordTimestampFromUnix(-1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildDiscordTimestampFromUnix(253402300800),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildDiscordTimestamp(DateTime.utc(1969, 12, 31, 23, 59, 59)),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildDiscordTimestamp(DateTime.utc(10000, 1, 1)),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('Regex explainer', () {
+    test('explains anchors, character classes, and quantifiers', () {
+      final explanation = explainRegex(r'^[A-Z][a-z]+\d{2,4}$');
+      expect(explanation.tokens.map((token) => token.source).toList(), [
+        '^',
+        '[A-Z]',
+        '[a-z]',
+        '+',
+        r'\d',
+        '{2,4}',
+        r'$',
+      ]);
+      expect(explanation.tokens.map((token) => token.title).toList(), [
+        'Start anchor',
+        'Character class',
+        'Character class',
+        'One or more',
+        'Digit class',
+        'Bounded repetition',
+        'End anchor',
+      ]);
+      final formatted = formatRegexExplanation(explanation);
+      expect(formatted, contains('Start anchor'));
+      expect(formatted, contains('Bounded repetition'));
+      expect(formatted, contains('Matches any ASCII digit'));
+      expect(explanation.tokens[0].start, 0);
+      expect(explanation.tokens[0].end, 1);
+      expect(explanation.tokens[6].description, contains('end of the string'));
+    });
+
+    test('explains capture groups, lookarounds, and backreferences', () {
+      final explanation = explainRegex(r'(?<user>[a-z]+)@(?=gmail\.com)\1');
+      final titles = explanation.tokens.map((token) => token.title).toList();
+      expect(titles, contains('Named capturing group 1'));
+      expect(titles, contains('Positive lookahead'));
+      expect(titles, contains('Backreference'));
+      expect(titles, contains('Escaped literal'));
+      expect(titles, contains('Closing parenthesis'));
+      final named = explanation.tokens.first;
+      expect(named.source, '(?<user>');
+      expect(named.description, contains('"user"'));
+      final backref = explanation.tokens.last;
+      expect(backref.source, r'\1');
+      expect(backref.description, contains('group 1'));
+      final lookahead = explanation.tokens.firstWhere(
+        (token) => token.title == 'Positive lookahead',
+      );
+      expect(lookahead.source, '(?=');
+      expect(explanation.tokens.map((token) => token.source).toList(), [
+        '(?<user>',
+        '[a-z]',
+        '+',
+        ')',
+        '@',
+        '(?=',
+        'gmail',
+        r'\.',
+        'com',
+        ')',
+        r'\1',
+      ]);
+    });
+
+    test('explains lazy quantifiers, flags, lookbehind, and alternation', () {
+      final explanation = explainRegex(r'(?i)^(?<=pre)foo|bar*?$');
+      expect(explanation.tokens.map((token) => token.title).toList(), [
+        'Inline flags',
+        'Start anchor',
+        'Positive lookbehind',
+        'Literal text',
+        'Closing parenthesis',
+        'Literal text',
+        'Alternation',
+        'Literal text',
+        'Zero or more (lazy)',
+        'End anchor',
+      ]);
+      final flags = explanation.tokens.first;
+      expect(flags.source, '(?i)');
+      expect(flags.description, contains('flags: i'));
+      final lazy = explanation.tokens.firstWhere(
+        (token) => token.source == '*?',
+      );
+      expect(lazy.description, contains('as few as possible'));
+
+      final second = explainRegex(r'a{3}b{2,}c{1,2}?d??');
+      final secondTitles = second.tokens.map((token) => token.title).toList();
+      expect(secondTitles, contains('Exact repetition'));
+      expect(secondTitles, contains('Minimum repetition'));
+      expect(secondTitles, contains('Bounded repetition (lazy)'));
+      expect(secondTitles, contains('Optional (lazy)'));
+      expect(
+        second.tokens.firstWhere((token) => token.source == '{2,}').description,
+        contains('at least 2'),
+      );
+      expect(
+        second.tokens.firstWhere((token) => token.source == '??').description,
+        contains('preferring zero'),
+      );
+    });
+
+    test('explains escapes, properties, comments, and named groups', () {
+      final explanation = explainRegex(
+        r'\d\D\w\W\s\S\b\B\A\Z\n\t\x41\u0041\u{1F600}\p{L}\P{N}'
+        r'\Q[a-z]+\E\1\k<name>',
+      );
+      final sources = explanation.tokens.map((token) => token.source).toList();
+      expect(sources, contains(r'\d'));
+      expect(sources, contains(r'\W'));
+      expect(sources, contains(r'\b'));
+      expect(sources, contains(r'\x41'));
+      expect(sources, contains(r'\u0041'));
+      expect(sources, contains(r'\u{1F600}'));
+      expect(sources, contains(r'\p{L}'));
+      expect(sources, contains(r'\P{N}'));
+      expect(sources, contains(r'\Q[a-z]+\E'));
+      expect(sources, contains(r'\k<name>'));
+      final hex = explanation.tokens.firstWhere(
+        (token) => token.source == r'\x41',
+      );
+      expect(hex.title, 'Hex character escape');
+      expect(hex.description, contains('U+0041'));
+      final unicode = explanation.tokens.firstWhere(
+        (token) => token.source == r'\u{1F600}',
+      );
+      expect(unicode.title, 'Unicode character escape');
+      expect(unicode.description, contains('U+1F600'));
+      final quoted = explanation.tokens.firstWhere(
+        (token) => token.source == r'\Q[a-z]+\E',
+      );
+      expect(quoted.title, 'Quoted literal');
+      final namedRef = explanation.tokens.firstWhere(
+        (token) => token.source == r'\k<name>',
+      );
+      expect(namedRef.title, 'Named backreference');
+
+      final groups = explainRegex(
+        r'(?:a)(?>b)(?#note)(?P<word>c)(?P=word)(?<word2>d)\k<word2>',
+      );
+      final groupTitles = groups.tokens.map((token) => token.title).toList();
+      expect(groupTitles, contains('Non-capturing group'));
+      expect(groupTitles, contains('Atomic group'));
+      expect(groupTitles, contains('Comment'));
+      expect(groupTitles, contains('Named capturing group 1'));
+      expect(groupTitles, contains('Named capturing group 2'));
+      expect(
+        groupTitles.where((title) => title == 'Named backreference').length,
+        2,
+      );
+      expect(
+        groups.tokens.firstWhere((token) => token.title == 'Comment').source,
+        '(?#note)',
+      );
+    });
+
+    test(
+      'explains literals, escaped punctuation, and rejects malformed patterns',
+      () {
+        final literals = explainRegex(r'abc\.}');
+        expect(literals.tokens.map((token) => token.source).toList(), [
+          'abc',
+          r'\.',
+          '}',
+        ]);
+        expect(
+          literals.tokens.first.description,
+          contains('literal text "abc"'),
+        );
+        expect(explainRegex('{a}').tokens.first.source, '{');
+        expect(() => explainRegex(''), throwsA(isA<FormatException>()));
+        for (final bad in [
+          r'abc\',
+          '[abc',
+          r'[a\',
+          ')',
+          '(abc',
+          '(?<>a)',
+          '(?<name',
+          '(?abc)',
+          '(?i',
+          '(?#abc',
+          'a{3,2}',
+          r'\x4',
+          r'\u12',
+          r'\u{ZZ}',
+          r'\p{L',
+          r'\k<name',
+          r'\c',
+        ]) {
+          expect(
+            () => explainRegex(bad),
+            throwsA(isA<FormatException>()),
+            reason: bad,
+          );
+        }
+        expect(
+          () => explainRegex(List.filled(10001, 'a').join()),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
+  });
+
+  group('WPA PSK generator', () {
+    test('derives standard WPA/WPA2 PSK test vectors', () {
+      expect(
+        deriveWpaPsk('IEEE', 'password'),
+        'f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e',
+      );
+      expect(
+        deriveWpaPsk('test', 'password123'),
+        '05bef535c03033674a344227c151b92f2f2c9543811fdca8ddff45b873cbef81',
+      );
+      expect(
+        deriveWpaPsk('MyNetwork', 'correct horse battery staple'),
+        'b08af0b3a03ff65483be740b32e9b587bbff193f8e247474d03e0336674f9d3c',
+      );
+      final psk = deriveWpaPsk('HomeWiFi', 'pass word 123');
+      expect(psk.length, 64);
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(psk), isTrue);
+      expect(
+        deriveWpaPsk('IEEE', 'Password'),
+        isNot(
+          'f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e',
+        ),
+      );
+      expect(
+        deriveWpaPsk(List.filled(16, '\u00e9').join(), 'password').length,
+        64,
+      );
+      expect(deriveWpaPsk(List.filled(32, 'a').join(), 'password').length, 64);
+    });
+
+    test('validates SSID and passphrase constraints', () {
+      expect(
+        () => deriveWpaPsk('', 'password'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => deriveWpaPsk(List.filled(33, 'a').join(), 'password'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => deriveWpaPsk('IEEE', 'short'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => deriveWpaPsk('IEEE', List.filled(64, 'a').join()),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => deriveWpaPsk('IEEE', 'p\u00e4ssword'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => deriveWpaPsk('IEEE', 'pass\nword'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(deriveWpaPsk('IEEE', 'password').length, 64);
     });
   });
 }

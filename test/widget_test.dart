@@ -473,6 +473,11 @@ import 'package:dexor/features/security/confusable_detector/confusable_detector_
 import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
 import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
 import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
+import 'package:dexor/features/text_data/yaml_csv/yaml_csv_screen.dart';
+import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
+import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
+import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
+import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6365,6 +6370,84 @@ void main() {
       expect(find.text('6538.7 kbps'), findsOneWidget);
       expect(find.text('500 MB'), findsOneWidget);
       expect(find.text('00:10:00'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: YamlCsvScreen()));
+      expect(find.text('YAML to CSV Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Include header row'), findsOneWidget);
+      expect(find.text('YAML input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CSV output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CSV output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DtmfGeneratorScreen()));
+      expect(find.text('DTMF Tone Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Digits (0-9, *, #, A-D)'), findsOneWidget);
+      expect(find.text('Tone duration (ms)'), findsOneWidget);
+      expect(find.text('Gap duration (ms)'), findsOneWidget);
+      expect(find.text('Sample rate (Hz)'), findsOneWidget);
+      expect(find.text('Amplitude (0–1)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Generate DTMF'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Generate DTMF'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: DiscordTimestampScreen()),
+      );
+      expect(find.text('Discord Timestamp Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Unix timestamp (seconds)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Discord timestamps'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Discord timestamps'), findsOneWidget);
+      expect(find.text('2023-11-14 22:13:20 UTC'), findsOneWidget);
+      expect(find.text('<t:1700000000:t>'), findsOneWidget);
+      expect(find.text('<t:1700000000:F>'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: RegexExplainerScreen()));
+      expect(find.text('Regex Explainer'), findsAtLeastNWidgets(1));
+      expect(find.text('Regular expression'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Regex explanation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Regex explanation'), findsOneWidget);
+      expect(find.textContaining('Start anchor'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('Bounded repetition'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: WpaPskScreen()));
+      expect(find.text('WPA PSK Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('SSID (network name)'), findsOneWidget);
+      expect(find.text('Passphrase (8-63 ASCII characters)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('WPA/WPA2 PSK'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('WPA/WPA2 PSK'), findsOneWidget);
+      expect(
+        find.text(
+          'f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e',
+        ),
+        findsOneWidget,
+      );
     },
   );
 

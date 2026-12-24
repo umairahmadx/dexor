@@ -524,6 +524,11 @@ import 'package:dexor/features/security/confusable_detector/confusable_detector_
 import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
 import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
 import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
+import 'package:dexor/features/text_data/yaml_csv/yaml_csv_screen.dart';
+import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
+import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
+import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
+import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4213,6 +4218,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const VideoBitrateCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/yaml-to-csv') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const YamlCsvScreen(),
+      );
+    }
+
+    if (name == '/audio/dtmf-generator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DtmfGeneratorScreen(),
+      );
+    }
+
+    if (name == '/datetime/discord-timestamp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DiscordTimestampScreen(),
+      );
+    }
+
+    if (name == '/developer/regex-explainer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RegexExplainerScreen(),
+      );
+    }
+
+    if (name == '/security/wpa-psk') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WpaPskScreen(),
       );
     }
 
