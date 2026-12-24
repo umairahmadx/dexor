@@ -518,6 +518,11 @@ import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_s
 import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
 import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
 import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
+import 'package:dexor/features/security/hkdf/hkdf_screen.dart';
+import 'package:dexor/features/audio/dtmf_decoder/dtmf_decoder_screen.dart';
+import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
+import 'package:dexor/features/image/image_flatten/image_flatten_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7244,6 +7249,107 @@ void main() {
       );
       expect(find.text('Cipher output'), findsOneWidget);
       expect(find.text('QNXEPVYTWTWP'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'HKDF, DTMF decoder, subtitle plain text, JSON PHP, and image flatten '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: HkdfScreen()));
+      expect(find.text('HKDF Key Derivation'), findsAtLeastNWidgets(1));
+      expect(find.text('IKM (input key material)'), findsOneWidget);
+      expect(find.text('Salt'), findsOneWidget);
+      expect(find.text('Info'), findsOneWidget);
+      expect(find.text('Hash algorithm'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining(
+          'bd21a66b4a047b3443e4258cae8060cea38495c4029e04506d918f790efc6272',
+        ),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Derived key'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'bd21a66b4a047b3443e4258cae8060cea38495c4029e04506d918f790efc6272',
+        ),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('SHA-256, 32 bytes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SHA-256, 32 bytes'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'd551c3d6a7de1107ddd6a3702f87d055f57d840dd5d19988f4330fbf682c2333',
+        ),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: DtmfDecoderScreen()));
+      expect(find.text('DTMF Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick WAV file'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Decoded DTMF'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Decoded DTMF'), findsOneWidget);
+      expect(
+        find.text('Pick a WAV file to decode DTMF tones.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: SubtitlePlainScreen()));
+      expect(find.text('Subtitle to Plain Text'), findsAtLeastNWidgets(1));
+      expect(find.text('Include timestamps'), findsOneWidget);
+      expect(find.text('Preserve cue line breaks'), findsOneWidget);
+      expect(find.text('Subtitle input (SRT or WebVTT)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Plain text output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Plain text output'), findsOneWidget);
+      expect(find.textContaining('Hello world!'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('Bye & thanks.'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToPhpScreen()));
+      expect(find.text('JSON to PHP Class'), findsAtLeastNWidgets(1));
+      expect(find.text('Root class name'), findsOneWidget);
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PHP classes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('PHP classes'), findsOneWidget);
+      expect(find.textContaining('class Root'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('class Address'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining(r'public string $name;'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageFlattenScreen()));
+      expect(find.text('Image Flatten Background'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick Image'), findsOneWidget);
+      expect(find.text('Background color'), findsOneWidget);
+      expect(find.text('Output format'), findsOneWidget);
+      expect(find.text('PNG'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Flatten Image'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Flatten Image'), findsOneWidget);
     },
   );
 

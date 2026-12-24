@@ -459,6 +459,12 @@ import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_s
 import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
 import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
 import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
+import 'package:dexor/features/security/hkdf/hkdf_screen.dart';
+import 'package:dexor/features/audio/core/tools/dtmf_decoder.dart';
+import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.dart'
+    as subtitle_plain;
+import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
+import 'package:dexor/features/image/core/tools/image_flatten.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -48538,6 +48544,841 @@ next=value
       expect(() => autokeyDecrypt('ABC', ''), throwsArgumentError);
       expect(() => autokeyEncrypt('ABC', '123 -_!'), throwsArgumentError);
       expect(() => autokeyDecrypt('ABC', '   '), throwsArgumentError);
+    });
+  });
+  group('HKDF Key Derivation', () {
+    List<int> hexToBytesForHkdf(String hex) => [
+      for (var index = 0; index < hex.length; index += 2)
+        int.parse(hex.substring(index, index + 2), radix: 16),
+    ];
+
+    String bytesToHexForHkdf(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    String rangeHexForHkdf(int start, int endExclusive) => [
+      for (var value = start; value < endExclusive; value++)
+        value.toRadixString(16).padLeft(2, '0'),
+    ].join();
+
+    test('matches RFC 5869 SHA-256 test vectors', () {
+      final ikm = hexToBytesForHkdf(List.filled(22, '0b').join());
+      final salt = hexToBytesForHkdf('000102030405060708090a0b0c');
+      final info = hexToBytesForHkdf('f0f1f2f3f4f5f6f7f8f9');
+
+      final prk1 = hkdfExtract(ikm: ikm, salt: salt);
+      final okm1 = hkdfExpand(prk: prk1, info: info, length: 42);
+      expect(
+        bytesToHexForHkdf(okm1),
+        '3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf'
+        '34007208d5b887185865',
+      );
+      expect(
+        bytesToHexForHkdf(
+          hkdfDerive(ikm: ikm, salt: salt, info: info, length: 42),
+        ),
+        bytesToHexForHkdf(okm1),
+      );
+
+      final prk2 = hkdfExtract(
+        ikm: hexToBytesForHkdf(rangeHexForHkdf(0x00, 0x50)),
+        salt: hexToBytesForHkdf(rangeHexForHkdf(0x60, 0xb0)),
+      );
+      final okm2 = hkdfExpand(
+        prk: prk2,
+        info: hexToBytesForHkdf(rangeHexForHkdf(0xb0, 0x100)),
+        length: 82,
+      );
+      expect(
+        bytesToHexForHkdf(okm2),
+        'b11e398dc80327a1c8e7f78c596a49344f012eda2d4efad8a050cc4c19afa97c'
+        '59045a99cac7827271cb41c65e590e09da3275600c2f09b8367793a9aca3db71'
+        'cc30c58179ec3e87c14c01d5c1f3434f1d87',
+      );
+
+      final prk3 = hkdfExtract(ikm: ikm);
+      final okm3 = hkdfDerive(ikm: ikm, length: 42);
+      expect(okm3, hkdfExpand(prk: prk3, length: 42));
+      expect(
+        bytesToHexForHkdf(okm3),
+        '8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d'
+        '9d201395faa4b61a96c8',
+      );
+    });
+
+    test('matches RFC 5869 SHA-1 vector and supports SHA-512', () {
+      final ikm = hexToBytesForHkdf(List.filled(22, '0b').join());
+      final salt = hexToBytesForHkdf('000102030405060708090a0b0c');
+      final info = hexToBytesForHkdf('f0f1f2f3f4f5f6f7f8f9');
+      final sha1Okm = hkdfDerive(
+        ikm: ikm,
+        salt: salt,
+        info: info,
+        length: 42,
+        hash: 'SHA-1',
+      );
+      expect(
+        bytesToHexForHkdf(sha1Okm),
+        'd6000ffb5b50bd3970b260017798fb9c8df9ce2e2c16b6cd709cca07dc3cf9cf'
+        '26d6c6d750d0aaf5ac94',
+      );
+
+      final sha512Key = hkdfDerive(
+        ikm: utf8.encode('input-key-material'),
+        salt: utf8.encode('salt'),
+        info: utf8.encode('context'),
+        length: 32,
+        hash: 'sha-512',
+      );
+      expect(
+        bytesToHexForHkdf(sha512Key),
+        '562e41971c529b9ea0e77f8c7301382cdb6eb0f17ffd30bc09a89eadfb0c9291',
+      );
+    });
+
+    test('derives default text inputs and expands empty salt correctly', () {
+      final prk = hkdfExtract(
+        ikm: utf8.encode('input-key-material'),
+        salt: utf8.encode('salt'),
+      );
+      expect(
+        bytesToHexForHkdf(prk),
+        'd551c3d6a7de1107ddd6a3702f87d055f57d840dd5d19988f4330fbf682c2333',
+      );
+      final key = hkdfExpand(
+        prk: prk,
+        info: utf8.encode('context'),
+        length: 32,
+      );
+      expect(
+        bytesToHexForHkdf(key),
+        'bd21a66b4a047b3443e4258cae8060cea38495c4029e04506d918f790efc6272',
+      );
+      expect(base64Encode(key), 'vSGma0oEezRD5CWMroBgzqOElcQCngRQbZGPeQ78YnI=');
+
+      final sha1Key = hkdfDerive(
+        ikm: utf8.encode('input-key-material'),
+        salt: utf8.encode('salt'),
+        info: utf8.encode('context'),
+        length: 32,
+        hash: 'sha1',
+      );
+      expect(
+        bytesToHexForHkdf(sha1Key),
+        '8b64bca41108c9d2bc127a8def06ff241fff481abe8072a2b11d561e215642ce',
+      );
+
+      final emptySaltPrk = hkdfExtract(ikm: const [1, 2, 3]);
+      final zeroSaltPrk = hkdfExtract(
+        ikm: const [1, 2, 3],
+        salt: List<int>.filled(32, 0),
+      );
+      expect(emptySaltPrk, zeroSaltPrk);
+      expect(
+        emptySaltPrk,
+        Hmac(sha256, List<int>.filled(32, 0)).convert([1, 2, 3]).bytes,
+      );
+    });
+
+    test('handles zero output length and rejects invalid parameters', () {
+      expect(hkdfExpand(prk: const [1, 2, 3], length: 0), isEmpty);
+      expect(hkdfDerive(ikm: const [], length: 0), isEmpty);
+      expect(
+        () => hkdfExtract(ikm: const [1], hash: 'md5'),
+        throwsArgumentError,
+      );
+      expect(() => hkdfExpand(prk: const [], length: 16), throwsArgumentError);
+      expect(() => hkdfExpand(prk: const [1], length: -1), throwsArgumentError);
+      expect(
+        () => hkdfExpand(prk: const [1], length: 255 * 32 + 1),
+        throwsArgumentError,
+      );
+      expect(
+        () => hkdfExpand(prk: const [1], length: 255 * 20 + 1, hash: 'sha1'),
+        throwsArgumentError,
+      );
+      expect(
+        () => hkdfDerive(ikm: const [1], length: 255 * 64, hash: 'sha512'),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('DTMF Decoder', () {
+    Uint8List buildTestDtmfWav({
+      required String digit,
+      int sampleRate = 8000,
+      int bitsPerSample = 16,
+      int channels = 1,
+      int audioFormat = 1,
+      int toneMs = 200,
+    }) {
+      final frequencies = dtmfFrequencies[digit]!;
+      final frameCount = (sampleRate * toneMs / 1000).round();
+      final bytesPerSample = bitsPerSample ~/ 8;
+      final dataBytes = frameCount * channels * bytesPerSample;
+      final bytes = Uint8List(44 + dataBytes);
+      final view = ByteData.sublistView(bytes);
+      void writeAscii(int offset, String text) {
+        for (var index = 0; index < text.length; index++) {
+          bytes[offset + index] = text.codeUnitAt(index);
+        }
+      }
+
+      writeAscii(0, 'RIFF');
+      view.setUint32(4, 36 + dataBytes, Endian.little);
+      writeAscii(8, 'WAVE');
+      writeAscii(12, 'fmt ');
+      view.setUint32(16, 16, Endian.little);
+      view.setUint16(20, audioFormat, Endian.little);
+      view.setUint16(22, channels, Endian.little);
+      view.setUint32(24, sampleRate, Endian.little);
+      view.setUint32(28, sampleRate * channels * bytesPerSample, Endian.little);
+      view.setUint16(32, channels * bytesPerSample, Endian.little);
+      view.setUint16(34, bitsPerSample, Endian.little);
+      writeAscii(36, 'data');
+      view.setUint32(40, dataBytes, Endian.little);
+      for (var sample = 0; sample < frameCount; sample++) {
+        final time = sample / sampleRate;
+        final value =
+            (math.sin(2 * math.pi * frequencies.low * time) +
+                math.sin(2 * math.pi * frequencies.high * time)) *
+            0.25;
+        for (var channel = 0; channel < channels; channel++) {
+          final offset = 44 + (sample * channels + channel) * bytesPerSample;
+          if (audioFormat == 1 && bitsPerSample == 8) {
+            bytes[offset] = (128 + value * 127).round().clamp(0, 255);
+          } else if (audioFormat == 1 && bitsPerSample == 16) {
+            view.setInt16(
+              offset,
+              (value * 32767).round().clamp(-32768, 32767),
+              Endian.little,
+            );
+          } else if (audioFormat == 3 && bitsPerSample == 32) {
+            view.setFloat32(offset, value, Endian.little);
+          } else {
+            throw UnsupportedError('Unsupported test WAV format');
+          }
+        }
+      }
+      return bytes;
+    }
+
+    test('decodes generated multi-digit DTMF audio', () {
+      final result = decodeDtmfWav(generateDtmfWav('5551234'));
+      expect(result.digits, '5551234');
+      expect(result.isEmpty, isFalse);
+      expect(result.sampleRate, 8000);
+      expect(result.sampleCount, 9120);
+      expect(result.durationSeconds, closeTo(1.14, 1e-9));
+      expect(result.durationLabel, '1.14 s');
+      expect(result.digitsLabel, '5551234');
+      expect(result.frameCount, greaterThan(0));
+      expect(result.toneFrameCount, greaterThan(0));
+      expect(result.toneFrameCount, lessThanOrEqualTo(result.frameCount));
+    });
+
+    test('decodes every DTMF keypad character at multiple sample rates', () {
+      const allKeys = '123A456B789C*0#D';
+      final lowRate = decodeDtmfWav(
+        generateDtmfWav(allKeys, toneMs: 90, gapMs: 40, sampleRate: 8000),
+      );
+      expect(lowRate.digits, allKeys);
+
+      final highRate = decodeDtmfWav(
+        generateDtmfWav(
+          '90#A',
+          toneMs: 100,
+          gapMs: 60,
+          sampleRate: 16000,
+          amplitude: 0.9,
+        ),
+      );
+      expect(highRate.digits, '90#A');
+      expect(highRate.sampleRate, 16000);
+      expect(highRate.sampleCount, 4 * 1600 + 3 * 960);
+    });
+
+    test('supports 8-bit PCM, stereo, and IEEE float WAV files', () {
+      final eightBit = decodeDtmfWav(
+        buildTestDtmfWav(digit: '3', bitsPerSample: 8),
+      );
+      expect(eightBit.digits, '3');
+      expect(eightBit.sampleRate, 8000);
+
+      final stereo = decodeDtmfWav(buildTestDtmfWav(digit: '6', channels: 2));
+      expect(stereo.digits, '6');
+      expect(stereo.sampleCount, 1600);
+
+      final float32 = decodeDtmfWav(
+        buildTestDtmfWav(
+          digit: '9',
+          audioFormat: 3,
+          bitsPerSample: 32,
+          sampleRate: 12000,
+        ),
+      );
+      expect(float32.digits, '9');
+      expect(float32.sampleRate, 12000);
+      expect(float32.sampleCount, 2400);
+    });
+
+    test('reports silence and very short audio as empty', () {
+      final silent = Uint8List.fromList(buildTestDtmfWav(digit: '5'));
+      silent.fillRange(44, silent.length, 0);
+      final result = decodeDtmfWav(silent);
+      expect(result.digits, '');
+      expect(result.isEmpty, isTrue);
+      expect(result.digitsLabel, '(no DTMF tones detected)');
+      expect(result.toneFrameCount, 0);
+      expect(result.durationLabel, '0.20 s');
+
+      final shortBytes = buildTestDtmfWav(digit: '5', toneMs: 1);
+      expect(decodeDtmfWav(shortBytes).digits, '');
+    });
+
+    test('rejects malformed or unsupported WAV input', () {
+      expect(
+        () => decodeDtmfWav(Uint8List.fromList([1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(() => decodeDtmfWav(Uint8List(12)), throwsFormatException);
+
+      final badFormat = Uint8List.fromList(buildTestDtmfWav(digit: '1'));
+      badFormat[20] = 2;
+      expect(() => decodeDtmfWav(badFormat), throwsFormatException);
+
+      final badRate = Uint8List.fromList(buildTestDtmfWav(digit: '1'));
+      badRate[24] = 0;
+      badRate[25] = 0;
+      badRate[26] = 0;
+      badRate[27] = 0;
+      expect(() => decodeDtmfWav(badRate), throwsFormatException);
+
+      final unaligned = Uint8List.fromList(buildTestDtmfWav(digit: '1'));
+      unaligned[40] = 0x7f;
+      unaligned[41] = 0x0c;
+      unaligned[42] = 0;
+      unaligned[43] = 0;
+      expect(() => decodeDtmfWav(unaligned), throwsFormatException);
+
+      final truncated = Uint8List.fromList(buildTestDtmfWav(digit: '1'));
+      truncated[43] = 0x7f;
+      expect(() => decodeDtmfWav(truncated), throwsFormatException);
+
+      final missingData = Uint8List.fromList(buildTestDtmfWav(digit: '1'));
+      missingData[36] = 0x6a;
+      missingData[37] = 0x75;
+      missingData[38] = 0x6e;
+      missingData[39] = 0x6b;
+      expect(() => decodeDtmfWav(missingData), throwsFormatException);
+    });
+  });
+
+  group('Subtitle to Plain Text', () {
+    test('parses SRT cues, cleans tags/entities, and extracts text', () {
+      const input =
+          '1\n'
+          '00:00:01,000 --> 00:00:03,500\n'
+          '<i>Hello</i> world!\n\n'
+          '2\n'
+          '00:00:04,000 --> 00:00:06,000\n'
+          'Second cue\n'
+          'with two lines.\n\n'
+          '3\n'
+          '00:00:07,000 --> 00:00:09,000\n'
+          'Bye &amp; thanks.\n';
+      final cues = subtitle_plain.parseSubtitleCues(input);
+      expect(cues.length, 3);
+      expect(cues[0].start, const Duration(seconds: 1));
+      expect(cues[0].end, const Duration(milliseconds: 3500));
+      expect(cues[0].text, 'Hello world!');
+      expect(cues[1].text, 'Second cue\nwith two lines.');
+      expect(cues[2].text, 'Bye & thanks.');
+      expect(
+        subtitle_plain.subtitleToPlainText(input),
+        'Hello world!\nSecond cue with two lines.\nBye & thanks.',
+      );
+      expect(
+        subtitle_plain.subtitleToPlainText(input, preserveLineBreaks: true),
+        'Hello world!\n\nSecond cue\nwith two lines.\n\nBye & thanks.',
+      );
+      expect(
+        subtitle_plain.subtitleToPlainText(input, includeTimestamps: true),
+        '[00:00:01.000 --> 00:00:03.500] Hello world!\n'
+        '[00:00:04.000 --> 00:00:06.000] Second cue with two lines.\n'
+        '[00:00:07.000 --> 00:00:09.000] Bye & thanks.',
+      );
+    });
+
+    test(
+      'parses WebVTT headers, cue identifiers, notes, voice tags, settings',
+      () {
+        const input =
+            'WEBVTT - Sample\n\n'
+            'NOTE this is a comment\n'
+            'spanning two lines\n\n'
+            'cue-1\n'
+            '00:01.000 --> 00:02.500 align:start position:0%\n'
+            '<v Ada>Hello <b>there</b> &amp; welcome\n\n'
+            '00:00:03.000 --> 00:00:04.000\n'
+            '{\\an8}Second line\n';
+        final cues = subtitle_plain.parseSubtitleCues(input);
+        expect(cues.length, 2);
+        expect(cues[0].start, const Duration(seconds: 1));
+        expect(cues[0].end, const Duration(milliseconds: 2500));
+        expect(cues[0].text, 'Hello there & welcome');
+        expect(cues[1].text, 'Second line');
+        expect(
+          subtitle_plain.subtitleToPlainText(input),
+          'Hello there & welcome\nSecond line',
+        );
+        expect(
+          subtitle_plain.subtitleToPlainText(
+            'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi',
+          ),
+          'Hi',
+        );
+      },
+    );
+
+    test('handles BOM, CRLF, entities, ASS tags, and empty cues', () {
+      const input =
+          '\uFEFF1\r\n'
+          '00:00:01,000 --> 00:00:02,000\r\n'
+          '{\\pos(10,20)}Line one &lt;x&gt; &amp;lt;\r\n'
+          'Line two\r\n\r\n'
+          '2\r\n'
+          '00:00:03,000 --> 00:00:04,000\r\n'
+          '<font color="#fff"></font>\r\n';
+      final cues = subtitle_plain.parseSubtitleCues(input);
+      expect(cues.length, 2);
+      expect(cues[0].text, 'Line one <x> &lt;\nLine two');
+      expect(cues[1].text, '');
+      expect(
+        subtitle_plain.subtitleToPlainText(input),
+        'Line one <x> &lt; Line two',
+      );
+      expect(subtitle_plain.subtitleToPlainText(''), '');
+      expect(subtitle_plain.parseSubtitleCues('   \r\n  '), isEmpty);
+      expect(subtitle_plain.subtitleToPlainText('WEBVTT'), '');
+    });
+
+    test('formats timestamps and handles hour-less WebVTT times', () {
+      expect(
+        subtitle_plain.formatSubtitleTimestamp(Duration.zero),
+        '00:00:00.000',
+      );
+      expect(
+        subtitle_plain.formatSubtitleTimestamp(
+          const Duration(hours: 1, minutes: 2, seconds: 3, milliseconds: 4),
+        ),
+        '01:02:03.004',
+      );
+      expect(
+        subtitle_plain.formatSubtitleTimestamp(
+          const Duration(
+            hours: 12,
+            minutes: 34,
+            seconds: 56,
+            milliseconds: 789,
+          ),
+        ),
+        '12:34:56.789',
+      );
+      expect(
+        subtitle_plain.formatSubtitleTimestamp(const Duration(hours: 123)),
+        '123:00:00.000',
+      );
+      final cues = subtitle_plain.parseSubtitleCues(
+        '00:01.250 --> 01:02.500\nCue',
+      );
+      expect(cues.single.start, const Duration(milliseconds: 1250));
+      expect(cues.single.end, const Duration(seconds: 62, milliseconds: 500));
+    });
+
+    test('rejects malformed cues and oversized inputs', () {
+      expect(
+        () => subtitle_plain.parseSubtitleCues('hello'),
+        throwsFormatException,
+      );
+      expect(
+        () => subtitle_plain.parseSubtitleCues('1\nnot a timing line\nHi'),
+        throwsFormatException,
+      );
+      expect(
+        () => subtitle_plain.parseSubtitleCues(
+          '1\n00:00:01,000 --> 00:00:02\nHi',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => subtitle_plain.parseSubtitleCues(
+          '1\n00:61:00,000 --> 00:62:00,000\nHi',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => subtitle_plain.parseSubtitleCues(
+          '1\n00:00:05,000 --> 00:00:04,000\nHi',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => subtitle_plain.parseSubtitleCues(
+          '1\n00:00:01,000 --> 00:00:02,000\nHi\n\nbad',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            subtitle_plain.subtitleToPlainText(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON to PHP Class', () {
+    const defaultExpected = r'''<?php
+
+class Root
+{
+    public string $name;
+    public int $age;
+    public float $height;
+    public bool $active;
+    public string $firstName;
+    public Address $address;
+    /** @var string[] */
+    public array $tags;
+    /** @var Contact[] */
+    public array $contacts;
+
+    public function __construct(
+        string $name,
+        int $age,
+        float $height,
+        bool $active,
+        string $firstName,
+        Address $address,
+        array $tags,
+        array $contacts
+    ) {
+        $this->name = $name;
+        $this->age = $age;
+        $this->height = $height;
+        $this->active = $active;
+        $this->firstName = $firstName;
+        $this->address = $address;
+        $this->tags = $tags;
+        $this->contacts = $contacts;
+    }
+}
+
+class Address
+{
+    public string $city;
+    public string $zip;
+
+    public function __construct(
+        string $city,
+        string $zip
+    ) {
+        $this->city = $city;
+        $this->zip = $zip;
+    }
+}
+
+class Contact
+{
+    public string $kind;
+    public string $value;
+
+    public function __construct(
+        string $kind,
+        string $value
+    ) {
+        $this->kind = $kind;
+        $this->value = $value;
+    }
+}
+''';
+
+    test('generates typed DTO classes for nested JSON objects and lists', () {
+      const input =
+          '{\n'
+          '  "name": "Ada Lovelace",\n'
+          '  "age": 36,\n'
+          '  "height": 1.68,\n'
+          '  "active": true,\n'
+          '  "first-name": "Ada",\n'
+          '  "address": {"city": "London", "zip": "SW1A"},\n'
+          '  "tags": ["math", "computing"],\n'
+          '  "contacts": [{"kind": "email", "value": "ada@example.com"}]\n'
+          '}';
+      final output = buildPhpClasses(input);
+      expect(output, defaultExpected);
+      expect(output, contains(r'public function __construct('));
+    });
+
+    test('merges array item schemas and supports nullable and mixed types', () {
+      const input =
+          '{\n'
+          '  "id": 1,\n'
+          '  "items": [\n'
+          '    {"name": "a", "price": 1.5, "meta": {"sku": "x"}, '
+          '"flags": [true, null]},\n'
+          '    {"name": "b", "price": 2, "meta": {"sku": "y", "note": null}, '
+          '"flags": []}\n'
+          '  ],\n'
+          '  "profile": {"display-name": "Ada"},\n'
+          '  "nickname": null,\n'
+          '  "mixed": [1, "two"]\n'
+          '}';
+      final output = buildPhpClasses(input);
+      expect(output, contains('class Root'));
+      expect(output, contains('class Item'));
+      expect(output, contains('class Meta'));
+      expect(output, contains('class Profile'));
+      expect(
+        output.indexOf('class Item'),
+        lessThan(output.indexOf('class Meta')),
+      );
+      expect(
+        output.indexOf('class Meta'),
+        lessThan(output.indexOf('class Profile')),
+      );
+      expect(output, contains(r'/** @var Item[] */'));
+      expect(output, contains(r'public array $items;'));
+      expect(output, contains(r'public float $price;'));
+      expect(output, contains(r'public mixed $nickname;'));
+      expect(output, contains(r'public mixed $note;'));
+      expect(output, contains(r'/** @var (bool|null)[] */'));
+      expect(output, contains(r'/** @var mixed[] */'));
+      expect(output, contains(r'public string $displayName;'));
+      expect(output, contains(r'mixed $nickname,'));
+      expect(output, isNot(contains(r'?mixed')));
+    });
+
+    test('generates nullable list docs and optional merged object fields', () {
+      const input =
+          '{\n'
+          '  "profile": null,\n'
+          '  "addresses": [{"city": "A"}, null],\n'
+          '  "scores": [1, 2.5]\n'
+          '}';
+      final output = buildPhpClasses(input);
+      expect(output, contains(r'public mixed $profile;'));
+      expect(output, contains(r'/** @var (Address|null)[] */'));
+      expect(output, contains(r'public array $addresses;'));
+      expect(output, contains(r'/** @var float[] */'));
+      expect(output, contains(r'public array $scores;'));
+      expect(output, contains('class Address'));
+      expect(output, contains(r'public string $city;'));
+      expect(output, isNot(contains('public ?array')));
+
+      final merged = buildPhpClasses('[{"a": 1}, {"b": "x"}]');
+      expect(merged, contains('class RootItem'));
+      expect(merged, contains(r'public ?int $a;'));
+      expect(merged, contains(r'public ?string $b;'));
+      expect(merged, contains(r'?int $a,'));
+      expect(merged, contains(r'?string $b'));
+    });
+
+    test('handles root arrays, empty objects, naming, and reserved names', () {
+      expect(buildPhpClasses('{}'), '<?php\n\nclass Root\n{\n}\n');
+      expect(
+        buildPhpClasses('[1, 2, 3]'),
+        '<?php\n\n// Root JSON array item type: int\n',
+      );
+      expect(
+        buildPhpClasses('["a", 2]'),
+        '<?php\n\n// Root JSON array item type: mixed\n',
+      );
+      expect(
+        buildPhpClasses('[]'),
+        '<?php\n\n// Root JSON array item type: mixed\n',
+      );
+      final reservedRoot = buildPhpClasses(
+        '{"foo-bar": 1, "foo_bar": 2, "2fa": true}',
+        rootName: 'Class',
+      );
+      expect(reservedRoot, contains('class ClassModel'));
+      expect(reservedRoot, contains(r'public int $fooBar;'));
+      expect(reservedRoot, contains(r'public int $fooBar2;'));
+      expect(reservedRoot, contains(r'public bool $field2fa;'));
+
+      final arrayOfObjects = buildPhpClasses(
+        '[{"name": "a"}, {"name": "b", "age": 2}]',
+      );
+      expect(arrayOfObjects, contains('class RootItem'));
+      expect(arrayOfObjects, isNot(contains('class Root\n')));
+      expect(arrayOfObjects, contains(r'public ?int $age;'));
+    });
+
+    test(
+      'rejects invalid JSON, primitive roots, deep nesting, and huge input',
+      () {
+        expect(() => buildPhpClasses('{bad'), throwsFormatException);
+        expect(() => buildPhpClasses('42'), throwsFormatException);
+        expect(() => buildPhpClasses('"hello"'), throwsFormatException);
+        expect(() => buildPhpClasses('true'), throwsFormatException);
+        expect(() => buildPhpClasses('null'), throwsFormatException);
+        final deep =
+            '${List.filled(102, '[').join()}0'
+            '${List.filled(102, ']').join()}';
+        expect(() => buildPhpClasses(deep), throwsFormatException);
+        expect(
+          () => buildPhpClasses(List.filled(500001, ' ').join()),
+          throwsArgumentError,
+        );
+      },
+    );
+  });
+
+  group('Image Flatten Background', () {
+    img.Image buildFlattenTestImage() {
+      final source = img.Image(width: 2, height: 2, numChannels: 4);
+      source.setPixelRgba(0, 0, 255, 0, 0, 0);
+      source.setPixelRgba(1, 0, 255, 0, 0, 128);
+      source.setPixelRgba(0, 1, 10, 20, 30, 255);
+      source.setPixelRgba(1, 1, 0, 0, 255, 0);
+      return source;
+    }
+
+    void expectRgb(img.Image image, int x, int y, int r, int g, int b) {
+      final pixel = image.getPixel(x, y);
+      expect(pixel.r.toInt(), r);
+      expect(pixel.g.toInt(), g);
+      expect(pixel.b.toInt(), b);
+    }
+
+    test('composites transparent and semi-transparent pixels over white', () {
+      final result = ImageFlatten.apply(buildFlattenTestImage());
+      expect(result.width, 2);
+      expect(result.height, 2);
+      expect(result.originalWidth, 2);
+      expect(result.originalHeight, 2);
+      expect(result.flattenedPixels, 3);
+      expect(result.summary, '2×2 · flattened 3 alpha pixels');
+      expect(result.image.numChannels, 3);
+      expectRgb(result.image, 0, 0, 255, 255, 255);
+      expectRgb(result.image, 1, 0, 255, 127, 127);
+      expectRgb(result.image, 0, 1, 10, 20, 30);
+      expectRgb(result.image, 1, 1, 255, 255, 255);
+    });
+
+    test('uses custom backgrounds and handles grayscale and opaque images', () {
+      final black = ImageFlatten.apply(
+        buildFlattenTestImage(),
+        red: 0,
+        green: 0,
+        blue: 0,
+      );
+      expectRgb(black.image, 0, 0, 0, 0, 0);
+      expectRgb(black.image, 1, 0, 128, 0, 0);
+      expectRgb(black.image, 0, 1, 10, 20, 30);
+      expectRgb(black.image, 1, 1, 0, 0, 0);
+      expect(black.flattenedPixels, 3);
+
+      final blueBackground = ImageFlatten.apply(
+        buildFlattenTestImage(),
+        red: 0,
+        green: 0,
+        blue: 255,
+      );
+      expectRgb(blueBackground.image, 0, 0, 0, 0, 255);
+      expectRgb(blueBackground.image, 0, 1, 10, 20, 30);
+
+      final gray = img.Image(width: 1, height: 1, numChannels: 1);
+      gray.setPixelRgba(0, 0, 80, 80, 80, 255);
+      final grayResult = ImageFlatten.apply(gray);
+      expect(grayResult.flattenedPixels, 0);
+      expectRgb(grayResult.image, 0, 0, 80, 80, 80);
+
+      final grayAlpha = img.Image(width: 1, height: 1, numChannels: 2);
+      grayAlpha.setPixelRgba(0, 0, 100, 128, 100, 100);
+      final grayAlphaResult = ImageFlatten.apply(grayAlpha);
+      expect(grayAlphaResult.flattenedPixels, 1);
+      expectRgb(grayAlphaResult.image, 0, 0, 177, 177, 177);
+
+      final opaque = img.Image(width: 1, height: 1, numChannels: 3);
+      opaque.setPixelRgb(0, 0, 7, 8, 9);
+      final opaqueResult = ImageFlatten.apply(opaque);
+      expect(opaqueResult.flattenedPixels, 0);
+      expect(opaqueResult.summary, '1×1 · flattened 0 alpha pixels');
+      expectRgb(opaqueResult.image, 0, 0, 7, 8, 9);
+
+      final single = img.Image(width: 1, height: 1, numChannels: 4);
+      single.setPixelRgba(0, 0, 9, 9, 9, 0);
+      final singleResult = ImageFlatten.apply(single);
+      expect(singleResult.summary, '1×1 · flattened 1 alpha pixel');
+    });
+
+    test('round-trips bytes through PNG and JPEG encoders', () {
+      final png = Uint8List.fromList(img.encodePng(buildFlattenTestImage()));
+      final result = ImageFlatten.applyBytes(
+        png,
+        red: 0,
+        green: 128,
+        blue: 255,
+      );
+      expect(result.flattenedPixels, 3);
+      expectRgb(result.image, 0, 0, 0, 128, 255);
+      expectRgb(result.image, 0, 1, 10, 20, 30);
+
+      final flatPng = ImageFlatten.flattenBytes(
+        png,
+        red: 0,
+        green: 128,
+        blue: 255,
+      );
+      final decodedPng = img.decodeImage(flatPng);
+      expect(decodedPng, isNotNull);
+      expect(decodedPng!.width, 2);
+      expect(decodedPng.height, 2);
+      expectRgb(decodedPng, 0, 0, 0, 128, 255);
+      expectRgb(decodedPng, 1, 1, 0, 128, 255);
+
+      final encodedJpg = ImageFlatten.encodeResult(result, outputFormat: 'jpg');
+      expect(encodedJpg[0], 0xff);
+      expect(encodedJpg[1], 0xd8);
+
+      final flatJpg = ImageFlatten.flattenBytes(png, outputFormat: 'JPEG');
+      expect(flatJpg[0], 0xff);
+      expect(flatJpg[1], 0xd8);
+      final decodedJpg = img.decodeImage(flatJpg);
+      expect(decodedJpg, isNotNull);
+      expect(decodedJpg!.width, 2);
+      expect(decodedJpg.height, 2);
+      final corner = decodedJpg.getPixel(0, 0);
+      expect(corner.r.toInt(), greaterThan(230));
+      expect(corner.g.toInt(), greaterThan(230));
+      expect(corner.b.toInt(), greaterThan(230));
+    });
+
+    test('rejects invalid bytes, formats, and background channels', () {
+      expect(
+        () => ImageFlatten.applyBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => ImageFlatten.applyBytes(Uint8List(0)),
+        throwsFormatException,
+      );
+      final source = buildFlattenTestImage();
+      expect(() => ImageFlatten.apply(source, red: -1), throwsArgumentError);
+      expect(() => ImageFlatten.apply(source, green: 256), throwsArgumentError);
+      expect(() => ImageFlatten.apply(source, blue: -5), throwsArgumentError);
+      final png = Uint8List.fromList(img.encodePng(source));
+      expect(
+        () => ImageFlatten.flattenBytes(png, outputFormat: 'gif'),
+        throwsArgumentError,
+      );
+      final result = ImageFlatten.apply(source);
+      expect(
+        () => ImageFlatten.encodeResult(result, outputFormat: 'webp'),
+        throwsArgumentError,
+      );
     });
   });
 }

@@ -569,6 +569,11 @@ import 'package:dexor/features/text_data/markdown_mediawiki/markdown_mediawiki_s
 import 'package:dexor/features/security/caa_validator/caa_validator_screen.dart';
 import 'package:dexor/features/datetime/us_federal_holidays/us_federal_holidays_screen.dart';
 import 'package:dexor/features/encoding_tools/autokey/autokey_screen.dart';
+import 'package:dexor/features/security/hkdf/hkdf_screen.dart';
+import 'package:dexor/features/audio/dtmf_decoder/dtmf_decoder_screen.dart';
+import 'package:dexor/features/text_data/subtitle_plain/subtitle_plain_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_php/json_to_php_screen.dart';
+import 'package:dexor/features/image/image_flatten/image_flatten_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4573,6 +4578,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const AutokeyCipherScreen(),
+      );
+    }
+
+    if (name == '/security/hkdf') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HkdfScreen(),
+      );
+    }
+
+    if (name == '/audio/dtmf-decoder') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DtmfDecoderScreen(),
+      );
+    }
+
+    if (name == '/text/subtitle-plain') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SubtitlePlainScreen(),
+      );
+    }
+
+    if (name == '/developer/json-to-php') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToPhpScreen(),
+      );
+    }
+
+    if (name == '/image/flatten') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageFlattenScreen(),
       );
     }
 
