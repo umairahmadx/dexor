@@ -508,6 +508,11 @@ import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_s
 import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
 import 'package:dexor/features/colors/cielab/cielab_screen.dart';
 import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
+import 'package:dexor/features/security/scrypt/scrypt_screen.dart';
+import 'package:dexor/features/developer_tools/properties_json/properties_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
+import 'package:dexor/features/image/image_trim/image_trim_screen.dart';
+import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -7012,6 +7017,131 @@ void main() {
         find.textContaining('Events 7 · Notes 2/2'),
         findsAtLeastNWidgets(1),
       );
+    },
+  );
+
+  testWidgets(
+    'Scrypt, Java Properties, CSS clamp, image trim, and Scytale screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ScryptScreen()));
+      expect(find.text('Scrypt Key Derivation'), findsAtLeastNWidgets(1));
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Salt'), findsOneWidget);
+      expect(find.text('Cost N'), findsOneWidget);
+      expect(find.text('Block size r'), findsOneWidget);
+      expect(find.text('Parallelism p'), findsOneWidget);
+      expect(find.text('Key length (bytes)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Derived key'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Derived key'), findsOneWidget);
+      expect(
+        find.text(
+          '27b418c674c769d12501fbb1f53bac32df6514c0f28d043872b148b348961a79',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('J7QYxnTHadElAfux9TusMt9lFMDyjQQ4crFIs0iWGnk='),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PropertiesJsonScreen()));
+      expect(find.text('Java Properties ↔ JSON'), findsAtLeastNWidgets(1));
+      expect(find.text('Properties → JSON'), findsOneWidget);
+      expect(find.text('JSON → Properties'), findsOneWidget);
+      expect(find.text('Java properties input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('JSON output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('JSON output'), findsOneWidget);
+      expect(
+        find.textContaining('"app.name": "Demo App"'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.ensureVisible(find.text('JSON → Properties'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('JSON → Properties'));
+      await tester.pump();
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Properties output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Properties output'), findsOneWidget);
+      expect(
+        find.textContaining('app.name=Demo App\napp.port=8080'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('features.0=search'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CssClampScreen()));
+      expect(find.text('CSS Clamp Generator'), findsAtLeastNWidgets(1));
+      expect(find.text('Minimum size (px)'), findsOneWidget);
+      expect(find.text('Maximum size (px)'), findsOneWidget);
+      expect(find.text('Minimum viewport (px)'), findsOneWidget);
+      expect(find.text('Maximum viewport (px)'), findsOneWidget);
+      expect(find.text('Root font size (px)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Clamp output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Clamp output'), findsOneWidget);
+      expect(
+        find.text('font-size: clamp(16px, 0.5rem + 2vw, 32px);'),
+        findsOneWidget,
+      );
+      expect(find.text('clamp(16px, 0.5rem + 2vw, 32px)'), findsOneWidget);
+      expect(find.text('0.5rem + 2vw'), findsOneWidget);
+      expect(find.text('clamp(16px, 8px + 2vw, 32px)'), findsOneWidget);
+      expect(find.text('2vw per 100vw'), findsOneWidget);
+      expect(find.text('16px'), findsOneWidget);
+      expect(find.text('32px'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageTrimScreen()));
+      expect(
+        find.text('Image Trim Transparent Borders'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Pick Image'), findsOneWidget);
+      expect(find.text('Background mode'), findsOneWidget);
+      expect(find.text('Transparent'), findsOneWidget);
+      expect(find.text('Tolerance: 0'), findsOneWidget);
+      expect(find.text('Padding: 0 px'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Trim Image'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Trim Image'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ScytaleCipherScreen()));
+      expect(find.text('Scytale Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Plaintext'), findsOneWidget);
+      expect(find.text('Diameter (columns)'), findsOneWidget);
+      expect(find.text('Encrypt'), findsOneWidget);
+      await tester.tap(find.text('Decrypt'));
+      await tester.pump();
+      expect(find.text('Ciphertext'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'HORE LLWDLO');
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        find.text('Cipher output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher output'), findsOneWidget);
+      expect(find.text('HELLO WORLD'), findsOneWidget);
     },
   );
 

@@ -449,6 +449,11 @@ import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_s
 import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
 import 'package:dexor/features/colors/cielab/cielab_screen.dart';
 import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
+import 'package:dexor/features/security/scrypt/scrypt_screen.dart';
+import 'package:dexor/features/developer_tools/properties_json/properties_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
+import 'package:dexor/features/image/core/tools/image_trim.dart';
+import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -47311,6 +47316,593 @@ printf 'Hello %s\\n' "\$1"
       expect(() => parseMidiHex('0x'), throwsFormatException);
       expect(() => parseMidiHex('4'), throwsFormatException);
       expect(() => parseMidiHex('zz'), throwsFormatException);
+    });
+  });
+  group('Scrypt key derivation', () {
+    test('matches RFC 7914 and reference vectors', () {
+      final empty = scryptDeriveKey(
+        const [],
+        const [],
+        n: 16,
+        r: 1,
+        p: 1,
+        keyLength: 64,
+      );
+      expect(
+        empty.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join(),
+        '77d6576238657b203b19ca42c18a0497'
+        'f16b4844e3074ae8dfdffa3fede21442'
+        'fcd0069ded0948f8326a753a0fc81f17'
+        'e8d3e0fb2e0d3628cf35e20c38d18906',
+      );
+      expect(
+        scryptDeriveHex('', '', n: 16, r: 1, p: 1, keyLength: 64),
+        '77d6576238657b203b19ca42c18a0497'
+        'f16b4844e3074ae8dfdffa3fede21442'
+        'fcd0069ded0948f8326a753a0fc81f17'
+        'e8d3e0fb2e0d3628cf35e20c38d18906',
+      );
+      expect(
+        scryptDeriveHex(
+          'password',
+          'NaCl',
+          n: 1024,
+          r: 8,
+          p: 16,
+          keyLength: 64,
+        ),
+        'fdbabe1c9d3472007856e7190d01e9fe'
+        '7c6ad7cbc8237830e77376634b373162'
+        '2eaf30d92e22a3886ff109279d9830da'
+        'c727afb94a83ee6d8360cbdfa2cc0640',
+      );
+      expect(
+        scryptDeriveHex('password', 'salt', n: 16, r: 1, p: 1, keyLength: 32),
+        '45133c3dfba48c82235df51a53499241'
+        '10eee893752f0d4168d2e2aee5722d82',
+      );
+      expect(
+        scryptDeriveBase64('password', 'salt', n: 2, r: 1, p: 1, keyLength: 16),
+        'bRu4eO7pzkp7d9ekQQNXTQ==',
+      );
+      expect(
+        scryptDeriveHex('password', 'NaCl'),
+        '27b418c674c769d12501fbb1f53bac32df6514c0f28d043872b148b348961a79',
+      );
+      expect(
+        scryptDeriveHex('pässwörd', 'sält', n: 16, r: 1, p: 1, keyLength: 32),
+        '30a08a0e7153c5dec8c0025dac71f0d6ed50af295b33a093847c13d3fa8e3241',
+      );
+    });
+
+    test('validates scrypt parameters', () {
+      for (final n in [0, 1, 3, 1000]) {
+        expect(
+          () => scryptDeriveKey(
+            const [],
+            const [],
+            n: n,
+            r: 1,
+            p: 1,
+            keyLength: 16,
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 0,
+          p: 1,
+          keyLength: 16,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 65,
+          p: 1,
+          keyLength: 16,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 1,
+          p: 0,
+          keyLength: 16,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 1,
+          p: 65,
+          keyLength: 16,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 1,
+          p: 1,
+          keyLength: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 16,
+          r: 1,
+          p: 1,
+          keyLength: 1025,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => scryptDeriveKey(
+          const [],
+          const [],
+          n: 65536,
+          r: 8,
+          p: 1,
+          keyLength: 16,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Java Properties JSON converter', () {
+    test('parses comments, separators, escapes, and continuation lines', () {
+      const input = r'''
+# hash comment
+  ! bang comment
+app.name=Demo App
+app.desc:Hello\ World
+escaped\ key = value with spaces  
+unicode=caf\u00e9
+multiline=Hello \
+    World
+double=back\\slash
+tab=a\tb
+separator:one=two
+empty
+# comment ending in \
+next=value
+''';
+      final map = parseJavaProperties(input);
+      expect(map['app.name'], 'Demo App');
+      expect(map['app.desc'], 'Hello World');
+      expect(map['escaped key'], 'value with spaces  ');
+      expect(map['unicode'], 'café');
+      expect(map['multiline'], 'Hello World');
+      expect(map['double'], r'back\slash');
+      expect(map['tab'], 'a\tb');
+      expect(map['separator'], 'one=two');
+      expect(map['empty'], '');
+      expect(map['next'], 'value');
+      expect(map.containsKey('# hash comment'), isFalse);
+      expect(map.containsKey('! bang comment'), isFalse);
+      expect(map.length, 10);
+
+      final duplicates = parseJavaProperties('a=1\nb=2\na=3');
+      expect(duplicates['a'], '3');
+      expect(duplicates.keys.toList(), ['a', 'b']);
+      expect(parseJavaProperties(''), isEmpty);
+      expect(parseJavaProperties('\uFEFFkey=value\r\n'), {'key': 'value'});
+      expect(parseJavaProperties('key =  spaced value  '), {
+        'key': 'spaced value  ',
+      });
+    });
+
+    test('converts properties to pretty and compact JSON', () {
+      expect(javaPropertiesToJson('b=2\na=1'), '{\n  "b": "2",\n  "a": "1"\n}');
+      expect(
+        javaPropertiesToJson('b=2\na=1', pretty: false),
+        '{"b":"2","a":"1"}',
+      );
+      expect(javaPropertiesToJson('# only comment\n'), '{}');
+      expect(javaPropertiesToJson(''), '{}');
+      expect(
+        javaPropertiesToJson('greeting=Hello\\nWorld'),
+        '{\n  "greeting": "Hello\\nWorld"\n}',
+      );
+    });
+
+    test('converts flattened JSON objects to properties and back', () {
+      const jsonText = r'''{
+  "app": {"name": "Demo App", "port": 8080},
+  "features": ["search", "export"],
+  "enabled": true,
+  "greeting": "Hello\nWorld",
+  "unicode": "café",
+  "spaced": "  lead",
+  "sym": "a=b:c\\d#!",
+  "empty": null
+}''';
+      const expected =
+          'app.name=Demo App\n'
+          'app.port=8080\n'
+          'features.0=search\n'
+          'features.1=export\n'
+          'enabled=true\n'
+          'greeting=Hello\\nWorld\n'
+          'unicode=caf\\u00e9\n'
+          'spaced=\\ \\ lead\n'
+          'sym=a=b:c\\\\d#!\n'
+          'empty=';
+      final output = jsonToJavaProperties(jsonText);
+      expect(output, expected);
+      final roundTrip = parseJavaProperties(output);
+      expect(roundTrip, {
+        'app.name': 'Demo App',
+        'app.port': '8080',
+        'features.0': 'search',
+        'features.1': 'export',
+        'enabled': 'true',
+        'greeting': 'Hello\nWorld',
+        'unicode': 'café',
+        'spaced': '  lead',
+        'sym': r'a=b:c\d#!',
+        'empty': '',
+      });
+      expect(jsonToJavaProperties('{}'), '');
+      expect(jsonToJavaProperties('{"a":{},"b":[]}'), 'a={}\nb=[]');
+      expect(
+        jsonToJavaProperties('{"a b":"x","a=b":"y","#key":"z","!k":"w"}'),
+        'a\\ b=x\na\\=b=y\n\\#key=z\n\\!k=w',
+      );
+    });
+
+    test('rejects malformed input and oversized payloads', () {
+      expect(() => parseJavaProperties(r'key=\u12'), throwsFormatException);
+      expect(() => parseJavaProperties(r'key=\uZZZZ'), throwsFormatException);
+      expect(() => jsonToJavaProperties('{bad'), throwsFormatException);
+      expect(() => jsonToJavaProperties('[]'), throwsFormatException);
+      expect(() => jsonToJavaProperties('"text"'), throwsFormatException);
+      expect(
+        () => parseJavaProperties(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => javaPropertiesToJson(List.filled(500001, '#').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => jsonToJavaProperties(List.filled(500001, ' ').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('CSS clamp generator', () {
+    test('builds a clean fluid clamp expression', () {
+      final result = generateCssClamp(
+        minSize: 16,
+        maxSize: 32,
+        minViewport: 400,
+        maxViewport: 1200,
+      );
+      expect(result.clampExpression, 'clamp(16px, 0.5rem + 2vw, 32px)');
+      expect(result.declaration, 'font-size: clamp(16px, 0.5rem + 2vw, 32px);');
+      expect(result.pxClampExpression, 'clamp(16px, 8px + 2vw, 32px)');
+      expect(result.preferredTerm, '0.5rem + 2vw');
+      expect(result.slopeLabel, '2vw per 100vw');
+      expect(result.slope, closeTo(0.02, 0.000001));
+      expect(result.intercept, closeTo(8, 0.000001));
+      expect(result.sizeAtViewport(100), 16);
+      expect(result.sizeAtViewport(400), 16);
+      expect(result.sizeAtViewport(800), closeTo(24, 0.000001));
+      expect(result.sizeAtViewport(1200), 32);
+      expect(result.sizeAtViewport(2000), 32);
+    });
+
+    test('formats negative intercepts, zero slope, and root font sizes', () {
+      final negative = generateCssClamp(
+        minSize: 12,
+        maxSize: 20,
+        minViewport: 800,
+        maxViewport: 1200,
+      );
+      expect(negative.intercept, closeTo(-4, 0.000001));
+      expect(negative.clampExpression, 'clamp(12px, -0.25rem + 2vw, 20px)');
+      expect(negative.pxClampExpression, 'clamp(12px, -4px + 2vw, 20px)');
+      expect(negative.sizeAtViewport(1000), closeTo(16, 0.000001));
+
+      final constant = generateCssClamp(
+        minSize: 18,
+        maxSize: 18,
+        minViewport: 400,
+        maxViewport: 1200,
+      );
+      expect(constant.slope, 0);
+      expect(constant.clampExpression, 'clamp(18px, 1.125rem + 0vw, 18px)');
+      expect(constant.sizeAtViewport(700), 18);
+
+      final customRoot = generateCssClamp(
+        minSize: 16,
+        maxSize: 32,
+        minViewport: 400,
+        maxViewport: 1200,
+        rootFontSize: 20,
+      );
+      expect(customRoot.clampExpression, 'clamp(16px, 0.4rem + 2vw, 32px)');
+
+      final repeating = generateCssClamp(
+        minSize: 14,
+        maxSize: 22,
+        minViewport: 360,
+        maxViewport: 1440,
+      );
+      expect(
+        repeating.clampExpression,
+        'clamp(14px, 0.7083rem + 0.7407vw, 22px)',
+      );
+    });
+
+    test('validates numeric bounds and viewport queries', () {
+      expect(
+        () => generateCssClamp(
+          minSize: 0,
+          maxSize: 32,
+          minViewport: 400,
+          maxViewport: 1200,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateCssClamp(
+          minSize: 16,
+          maxSize: 12,
+          minViewport: 400,
+          maxViewport: 1200,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateCssClamp(
+          minSize: 16,
+          maxSize: 32,
+          minViewport: 0,
+          maxViewport: 1200,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateCssClamp(
+          minSize: 16,
+          maxSize: 32,
+          minViewport: 1200,
+          maxViewport: 1200,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateCssClamp(
+          minSize: 16,
+          maxSize: 32,
+          minViewport: 400,
+          maxViewport: 1200,
+          rootFontSize: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => generateCssClamp(
+          minSize: double.nan,
+          maxSize: 32,
+          minViewport: 400,
+          maxViewport: 1200,
+        ),
+        throwsArgumentError,
+      );
+      final result = generateCssClamp(
+        minSize: 16,
+        maxSize: 32,
+        minViewport: 400,
+        maxViewport: 1200,
+      );
+      expect(() => result.sizeAtViewport(-1), throwsArgumentError);
+      expect(() => result.sizeAtViewport(double.infinity), throwsArgumentError);
+    });
+  });
+
+  group('Image trim tool', () {
+    test('trims transparent borders around pixel content', () {
+      final source = img.Image(width: 5, height: 4, numChannels: 4);
+      img.fill(source, color: img.ColorRgba8(0, 0, 0, 0));
+      for (var y = 1; y <= 2; y++) {
+        for (var x = 2; x <= 3; x++) {
+          source.setPixelRgba(x, y, 255, 0, 0, 255);
+        }
+      }
+      final result = ImageTrim.apply(source);
+      expect(result.originalWidth, 5);
+      expect(result.originalHeight, 4);
+      expect(result.width, 2);
+      expect(result.height, 2);
+      expect(result.removedLeft, 2);
+      expect(result.removedTop, 1);
+      expect(result.removedRight, 1);
+      expect(result.removedBottom, 1);
+      expect(result.image.getPixel(0, 0).r.toInt(), 255);
+      expect(result.image.getPixel(0, 0).a.toInt(), 255);
+      expect(result.summary, '5×4 → 2×2 · trimmed L2 T1 R1 B1');
+
+      final padded = ImageTrim.apply(source, padding: 1);
+      expect(padded.width, 4);
+      expect(padded.height, 4);
+      expect(padded.removedLeft, 1);
+      expect(padded.removedTop, 0);
+      expect(padded.removedRight, 0);
+      expect(padded.removedBottom, 0);
+
+      final fullPadding = ImageTrim.apply(source, padding: 20);
+      expect(fullPadding.width, 5);
+      expect(fullPadding.height, 4);
+      expect(fullPadding.removedLeft, 0);
+      expect(fullPadding.removedTop, 0);
+      expect(fullPadding.removedRight, 0);
+      expect(fullPadding.removedBottom, 0);
+    });
+
+    test('honors transparency tolerance and solid background colors', () {
+      final semi = img.Image(width: 4, height: 4, numChannels: 4);
+      img.fill(semi, color: img.ColorRgba8(0, 0, 0, 5));
+      semi.setPixelRgba(2, 2, 255, 0, 0, 255);
+      final tolerant = ImageTrim.apply(semi, tolerance: 5);
+      expect(tolerant.width, 1);
+      expect(tolerant.height, 1);
+      expect(tolerant.removedLeft, 2);
+      expect(tolerant.removedTop, 2);
+      expect(tolerant.removedRight, 1);
+      expect(tolerant.removedBottom, 1);
+      final strict = ImageTrim.apply(semi, tolerance: 4);
+      expect(strict.width, 4);
+      expect(strict.height, 4);
+      expect(strict.removedLeft, 0);
+
+      final white = img.Image(width: 5, height: 4, numChannels: 4);
+      img.fill(white, color: img.ColorRgba8(255, 255, 255, 255));
+      white.setPixelRgba(2, 1, 0, 0, 255, 255);
+      white.setPixelRgba(3, 1, 0, 0, 255, 255);
+      white.setPixelRgba(2, 2, 0, 0, 255, 255);
+      white.setPixelRgba(3, 2, 0, 0, 255, 255);
+      final solid = ImageTrim.apply(white, trimTransparent: false);
+      expect(solid.width, 2);
+      expect(solid.height, 2);
+      expect(solid.removedLeft, 2);
+      expect(solid.removedTop, 1);
+      expect(solid.removedRight, 1);
+      expect(solid.removedBottom, 1);
+
+      final nearWhite = img.Image(width: 5, height: 5, numChannels: 4);
+      img.fill(nearWhite, color: img.ColorRgba8(255, 255, 255, 255));
+      nearWhite.setPixelRgba(0, 0, 250, 250, 250, 255);
+      nearWhite.setPixelRgba(2, 2, 0, 0, 0, 255);
+      final strictColor = ImageTrim.apply(
+        nearWhite,
+        trimTransparent: false,
+        tolerance: 0,
+      );
+      expect(strictColor.width, 3);
+      expect(strictColor.height, 3);
+      expect(strictColor.removedLeft, 0);
+      expect(strictColor.removedTop, 0);
+      final tolerantColor = ImageTrim.apply(
+        nearWhite,
+        trimTransparent: false,
+        tolerance: 5,
+      );
+      expect(tolerantColor.width, 1);
+      expect(tolerantColor.height, 1);
+      expect(tolerantColor.removedLeft, 2);
+      expect(tolerantColor.removedTop, 2);
+
+      final transparentCorner = img.Image(width: 4, height: 4, numChannels: 4);
+      img.fill(transparentCorner, color: img.ColorRgba8(255, 255, 255, 255));
+      transparentCorner.setPixelRgba(0, 0, 0, 0, 0, 0);
+      transparentCorner.setPixelRgba(2, 2, 0, 0, 0, 255);
+      final cornerResult = ImageTrim.apply(
+        transparentCorner,
+        trimTransparent: false,
+      );
+      expect(cornerResult.width, 1);
+      expect(cornerResult.height, 1);
+      expect(cornerResult.removedLeft, 2);
+      expect(cornerResult.removedTop, 2);
+    });
+
+    test('encodes trimmed bytes and validates inputs', () {
+      final source = img.Image(width: 4, height: 3, numChannels: 4);
+      img.fill(source, color: img.ColorRgba8(0, 0, 0, 0));
+      source.setPixelRgba(1, 1, 10, 20, 30, 255);
+      final encoded = Uint8List.fromList(img.encodePng(source));
+      final decodedResult = ImageTrim.applyBytes(encoded);
+      expect(decodedResult.width, 1);
+      expect(decodedResult.height, 1);
+      expect(decodedResult.image.getPixel(0, 0).r.toInt(), 10);
+      final trimmedPng = ImageTrim.trimPngBytes(encoded);
+      final decodedTrimmed = img.decodePng(trimmedPng);
+      expect(decodedTrimmed, isNotNull);
+      expect(decodedTrimmed!.width, 1);
+      expect(decodedTrimmed.height, 1);
+      expect(
+        () => ImageTrim.trimPngBytes(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+
+      img.Image allBackground(int width, int height) {
+        final image = img.Image(width: width, height: height, numChannels: 4);
+        img.fill(image, color: img.ColorRgba8(0, 0, 0, 0));
+        return image;
+      }
+
+      expect(() => ImageTrim.apply(allBackground(3, 3)), throwsArgumentError);
+      expect(() => ImageTrim.apply(source, tolerance: -1), throwsArgumentError);
+      expect(
+        () => ImageTrim.apply(source, tolerance: 256),
+        throwsArgumentError,
+      );
+      expect(() => ImageTrim.apply(source, padding: -1), throwsArgumentError);
+      expect(
+        () => ImageTrim.apply(source, trimTransparent: false, red: 256),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Scytale cipher', () {
+    test('matches transposition vectors and round-trips', () {
+      expect(scytaleEncrypt('HELLO WORLD', 4), 'HORE LLWDLO');
+      expect(scytaleDecrypt('HORE LLWDLO', 4), 'HELLO WORLD');
+      expect(scytaleEncrypt('ABCDEFGH', 4), 'AEBFCGDH');
+      expect(scytaleDecrypt('AEBFCGDH', 4), 'ABCDEFGH');
+      expect(scytaleEncrypt('ABCDE', 2), 'ACEBD');
+      expect(scytaleDecrypt('ACEBD', 2), 'ABCDE');
+      expect(scytaleEncrypt('ABCDEFG', 3), 'ADGBECF');
+      expect(scytaleEncrypt('Hello, World!', 5), 'H,le dlW!loor');
+      expect(scytaleDecrypt('H,le dlW!loor', 5), 'Hello, World!');
+      expect(scytaleEncrypt('ABC', 5), 'ABC');
+      expect(scytaleDecrypt('ABC', 5), 'ABC');
+      expect(scytaleEncrypt('', 4), '');
+      expect(scytaleDecrypt('', 4), '');
+      expect(scytaleEncrypt('ABC', 1000), 'ABC');
+    });
+
+    test('round-trips Unicode and varying diameters', () {
+      const text = 'héllo 🌍 world!';
+      for (var diameter = 2; diameter <= 9; diameter++) {
+        final encrypted = scytaleEncrypt(text, diameter);
+        expect(encrypted.runes.length, text.runes.length);
+        expect(scytaleDecrypt(encrypted, diameter), text);
+      }
+      expect(scytaleEncrypt('héllo 🌍', 3).contains('🌍'), isTrue);
+    });
+
+    test('validates the diameter bounds', () {
+      for (final diameter in [-5, 0, 1, 1001]) {
+        expect(() => scytaleEncrypt('ABC', diameter), throwsArgumentError);
+        expect(() => scytaleDecrypt('ABC', diameter), throwsArgumentError);
+      }
+      expect(() => scytaleEncrypt('', 1), throwsArgumentError);
     });
   });
 }

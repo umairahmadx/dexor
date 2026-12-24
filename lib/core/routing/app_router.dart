@@ -559,6 +559,11 @@ import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_s
 import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
 import 'package:dexor/features/colors/cielab/cielab_screen.dart';
 import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
+import 'package:dexor/features/security/scrypt/scrypt_screen.dart';
+import 'package:dexor/features/developer_tools/properties_json/properties_json_screen.dart';
+import 'package:dexor/features/developer_tools/css_clamp/css_clamp_screen.dart';
+import 'package:dexor/features/image/image_trim/image_trim_screen.dart';
+import 'package:dexor/features/encoding_tools/scytale/scytale_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4493,6 +4498,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const MidiFileInspectorScreen(),
+      );
+    }
+
+    if (name == '/security/scrypt') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ScryptScreen(),
+      );
+    }
+
+    if (name == '/dev/properties-json') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PropertiesJsonScreen(),
+      );
+    }
+
+    if (name == '/developer/css-clamp') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CssClampScreen(),
+      );
+    }
+
+    if (name == '/image/trim') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageTrimScreen(),
+      );
+    }
+
+    if (name == '/encoding/scytale') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ScytaleCipherScreen(),
       );
     }
 
