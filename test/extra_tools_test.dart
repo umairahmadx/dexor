@@ -65,6 +65,11 @@ import 'package:dexor/features/security/email_header/email_header_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_markdown/openapi_markdown_screen.dart';
 import 'package:dexor/features/text_data/markdown_latex/markdown_latex_screen.dart';
 import 'package:dexor/features/datetime/date_range_overlap/date_range_overlap_screen.dart';
+import 'package:dexor/features/encoding_tools/bech32/bech32_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_screen.dart';
+import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
+import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
+import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -38114,5 +38119,715 @@ printf 'Hello %s\\n' "\$1"
         throwsA(isA<ArgumentError>()),
       );
     });
+  });
+
+  group('Bech32 encoder/decoder', () {
+    test('matches BIP173 and BIP350 empty-data vectors', () {
+      expect(bech32Encode('a', const <int>[]), 'a12uel5l');
+      expect(bech32Encode('a', const <int>[], bech32m: true), 'a1lqfn3a');
+      final legacy = bech32Decode('A12UEL5L');
+      expect(legacy.hrp, 'a');
+      expect(legacy.words, isEmpty);
+      expect(legacy.bytes, isEmpty);
+      expect(legacy.variant, 'bech32');
+      expect(legacy.isBech32m, isFalse);
+      final modern = bech32Decode('a1lqfn3a');
+      expect(modern.hrp, 'a');
+      expect(modern.bytes, isEmpty);
+      expect(modern.variant, 'bech32m');
+      expect(modern.isBech32m, isTrue);
+    });
+
+    test('round-trips payload bytes in both variants', () {
+      final bytes = <int>[0x48, 0x65, 0x6c, 0x6c, 0x6f];
+      for (final bech32m in [false, true]) {
+        final encoded = bech32Encode('bc', bytes, bech32m: bech32m);
+        expect(encoded.startsWith('bc1'), isTrue);
+        final decoded = bech32Decode(encoded);
+        expect(decoded.hrp, 'bc');
+        expect(decoded.bytes, bytes);
+        expect(decoded.words, bech32BytesToWords(bytes));
+        expect(decoded.isBech32m, bech32m);
+      }
+      expect(bech32Encode('Example', bytes), bech32Encode('example', bytes));
+      expect(bech32WordsToBytes(bech32BytesToWords(bytes)), bytes);
+      expect(bech32WordsToBytes([0, 0, 0, 0]), [0, 0]);
+    });
+
+    test('rejects malformed strings, invalid HRPs, and bad padding', () {
+      expect(() => bech32Decode('A12uel5l'), throwsA(isA<FormatException>()));
+      expect(() => bech32Decode('a12uel5o'), throwsA(isA<FormatException>()));
+      expect(() => bech32Decode('a12uel5q'), throwsA(isA<FormatException>()));
+      expect(() => bech32Decode('a12'), throwsA(isA<FormatException>()));
+      expect(
+        () => bech32Decode(List.filled(91, 'a').join()),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => bech32Decode('1qqqqqqq'), throwsA(isA<FormatException>()));
+      expect(
+        () => bech32Encode('', const <int>[]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => bech32Encode(List.filled(84, 'a').join(), const <int>[]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => bech32Encode('bad hrp', const <int>[]),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () =>
+            bech32Encode(List.filled(83, 'a').join(), List<int>.filled(10, 1)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(() => bech32EncodeWords('a', [32]), throwsA(isA<ArgumentError>()));
+      expect(() => bech32BytesToWords([256]), throwsA(isA<ArgumentError>()));
+      expect(() => bech32WordsToBytes([32]), throwsA(isA<ArgumentError>()));
+      expect(() => bech32WordsToBytes([1]), throwsA(isA<FormatException>()));
+      expect(
+        () => bech32WordsToBytes([0, 0, 0, 1]),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('CSV to Markdown table', () {
+    test('parses CSV rows with quotes, escaped quotes, and newlines', () {
+      expect(parseCsvRowsForMarkdown('a,b\n1,2'), [
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      final rows = parseCsvRowsForMarkdown(
+        'name,notes\nAda,"Hello, ""world""!",x\nGrace,"Line one\nLine two"',
+      );
+      expect(rows.length, 3);
+      expect(rows[1][1], 'Hello, "world"!');
+      expect(rows[1][2], 'x');
+      expect(rows[2][1], 'Line one\nLine two');
+      final crlf = parseCsvRowsForMarkdown('\uFEFFa,b\r\n1,2\r\n');
+      expect(crlf, [
+        ['a', 'b'],
+        ['1', '2'],
+      ]);
+      expect(parseCsvRowsForMarkdown('a,b,\n1,2,3')[0], ['a', 'b', '']);
+      expect(parseCsvRowsForMarkdown('""'), [
+        [''],
+      ]);
+      expect(parseCsvRowsForMarkdown(''), isEmpty);
+    });
+
+    test('rejects malformed quoting and invalid delimiters', () {
+      expect(
+        () => parseCsvRowsForMarkdown('a,"unterminated'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseCsvRowsForMarkdown('a,b"c'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseCsvRowsForMarkdown('"a"b,c'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseCsvRowsForMarkdown('a,b', delimiter: ''),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => parseCsvRowsForMarkdown('a,b', delimiter: '"'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => parseCsvRowsForMarkdown('a,b', delimiter: '\n'),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('converts CSV to Markdown tables with options and escaping', () {
+      expect(
+        csvToMarkdownTable('name,age\nAda,36\nGrace,85'),
+        '| name | age |\n| --- | --- |\n| Ada | 36 |\n| Grace | 85 |\n',
+      );
+      expect(
+        csvToMarkdownTable('name,age\nAda,36', alignment: 'left'),
+        contains('| :--- | :--- |'),
+      );
+      expect(
+        csvToMarkdownTable('a,b\n1,2', alignment: 'center'),
+        contains('| :---: | :---: |'),
+      );
+      expect(
+        csvToMarkdownTable('a,b\n1,2', alignment: 'right'),
+        contains('| ---: | ---: |'),
+      );
+      expect(
+        csvToMarkdownTable('a,b\n1,2', includeHeader: false),
+        '| Column 1 | Column 2 |\n| --- | --- |\n| a | b |\n| 1 | 2 |\n',
+      );
+      expect(csvToMarkdownTable('a,b\n1'), contains('| 1 |  |'));
+      expect(
+        csvToMarkdownTable('name,notes\nAda,A | B \\ C'),
+        contains(r'| Ada | A \| B \\ C |'),
+      );
+      expect(
+        csvToMarkdownTable('a,b\n"line1\nline2",x'),
+        contains('| line1<br>line2 | x |'),
+      );
+      expect(
+        csvToMarkdownTable('a;b\n1;2', delimiter: ';'),
+        '| a | b |\n| --- | --- |\n| 1 | 2 |\n',
+      );
+      expect(
+        csvToMarkdownTable('a\tb\n1\t2', delimiter: '\t'),
+        '| a | b |\n| --- | --- |\n| 1 | 2 |\n',
+      );
+      expect(
+        csvToMarkdownTable('\nname,role\n\nAda,Engineer\n'),
+        '| name | role |\n| --- | --- |\n| Ada | Engineer |\n',
+      );
+    });
+
+    test('rejects empty input, invalid alignment, and oversized CSV', () {
+      expect(() => csvToMarkdownTable(''), throwsA(isA<FormatException>()));
+      expect(
+        () => csvToMarkdownTable('   \n'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => csvToMarkdownTable('a,b\n1,2', alignment: 'justify'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => csvToMarkdownTable(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('JSON to Kotlin data class', () {
+    test('generates imports, nested classes, and property mappings', () {
+      const input = r'''
+{
+  "name": "Ada",
+  "age": 36,
+  "active": true,
+  "score": 1.5,
+  "first-name": "Ada",
+  "when": "now",
+  "2fa": true,
+  "address": {"city": "London"},
+  "tags": ["math", "computing"],
+  "empty": {},
+  "maybe": null
+}
+''';
+      final output = buildKotlinDataClasses(input);
+      expect(output, contains('import kotlinx.serialization.SerialName'));
+      expect(output, contains('import kotlinx.serialization.Serializable'));
+      expect(output, contains('@Serializable\ndata class Root('));
+      expect(output, contains('    val name: String,'));
+      expect(output, contains('    val age: Long,'));
+      expect(output, contains('    val active: Boolean,'));
+      expect(output, contains('    val score: Double,'));
+      expect(
+        output,
+        contains('    @SerialName("first-name")\n    val firstName: String,'),
+      );
+      expect(output, contains('    val `when`: String,'));
+      expect(
+        output,
+        contains('    @SerialName("2fa")\n    val field2fa: Boolean,'),
+      );
+      expect(output, contains('    val address: Address,'));
+      expect(output, contains('    val tags: List<String>,'));
+      expect(output, contains('    val empty: Empty,'));
+      expect(output, contains('    val maybe: Any? = null,'));
+      expect(output, contains('@Serializable\ndata class Address('));
+      expect(output, contains('    val city: String,'));
+      expect(output, contains('@Serializable\nclass Empty'));
+    });
+
+    test('merges array object fields, nullables, and mixed types', () {
+      final users = buildKotlinDataClasses(
+        '{"users":[{"id":1,"name":"A","nickname":"x"},'
+        '{"id":2,"name":"B"}]}',
+      );
+      expect(users, contains('data class User('));
+      expect(users, contains('    val id: Long,'));
+      expect(users, contains('    val name: String,'));
+      expect(users, contains('    val nickname: String? = null,'));
+      expect(users, contains('    val users: List<User>,'));
+      expect(users, isNot(contains('import kotlinx.serialization.SerialName')));
+
+      final mixed = buildKotlinDataClasses(
+        '{"a":null,"b":[1,null,2.5],"c":[true,"x"],"d":{"x":1}}',
+      );
+      expect(mixed, contains('    val a: Any? = null,'));
+      expect(mixed, contains('    val b: List<Double?>,'));
+      expect(mixed, contains('    val c: List<Any?>,'));
+      expect(mixed, contains('    val d: D,'));
+      expect(mixed, contains('data class D('));
+    });
+
+    test('supports root arrays, aliases, custom names, and keywords', () {
+      final objects = buildKotlinDataClasses('[{"id":1},{"id":2}]');
+      expect(objects, contains('@Serializable\ndata class RootItem('));
+      expect(objects, contains('typealias Root = List<RootItem>'));
+      final named = buildKotlinDataClasses(
+        '[{"id":1}]',
+        rootName: 'api response',
+      );
+      expect(named, contains('data class ApiResponseItem('));
+      expect(named, contains('typealias ApiResponse = List<ApiResponseItem>'));
+      expect(
+        buildKotlinDataClasses('[1,2,3]'),
+        'typealias Root = List<Long>\n',
+      );
+      expect(
+        buildKotlinDataClasses('{"x":1}', rootName: 'class'),
+        contains('data class ClassModel('),
+      );
+      final empty = buildKotlinDataClasses('{}');
+      expect(empty, contains('import kotlinx.serialization.Serializable'));
+      expect(empty, contains('class Root'));
+      expect(empty, isNot(contains('data class Root(')));
+    });
+
+    test('resolves property collisions and escapes SerialName strings', () {
+      final output = buildKotlinDataClasses(
+        '{"foo_bar":1,"fooBar":2,"class":"x","123":"y"}',
+      );
+      expect(output, contains('@SerialName("foo_bar")\n    val fooBar: Long,'));
+      expect(output, contains('@SerialName("fooBar")\n    val fooBar2: Long,'));
+      expect(output, contains('    val `class`: String,'));
+      expect(output, contains('@SerialName("123")\n    val field123: String,'));
+      final escaped = buildKotlinDataClasses(r'{"price$": 1, "quote\"key": 2}');
+      expect(escaped, contains(r'@SerialName("price\$")'));
+      expect(escaped, contains(r'@SerialName("quote\"key")'));
+    });
+
+    test('rejects invalid JSON, scalar roots, and oversized input', () {
+      expect(
+        () => buildKotlinDataClasses('{'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => buildKotlinDataClasses(''), throwsA(isA<FormatException>()));
+      expect(
+        () => buildKotlinDataClasses('42'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildKotlinDataClasses('"hello"'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildKotlinDataClasses(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Bitcoin unit converter', () {
+    test('converts exact amounts between all units', () {
+      final half = convertBitcoinAmount('0.5', unit: 'btc');
+      expect(half.satoshis, BigInt.from(50000000));
+      expect(half.btc, '0.5');
+      expect(half.mbtc, '500');
+      expect(half.ubtc, '500000');
+      expect(half.bits, '500000');
+      expect(half.satoshi, '50000000');
+      expect(bitcoinUnitLabel('sats'), 'satoshi');
+
+      final oneSat = convertBitcoinAmount('1', unit: 'satoshi');
+      expect(oneSat.satoshis, BigInt.one);
+      expect(oneSat.btc, '0.00000001');
+      expect(oneSat.mbtc, '0.00001');
+      expect(oneSat.ubtc, '0.01');
+      expect(oneSat.bits, '0.01');
+      expect(oneSat.satoshi, '1');
+
+      final mbtc = convertBitcoinAmount('1.5', unit: 'mbtc');
+      expect(mbtc.satoshis, BigInt.from(150000));
+      expect(mbtc.btc, '0.0015');
+      expect(mbtc.satoshi, '150000');
+
+      final bits = convertBitcoinAmount('250', unit: 'bits');
+      expect(bits.satoshis, BigInt.from(25000));
+      expect(bits.ubtc, '250');
+      expect(bits.btc, '0.00025');
+
+      final large = convertBitcoinAmount('123456789', unit: 'satoshi');
+      expect(large.btc, '1.23456789');
+      expect(large.mbtc, '1234.56789');
+      expect(large.ubtc, '1234567.89');
+      expect(large.bits, '1234567.89');
+      expect(large.satoshi, '123456789');
+    });
+
+    test('handles aliases, decimals, precision, and formatting', () {
+      expect(parseBitcoinAmount('100', unit: 'µBTC'), BigInt.from(10000));
+      expect(parseBitcoinAmount('2', unit: 'bitcoin'), BigInt.from(200000000));
+      expect(parseBitcoinAmount('250', unit: 'sats'), BigInt.from(250));
+      expect(parseBitcoinAmount('.5'), BigInt.from(50000000));
+      expect(parseBitcoinAmount('5.'), BigInt.from(500000000));
+      expect(parseBitcoinAmount('1.000000000'), BigInt.from(100000000));
+      expect(parseBitcoinAmount('1.0', unit: 'satoshi'), BigInt.one);
+      expect(formatBitcoinAmount(BigInt.from(-150000000), unit: 'btc'), '-1.5');
+      expect(formatBitcoinAmount(BigInt.from(100000000), unit: 'mbtc'), '1000');
+      expect(bitcoinUnitLabel('UBTC'), 'µBTC');
+    });
+
+    test('rejects invalid amounts, excess precision, and units', () {
+      expect(
+        () => parseBitcoinAmount('0.000000001', unit: 'btc'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseBitcoinAmount('0.5', unit: 'satoshi'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => parseBitcoinAmount('-1'), throwsA(isA<FormatException>()));
+      expect(
+        () => parseBitcoinAmount('1,000'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => parseBitcoinAmount('abc'), throwsA(isA<FormatException>()));
+      expect(() => parseBitcoinAmount(''), throwsA(isA<FormatException>()));
+      expect(
+        () => parseBitcoinAmount(List.filled(101, '1').join()),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => parseBitcoinAmount('1', unit: 'eth'),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => formatBitcoinAmount(BigInt.one, unit: 'doge'),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('SPF & DMARC validator', () {
+    test('accepts valid SPF mechanisms, modifiers, and lookup limits', () {
+      final result = validateSpfRecord(
+        'v=spf1 ip4:192.0.2.0/24 ip6:2001:db8::/32 '
+        'include:_spf.example.com a:mail.example.com/24 mx ~all',
+      );
+      expect(result.isValid, isTrue);
+      expect(result.lookupCount, 3);
+      expect(result.terms.length, 6);
+      expect(result.terms.first.qualifier, '+');
+      expect(result.terms.first.name, 'ip4');
+      expect(result.terms.first.value, '192.0.2.0/24');
+      expect(result.terms.last.qualifier, '~');
+      expect(result.terms.last.name, 'all');
+      expect(result.errors, isEmpty);
+
+      final redirect = validateSpfRecord('v=spf1 redirect=_spf.example.com');
+      expect(redirect.isValid, isTrue);
+      expect(redirect.lookupCount, 1);
+      expect(redirect.terms.single.isModifier, isTrue);
+      expect(redirect.terms.single.name, 'redirect');
+
+      final exp = validateSpfRecord('v=spf1 exp=explain.example.com ?all');
+      expect(exp.isValid, isTrue);
+      expect(exp.lookupCount, 0);
+      expect(exp.warnings, isEmpty);
+
+      final ten = validateSpfRecord(
+        'v=spf1 ${List.generate(10, (index) => 'include:s$index.example.com').join(' ')} ~all',
+      );
+      expect(ten.isValid, isTrue);
+      expect(ten.lookupCount, 10);
+      final eleven = validateSpfRecord(
+        'v=spf1 ${List.generate(11, (index) => 'include:s$index.example.com').join(' ')} ~all',
+      );
+      expect(eleven.isValid, isFalse);
+      expect(
+        eleven.errors,
+        contains('SPF record exceeds 10 DNS lookups (found 11).'),
+      );
+
+      expect(validateSpfRecord('v=spf1 a/24 -all').isValid, isTrue);
+      expect(
+        validateSpfRecord('v=spf1 mx:example.com/24 ~all').isValid,
+        isTrue,
+      );
+      expect(validateSpfRecord('v=spf1 ptr ~all').isValid, isTrue);
+      expect(validateSpfRecord('v=spf1 +all').isValid, isTrue);
+    });
+
+    test('flags malformed and invalid SPF terms', () {
+      final empty = validateSpfRecord('');
+      expect(empty.isValid, isFalse);
+      expect(empty.errors, contains('SPF record is required.'));
+
+      final badIp4 = validateSpfRecord('v=spf1 ip4:999.1.1.1 ~all');
+      expect(badIp4.isValid, isFalse);
+      expect(
+        badIp4.errors,
+        contains('Invalid IPv4 address "999.1.1.1" in SPF ip4 mechanism.'),
+      );
+      final badCidr4 = validateSpfRecord('v=spf1 ip4:192.0.2.0/33 ~all');
+      expect(badCidr4.isValid, isFalse);
+      expect(
+        badCidr4.errors,
+        contains('Invalid IPv4 CIDR prefix in SPF ip4 mechanism.'),
+      );
+      final badIp6 = validateSpfRecord('v=spf1 ip6:2001:db8:::1 ~all');
+      expect(badIp6.isValid, isFalse);
+      final badCidr6 = validateSpfRecord('v=spf1 ip6:2001:db8::/129 ~all');
+      expect(badCidr6.isValid, isFalse);
+      expect(
+        badCidr6.errors,
+        contains('Invalid IPv6 CIDR prefix in SPF ip6 mechanism.'),
+      );
+      expect(validateSpfRecord('v=spf1 include: ~all').isValid, isFalse);
+      expect(validateSpfRecord('v=spf1 exists ~all').isValid, isFalse);
+      expect(validateSpfRecord('v=spf1 a: ~all').isValid, isFalse);
+      expect(validateSpfRecord('v=spf1 mx: ~all').isValid, isFalse);
+      expect(validateSpfRecord('v=spf1 all:foo').isValid, isFalse);
+      expect(validateSpfRecord('v=spf1 all all').isValid, isFalse);
+      final unknown = validateSpfRecord('v=spf1 all foo:bar');
+      expect(unknown.isValid, isFalse);
+      expect(unknown.errors, contains('Unknown SPF mechanism "foo".'));
+      expect(
+        unknown.warnings,
+        contains('SPF all mechanism should be the final term.'),
+      );
+
+      final missingVersion = validateSpfRecord('ip4:192.0.2.1 -all');
+      expect(missingVersion.isValid, isFalse);
+      expect(
+        missingVersion.errors.where(
+          (error) => error == 'SPF record must start with v=spf1.',
+        ),
+        hasLength(1),
+      );
+      final badVersion = validateSpfRecord('v=spf2 ip4:192.0.2.1 -all');
+      expect(badVersion.isValid, isFalse);
+      expect(
+        badVersion.errors,
+        contains('Unsupported SPF version token "v=spf2".'),
+      );
+      final duplicate = validateSpfRecord('v=spf1 v=spf1 -all');
+      expect(duplicate.isValid, isFalse);
+      expect(duplicate.errors, contains('Multiple v=spf1 tokens found.'));
+      expect(
+        () => validateSpfRecord('v=spf1 ${List.filled(500001, 'a').join()}'),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('emits SPF warnings for terminating, redirect, ptr, and modifiers', () {
+      final noTerminator = validateSpfRecord('v=spf1 ip4:192.0.2.1');
+      expect(noTerminator.isValid, isTrue);
+      expect(
+        noTerminator.warnings,
+        contains(
+          'SPF record has no all or redirect mechanism; evaluation may not terminate.',
+        ),
+      );
+      final allNotLast = validateSpfRecord('v=spf1 ~all ip4:192.0.2.1');
+      expect(allNotLast.isValid, isTrue);
+      expect(
+        allNotLast.warnings,
+        contains('SPF all mechanism should be the final term.'),
+      );
+      final redirectAll = validateSpfRecord(
+        'v=spf1 redirect=a.example.com ~all',
+      );
+      expect(redirectAll.isValid, isTrue);
+      expect(
+        redirectAll.warnings,
+        contains(
+          'SPF redirect modifier is ignored because an all mechanism exists.',
+        ),
+      );
+      final ptr = validateSpfRecord('v=spf1 ptr ~all');
+      expect(ptr.isValid, isTrue);
+      expect(
+        ptr.warnings,
+        contains('SPF ptr mechanism is deprecated; prefer a, mx, or include.'),
+      );
+      final modifier = validateSpfRecord('v=spf1 foo=bar ~all');
+      expect(modifier.isValid, isTrue);
+      expect(
+        modifier.warnings,
+        contains('Unknown SPF modifier "foo" was ignored.'),
+      );
+      final emptyMechanisms = validateSpfRecord('v=spf1');
+      expect(emptyMechanisms.isValid, isTrue);
+      expect(
+        emptyMechanisms.warnings,
+        contains('SPF record has no mechanisms.'),
+      );
+    });
+
+    test('accepts valid DMARC policies, report URIs, and tag casing', () {
+      final result = validateDmarcRecord(
+        'v=DMARC1; p=reject; rua=mailto:dmarc@example.com; '
+        'ruf=mailto:forensic@example.com!10m; pct=50; adkim=s; aspf=r; '
+        'fo=1:d:s; ri=3600; rf=afrf; sp=none',
+      );
+      expect(result.isValid, isTrue);
+      expect(result.tags.length, 11);
+      expect(result.valueOf('p'), 'reject');
+      expect(result.valueOf('P'), 'reject');
+      expect(result.valueOf('missing'), isNull);
+      expect(
+        result.warnings,
+        contains('DMARC pct is 50; policy applies to only 50% of messages.'),
+      );
+
+      final minimal = validateDmarcRecord('v=DMARC1; p=none');
+      expect(minimal.isValid, isTrue);
+      expect(minimal.warnings, isEmpty);
+      expect(minimal.tags.length, 2);
+      final caseInsensitive = validateDmarcRecord('V=DMARC1; P=NONE');
+      expect(caseInsensitive.isValid, isTrue);
+      expect(caseInsensitive.errors, isEmpty);
+      final trailing = validateDmarcRecord('v=DMARC1; p=none;');
+      expect(trailing.isValid, isTrue);
+      expect(trailing.tags.length, 2);
+      final multipleReports = validateDmarcRecord(
+        'v=DMARC1; p=quarantine; '
+        'rua=MAILTO:A@EXAMPLE.COM!1G,mailto:b@example.com',
+      );
+      expect(multipleReports.isValid, isTrue);
+      expect(multipleReports.warnings, isEmpty);
+      final fo = validateDmarcRecord('v=DMARC1; p=none; fo=0:1:d:s');
+      expect(fo.isValid, isTrue);
+      final rf = validateDmarcRecord('v=DMARC1; p=none; rf=iodef');
+      expect(rf.isValid, isTrue);
+      expect(rf.warnings, contains('Unknown DMARC rf format "iodef".'));
+    });
+
+    test('flags invalid DMARC versions, policies, tags, and URIs', () {
+      final empty = validateDmarcRecord('');
+      expect(empty.isValid, isFalse);
+      expect(empty.errors, contains('DMARC record is required.'));
+      expect(validateDmarcRecord('; ;').isValid, isFalse);
+
+      final missingP = validateDmarcRecord(
+        'v=DMARC1; rua=mailto:a@example.com',
+      );
+      expect(missingP.isValid, isFalse);
+      expect(
+        missingP.errors,
+        contains('DMARC record is missing required p tag.'),
+      );
+      final wrongOrder = validateDmarcRecord(
+        'p=reject; v=DMARC1; rua=mailto:a@example.com',
+      );
+      expect(wrongOrder.isValid, isFalse);
+      expect(
+        wrongOrder.errors,
+        contains('DMARC record must start with v=DMARC1.'),
+      );
+      final wrongVersion = validateDmarcRecord(
+        'v=DMARC2; p=reject; rua=mailto:a@example.com',
+      );
+      expect(wrongVersion.isValid, isFalse);
+      expect(wrongVersion.errors, contains('DMARC version must be DMARC1.'));
+      final badP = validateDmarcRecord(
+        'v=DMARC1; p=block; rua=mailto:a@example.com',
+      );
+      expect(badP.isValid, isFalse);
+      expect(badP.errors, contains('Invalid DMARC p value "block".'));
+      final duplicate = validateDmarcRecord(
+        'v=DMARC1; p=reject; p=none; rua=mailto:a@example.com',
+      );
+      expect(duplicate.isValid, isFalse);
+      expect(duplicate.errors, contains('Duplicate DMARC tag "p".'));
+      final duplicateV = validateDmarcRecord('v=DMARC1; v=DMARC1; p=none');
+      expect(duplicateV.isValid, isFalse);
+      expect(duplicateV.errors, contains('Duplicate DMARC tag "v".'));
+
+      final invalidTags = validateDmarcRecord(
+        'v=DMARC1; p=reject; sp=bad; np=worse; adkim=x; aspf=y; pct=101; '
+        'ri=0; fo=1:z; rua=notmailto; ruf=mailto:bad',
+      );
+      expect(invalidTags.isValid, isFalse);
+      expect(invalidTags.errors, contains('Invalid DMARC sp value "bad".'));
+      expect(invalidTags.errors, contains('Invalid DMARC np value "worse".'));
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC adkim value "x" (expected r or s).'),
+      );
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC aspf value "y" (expected r or s).'),
+      );
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC pct value "101" (expected 0-100).'),
+      );
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC ri value "0" (expected positive seconds).'),
+      );
+      expect(invalidTags.errors, contains('Invalid DMARC fo value "z".'));
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC rua URI "notmailto".'),
+      );
+      expect(
+        invalidTags.errors,
+        contains('Invalid DMARC ruf URI "mailto:bad".'),
+      );
+      final badPct = validateDmarcRecord('v=DMARC1; p=none; pct=abc');
+      expect(badPct.isValid, isFalse);
+      expect(
+        badPct.errors,
+        contains('Invalid DMARC pct value "abc" (expected 0-100).'),
+      );
+      final emptyRua = validateDmarcRecord('v=DMARC1; p=none; rua=');
+      expect(emptyRua.isValid, isFalse);
+      expect(
+        emptyRua.errors,
+        contains('DMARC rua must contain at least one mailto: URI.'),
+      );
+      final malformed = validateDmarcRecord('v=DMARC1; p=reject; badtag');
+      expect(malformed.isValid, isFalse);
+      expect(malformed.errors, contains('Malformed DMARC tag "badtag".'));
+      expect(
+        () => validateDmarcRecord(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test(
+      'emits DMARC warnings for pct, enforcing policies, and unknown tags',
+      () {
+        final enforcing = validateDmarcRecord('v=DMARC1; p=reject');
+        expect(enforcing.isValid, isTrue);
+        expect(
+          enforcing.warnings,
+          contains(
+            'DMARC policy is enforcing but no rua aggregate report address is configured.',
+          ),
+        );
+        final nonePct = validateDmarcRecord('v=DMARC1; p=none; pct=0');
+        expect(nonePct.isValid, isTrue);
+        expect(nonePct.warnings, isEmpty);
+        final unknown = validateDmarcRecord('v=DMARC1; p=none; foo=bar');
+        expect(unknown.isValid, isTrue);
+        expect(
+          unknown.warnings,
+          contains('Unknown DMARC tag "foo" was ignored.'),
+        );
+        final pct = validateDmarcRecord(
+          'v=DMARC1; p=quarantine; pct=25; rua=mailto:a@example.com',
+        );
+        expect(pct.isValid, isTrue);
+        expect(
+          pct.warnings,
+          contains('DMARC pct is 25; policy applies to only 25% of messages.'),
+        );
+      },
+    );
   });
 }

@@ -438,6 +438,11 @@ import 'package:dexor/features/security/email_header/email_header_screen.dart';
 import 'package:dexor/features/developer_tools/openapi_markdown/openapi_markdown_screen.dart';
 import 'package:dexor/features/text_data/markdown_latex/markdown_latex_screen.dart';
 import 'package:dexor/features/datetime/date_range_overlap/date_range_overlap_screen.dart';
+import 'package:dexor/features/encoding_tools/bech32/bech32_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_screen.dart';
+import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
+import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
+import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5839,6 +5844,81 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('LaTeX output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Bech32Screen()));
+      expect(find.text('Bech32 Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('Human-readable part (HRP)'), findsOneWidget);
+      expect(find.text('Variant'), findsOneWidget);
+      expect(find.text('Payload hex'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bech32 output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Bech32 output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonToKotlinScreen()));
+      expect(find.text('JSON to Kotlin Data Class'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Kotlin data classes'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Kotlin data classes'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CsvMarkdownScreen()));
+      expect(find.text('CSV to Markdown Table'), findsAtLeastNWidgets(1));
+      expect(find.text('Delimiter'), findsOneWidget);
+      expect(find.text('Alignment'), findsOneWidget);
+      expect(find.text('First row is header'), findsOneWidget);
+      expect(find.text('CSV input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Markdown table'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Markdown table'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: BitcoinUnitConverterScreen()),
+      );
+      expect(find.text('Bitcoin Unit Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Amount'), findsOneWidget);
+      expect(find.text('Source unit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bitcoin equivalents'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Bitcoin equivalents'), findsOneWidget);
+      expect(find.text('50000000'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: SpfDmarcValidatorScreen()),
+      );
+      expect(find.text('SPF & DMARC Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('SPF record'), findsOneWidget);
+      expect(find.text('DMARC record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SPF validation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SPF validation'), findsOneWidget);
+      expect(find.text('Valid SPF record'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('DMARC validation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('DMARC validation'), findsOneWidget);
+      expect(find.text('Valid DMARC record'), findsOneWidget);
     },
   );
 

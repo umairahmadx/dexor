@@ -489,6 +489,11 @@ import 'package:dexor/features/converters/cooking_converter/cooking_converter_sc
 import 'package:dexor/features/image/image_emboss/image_emboss_screen.dart';
 import 'package:dexor/features/audio/wav_noise_generator/wav_noise_generator_screen.dart';
 import 'package:dexor/features/developer_tools/line_endings/line_endings_screen.dart';
+import 'package:dexor/features/encoding_tools/bech32/bech32_screen.dart';
+import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_screen.dart';
+import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
+import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
+import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -3933,6 +3938,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const DateRangeOverlapScreen(),
+      );
+    }
+
+    if (name == '/encoding/bech32') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Bech32Screen(),
+      );
+    }
+
+    if (name == '/developer/json-to-kotlin') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonToKotlinScreen(),
+      );
+    }
+
+    if (name == '/text/csv-markdown') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CsvMarkdownScreen(),
+      );
+    }
+
+    if (name == '/converters/bitcoin') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BitcoinUnitConverterScreen(),
+      );
+    }
+
+    if (name == '/security/spf-dmarc') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SpfDmarcValidatorScreen(),
       );
     }
 
