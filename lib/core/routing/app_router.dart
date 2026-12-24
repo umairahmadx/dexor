@@ -529,6 +529,11 @@ import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
 import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
 import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
 import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
+import 'package:dexor/features/text_data/yaml_toml/yaml_toml_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_typescript/json_schema_typescript_screen.dart';
+import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
+import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
+import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4253,6 +4258,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const WpaPskScreen(),
+      );
+    }
+
+    if (name == '/text/yaml-toml') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const YamlTomlScreen(),
+      );
+    }
+
+    if (name == '/developer/json-schema-to-typescript') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonSchemaToTypescriptScreen(),
+      );
+    }
+
+    if (name == '/encoding/rc4') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Rc4CipherScreen(),
+      );
+    }
+
+    if (name == '/audio/midi-note') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MidiNoteConverterScreen(),
+      );
+    }
+
+    if (name == '/developer/uuid-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const UuidInspectorScreen(),
       );
     }
 

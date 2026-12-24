@@ -105,6 +105,11 @@ import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
 import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
 import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
 import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
+import 'package:dexor/features/text_data/yaml_toml/yaml_toml_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_typescript/json_schema_typescript_screen.dart';
+import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
+import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
+import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -43200,6 +43205,411 @@ printf 'Hello %s\\n' "\$1"
         throwsA(isA<FormatException>()),
       );
       expect(deriveWpaPsk('IEEE', 'password').length, 64);
+    });
+  });
+
+  group('YAML to TOML converter', () {
+    test('converts YAML mappings and arrays of tables to TOML', () {
+      const yaml =
+          'server:\n'
+          '  host: localhost\n'
+          '  port: 8080\n'
+          '  tls: true\n'
+          'users:\n'
+          '  - name: Alice\n'
+          '    role: admin\n'
+          '  - name: Bob\n'
+          '    role: user\n';
+      final toml = yamlToTomlText(yaml);
+      expect(toml, contains('[server]'));
+      expect(toml, contains('host = "localhost"'));
+      expect(toml, contains('port = 8080'));
+      expect(toml, contains('tls = true'));
+      expect(toml, contains('[[users]]'));
+      expect(toml, contains('name = "Alice"'));
+      expect(toml, contains('role = "admin"'));
+      expect(toml, contains('name = "Bob"'));
+      expect(toml, contains('role = "user"'));
+    });
+
+    test('converts TOML tables and arrays of tables to YAML', () {
+      const toml =
+          'title = "Demo"\n\n'
+          '[server]\n'
+          'host = "localhost"\n'
+          'port = 8080\n\n'
+          '[[users]]\n'
+          'name = "Alice"\n'
+          'role = "admin"\n\n'
+          '[[users]]\n'
+          'name = "Bob"\n'
+          'role = "user"\n';
+      final yaml = tomlToYamlText(toml);
+      expect(yaml, contains('title: Demo'));
+      expect(yaml, contains('server:'));
+      expect(yaml, contains('  host: localhost'));
+      expect(yaml, contains('  port: 8080'));
+      expect(yaml, contains('users:'));
+      expect(yaml, contains('  - name: Alice'));
+      expect(yaml, contains('    role: admin'));
+      expect(yaml, contains('  - name: Bob'));
+      expect(yaml, contains('    role: user'));
+    });
+
+    test('round-trips simple configuration', () {
+      const yaml = 'server:\n  host: localhost\n  port: 8080\n  tls: false';
+      final toml = yamlToTomlText(yaml);
+      expect(toml, contains('[server]'));
+      expect(tomlToYamlText(toml).trimRight(), yaml);
+    });
+
+    test('handles empty input and reports conversion errors', () {
+      expect(yamlToTomlText('  \n'), '');
+      expect(tomlToYamlText(''), '');
+      expect(() => yamlToTomlText('- one\n- two'), throwsFormatException);
+      expect(() => yamlToTomlText('a: 1\n  b: 2'), throwsFormatException);
+      expect(() => yamlToTomlText('title:'), throwsFormatException);
+      expect(
+        () => tomlToYamlText('[server\nhost = "x"'),
+        throwsFormatException,
+      );
+      expect(
+        () => yamlToTomlText(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => tomlToYamlText(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON Schema to TypeScript', () {
+    test('emits interfaces for root and dollar-defs with refs', () {
+      const schema = r"""
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id", "name"],
+  "properties": {
+    "id": {"type": "integer"},
+    "name": {"type": "string"},
+    "address": {"$ref": "#/$defs/Address"}
+  },
+  "$defs": {
+    "Address": {
+      "type": "object",
+      "required": ["city"],
+      "properties": {
+        "city": {"type": "string"},
+        "zip": {"type": "string"}
+      }
+    }
+  }
+}
+""";
+      final output = jsonSchemaToTypeScriptTypes(schema);
+      expect(output, contains('export interface Address {'));
+      expect(output, contains('  city: string;'));
+      expect(output, contains('  zip?: string;'));
+      expect(output, contains('export interface Root {'));
+      expect(output, contains('  id: number;'));
+      expect(output, contains('  name: string;'));
+      expect(output, contains('  address?: Address;'));
+      final custom = jsonSchemaToTypeScriptTypes(schema, rootName: 'User');
+      expect(custom, contains('export interface User {'));
+      expect(custom, isNot(contains('export interface Root')));
+    });
+
+    test('resolves legacy definitions and root refs', () {
+      const schema = r"""
+{
+  "definitions": {
+    "Status": {"type": "string", "enum": ["open", "closed"]},
+    "Ticket": {
+      "type": "object",
+      "required": ["title", "status"],
+      "properties": {
+        "title": {"type": "string"},
+        "status": {"$ref": "#/definitions/Status"}
+      }
+    }
+  },
+  "$ref": "#/definitions/Ticket"
+}
+""";
+      final output = jsonSchemaToTypeScriptTypes(schema);
+      expect(output, contains('export type Status = "open" | "closed";'));
+      expect(output, contains('export interface Ticket {'));
+      expect(output, contains('  title: string;'));
+      expect(output, contains('  status: Status;'));
+      expect(output, contains('export type Root = Ticket;'));
+    });
+
+    test('handles nullable arrays, maps, and empty root schemas', () {
+      const schema =
+          r'{"type":"object","required":["tags"],"properties":{'
+          r'"tags":{"type":"array","items":{"type":["string","null"]}},'
+          r'"meta":{"type":"object","additionalProperties":{"type":"boolean"}}}}';
+      final output = jsonSchemaToTypeScriptTypes(schema);
+      expect(output, contains('  tags: (string | null)[];'));
+      expect(output, contains('  meta?: { [key: string]: boolean };'));
+      expect(
+        jsonSchemaToTypeScriptTypes('{}'),
+        contains('export type Root = unknown;'),
+      );
+    });
+
+    test('validates schema structure, names, refs, and limits', () {
+      expect(() => jsonSchemaToTypeScriptTypes('[]'), throwsFormatException);
+      expect(() => jsonSchemaToTypeScriptTypes('{bad'), throwsFormatException);
+      expect(
+        () => jsonSchemaToTypeScriptTypes('{}', rootName: '1Bad'),
+        throwsArgumentError,
+      );
+      expect(
+        () => jsonSchemaToTypeScriptTypes('{}', rootName: '   '),
+        throwsArgumentError,
+      );
+      const conflict = r'{"$defs":{"User":{"type":"string"}}}';
+      expect(
+        () => jsonSchemaToTypeScriptTypes(conflict, rootName: 'User'),
+        throwsFormatException,
+      );
+      const duplicate =
+          r'{"definitions":{"A":{"type":"string"}},"$defs":{"A":{"type":"integer"}}}';
+      expect(
+        () => jsonSchemaToTypeScriptTypes(duplicate),
+        throwsFormatException,
+      );
+      const missing =
+          r'{"type":"object","properties":{"a":{"$ref":"#/$defs/Missing"}}}';
+      expect(() => jsonSchemaToTypeScriptTypes(missing), throwsFormatException);
+      expect(
+        () => jsonSchemaToTypeScriptTypes(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('RC4 cipher', () {
+    test('matches published test vectors', () {
+      expect(rc4EncryptText('Plaintext', 'Key'), 'bbf316e8d940af0ad3');
+      expect(rc4EncryptText('pedia', 'Wiki'), '1021bf0420');
+      expect(
+        rc4EncryptText('Attack at dawn', 'Secret'),
+        '45a01f645fc35b383552544b9bf5',
+      );
+      expect(rc4DecryptHex('BBF316E8D940AF0AD3', 'Key'), 'Plaintext');
+      expect(
+        rc4DecryptHex('45 A0 1F 64 5F C3 5B 38 35 52 54 4B 9B F5', 'Secret'),
+        'Attack at dawn',
+      );
+      expect(rc4EncryptText('', 'Key'), '');
+    });
+
+    test('round-trips UTF-8 text and applies raw byte transforms', () {
+      const plaintext = 'héllo 🌍 — RC4';
+      const key = 'päss';
+      final cipher = rc4EncryptText(plaintext, key);
+      expect(cipher, isNot(contains('é')));
+      expect(rc4DecryptHex(cipher, key), plaintext);
+      final transformed = rc4ApplyBytes(
+        utf8.encode(plaintext),
+        utf8.encode(key),
+      );
+      expect(
+        rc4ApplyBytes(transformed, utf8.encode(key)),
+        utf8.encode(plaintext),
+      );
+      expect(parseRc4HexInput(' 0a FF\n10 '), [10, 255, 16]);
+      expect(parseRc4HexInput('   '), isEmpty);
+    });
+
+    test('validates keys, hex input, and UTF-8 output', () {
+      expect(() => rc4ApplyBytes([1, 2], []), throwsArgumentError);
+      expect(
+        () => rc4ApplyBytes([1, 2], List.filled(257, 1)),
+        throwsArgumentError,
+      );
+      expect(() => rc4EncryptText('data', ''), throwsArgumentError);
+      expect(
+        () => rc4EncryptText('data', List.filled(257, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => parseRc4HexInput('abc'), throwsFormatException);
+      expect(() => parseRc4HexInput('zz'), throwsFormatException);
+      expect(() => rc4DecryptHex('abc', 'Key'), throwsFormatException);
+      final stream = rc4ApplyBytes(const [0], utf8.encode('Key'));
+      final invalidByte = 0xFF ^ stream.first;
+      final invalidHex = invalidByte.toRadixString(16).padLeft(2, '0');
+      expect(() => rc4DecryptHex(invalidHex, 'Key'), throwsFormatException);
+      expect(
+        () => rc4EncryptText(List.filled(500001, 'a').join(), 'Key'),
+        throwsArgumentError,
+      );
+      expect(
+        () => rc4DecryptHex(List.filled(1000001, 'a').join(), 'Key'),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MIDI note converter', () {
+    test('converts note names, MIDI numbers, and frequencies', () {
+      final a4 = midiNoteFromName('A4');
+      expect(a4.midi, 69);
+      expect(a4.name, 'A4');
+      expect(a4.frequency, closeTo(440, 1e-9));
+      expect(a4.frequencyLabel, '440.00 Hz');
+      expect(a4.octave, 4);
+      expect(a4.pitchClass, 'A');
+      final c4 = midiNoteFromNumber(60);
+      expect(c4.name, 'C4');
+      expect(c4.frequencyLabel, '261.63 Hz');
+      expect(midiNoteFromName('C#4').midi, 61);
+      expect(midiNoteFromName('Db4').name, 'C#4');
+      expect(midiNoteFromName('Cb4').midi, 59);
+      expect(midiNoteFromName('Cb4').name, 'B3');
+      expect(midiNoteFromName('B#3').midi, 60);
+      expect(midiNoteFromName('bb4').midi, 70);
+      expect(midiNoteName(0), 'C-1');
+      expect(midiNoteName(127), 'G9');
+      expect(midiNoteFrequency(0), closeTo(8.1757989156, 1e-6));
+      expect(midiNoteFrequency(127), closeTo(12543.8539514, 1e-3));
+      expect(midiNoteFrequency(60, a4Hz: 432), closeTo(256.86873684, 1e-6));
+    });
+
+    test('matches frequencies to nearest notes with cents offset', () {
+      final exact = midiNoteFromFrequency(440);
+      expect(exact.note.midi, 69);
+      expect(exact.cents, closeTo(0, 1e-9));
+      expect(exact.centsLabel, '+0.0 cents');
+      final sharp = midiNoteFromFrequency(445);
+      expect(sharp.note.midi, 69);
+      expect(sharp.cents, closeTo(19.562, 0.01));
+      expect(sharp.centsLabel, '+19.6 cents');
+      final high = midiNoteFromFrequency(1000);
+      expect(high.note.midi, 83);
+      expect(high.note.name, 'B5');
+      expect(high.cents, closeTo(21.309, 0.01));
+      final low = midiNoteFromFrequency(432);
+      expect(low.note.midi, 69);
+      expect(low.centsLabel, '-31.8 cents');
+      final custom = midiNoteFromFrequency(432, a4Hz: 432);
+      expect(custom.note.midi, 69);
+      expect(custom.note.frequency, closeTo(432, 1e-9));
+      expect(custom.cents.abs(), lessThan(1e-6));
+      final c4Hz = midiNoteFromFrequency(261.625565);
+      expect(c4Hz.note.midi, 60);
+      expect(c4Hz.note.name, 'C4');
+    });
+
+    test('validates notes, MIDI numbers, frequencies, and tuning', () {
+      expect(() => midiNoteNumberFromName(''), throwsFormatException);
+      expect(() => midiNoteNumberFromName('H4'), throwsFormatException);
+      expect(() => midiNoteNumberFromName('C10'), throwsFormatException);
+      expect(() => midiNoteNumberFromName('A-2'), throwsFormatException);
+      expect(() => midiNoteName(-1), throwsArgumentError);
+      expect(() => midiNoteName(128), throwsArgumentError);
+      expect(() => midiNoteFromNumber(-1), throwsArgumentError);
+      expect(() => midiNoteFromNumber(128), throwsArgumentError);
+      expect(() => midiNoteFromName('A4', a4Hz: 0), throwsArgumentError);
+      expect(
+        () => midiNoteFrequency(69, a4Hz: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => midiNoteFromFrequency(0), throwsArgumentError);
+      expect(() => midiNoteFromFrequency(-440), throwsArgumentError);
+      expect(() => midiNoteFromFrequency(double.infinity), throwsArgumentError);
+      expect(() => midiNoteFromFrequency(double.nan), throwsArgumentError);
+      expect(() => midiNoteFromFrequency(5), throwsArgumentError);
+      expect(() => midiNoteFromFrequency(30000), throwsArgumentError);
+    });
+  });
+
+  group('UUID inspector', () {
+    test('decodes version 1 timestamps, node, and clock sequence', () {
+      final v1 = inspectUuid('c232ab00-9414-11ec-b3c8-9f6bdeced846');
+      expect(v1.version, 1);
+      expect(v1.versionLabel, 'Version 1 (Gregorian time-based)');
+      expect(v1.variant, 1);
+      expect(v1.variantLabel, 'RFC 4122/9562 (10xx)');
+      expect(v1.timestamp!.toIso8601String(), '2022-02-22T19:22:22.000Z');
+      expect(v1.node, '9f:6b:de:ce:d8:46');
+      expect(v1.clockSequence, 0x33c8);
+      expect(v1.canonical, 'c232ab00-9414-11ec-b3c8-9f6bdeced846');
+      expect(v1.compact, 'c232ab00941411ecb3c89f6bdeced846');
+      final v6 = inspectUuid('1ec9414c-232a-6b00-b3c8-9f6bdeced846');
+      expect(v6.version, 6);
+      expect(v6.versionLabel, 'Version 6 (reordered Gregorian time-based)');
+      expect(v6.timestamp!.toIso8601String(), '2022-02-22T19:22:22.000Z');
+      expect(v6.node, '9f:6b:de:ce:d8:46');
+      expect(v6.clockSequence, 0x33c8);
+    });
+
+    test('decodes version 7 Unix milliseconds and version 4 metadata', () {
+      final v7 = inspectUuid('01932d1e-987b-7abc-8def-0123456789ab');
+      expect(v7.version, 7);
+      expect(v7.versionLabel, 'Version 7 (Unix epoch time-based)');
+      expect(v7.variant, 1);
+      expect(v7.timestamp!.toIso8601String(), '2024-11-15T00:00:00.123Z');
+      expect(v7.node, isNull);
+      expect(v7.clockSequence, isNull);
+      final v4 = inspectUuid('550e8400-e29b-41d4-a716-446655440000');
+      expect(v4.version, 4);
+      expect(v4.versionLabel, 'Version 4 (random)');
+      expect(v4.variant, 1);
+      expect(v4.timestamp, isNull);
+      expect(v4.node, isNull);
+      expect(v4.clockSequence, isNull);
+      final nil = inspectUuid('00000000-0000-0000-0000-000000000000');
+      expect(nil.isNil, isTrue);
+      expect(nil.isMax, isFalse);
+      expect(nil.versionLabel, 'Nil UUID');
+      final max = inspectUuid('ffffffff-ffff-ffff-ffff-ffffffffffff');
+      expect(max.isMax, isTrue);
+      expect(max.versionLabel, 'Max UUID');
+    });
+
+    test('normalizes input forms and detects variants', () {
+      final compact = inspectUuid('550E8400E29B41D4A716446655440000');
+      expect(compact.canonical, '550e8400-e29b-41d4-a716-446655440000');
+      expect(compact.versionLabel, 'Version 4 (random)');
+      expect(
+        inspectUuid('{550e8400-e29b-41d4-a716-446655440000}').canonical,
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
+      expect(
+        inspectUuid('URN:UUID:550e8400-e29b-41d4-a716-446655440000').canonical,
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
+      final ncs = inspectUuid('00000000-0000-4000-0000-000000000001');
+      expect(ncs.variant, 0);
+      expect(ncs.variantLabel, 'NCS (0xxx)');
+      final microsoft = inspectUuid('00000000-0000-4000-c000-000000000001');
+      expect(microsoft.variant, 2);
+      expect(microsoft.variantLabel, 'Microsoft (110x)');
+      final future = inspectUuid('00000000-0000-4000-e000-000000000001');
+      expect(future.variant, 3);
+      expect(future.variantLabel, 'Future reserved (111x)');
+    });
+
+    test('rejects malformed UUID strings', () {
+      expect(() => inspectUuid(''), throwsFormatException);
+      expect(() => inspectUuid('not-a-uuid'), throwsFormatException);
+      expect(
+        () => inspectUuid('550e8400-e29b-41d4-a716446655440000'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectUuid('550e8400e29b41d4a71644665544000g'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectUuid('550e8400-e29b-41d4-a716-4466554400000'),
+        throwsFormatException,
+      );
     });
   });
 }

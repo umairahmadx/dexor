@@ -478,6 +478,11 @@ import 'package:dexor/features/audio/dtmf_generator/dtmf_generator_screen.dart';
 import 'package:dexor/features/datetime/discord_timestamp/discord_timestamp_screen.dart';
 import 'package:dexor/features/developer_tools/regex_explainer/regex_explainer_screen.dart';
 import 'package:dexor/features/security/wpa_psk/wpa_psk_screen.dart';
+import 'package:dexor/features/text_data/yaml_toml/yaml_toml_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_typescript/json_schema_typescript_screen.dart';
+import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
+import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
+import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6448,6 +6453,68 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: YamlTomlScreen()));
+      expect(find.text('YAML ↔ TOML'), findsAtLeastNWidgets(1));
+      expect(find.text('YAML input'), findsOneWidget);
+      expect(find.text('TOML output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: JsonSchemaToTypescriptScreen()),
+      );
+      expect(find.text('JSON Schema to TypeScript'), findsAtLeastNWidgets(1));
+      expect(find.text('Root type name'), findsOneWidget);
+      expect(find.text('JSON Schema input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('TypeScript types'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('TypeScript types'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Rc4CipherScreen()));
+      expect(find.text('RC4 Cipher'), findsAtLeastNWidgets(1));
+      expect(find.text('Plaintext input'), findsOneWidget);
+      expect(find.text('Key'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex → Text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cipher output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Cipher output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MidiNoteConverterScreen()),
+      );
+      expect(find.text('MIDI Note Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Note name'), findsOneWidget);
+      expect(find.text('A4 reference (Hz)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Note details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Note details'), findsOneWidget);
+      expect(find.text('440.00 Hz'), findsAtLeastNWidgets(1));
+      expect(find.text('69'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: UuidInspectorScreen()));
+      expect(find.text('UUID Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('UUID string'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('UUID details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('UUID details'), findsOneWidget);
+      expect(find.text('Version 4 (random)'), findsOneWidget);
+      expect(find.text('550e8400e29b41d4a716446655440000'), findsOneWidget);
     },
   );
 
