@@ -494,6 +494,11 @@ import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_scr
 import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
 import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
 import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
+import 'package:dexor/features/datetime/hebrew_date/hebrew_date_screen.dart';
+import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
+import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
+import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -3973,6 +3978,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const SpfDmarcValidatorScreen(),
+      );
+    }
+
+    if (name == '/datetime/hebrew-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HebrewDateConverterScreen(),
+      );
+    }
+
+    if (name == '/encoding/bencode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BencodeScreen(),
+      );
+    }
+
+    if (name == '/developer/openapi-curl') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OpenApiCurlScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-bbcode') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownBbcodeScreen(),
+      );
+    }
+
+    if (name == '/security/image-lsb') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ImageLsbScreen(),
       );
     }
 

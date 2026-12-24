@@ -70,6 +70,11 @@ import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_scr
 import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
 import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
 import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
+import 'package:dexor/features/datetime/hebrew_date/hebrew_date_screen.dart';
+import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
+import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
+import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -38829,5 +38834,665 @@ printf 'Hello %s\\n' "\$1"
         );
       },
     );
+  });
+
+  group('Hebrew date converter', () {
+    test('matches known Gregorian and Hebrew calendar dates', () {
+      final roshHashana5784 = gregorianToHebrew(2023, 9, 16);
+      expect(roshHashana5784.year, 5784);
+      expect(roshHashana5784.month, 1);
+      expect(roshHashana5784.day, 1);
+      expect(roshHashana5784.monthName, 'Tishri');
+      expect(roshHashana5784.isoDate, '5784-01-01');
+
+      final passover = gregorianToHebrew(2024, 4, 23);
+      expect(passover.year, 5784);
+      expect(passover.month, 8);
+      expect(passover.day, 15);
+      expect(passover.monthName, 'Nisan');
+      expect(passover.toString(), '15 Nisan 5784');
+      expect(passover.isoDate, '5784-08-15');
+      expect(passover.isLeapYear, isTrue);
+
+      final roshHashana5785 = gregorianToHebrew(2024, 10, 3);
+      expect(roshHashana5785.year, 5785);
+      expect(roshHashana5785.month, 1);
+      expect(roshHashana5785.day, 1);
+      expect(roshHashana5785.isLeapYear, isFalse);
+      expect(roshHashana5785.isoDate, '5785-01-01');
+
+      expect(hebrewToGregorian(5784, 1, 1).isoDate, '2023-09-16');
+      expect(hebrewToGregorian(5784, 8, 15).isoDate, '2024-04-23');
+      expect(hebrewToGregorian(5785, 1, 1).isoDate, '2024-10-03');
+      expect(hebrewToGregorian(5783, 1, 1).isoDate, '2022-09-26');
+      expect(hebrewToFixed(5784, 1, 1), 738779);
+      expect(hebrewToFixed(5784, 8, 15), 738999);
+    });
+
+    test('computes leap years, year lengths, and month lengths', () {
+      expect(isHebrewLeapYear(5784), isTrue);
+      expect(isHebrewLeapYear(5785), isFalse);
+      expect(isHebrewLeapYear(5782), isTrue);
+      expect(hebrewMonthsInYear(5784), 13);
+      expect(hebrewMonthsInYear(5785), 12);
+      expect(hebrewYearLength(5784), 383);
+      expect(hebrewYearLength(5785), 355);
+      expect(hebrewYearLength(5782), 384);
+
+      expect(hebrewDaysInMonth(5784, 1), 30);
+      expect(hebrewDaysInMonth(5784, 2), 29);
+      expect(hebrewDaysInMonth(5784, 3), 29);
+      expect(hebrewDaysInMonth(5784, 6), 30);
+      expect(hebrewDaysInMonth(5784, 7), 29);
+      expect(hebrewDaysInMonth(5784, 8), 30);
+      expect(hebrewDaysInMonth(5785, 2), 30);
+      expect(hebrewDaysInMonth(5785, 3), 30);
+      expect(hebrewDaysInMonth(5785, 6), 29);
+      expect(hebrewDaysInMonth(5785, 7), 0);
+      expect(hebrewDaysInMonth(5785, 8), 30);
+
+      expect(hebrewMonthName(5784, 1), 'Tishri');
+      expect(hebrewMonthName(5784, 6), 'Adar I');
+      expect(hebrewMonthName(5784, 7), 'Adar II');
+      expect(hebrewMonthName(5785, 6), 'Adar');
+      expect(hebrewMonthName(5784, 8), 'Nisan');
+      expect(hebrewMonthName(5784, 13), 'Elul');
+    });
+
+    test('round-trips every day sampled across Gregorian and Hebrew years', () {
+      for (
+        var date = DateTime.utc(2024, 1, 1);
+        date.year == 2024;
+        date = date.add(const Duration(days: 1))
+      ) {
+        final hebrew = gregorianToHebrew(date.year, date.month, date.day);
+        final gregorian = hebrewToGregorian(
+          hebrew.year,
+          hebrew.month,
+          hebrew.day,
+        );
+        expect(gregorian.year, date.year);
+        expect(gregorian.month, date.month);
+        expect(gregorian.day, date.day);
+      }
+      for (final year in [5784, 5785]) {
+        for (var month = 1; month <= 13; month++) {
+          final days = hebrewDaysInMonth(year, month);
+          if (days == 0) continue;
+          for (final day in {1, days}) {
+            final gregorian = hebrewToGregorian(year, month, day);
+            final hebrew = gregorianToHebrew(
+              gregorian.year,
+              gregorian.month,
+              gregorian.day,
+            );
+            expect(hebrew.year, year);
+            expect(hebrew.month, month);
+            expect(hebrew.day, day);
+          }
+        }
+      }
+    });
+
+    test('rejects invalid dates, months, years, and out-of-range results', () {
+      expect(
+        () => gregorianToHebrew(2023, 2, 29),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => gregorianToHebrew(2024, 13, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => gregorianToHebrew(0, 1, 1), throwsA(isA<FormatException>()));
+      expect(
+        () => gregorianToHebrew(10000, 1, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(5785, 7, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(5784, 8, 31),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(5784, 8, 0),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(5784, 0, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(5784, 14, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => hebrewToGregorian(3000, 1, 1),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => hebrewDaysInMonth(5784, 0), throwsA(isA<ArgumentError>()));
+      expect(() => hebrewMonthName(5785, 7), throwsA(isA<ArgumentError>()));
+      expect(() => hebrewMonthsInYear(0), throwsA(isA<ArgumentError>()));
+    });
+  });
+
+  group('Bencode encoder/decoder', () {
+    test('encodes canonical bencode values and sorted dictionaries', () {
+      expect(encodeBencode(42), 'i42e');
+      expect(encodeBencode(-7), 'i-7e');
+      expect(encodeBencode('spam'), '4:spam');
+      expect(encodeBencode('é'), '2:é');
+      expect(encodeBencode(<Object?>[]), 'le');
+      expect(encodeBencode(<String, dynamic>{}), 'de');
+      expect(
+        encodeBencode({
+          'b': 2,
+          'a': [1, 'x'],
+        }),
+        'd1:ali1e1:xe1:bi2ee',
+      );
+      expect(
+        encodeBencode({
+          'name': 'de xor',
+          'sizes': [1, 2, 3],
+          'meta': {'private': 0, 'public': 1},
+        }),
+        'd4:metad7:privatei0e6:publici1ee4:name6:de xor5:sizesli1ei2ei3eee',
+      );
+      expect(encodeBencodeBytes('hi'), utf8.encode('2:hi'));
+    });
+
+    test('decodes integers, strings, lists, and dictionaries', () {
+      expect(decodeBencode('i42e'), 42);
+      expect(decodeBencode('i-7e'), -7);
+      expect(decodeBencode('4:spam'), 'spam');
+      expect(decodeBencode('le'), <Object?>[]);
+      expect(decodeBencode('de'), <String, dynamic>{});
+      expect(decodeBencode('l4:spami42ee'), ['spam', 42]);
+      expect(decodeBencode('d3:cow3:moo4:spam4:eggse'), {
+        'cow': 'moo',
+        'spam': 'eggs',
+      });
+      expect(
+        decodeBencode(
+          'd4:metad7:privatei0e6:publici1ee4:name6:de xor5:sizesli1ei2ei3eee',
+        ),
+        {
+          'meta': {'private': 0, 'public': 1},
+          'name': 'de xor',
+          'sizes': [1, 2, 3],
+        },
+      );
+      expect(decodeBencode('2:é'), 'é');
+      expect(decodeBencodeBytes(utf8.encode('d1:ai1ee')), {'a': 1});
+      final value = {
+        'z': [2, 'text'],
+        'a': {'nested': -12},
+      };
+      expect(decodeBencode(encodeBencode(value)), value);
+    });
+
+    test('rejects malformed bencode and invalid UTF-8 strings', () {
+      expect(() => decodeBencode(''), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('x'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('i03e'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('i-0e'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('i+1e'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('ie'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('i1'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('01:a'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('3:ab'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode(':a'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('1'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('li1e'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('d3:abc'), throwsA(isA<FormatException>()));
+      expect(
+        () => decodeBencode('d1:bi2e1:ai1ee'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodeBencode('d1:ai1e1:ai2ee'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(() => decodeBencode('di1ei2ee'), throwsA(isA<FormatException>()));
+      expect(() => decodeBencode('i1ei2e'), throwsA(isA<FormatException>()));
+      expect(
+        () => decodeBencodeBytes([49, 58, 0xFF]),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => decodeBencode(
+          '${List.filled(258, 'l').join()}${List.filled(258, 'e').join()}',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test(
+      'rejects unsupported values, invalid map keys, and oversized input',
+      () {
+        expect(() => encodeBencode(null), throwsA(isA<ArgumentError>()));
+        expect(() => encodeBencode(1.5), throwsA(isA<ArgumentError>()));
+        expect(() => encodeBencode(true), throwsA(isA<ArgumentError>()));
+        expect(
+          () => encodeBencode({1: 'value'}),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          () => decodeBencode(List.filled(500001, '0').join()),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
+  });
+
+  group('OpenAPI to cURL', () {
+    test('generates commands for paths, query, header, path, and bodies', () {
+      final doc = jsonEncode({
+        'openapi': '3.0.0',
+        'info': {'title': 'Pet API', 'version': '1.0.0'},
+        'servers': [
+          {'url': 'https://api.example.com/v1/'},
+        ],
+        'paths': {
+          '/pets/{id}': {
+            'get': {
+              'summary': 'Get pet',
+              'operationId': 'getPet',
+              'parameters': [
+                {
+                  'name': 'id',
+                  'in': 'path',
+                  'required': true,
+                  'schema': {'type': 'integer'},
+                },
+                {
+                  'name': 'verbose',
+                  'in': 'query',
+                  'schema': {'type': 'boolean', 'default': true},
+                },
+                {
+                  'name': 'X-Trace',
+                  'in': 'header',
+                  'schema': {'type': 'string', 'example': 'abc'},
+                },
+              ],
+              'responses': {
+                '200': {'description': 'OK'},
+              },
+            },
+          },
+          '/pets': {
+            'post': {
+              'summary': 'Create pet',
+              'requestBody': {
+                'content': {
+                  'application/json': {
+                    'schema': {
+                      'type': 'object',
+                      'properties': {
+                        'name': {'type': 'string'},
+                        'age': {'type': 'integer'},
+                        'tags': {
+                          'type': 'array',
+                          'items': {'type': 'string'},
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              'responses': {
+                '201': {'description': 'Created'},
+              },
+            },
+            'get': {
+              'parameters': [
+                {
+                  'name': 'limit',
+                  'in': 'query',
+                  'schema': {'type': 'integer', 'default': 10},
+                },
+                {'name': 'q', 'in': 'query', 'example': 'fluffy dog'},
+              ],
+              'responses': {
+                '200': {'description': 'OK'},
+              },
+            },
+          },
+        },
+      });
+      final commands = buildOpenApiCurlCommands(doc);
+      expect(commands.length, 3);
+      expect(commands[0].method, 'GET');
+      expect(commands[0].path, '/pets');
+      expect(
+        commands[0].url,
+        'https://api.example.com/v1/pets?limit=10&q=fluffy+dog',
+      );
+      expect(
+        commands[0].command,
+        "curl -X GET 'https://api.example.com/v1/pets?limit=10&q=fluffy+dog'",
+      );
+      expect(commands[1].method, 'POST');
+      expect(commands[1].path, '/pets');
+      expect(commands[1].summary, 'Create pet');
+      expect(commands[1].headers, contains('Content-Type: application/json'));
+      expect(commands[1].body, '{"name":"string","age":1,"tags":["string"]}');
+      expect(
+        commands[1].command,
+        contains("-H 'Content-Type: application/json'"),
+      );
+      expect(
+        commands[1].command,
+        endsWith('-d \'{"name":"string","age":1,"tags":["string"]}\''),
+      );
+      expect(commands[2].method, 'GET');
+      expect(commands[2].path, '/pets/{id}');
+      expect(commands[2].operationId, 'getPet');
+      expect(commands[2].url, 'https://api.example.com/v1/pets/1?verbose=true');
+      expect(commands[2].headers, ['X-Trace: abc']);
+      expect(commands[2].command, contains("-H 'X-Trace: abc'"));
+
+      final script = generateOpenApiCurlScript(doc);
+      expect(script, contains('# Get pet'));
+      expect(script, contains('# Operation: getPet'));
+      expect(script, contains('# GET /pets/{id}'));
+      expect(script, contains(commands[2].command));
+    });
+
+    test('supports Swagger 2, refs, server overrides, and missing params', () {
+      final swagger = jsonEncode({
+        'swagger': '2.0',
+        'host': 'api.old.com',
+        'basePath': '/v1',
+        'schemes': ['http'],
+        'paths': {
+          '/items': {
+            'post': {
+              'parameters': [
+                {
+                  'name': 'body',
+                  'in': 'body',
+                  'schema': {
+                    'type': 'object',
+                    'properties': {
+                      'id': {'type': 'integer'},
+                    },
+                  },
+                },
+                {
+                  'name': 'token',
+                  'in': 'header',
+                  'type': 'string',
+                  'default': 'secret',
+                },
+              ],
+              'responses': {
+                '200': {'description': 'OK'},
+              },
+            },
+          },
+        },
+      });
+      final swaggerCommands = buildOpenApiCurlCommands(swagger);
+      expect(swaggerCommands.length, 1);
+      expect(swaggerCommands.single.url, 'http://api.old.com/v1/items');
+      expect(swaggerCommands.single.command, contains("-H 'token: secret'"));
+      expect(
+        swaggerCommands.single.command,
+        contains("-H 'Content-Type: application/json'"),
+      );
+      expect(swaggerCommands.single.command, contains("-d '{\"id\":1}'"));
+
+      final refDoc = jsonEncode({
+        'openapi': '3.0.0',
+        'servers': [
+          {'url': 'https://api.example.com'},
+        ],
+        'paths': {
+          '/pets/{id}': {
+            'get': {
+              'parameters': [
+                {
+                  'name': 'id',
+                  'in': 'path',
+                  'required': true,
+                  'schema': {r'$ref': '#/components/schemas/Id'},
+                },
+              ],
+              'responses': {
+                '200': {'description': 'OK'},
+              },
+            },
+          },
+          '/files/{name}': {
+            'get': {
+              'responses': {
+                '200': {'description': 'OK'},
+              },
+            },
+          },
+        },
+        'components': {
+          'schemas': {
+            'Id': {'type': 'integer', 'example': 42},
+          },
+        },
+      });
+      final refCommands = buildOpenApiCurlCommands(refDoc);
+      expect(refCommands.length, 2);
+      final filesCommand = refCommands.first;
+      final petCommand = refCommands.last;
+      expect(filesCommand.method, 'GET');
+      expect(filesCommand.path, '/files/{name}');
+      expect(filesCommand.url, 'https://api.example.com/files/{name}');
+      expect(filesCommand.command, startsWith('curl -g -X GET '));
+      expect(petCommand.url, 'https://api.example.com/pets/42');
+      final overridden = buildOpenApiCurlCommands(
+        refDoc,
+        serverUrl: 'https://override.test/',
+      );
+      expect(overridden.last.url, 'https://override.test/pets/42');
+
+      expect(buildOpenApiCurlCommands('{"paths":{}}'), isEmpty);
+      expect(
+        generateOpenApiCurlScript('{"paths":{}}'),
+        '# No endpoints found.\n',
+      );
+    });
+
+    test('rejects invalid documents and oversized input', () {
+      expect(
+        () => buildOpenApiCurlCommands('{'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands('[]'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands('{}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands('{"paths":{"x":{}}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands('{"paths":{"/x":[]}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands('{"paths":{"/x":{"get":"bad"}}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => buildOpenApiCurlCommands(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Markdown to BBCode', () {
+    test('converts inline formatting, links, images, and code', () {
+      expect(
+        markdownToBbcode('**bold** and *italic* and ~~stale~~ and `code`'),
+        '[b]bold[/b] and [i]italic[/i] and [s]stale[/s] and [code]code[/code]',
+      );
+      expect(
+        markdownToBbcode('__also__ and _emph_ and snake_case'),
+        '[b]also[/b] and [i]emph[/i] and snake_case',
+      );
+      expect(
+        markdownToBbcode('[site](https://example.com) ![pic](img.png)'),
+        '[url=https://example.com]site[/url] [img]img.png[/img]',
+      );
+      expect(
+        markdownToBbcode('[**bold** label](https://example.com)'),
+        '[url=https://example.com][b]bold[/b] label[/url]',
+      );
+    });
+
+    test(
+      'renders headings, lists, quotes, fences, rules, tables, and paragraphs',
+      () {
+        final headings = markdownToBbcode(
+          '# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6',
+        );
+        expect(headings, contains('[size=6][b]H1[/b][/size]'));
+        expect(headings, contains('[size=5][b]H2[/b][/size]'));
+        expect(headings, contains('[size=4][b]H3[/b][/size]'));
+        expect(headings, contains('[size=3][b]H4[/b][/size]'));
+        expect(headings, contains('[size=2][b]H5[/b][/size]'));
+        expect(headings, contains('[size=2][b]H6[/b][/size]'));
+
+        final lists = markdownToBbcode('- One\n- Two\n\n1. First\n2. Second');
+        expect(lists, contains('[list]\n[*]One\n[*]Two\n[/list]'));
+        expect(lists, contains('[list=1]\n[*]First\n[*]Second\n[/list]'));
+        expect(
+          markdownToBbcode('> quoted **bold**'),
+          '[quote]\nquoted [b]bold[/b]\n[/quote]',
+        );
+        final fenced = markdownToBbcode(
+          '```dart\nvoid main() {\n  final x = a_b % 2;\n}\n```',
+        );
+        expect(fenced, '[code]void main() {\n  final x = a_b % 2;\n}[/code]');
+        expect(markdownToBbcode('---'), '[hr]');
+        expect(markdownToBbcode('Line one\nline two'), 'Line one line two');
+        expect(
+          markdownToBbcode('| Name | Value |\n| --- | --- |\n| A & B | 1 |'),
+          '[code]Name | Value\nA & B | 1[/code]',
+        );
+      },
+    );
+
+    test('handles empty input, BOM, CRLF, and size limits', () {
+      expect(markdownToBbcode(''), '');
+      expect(markdownToBbcode('   \n\t'), '');
+      final normalized = markdownToBbcode('\uFEFF# Hi\r\n\r\nText');
+      expect(normalized, contains('[size=6][b]Hi[/b][/size]'));
+      expect(normalized, contains('Text'));
+      expect(
+        () => markdownToBbcode(List.filled(500001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Image LSB steganography', () {
+    Uint8List makePng(int width, int height) {
+      final image = img.Image(width: width, height: height, numChannels: 4);
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          image.setPixelRgba(
+            x,
+            y,
+            (x * 17 + y * 29) & 255,
+            (x * 7 + y * 11) & 255,
+            (x * 3 + y * 5) & 255,
+            (200 + x + y) & 255,
+          );
+        }
+      }
+      return Uint8List.fromList(img.encodePng(image));
+    }
+
+    Uint8List makeBlankPng(int width, int height) {
+      final image = img.Image(width: width, height: height, numChannels: 4);
+      for (var y = 0; y < height; y++) {
+        for (var x = 0; x < width; x++) {
+          image.setPixelRgba(x, y, 0, 0, 0, 255);
+        }
+      }
+      return Uint8List.fromList(img.encodePng(image));
+    }
+
+    test('reports capacity and round-trips Unicode messages', () {
+      final source = makePng(16, 16);
+      final info = inspectImageLsb(source);
+      expect(info.width, 16);
+      expect(info.height, 16);
+      expect(info.capacityBytes, 88);
+
+      final message = 'Hello 😀\nSecret message!';
+      final stego = encodeImageLsb(source, message);
+      expect(extractImageLsb(stego), message);
+      expect(inspectImageLsb(stego).width, 16);
+      expect(inspectImageLsb(stego).capacityBytes, 88);
+
+      final sourceImage = img.decodeImage(source)!;
+      final stegoImage = img.decodeImage(stego)!;
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          final before = sourceImage.getPixel(x, y);
+          final after = stegoImage.getPixel(x, y);
+          expect(after.r.toInt() >> 1, before.r.toInt() >> 1);
+          expect(after.g.toInt() >> 1, before.g.toInt() >> 1);
+          expect(after.b.toInt() >> 1, before.b.toInt() >> 1);
+          expect(after.a, before.a);
+        }
+      }
+      expect(extractImageLsb(encodeImageLsb(source, '')), '');
+    });
+
+    test('supports exact capacity messages and rejects oversized payloads', () {
+      final source = makePng(16, 16);
+      final exact = List.filled(88, 'a').join();
+      expect(extractImageLsb(encodeImageLsb(source, exact)), exact);
+      expect(
+        () => encodeImageLsb(source, List.filled(89, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+      final unicodeFits = List.filled(44, 'é').join();
+      expect(extractImageLsb(encodeImageLsb(source, unicodeFits)), unicodeFits);
+      expect(
+        () => encodeImageLsb(source, List.filled(45, 'é').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('rejects invalid images, missing payloads, and tiny images', () {
+      expect(
+        () => inspectImageLsb(Uint8List.fromList([1, 2, 3])),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => encodeImageLsb(Uint8List.fromList([1, 2, 3]), 'x'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => extractImageLsb(Uint8List.fromList([1, 2, 3])),
+        throwsA(isA<FormatException>()),
+      );
+      final blank = makeBlankPng(8, 8);
+      expect(() => extractImageLsb(blank), throwsA(isA<FormatException>()));
+      final tiny = makePng(1, 1);
+      expect(inspectImageLsb(tiny).capacityBytes, 0);
+      expect(() => encodeImageLsb(tiny, 'x'), throwsA(isA<ArgumentError>()));
+      expect(() => extractImageLsb(tiny), throwsA(isA<FormatException>()));
+    });
   });
 }

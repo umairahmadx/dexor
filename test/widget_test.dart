@@ -443,6 +443,11 @@ import 'package:dexor/features/developer_tools/json_to_kotlin/json_to_kotlin_scr
 import 'package:dexor/features/text_data/csv_markdown/csv_markdown_screen.dart';
 import 'package:dexor/features/converters/bitcoin_unit/bitcoin_unit_screen.dart';
 import 'package:dexor/features/security/spf_dmarc/spf_dmarc_screen.dart';
+import 'package:dexor/features/datetime/hebrew_date/hebrew_date_screen.dart';
+import 'package:dexor/features/encoding_tools/bencode/bencode_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_curl/openapi_curl_screen.dart';
+import 'package:dexor/features/text_data/markdown_bbcode/markdown_bbcode_screen.dart';
+import 'package:dexor/features/security/image_lsb/image_lsb_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -5919,6 +5924,62 @@ void main() {
       );
       expect(find.text('DMARC validation'), findsOneWidget);
       expect(find.text('Valid DMARC record'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: HebrewDateConverterScreen()),
+      );
+      expect(find.text('Hebrew Date Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('Gregorian date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hebrew date'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Hebrew date'), findsOneWidget);
+      expect(find.text('15 Nisan 5784'), findsOneWidget);
+      expect(find.text('Hebrew leap year (13 months)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: BencodeScreen()));
+      expect(find.text('Bencode Encoder/Decoder'), findsAtLeastNWidgets(1));
+      expect(find.text('JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Bencode output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Bencode output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: OpenApiCurlScreen()));
+      expect(find.text('OpenAPI to cURL'), findsAtLeastNWidgets(1));
+      expect(find.text('Server URL override'), findsOneWidget);
+      expect(find.text('OpenAPI JSON'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('cURL examples'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('cURL examples'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MarkdownBbcodeScreen()));
+      expect(find.text('Markdown to BBCode'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('BBCode output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('BBCode output'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: ImageLsbScreen()));
+      expect(find.text('Image LSB Steganography'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick image'), findsOneWidget);
+      expect(find.text('Secret message'), findsOneWidget);
+      expect(find.text('Hide Message'), findsOneWidget);
     },
   );
 
