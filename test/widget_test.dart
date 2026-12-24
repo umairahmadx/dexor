@@ -503,6 +503,11 @@ import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart
 import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
 import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
 import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
+import 'package:dexor/features/text_data/markdown_org/markdown_org_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_screen.dart';
+import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
+import 'package:dexor/features/colors/cielab/cielab_screen.dart';
+import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6891,6 +6896,120 @@ void main() {
       );
       expect(
         find.textContaining('export type Role = "ADMIN" | "USER" | "GUEST";'),
+        findsAtLeastNWidgets(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Markdown Org, JSON Schema Zod, MTA-STS, CIELAB, and MIDI screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: MarkdownOrgScreen()));
+      expect(find.text('Markdown to Org Mode'), findsAtLeastNWidgets(1));
+      expect(find.text('Markdown input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Org mode output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Org mode output'), findsOneWidget);
+      expect(
+        find.textContaining('Write *bold*, /italic/, =code=, +strike+'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JsonSchemaZodScreen()));
+      expect(find.text('JSON Schema to Zod'), findsAtLeastNWidgets(1));
+      expect(find.text('Root schema name'), findsOneWidget);
+      expect(find.text('JSON Schema input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Zod schema'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Zod schema'), findsOneWidget);
+      expect(
+        find.textContaining('export const RootSchema = z.object({'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MtaStsValidatorScreen()));
+      expect(find.text('MTA-STS Policy Validator'), findsAtLeastNWidgets(1));
+      expect(find.text('Policy file'), findsOneWidget);
+      expect(find.text('DNS TXT record'), findsOneWidget);
+      expect(find.text('MTA-STS policy file'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MTA-STS validation'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MTA-STS validation'), findsOneWidget);
+      expect(find.text('Valid MTA-STS policy'), findsOneWidget);
+      expect(find.text('STSv1'), findsOneWidget);
+      expect(find.text('enforce'), findsOneWidget);
+      expect(find.text('mail.example.com, *.example.net'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('DNS TXT record'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DNS TXT record'));
+      await tester.pump();
+      expect(find.text('MTA-STS DNS TXT record'), findsOneWidget);
+      expect(find.text('Valid MTA-STS DNS record'), findsOneWidget);
+      expect(find.text('20240101000000Z'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: CielabColorConverterScreen()),
+      );
+      expect(find.text('sRGB ↔ CIELAB Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('RGB → Lab'), findsOneWidget);
+      expect(find.text('Lab → RGB'), findsOneWidget);
+      expect(find.text('XYZ → RGB'), findsOneWidget);
+      expect(find.text('sRGB color'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '#FF0000');
+      await tester.pump();
+      await tester.scrollUntilVisible(
+        find.text('CIELAB / XYZ results'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CIELAB / XYZ results'), findsOneWidget);
+      expect(find.text('#FF0000'), findsAtLeastNWidgets(1));
+      expect(find.text('rgb(255, 0, 0)'), findsOneWidget);
+      expect(find.text('L 53.241  a 80.092  b 67.203'), findsOneWidget);
+      expect(find.text('X 41.246  Y 21.267  Z 1.933'), findsOneWidget);
+      expect(find.text('lab(53.24% 80.09 67.20)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: MidiFileInspectorScreen()),
+      );
+      expect(find.text('MIDI File Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick MIDI file'), findsOneWidget);
+      expect(find.text('MIDI file bytes (hex)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('MIDI file summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('MIDI file summary'), findsOneWidget);
+      expect(find.text('1 (multi-track)'), findsOneWidget);
+      expect(find.text('2 (declared 2)'), findsOneWidget);
+      expect(find.text('480 PPQ'), findsOneWidget);
+      expect(find.text('120.00 BPM (500000 µs/quarter)'), findsOneWidget);
+      expect(find.text('4/4'), findsOneWidget);
+      expect(find.text('C major'), findsOneWidget);
+      expect(find.text('Tempo Track, Piano'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('Track 2: Piano'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Track 2: Piano'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('Events 7 · Notes 2/2'),
         findsAtLeastNWidgets(1),
       );
     },

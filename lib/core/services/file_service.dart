@@ -88,6 +88,22 @@ class FileService {
     }
   }
 
+  static const _midiExts = ['mid', 'midi'];
+
+  static Future<File?> pickMidi() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _midiExts,
+      );
+      return result?.files.firstOrNull?.path != null
+          ? File(result!.files.first.path!)
+          : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   static const _wavExts = ['wav'];
 
   static Future<File?> pickWav() async {

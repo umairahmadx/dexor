@@ -554,6 +554,11 @@ import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart
 import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
 import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
 import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
+import 'package:dexor/features/text_data/markdown_org/markdown_org_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_screen.dart';
+import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
+import 'package:dexor/features/colors/cielab/cielab_screen.dart';
+import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4453,6 +4458,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const GraphqlTypescriptScreen(),
+      );
+    }
+
+    if (name == '/text/markdown-org') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MarkdownOrgScreen(),
+      );
+    }
+
+    if (name == '/developer/json-schema-to-zod') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JsonSchemaZodScreen(),
+      );
+    }
+
+    if (name == '/security/mta-sts-validator') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MtaStsValidatorScreen(),
+      );
+    }
+
+    if (name == '/colors/cielab') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CielabColorConverterScreen(),
+      );
+    }
+
+    if (name == '/audio/midi-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MidiFileInspectorScreen(),
       );
     }
 

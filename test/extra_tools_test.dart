@@ -444,6 +444,11 @@ import 'package:dexor/features/text_data/csv_delimiter/csv_delimiter_screen.dart
 import 'package:dexor/features/security/dkim_validator/dkim_validator_screen.dart';
 import 'package:dexor/features/colors/wavelength_color/wavelength_color_screen.dart';
 import 'package:dexor/features/developer_tools/graphql_typescript/graphql_typescript_screen.dart';
+import 'package:dexor/features/text_data/markdown_org/markdown_org_screen.dart';
+import 'package:dexor/features/developer_tools/json_schema_zod/json_schema_zod_screen.dart';
+import 'package:dexor/features/security/mta_sts/mta_sts_screen.dart';
+import 'package:dexor/features/colors/cielab/cielab_screen.dart';
+import 'package:dexor/features/audio/midi_inspector/midi_inspector_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -45849,6 +45854,1463 @@ printf 'Hello %s\\n' "\$1"
         ),
         throwsArgumentError,
       );
+    });
+  });
+  group('Markdown to Org mode', () {
+    test('converts headings, inline markup, lists, quotes, and code', () {
+      const input =
+          '# Project Guide\n\n'
+          'Write **bold**, *italic*, `code`, ~~strike~~, and '
+          '[links](https://example.com).\n\n'
+          '## Features\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '1. First step\n'
+          '2) Second step\n\n'
+          '> Note: **Org mode** is great for notes.\n\n'
+          '```dart\n'
+          'void main() {}\n'
+          '```';
+      const expected =
+          '* Project Guide\n\n'
+          'Write *bold*, /italic/, =code=, +strike+, and '
+          '[[https://example.com][links]].\n\n'
+          '** Features\n\n'
+          '- Offline processing\n'
+          '- Fast conversions\n\n'
+          '1. First step\n'
+          '2) Second step\n\n'
+          '#+BEGIN_QUOTE\n'
+          'Note: *Org mode* is great for notes.\n'
+          '#+END_QUOTE\n\n'
+          '#+BEGIN_SRC dart\n'
+          'void main() {}\n'
+          '#+END_SRC';
+      expect(markdownToOrg(input), expected);
+    });
+
+    test('converts inline images, links, code fallbacks, and underscores', () {
+      expect(
+        markdownToOrg(
+          '![Logo](https://example.com/logo.png) and '
+          '[site](https://example.com)',
+        ),
+        '[[https://example.com/logo.png][Logo]] and '
+        '[[https://example.com][site]]',
+      );
+      expect(
+        markdownToOrg('![Alt](https://example.com/a.png)'),
+        '#+CAPTION: Alt\n[[https://example.com/a.png]]',
+      );
+      expect(
+        markdownToOrg('![](https://example.com/b.png)'),
+        '[[https://example.com/b.png]]',
+      );
+      expect(
+        markdownToOrg('Use `a=b` and __bold__ and _italic_'),
+        'Use ~a=b~ and *bold* and /italic/',
+      );
+      expect(
+        markdownToOrg('snake_case_name stays intact'),
+        'snake_case_name stays intact',
+      );
+      expect(markdownToOrg('**bold *nested* text**'), '*bold /nested/ text*');
+      expect(
+        markdownToOrg('[plain](https://example.com) and [](https://x.test)'),
+        '[[https://example.com][plain]] and [[https://x.test]]',
+      );
+    });
+
+    test('renders tables, rules, nested lists, images, and fences', () {
+      const input =
+          '| Name | Age |\n'
+          '| --- | ---: |\n'
+          '| Ada | 36 |\n'
+          '| Bob | 7 |\n\n'
+          '---\n\n'
+          '- parent\n'
+          '  - nested\n\n'
+          '~~~\n'
+          'no language\n'
+          '~~~';
+      const expected =
+          '| Name | Age |\n'
+          '|------+-----|\n'
+          '| Ada  | 36  |\n'
+          '| Bob  | 7   |\n\n'
+          '-----\n\n'
+          '- parent\n'
+          '  - nested\n\n'
+          '#+BEGIN_SRC text\n'
+          'no language\n'
+          '#+END_SRC';
+      expect(markdownToOrg(input), expected);
+    });
+
+    test('normalizes input and validates limits', () {
+      expect(markdownToOrg(''), '');
+      expect(markdownToOrg('   \n\t'), '');
+      expect(
+        markdownToOrg('\uFEFF# Title\r\n\r\nLine one\r\nline two'),
+        '* Title\n\nLine one line two',
+      );
+      expect(
+        markdownToOrg('> first\n>\n> second'),
+        '#+BEGIN_QUOTE\nfirst\n\nsecond\n#+END_QUOTE',
+      );
+      expect(
+        () => markdownToOrg(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JSON Schema to Zod', () {
+    test('generates objects, constraints, refs, and definitions', () {
+      const schema = r'''{
+  "type": "object",
+  "required": ["id", "name"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1, "maximum": 100},
+    "name": {"type": "string", "minLength": 2, "maxLength": 30, "pattern": "^[A-Z]"},
+    "email": {"type": "string", "format": "email"},
+    "active": {"type": "boolean", "default": true},
+    "address": {"$ref": "#/$defs/Address"},
+    "tags": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true}
+  },
+  "$defs": {
+    "Address": {
+      "type": "object",
+      "required": ["city"],
+      "properties": {
+        "city": {"type": "string"},
+        "zip": {"type": "string", "pattern": "^[0-9]{5}$"}
+      },
+      "additionalProperties": false
+    }
+  }
+}''';
+      const expected =
+          'import { z } from "zod";\n\n'
+          'export const UserSchema = z.object({\n'
+          '  id: z.number().int().min(1).max(100),\n'
+          '  name: z.string().min(2).max(30).regex(new RegExp("^[A-Z]")),\n'
+          '  email: z.string().email().optional(),\n'
+          '  active: z.boolean().optional(),\n'
+          '  address: z.lazy(() => AddressSchema).optional(),\n'
+          '  tags: z.array(z.string()).min(1).refine((items) => '
+          'new Set(items.map((item) => JSON.stringify(item))).size === '
+          'items.length, { message: "Items must be unique" }).optional(),\n'
+          '});\n\n'
+          'export const AddressSchema = z.object({\n'
+          '  city: z.string(),\n'
+          '  zip: z.string().regex(new RegExp("^[0-9]{5}\$")).optional(),\n'
+          '}).strict();';
+      expect(jsonSchemaToZod(schema, schemaName: 'User'), expected);
+    });
+
+    test('maps string formats and numeric constraints', () {
+      expect(
+        jsonSchemaToZod(r'{"type":"string","format":"uuid","minLength":4}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.string().uuid().min(4);',
+      );
+      for (final entry in {
+        'email': '.email()',
+        'uri': '.url()',
+        'url': '.url()',
+        'date-time': '.datetime()',
+        'ipv4': r'.regex(/^(?:\d{1,3}\.){3}\d{1,3}$/)',
+      }.entries) {
+        expect(
+          jsonSchemaToZod('{"type":"string","format":"${entry.key}"}'),
+          'import { z } from "zod";\n\n'
+          'export const RootSchema = z.string()${entry.value};',
+        );
+      }
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"number","exclusiveMinimum":0,"exclusiveMaximum":10,"multipleOf":0.5}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.number().gt(0).lt(10).multipleOf(0.5);',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"integer","minimum":0,"maximum":10,"exclusiveMinimum":true,"exclusiveMaximum":true}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.number().int().gt(0).lt(10);',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"number","minimum":1.5,"maximum":9.5,"multipleOf":1}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.number().min(1.5).max(9.5).multipleOf(1);',
+      );
+    });
+
+    test('handles type arrays, nullable, enums, const, and combinators', () {
+      expect(
+        jsonSchemaToZod(r'{"type":["string","null"]}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.union([z.string(), z.null()]);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"type":["string","integer","string"]}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.union([z.string(), z.number().int()]);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"type":"string","nullable":true}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.string().nullable();',
+      );
+      expect(
+        jsonSchemaToZod(r'{"enum":["a","b","a"]}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.enum(["a", "b"]);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"enum":["a",1,true,null,1]}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = '
+        'z.union([z.literal("a"), z.literal(1), z.literal(true), z.null()]);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"const":"fixed"}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.literal("fixed");',
+      );
+      expect(
+        jsonSchemaToZod(r'{"const":null}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.null();',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"anyOf":[{"type":"string"},{"type":"number"},{"type":"string"}]}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.union([z.string(), z.number()]);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"oneOf":[{"type":"boolean"}]}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.boolean();',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"allOf":[{"type":"number"},{"type":"integer"},{"type":"number"}]}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.intersection(z.number(), z.number().int());',
+      );
+    });
+
+    test('handles arrays, tuples, catches, boolean schemas, and keys', () {
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":3}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.array(z.string()).min(1).max(3);',
+      );
+      expect(
+        jsonSchemaToZod(r'{"type":"array","items":true}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.array(z.unknown());',
+      );
+      expect(
+        jsonSchemaToZod(r'{"type":"array","items":false}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.array(z.never());',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"array","prefixItems":[{"type":"string"},{"type":"integer"}],"items":{"type":"boolean"}}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = '
+        'z.tuple([z.string(), z.number().int()]).rest(z.boolean());',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"array","items":[{"type":"string"},{"type":"number"}]}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.tuple([z.string(), z.number()]);',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"object","properties":{"first-name":{"type":"string"}},"required":["first-name"]}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.object({\n'
+        '  "first-name": z.string(),\n'
+        '});',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"object","additionalProperties":{"type":"string"}}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.object({}).catchall(z.string());',
+      );
+      expect(
+        jsonSchemaToZod(
+          r'{"type":"object","properties":{"anything":true,"nothing":false}}',
+        ),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.object({\n'
+        '  anything: z.unknown().optional(),\n'
+        '  nothing: z.never().optional(),\n'
+        '});',
+      );
+      expect(
+        jsonSchemaToZod(r'{}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.unknown();',
+      );
+      expect(
+        jsonSchemaToZod(r'{"properties":{"name":{"type":"string"}}}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.object({\n'
+        '  name: z.string().optional(),\n'
+        '});',
+      );
+      expect(
+        jsonSchemaToZod(r'{"items":{"type":"integer"}}'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.array(z.number().int());',
+      );
+    });
+
+    test('supports legacy definitions, sanitized names, and lazy refs', () {
+      const schema = r'''{
+  "type": "object",
+  "properties": {
+    "item": {"$ref": "#/definitions/my-type"},
+    "other": {"$ref": "#/$defs/a~1b"}
+  },
+  "definitions": {
+    "my-type": {"type": "object", "properties": {"value": {"type": "string"}}}
+  },
+  "$defs": {
+    "a/b": {"type": "string"}
+  }
+}''';
+      const expected =
+          'import { z } from "zod";\n\n'
+          'export const RootSchema = z.object({\n'
+          '  item: z.lazy(() => my_typeSchema).optional(),\n'
+          '  other: z.lazy(() => a_bSchema).optional(),\n'
+          '});\n\n'
+          'export const my_typeSchema = z.object({\n'
+          '  value: z.string().optional(),\n'
+          '});\n\n'
+          'export const a_bSchema = z.string();';
+      expect(jsonSchemaToZod(schema), expected);
+      expect(
+        jsonSchemaToZod(r'{"type":"string"}', schemaName: 'RootSchema'),
+        'import { z } from "zod";\n\n'
+        'export const RootSchema = z.string();',
+      );
+    });
+
+    test('rejects malformed schemas and invalid constraints', () {
+      expect(() => jsonSchemaToZod(''), throwsFormatException);
+      expect(() => jsonSchemaToZod('{bad'), throwsFormatException);
+      expect(() => jsonSchemaToZod('[]'), throwsFormatException);
+      expect(() => jsonSchemaToZod('true'), throwsFormatException);
+      expect(
+        () => jsonSchemaToZod(r'{"type":"unknown"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":["string",1]}'),
+        throwsFormatException,
+      );
+      expect(() => jsonSchemaToZod(r'{"type":[]}'), throwsFormatException);
+      expect(() => jsonSchemaToZod(r'{"type":5}'), throwsFormatException);
+      expect(() => jsonSchemaToZod(r'{"enum":[]}'), throwsFormatException);
+      expect(
+        () => jsonSchemaToZod(r'{"enum":[{"a":1}]}'),
+        throwsFormatException,
+      );
+      expect(() => jsonSchemaToZod(r'{"const":[1,2]}'), throwsFormatException);
+      expect(
+        () => jsonSchemaToZod(r'{"type":"string","minLength":-1}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"string","maxLength":1.5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"string","pattern":5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"string","format":5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"number","minimum":"0"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"number","multipleOf":0}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"array","items":5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"array","uniqueItems":"yes"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"object","properties":[]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"object","required":[1]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"object","additionalProperties":5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"$ref":"#/components/schemas/X"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"$ref":"#/$defs/Missing"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"$ref":"#/$defs/A/properties/x"}'),
+        throwsFormatException,
+      );
+      expect(() => jsonSchemaToZod(r'{"anyOf":[]}'), throwsFormatException);
+      expect(() => jsonSchemaToZod(r'{"allOf":[]}'), throwsFormatException);
+      expect(
+        () => jsonSchemaToZod(
+          r'{"$defs":{"A":{"type":"string"}},"type":"string"}',
+          schemaName: 'A',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(
+          r'{"$defs":{"A":{"type":"string"}},"definitions":{"A":{"type":"string"}}}',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(
+          r'{"$defs":{"A-":{"type":"string"},"A_":{"type":"string"}}}',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(r'{"type":"string"}', schemaName: 'bad name'),
+        throwsArgumentError,
+      );
+      expect(
+        () => jsonSchemaToZod(
+          '${List.filled(102, '{"type":"array","items":').join()}'
+          '{"type":"string"}'
+          '${List.filled(102, '}').join()}',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => jsonSchemaToZod(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MTA-STS validator', () {
+    test('validates a policy file and formats a report', () {
+      final policy = parseMtaStsPolicy(
+        'version: STSv1\n'
+        'mode: enforce\n'
+        'mx: mail.example.com\n'
+        'mx: *.example.net\n'
+        'max_age: 86400',
+      );
+      expect(policy.isValid, isTrue);
+      expect(policy.status, 'Valid MTA-STS policy');
+      expect(policy.version, 'STSv1');
+      expect(policy.mode, 'enforce');
+      expect(policy.maxAge, 86400);
+      expect(policy.mxPatterns, ['mail.example.com', '*.example.net']);
+      expect(policy.warnings, isEmpty);
+      expect(policy.errors, isEmpty);
+      expect(policy.maxAgeLabel, '86400 seconds');
+      expect(policy.mxLabel, 'mail.example.com, *.example.net');
+      final report = formatMtaStsPolicyReport(policy);
+      expect(report, contains('Type: MTA-STS policy file'));
+      expect(report, contains('Status: Valid MTA-STS policy'));
+      expect(report, contains('Mode: enforce'));
+      expect(report, contains('MX patterns: mail.example.com, *.example.net'));
+
+      final testing = parseMtaStsPolicy(
+        '\uFEFFversion: STSv1\r\n'
+        'mode: TESTING\r\n'
+        'mx: mail.example.com.\r\n'
+        'max_age: 86400\r\n',
+      );
+      expect(testing.isValid, isFalse);
+      expect(
+        testing.errors,
+        contains('mx pattern "mail.example.com." must not end with a dot.'),
+      );
+
+      final none = parseMtaStsPolicy(
+        'version: STSv1\nmode: none\nmax_age: 86400',
+      );
+      expect(none.isValid, isTrue);
+      expect(none.mxPatterns, isEmpty);
+
+      final noneWithMx = parseMtaStsPolicy(
+        'version: STSv1\nmode: none\nmx: mail.example.com\nmax_age: 86400',
+      );
+      expect(noneWithMx.isValid, isTrue);
+      expect(
+        noneWithMx.warnings,
+        contains('mx patterns are ignored when mode is none.'),
+      );
+    });
+
+    test('collects policy warnings and normalizes values', () {
+      final policy = parseMtaStsPolicy(
+        '\uFEFFversion: STSv1\r\n'
+        'mode: Enforce\r\n'
+        'mx: MAIL.Example.com\r\n'
+        'mx: mail.example.com\r\n'
+        'foo: bar\r\n'
+        'max_age: 3600\r\n',
+      );
+      expect(policy.isValid, isTrue);
+      expect(policy.mode, 'enforce');
+      expect(policy.mxPatterns, ['mail.example.com']);
+      expect(
+        policy.warnings,
+        contains('mx pattern "MAIL.Example.com" should be lowercase.'),
+      );
+      expect(
+        policy.warnings,
+        contains('Duplicate mx pattern "mail.example.com" was ignored.'),
+      );
+      expect(policy.warnings, contains('Unknown policy field "foo".'));
+      expect(
+        policy.warnings,
+        contains(
+          'max_age 3600 is below the recommended minimum of 86400 seconds.',
+        ),
+      );
+
+      final notFirst = parseMtaStsPolicy(
+        'mode: testing\nversion: STSv1\nmx: mail.example.com\nmax_age: 99999999',
+      );
+      expect(notFirst.isValid, isTrue);
+      expect(
+        notFirst.warnings,
+        contains('The version field should be the first line of the policy.'),
+      );
+      expect(
+        notFirst.warnings,
+        contains('max_age 99999999 exceeds one year (31557600 seconds).'),
+      );
+    });
+
+    test('collects policy errors', () {
+      expect(parseMtaStsPolicy('').isValid, isFalse);
+      expect(
+        parseMtaStsPolicy('').errors,
+        contains('MTA-STS policy is required.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'garbage',
+        ).errors.any((error) => error.startsWith('Malformed policy line')),
+        isTrue,
+      );
+      final missing = parseMtaStsPolicy(
+        'mode: enforce\nmx: mail.example.com\nmax_age: 86400',
+      );
+      expect(
+        missing.errors,
+        contains('Policy is missing required version field.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmx: mail.example.com\nmax_age: 86400',
+        ).errors,
+        contains('Policy is missing required mode field.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: mail.example.com',
+        ).errors,
+        contains('Policy is missing required max_age field.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv2\nmode: enforce\nmx: mail.example.com\nmax_age: 86400',
+        ).errors,
+        contains('Unsupported MTA-STS version "STSv2" (expected STSv1).'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: strict\nmx: mail.example.com\nmax_age: 86400',
+        ).errors,
+        contains(
+          'Invalid MTA-STS mode "strict" (expected enforce, testing, or none).',
+        ),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: abc',
+        ).errors,
+        contains('max_age must be a non-negative integer.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: -1',
+        ).errors,
+        contains('max_age must be a non-negative integer.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmax_age: 86400',
+        ).errors,
+        contains(
+          'Policy with mode "enforce" must include at least one mx field.',
+        ),
+      );
+      final duplicates = parseMtaStsPolicy(
+        'version: STSv1\nversion: STSv1\nmode: enforce\nmode: enforce\nmax_age: 86400\nmax_age: 86400\nmx: a.example.com',
+      );
+      expect(
+        duplicates.errors,
+        contains('Duplicate version field in MTA-STS policy.'),
+      );
+      expect(
+        duplicates.errors,
+        contains('Duplicate mode field in MTA-STS policy.'),
+      );
+      expect(
+        duplicates.errors,
+        contains('Duplicate max_age field in MTA-STS policy.'),
+      );
+      expect(duplicates.isValid, isFalse);
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx:\nmax_age: 86400',
+        ).errors,
+        contains('mx pattern must not be empty.'),
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: *\nmax_age: 86400',
+        ).errors.any((error) => error.contains('must name a domain')),
+        isTrue,
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: foo.*.com\nmax_age: 86400',
+        ).errors.any((error) => error.contains('leftmost label')),
+        isTrue,
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: 192.168.1.1\nmax_age: 86400',
+        ).errors.any((error) => error.contains('not an IP address')),
+        isTrue,
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: -bad.example.com\nmax_age: 86400',
+        ).errors.any((error) => error.contains('invalid characters')),
+        isTrue,
+      );
+      expect(
+        parseMtaStsPolicy(
+          'version: STSv1\nmode: enforce\nmx: bad..example.com\nmax_age: 86400',
+        ).errors.any((error) => error.contains('not a valid domain')),
+        isTrue,
+      );
+      expect(
+        () => parseMtaStsPolicy(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        formatMtaStsPolicyReport(parseMtaStsPolicy('')),
+        contains('Errors: MTA-STS policy is required.'),
+      );
+    });
+
+    test('validates MTA-STS DNS TXT records', () {
+      final record = parseMtaStsDnsRecord('"v=STSv1; id=20240101000000Z;"');
+      expect(record.isValid, isTrue);
+      expect(record.status, 'Valid MTA-STS DNS record');
+      expect(record.version, 'STSv1');
+      expect(record.id, '20240101000000Z');
+      expect(record.warnings, isEmpty);
+      expect(record.errors, isEmpty);
+      final report = formatMtaStsDnsReport(record);
+      expect(report, contains('Type: MTA-STS DNS TXT record'));
+      expect(report, contains('ID: 20240101000000Z'));
+
+      final withUnknown = parseMtaStsDnsRecord('v=STSv1; id=abc123; foo=bar');
+      expect(withUnknown.isValid, isTrue);
+      expect(withUnknown.warnings, contains('Unknown MTA-STS DNS tag "foo".'));
+
+      expect(
+        parseMtaStsDnsRecord('').errors,
+        contains('MTA-STS DNS record is required.'),
+      );
+      expect(
+        parseMtaStsDnsRecord(';;;').errors,
+        contains('MTA-STS DNS record is missing required v=STSv1 tag.'),
+      );
+      expect(
+        parseMtaStsDnsRecord('v=STSv1; broken').errors,
+        contains('Malformed DNS tag segment: "broken".'),
+      );
+      expect(
+        parseMtaStsDnsRecord('v=STSv1').errors,
+        contains('MTA-STS DNS record is missing required id tag.'),
+      );
+      expect(
+        parseMtaStsDnsRecord('id=abc').errors,
+        contains('MTA-STS DNS record is missing required v=STSv1 tag.'),
+      );
+      expect(
+        parseMtaStsDnsRecord('v=STSv2; id=abc').errors,
+        contains('Unsupported MTA-STS DNS version "STSv2" (expected STSv1).'),
+      );
+      expect(
+        parseMtaStsDnsRecord('v=STSv1; id=abc-def').errors,
+        contains('MTA-STS id must be 1 to 32 alphanumeric characters.'),
+      );
+      expect(
+        parseMtaStsDnsRecord(
+          'v=STSv1; id=${List.filled(33, 'a').join()}',
+        ).errors,
+        contains('MTA-STS id must be 1 to 32 alphanumeric characters.'),
+      );
+      expect(
+        parseMtaStsDnsRecord('v=STSv1; v=STSv1; id=abc').errors,
+        contains('Duplicate MTA-STS DNS tag "v".'),
+      );
+      expect(
+        () => parseMtaStsDnsRecord(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('sRGB CIELAB converter', () {
+    test('converts known sRGB colors to XYZ and Lab', () {
+      final redXyz = rgbToCieXyz(255, 0, 0);
+      expect(redXyz.x, closeTo(41.2456, 0.001));
+      expect(redXyz.y, closeTo(21.2673, 0.001));
+      expect(redXyz.z, closeTo(1.9334, 0.001));
+      final redLab = rgbToCielab(255, 0, 0);
+      expect(redLab.l, closeTo(53.2408, 0.001));
+      expect(redLab.a, closeTo(80.0925, 0.001));
+      expect(redLab.b, closeTo(67.2032, 0.001));
+
+      final greenLab = rgbToCielab(0, 255, 0);
+      expect(greenLab.l, closeTo(87.7347, 0.001));
+      expect(greenLab.a, closeTo(-86.1827, 0.001));
+      expect(greenLab.b, closeTo(83.1793, 0.001));
+
+      final blueLab = rgbToCielab(0, 0, 255);
+      expect(blueLab.l, closeTo(32.2970, 0.001));
+      expect(blueLab.a, closeTo(79.1875, 0.001));
+      expect(blueLab.b, closeTo(-107.8602, 0.001));
+
+      final white = rgbToCielab(255, 255, 255);
+      expect(white.l, closeTo(100, 0.001));
+      expect(white.a, closeTo(0, 0.01));
+      expect(white.b, closeTo(0, 0.01));
+
+      final black = rgbToCielab(0, 0, 0);
+      expect(black.l, closeTo(0, 0.001));
+      expect(black.a, closeTo(0, 0.001));
+      expect(black.b, closeTo(0, 0.001));
+
+      final gray = rgbToCielab(128, 128, 128);
+      expect(gray.l, closeTo(53.585, 0.01));
+      expect(gray.a, closeTo(0, 0.01));
+      expect(gray.b, closeTo(0, 0.01));
+    });
+
+    test('converts Lab and XYZ back to sRGB and round-trips', () {
+      final red = cielabToRgb(const CieLab(53.2408, 80.0925, 67.2032));
+      expect(red.r, closeTo(255, 1));
+      expect(red.g, closeTo(0, 1));
+      expect(red.b, closeTo(0, 1));
+
+      final fromXyz = cieXyzToRgb(const CieXyz(41.2456, 21.2673, 1.9334));
+      expect(fromXyz.r, closeTo(255, 1));
+      expect(fromXyz.g, closeTo(0, 1));
+      expect(fromXyz.b, closeTo(0, 1));
+
+      final centers = [
+        (255, 0, 0),
+        (0, 255, 0),
+        (0, 0, 255),
+        (255, 255, 255),
+        (0, 0, 0),
+        (51, 102, 255),
+        (128, 128, 128),
+        (12, 34, 56),
+      ];
+      for (final color in centers) {
+        final lab = rgbToCielab(color.$1, color.$2, color.$3);
+        final back = cielabToRgb(lab);
+        expect(back.r, closeTo(color.$1, 1));
+        expect(back.g, closeTo(color.$2, 1));
+        expect(back.b, closeTo(color.$3, 1));
+        final xyz = rgbToCieXyz(color.$1, color.$2, color.$3);
+        final backFromXyz = cieXyzToRgb(xyz);
+        expect(backFromXyz.r, closeTo(color.$1, 1));
+        expect(backFromXyz.g, closeTo(color.$2, 1));
+        expect(backFromXyz.b, closeTo(color.$3, 1));
+      }
+      final xyz = cielabToCieXyz(const CieLab(50, 20, -30));
+      final lab = cieXyzToCielab(xyz);
+      expect(lab.l, closeTo(50, 0.001));
+      expect(lab.a, closeTo(20, 0.001));
+      expect(lab.b, closeTo(-30, 0.001));
+    });
+
+    test('formats values, parses inputs, and validates bounds', () {
+      final lab = const CieLab(53.2408, 80.0925, 67.2032);
+      expect(lab.label, 'L 53.241  a 80.093  b 67.203');
+      expect(lab.css, 'lab(53.24% 80.09 67.20)');
+      final xyz = const CieXyz(41.2456, 21.2673, 1.9334);
+      expect(xyz.label, 'X 41.246  Y 21.267  Z 1.933');
+
+      final parsedLab = parseCieLabValues('50, 20, -30');
+      expect(parsedLab.l, 50);
+      expect(parsedLab.a, 20);
+      expect(parsedLab.b, -30);
+      final parsedXyz = parseCieXyzValues('41.246 21.267 1.933');
+      expect(parsedXyz.x, closeTo(41.246, 0.0001));
+      expect(() => parseCieLabValues('50 20'), throwsFormatException);
+      expect(() => parseCieLabValues('a b c'), throwsFormatException);
+      expect(() => parseCieLabValues('101 0 0'), throwsArgumentError);
+      expect(() => parseCieLabValues('-1 0 0'), throwsArgumentError);
+      expect(() => parseCieLabValues('50 0'), throwsFormatException);
+      expect(() => parseCieXyzValues('1 2'), throwsFormatException);
+      expect(() => parseCieXyzValues('x y z'), throwsFormatException);
+      expect(
+        () => cieXyzToRgb(const CieXyz(double.nan, 0, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => cielabToCieXyz(const CieLab(101, 0, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => cielabToCieXyz(const CieLab(50, double.infinity, 0)),
+        throwsArgumentError,
+      );
+      expect(() => rgbToCieXyz(256, 0, 0), throwsArgumentError);
+      expect(() => rgbToCieXyz(0, -1, 0), throwsArgumentError);
+    });
+  });
+
+  group('MIDI file inspector', () {
+    List<int> midiVlq(int value) {
+      final groups = <int>[];
+      var current = value;
+      do {
+        groups.insert(0, current & 0x7F);
+        current >>= 7;
+      } while (current > 0);
+      for (var index = 0; index < groups.length - 1; index++) {
+        groups[index] |= 0x80;
+      }
+      return groups;
+    }
+
+    List<int> midiUint16(int value) => [(value >> 8) & 0xFF, value & 0xFF];
+
+    List<int> midiUint32(int value) => [
+      (value >> 24) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 8) & 0xFF,
+      value & 0xFF,
+    ];
+
+    List<int> midiAscii(String value) => value.codeUnits;
+
+    List<int> midiEv(int delta, List<int> payload) => [
+      ...midiVlq(delta),
+      ...payload,
+    ];
+
+    List<int> midiMeta(int delta, int type, List<int> data) =>
+        midiEv(delta, [0xFF, type, ...midiVlq(data.length), ...data]);
+
+    List<int> midiEot([int delta = 0]) => midiMeta(delta, 0x2F, const []);
+
+    List<int> midiTrackBytes(List<int> data) => [
+      ...midiAscii('MTrk'),
+      ...midiUint32(data.length),
+      ...data,
+    ];
+
+    List<int> midiFile({
+      int format = 1,
+      int division = 480,
+      required List<List<int>> tracks,
+      int? declaredTracks,
+    }) => [
+      ...midiAscii('MThd'),
+      ...midiUint32(6),
+      ...midiUint16(format),
+      ...midiUint16(declaredTracks ?? tracks.length),
+      ...midiUint16(division),
+      for (final track in tracks) ...midiTrackBytes(track),
+    ];
+
+    test('parses the default multi-track sample', () {
+      const sampleHex =
+          '4d 54 68 64 00 00 00 06 00 01 00 02 01 e0 '
+          '4d 54 72 6b 00 00 00 28 00 ff 03 0b 54 65 6d 70 6f 20 '
+          '54 72 61 63 6b 00 ff 51 03 07 a1 20 00 ff 58 04 04 02 '
+          '18 08 00 ff 59 02 00 00 00 ff 2f 00 4d 54 72 6b 00 00 '
+          '00 22 00 ff 03 05 50 69 61 6e 6f 00 c0 00 00 90 3c 64 '
+          '83 60 80 3c 00 00 90 40 50 83 60 80 40 00 00 ff 2f 00';
+      final bytes = parseMidiHex(sampleHex);
+      expect(bytes.length, 104);
+      final info = inspectMidiFile(bytes);
+      expect(info.format, 1);
+      expect(info.formatLabel, '1 (multi-track)');
+      expect(info.declaredTrackCount, 2);
+      expect(info.trackCount, 2);
+      expect(info.isSmpte, isFalse);
+      expect(info.ticksPerQuarterNote, 480);
+      expect(info.divisionLabel, '480 PPQ');
+      expect(info.tempoEvents.length, 1);
+      expect(info.initialTempo!.microsecondsPerQuarter, 500000);
+      expect(info.initialTempo!.bpm, closeTo(120, 0.0001));
+      expect(info.tempoLabel, '120.00 BPM (500000 µs/quarter)');
+      expect(info.timeSignatureLabel, '4/4');
+      expect(info.initialTimeSignature!.clocksPerClick, 24);
+      expect(info.initialTimeSignature!.thirtySecondsPerQuarter, 8);
+      expect(info.keySignatureLabel, 'C major');
+      expect(info.totalTicks, 960);
+      expect(info.totalNotes, 2);
+      expect(info.usedChannels, [1]);
+      expect(info.channelLabel, '1');
+      expect(info.usedPrograms, [0]);
+      expect(info.programLabel, '0');
+      expect(info.trackNamesLabel, 'Tempo Track, Piano');
+      expect(info.warnings, isEmpty);
+
+      expect(info.tracks[0].index, 1);
+      expect(info.tracks[0].nameLabel, 'Tempo Track');
+      expect(info.tracks[0].eventCount, 5);
+      expect(info.tracks[0].noteOnCount, 0);
+      expect(info.tracks[0].noteOffCount, 0);
+      expect(info.tracks[0].channels, isEmpty);
+      expect(info.tracks[0].endTick, 0);
+      expect(info.tracks[0].hasEndOfTrack, isTrue);
+
+      expect(info.tracks[1].index, 2);
+      expect(info.tracks[1].nameLabel, 'Piano');
+      expect(info.tracks[1].eventCount, 7);
+      expect(info.tracks[1].noteOnCount, 2);
+      expect(info.tracks[1].noteOffCount, 2);
+      expect(info.tracks[1].channels, [1]);
+      expect(info.tracks[1].programs, [0]);
+      expect(info.tracks[1].channelLabel, '1');
+      expect(info.tracks[1].programLabel, '0');
+      expect(info.tracks[1].endTick, 960);
+      expect(info.tracks[1].hasEndOfTrack, isTrue);
+
+      final report = formatMidiFileReport(info);
+      expect(report, contains('Format: 1 (multi-track)'));
+      expect(report, contains('Division: 480 PPQ'));
+      expect(report, contains('Initial tempo: 120.00 BPM'));
+      expect(report, contains('Track 2: Piano'));
+      expect(report, contains('Notes on/off: 2/2'));
+      expect(report, contains('End tick: 960'));
+    });
+
+    test('parses minimal format 0 files and defaults', () {
+      final info = inspectMidiFile(
+        midiFile(format: 0, division: 96, tracks: [midiEot()]),
+      );
+      expect(info.formatLabel, '0 (single track)');
+      expect(info.trackCount, 1);
+      expect(info.declaredTrackCount, 1);
+      expect(info.divisionLabel, '96 PPQ');
+      expect(info.tempoLabel, '120.00 BPM (default)');
+      expect(info.timeSignatureLabel, '4/4 (default)');
+      expect(info.keySignature, isNull);
+      expect(info.keySignatureLabel, 'Not specified');
+      expect(info.totalTicks, 0);
+      expect(info.totalNotes, 0);
+      expect(info.channelLabel, 'None');
+      expect(info.programLabel, 'None');
+      expect(info.trackNamesLabel, 'None');
+      expect(info.warnings, isEmpty);
+      final track = info.tracks.single;
+      expect(track.nameLabel, 'Track 1');
+      expect(track.eventCount, 1);
+      expect(track.hasEndOfTrack, isTrue);
+      expect(track.channels, isEmpty);
+      expect(track.programs, isEmpty);
+    });
+
+    test(
+      'handles running status, channel messages, sysex, and text fallback',
+      () {
+        final data = <int>[
+          ...midiEv(0, [0xC1, 0x05]),
+          ...midiEv(0, [0x91, 0x3C, 0x64]),
+          ...midiEv(10, [0x3C, 0x00]),
+          ...midiEv(0, [0xF0, ...midiVlq(3), 0x01, 0x02, 0xF7]),
+          ...midiEv(0, [0x3D, 0x40]),
+          ...midiMeta(0, 0x06, [0x41]),
+          ...midiEv(0, [0x3E, 0x30]),
+          ...midiEv(0, [0xB1, 0x07, 0x64]),
+          ...midiEv(0, [0xE1, 0x00, 0x40]),
+          ...midiEv(0, [0xD1, 0x20]),
+          ...midiEv(0, [0xA1, 0x3C, 0x10]),
+          ...midiEot(),
+        ];
+        final info = inspectMidiFile(
+          midiFile(format: 0, division: 480, tracks: [data]),
+        );
+        final track = info.tracks.single;
+        expect(track.eventCount, 12);
+        expect(track.noteOnCount, 3);
+        expect(track.noteOffCount, 1);
+        expect(track.controlChangeCount, 1);
+        expect(track.pitchBendCount, 1);
+        expect(track.channelPressureCount, 1);
+        expect(track.sysexCount, 1);
+        expect(track.channels, [2]);
+        expect(track.programs, [5]);
+        expect(track.endTick, 10);
+        final report = formatMidiFileReport(info);
+        expect(report, contains('Pitch bends: 1'));
+        expect(report, contains('Channel pressure: 1'));
+        expect(report, contains('SysEx events: 1'));
+        expect(report, contains('Control changes: 1'));
+
+        final latin = <int>[
+          ...midiMeta(0, 0x03, [0x43, 0x61, 0x66, 0xE9]),
+          ...midiEot(),
+        ];
+        final latinInfo = inspectMidiFile(
+          midiFile(format: 0, division: 480, tracks: [latin]),
+        );
+        expect(latinInfo.tracks.single.name, 'Café');
+      },
+    );
+
+    test('parses multiple tempo, time signature, and key signature events', () {
+      final conductor = <int>[
+        ...midiMeta(0, 0x03, midiAscii('Conductor')),
+        ...midiMeta(0, 0x51, [0x07, 0xA1, 0x20]),
+        ...midiMeta(480, 0x51, [0x0F, 0x42, 0x40]),
+        ...midiMeta(0, 0x58, [3, 2, 24, 8]),
+        ...midiMeta(0, 0x58, [6, 3, 24, 8]),
+        ...midiMeta(0, 0x59, [0xFE, 1]),
+        ...midiMeta(0, 0x59, [3, 0]),
+        ...midiEot(100),
+      ];
+      final lead = <int>[
+        ...midiMeta(0, 0x03, midiAscii('Lead')),
+        ...midiEv(0, [0x90, 0x3C, 0x64]),
+        ...midiEv(120, [0x80, 0x3C, 0x00]),
+        ...midiEot(),
+      ];
+      final info = inspectMidiFile(
+        midiFile(format: 1, division: 480, tracks: [conductor, lead]),
+      );
+      expect(info.tempoEvents.length, 2);
+      expect(info.initialTempo!.bpmLabel, '120.00 BPM');
+      expect(info.tempoEvents[1].tick, 480);
+      expect(info.tempoEvents[1].bpm, closeTo(60, 0.0001));
+      expect(info.timeSignatures.map((sig) => sig.label).toList(), [
+        '3/4',
+        '6/8',
+      ]);
+      expect(info.timeSignatureLabel, '3/4');
+      expect(info.keySignatures, ['G minor', 'A major']);
+      expect(info.keySignatureLabel, 'G minor');
+      expect(info.tracks.first.endTick, 580);
+      expect(info.totalTicks, 580);
+      expect(info.totalNotes, 1);
+      final report = formatMidiFileReport(info);
+      expect(report, contains('Tempo changes: 2'));
+    });
+
+    test('handles SMPTE division and unknown chunks', () {
+      final smpte = inspectMidiFile(
+        midiFile(format: 0, division: 0xE828, tracks: [midiEot()]),
+      );
+      expect(smpte.isSmpte, isTrue);
+      expect(smpte.ticksPerQuarterNote, isNull);
+      expect(smpte.smpteFramesPerSecond, 24);
+      expect(smpte.smpteTicksPerFrame, 40);
+      expect(smpte.divisionLabel, 'SMPTE -24 fps, 40 ticks/frame');
+
+      final track = midiTrackBytes(midiEot());
+      final withUnknown = <int>[
+        ...midiAscii('MThd'),
+        ...midiUint32(6),
+        ...midiUint16(1),
+        ...midiUint16(2),
+        ...midiUint16(480),
+        ...midiAscii('JUNK'),
+        ...midiUint32(4),
+        1,
+        2,
+        3,
+        4,
+        ...track,
+      ];
+      final info = inspectMidiFile(withUnknown);
+      expect(info.trackCount, 1);
+      expect(info.declaredTrackCount, 2);
+      expect(info.warnings, contains('Skipped unknown MIDI chunk "JUNK".'));
+      expect(info.warnings, contains('Header declares 2 tracks but found 1.'));
+
+      final formatZeroMismatch = inspectMidiFile(
+        midiFile(
+          format: 0,
+          division: 480,
+          tracks: [midiEot()],
+          declaredTracks: 2,
+        ),
+      );
+      expect(
+        formatZeroMismatch.warnings,
+        contains('Format 0 MIDI files should declare exactly one track.'),
+      );
+    });
+
+    test('warns about missing end-of-track meta events', () {
+      final info = inspectMidiFile(
+        midiFile(
+          format: 0,
+          division: 480,
+          tracks: [
+            midiEv(0, [0x90, 0x3C, 0x64]),
+          ],
+        ),
+      );
+      expect(
+        info.warnings,
+        contains('Track 1 is missing an End of Track meta event.'),
+      );
+      expect(info.tracks.single.hasEndOfTrack, isFalse);
+      expect(info.tracks.single.noteOnCount, 1);
+      expect(info.tracks.single.endTick, 0);
+    });
+
+    test('rejects malformed MIDI files and events', () {
+      expect(() => inspectMidiFile([]), throwsFormatException);
+      expect(() => inspectMidiFile([0, 1, 2]), throwsFormatException);
+      expect(
+        () => inspectMidiFile([
+          ...midiAscii('MThd'),
+          ...midiUint32(4),
+          ...List.filled(10, 0),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile([
+          ...midiAscii('MThd'),
+          ...midiUint32(10),
+          ...midiUint16(0),
+          ...midiUint16(1),
+          ...midiUint16(480),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(format: 3, division: 480, tracks: [midiEot()]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(division: 480, tracks: [], declaredTracks: 0),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile([
+          ...midiAscii('MThd'),
+          ...midiUint32(6),
+          ...midiUint16(1),
+          ...midiUint16(1),
+          ...midiUint16(480),
+          ...midiAscii('JUNK'),
+          ...midiUint32(0),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile([
+          ...midiAscii('MThd'),
+          ...midiUint32(6),
+          ...midiUint16(1),
+          ...midiUint16(1),
+          ...midiUint16(480),
+          ...midiAscii('MTrk'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile([
+          ...midiAscii('MThd'),
+          ...midiUint32(6),
+          ...midiUint16(1),
+          ...midiUint16(1),
+          ...midiUint16(480),
+          ...midiAscii('MTrk'),
+          ...midiUint32(10),
+          0,
+          0,
+          0,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              [
+                ...midiEv(0, [0x3C, 0x64]),
+                ...midiEot(),
+              ],
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              [...midiVlq(0), 0x90, 0x3C],
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              [...midiVlq(0), 0x90, 0x3C, 0xFF, ...midiEot()],
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              [...midiVlq(0), 0xF1, ...midiEot()],
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              [...midiVlq(0), 0x81, 0x81, 0x81, 0x81, 0x01],
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xF0, 0x05, 0x01]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiMeta(0, 0x2F, [0x00]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x51, 0x02, 0, 0]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x51, 0x03, 0, 0, 0]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x58, 0x04, 0, 2, 24, 8]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x58, 0x04, 4, 7, 24, 8]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x59, 0x02, 8, 0]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x59, 0x02, 0, 2]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x51, 0x03, 0x07]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(
+            format: 0,
+            division: 480,
+            tracks: [
+              midiEv(0, [0xFF, 0x2F]),
+            ],
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(format: 0, division: 0xE700, tracks: [midiEot()]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMidiFile(
+          midiFile(format: 0, division: 0, tracks: [midiEot()]),
+        ),
+        throwsFormatException,
+      );
+      expect(() => inspectMidiFile([256]), throwsArgumentError);
+      expect(
+        () => inspectMidiFile(List.filled(2 * 1024 * 1024 + 1, 0)),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses hex input formats and rejects invalid hex', () {
+      expect(parseMidiHex('4d 54'), [0x4D, 0x54]);
+      expect(parseMidiHex('0x4d 0x54'), [0x4D, 0x54]);
+      expect(parseMidiHex('4D54'), [0x4D, 0x54]);
+      expect(() => parseMidiHex(''), throwsFormatException);
+      expect(() => parseMidiHex('   '), throwsFormatException);
+      expect(() => parseMidiHex('0x'), throwsFormatException);
+      expect(() => parseMidiHex('4'), throwsFormatException);
+      expect(() => parseMidiHex('zz'), throwsFormatException);
     });
   });
 }
