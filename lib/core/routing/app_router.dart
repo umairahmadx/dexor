@@ -519,6 +519,11 @@ import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_scr
 import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
 import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
 import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_typescript/openapi_typescript_screen.dart';
+import 'package:dexor/features/security/confusable_detector/confusable_detector_screen.dart';
+import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
+import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
+import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4173,6 +4178,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FileTypeVerifierScreen(),
+      );
+    }
+
+    if (name == '/developer/openapi-to-typescript') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OpenApiTypescriptScreen(),
+      );
+    }
+
+    if (name == '/security/confusable-detector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ConfusableDetectorScreen(),
+      );
+    }
+
+    if (name == '/encoding/crc8-crc16') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CrcCalculatorScreen(),
+      );
+    }
+
+    if (name == '/datetime/pregnancy-due-date') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PregnancyDueDateScreen(),
+      );
+    }
+
+    if (name == '/converters/video-bitrate') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const VideoBitrateCalculatorScreen(),
       );
     }
 

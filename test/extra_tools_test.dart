@@ -95,6 +95,11 @@ import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_scr
 import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
 import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
 import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_typescript/openapi_typescript_screen.dart';
+import 'package:dexor/features/security/confusable_detector/confusable_detector_screen.dart';
+import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
+import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
+import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -41966,6 +41971,689 @@ printf 'Hello %s\\n' "\$1"
       expect(
         () => verifyFileType('photo.png', List.filled(1000001, 0)),
         throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('OpenAPI to TypeScript types generator', () {
+    test('generates OpenAPI 3 interfaces, refs, and enums', () {
+      final output = openApiToTypeScriptTypes(
+        jsonEncode({
+          'openapi': '3.0.0',
+          'components': {
+            'schemas': {
+              'Pet': {
+                'type': 'object',
+                'required': ['id', 'name'],
+                'properties': {
+                  'id': {'type': 'integer'},
+                  'name': {'type': 'string'},
+                  'tag': {'type': 'string'},
+                  'status': {r'$ref': '#/components/schemas/PetStatus'},
+                  'owner': {r'$ref': '#/components/schemas/Person'},
+                },
+              },
+              'PetStatus': {
+                'type': 'string',
+                'enum': ['available', 'pending', 'sold'],
+              },
+              'Person': {
+                'type': 'object',
+                'properties': {
+                  'name': {'type': 'string'},
+                },
+              },
+            },
+          },
+        }),
+      );
+      expect(
+        output,
+        contains(
+          'export interface Pet {\n'
+          '  id: number;\n'
+          '  name: string;\n'
+          '  tag?: string;\n'
+          '  status?: PetStatus;\n'
+          '  owner?: Person;\n'
+          '}',
+        ),
+      );
+      expect(
+        output,
+        contains('export type PetStatus = "available" | "pending" | "sold";'),
+      );
+      expect(
+        output,
+        contains('export interface Person {\n  name?: string;\n}'),
+      );
+    });
+
+    test('supports Swagger 2 definitions, arrays, maps, unions, and allOf', () {
+      final output = openApiToTypeScriptTypes(
+        jsonEncode({
+          'swagger': '2.0',
+          'definitions': {
+            'Names': {
+              'type': 'array',
+              'items': {'type': 'string'},
+            },
+            'MapValue': {
+              'type': 'object',
+              'additionalProperties': {'type': 'integer'},
+            },
+            'Choice': {
+              'oneOf': [
+                {'type': 'string'},
+                {'type': 'number'},
+              ],
+            },
+            'Combined': {
+              'allOf': [
+                {r'$ref': '#/definitions/Names'},
+                {
+                  'type': 'object',
+                  'required': ['extra'],
+                  'properties': {
+                    'extra': {'type': 'boolean'},
+                  },
+                },
+              ],
+            },
+            'NullableText': {'type': 'string', 'nullable': true},
+            'TypeList': {
+              'type': ['string', 'null'],
+            },
+            'LooseArray': {
+              'type': 'array',
+              'items': {
+                'oneOf': [
+                  {'type': 'string'},
+                  {'type': 'number'},
+                ],
+              },
+            },
+            'MixedEnum': {
+              'enum': ['a', 1, true, null],
+            },
+            'Node': {
+              'type': 'object',
+              'required': ['value'],
+              'properties': {
+                'value': {'type': 'string'},
+                'next': {r'$ref': '#/definitions/Node'},
+              },
+            },
+            'AnyValue': <String, Object?>{},
+          },
+        }),
+      );
+      expect(output, contains('export type Names = string[];'));
+      expect(
+        output,
+        contains('export interface MapValue {\n  [key: string]: number;\n}'),
+      );
+      expect(output, contains('export type Choice = string | number;'));
+      expect(
+        output,
+        contains('export type Combined = Names & {\n  extra: boolean;\n};'),
+      );
+      expect(output, contains('export type NullableText = string | null;'));
+      expect(output, contains('export type TypeList = string | null;'));
+      expect(output, contains('export type LooseArray = (string | number)[];'));
+      expect(
+        output,
+        contains('export type MixedEnum = "a" | 1 | true | null;'),
+      );
+      expect(
+        output,
+        contains(
+          'export interface Node {\n  value: string;\n  next?: Node;\n}',
+        ),
+      );
+      expect(output, contains('export type AnyValue = unknown;'));
+    });
+
+    test('handles nested inline objects, quoted keys, and sanitized names', () {
+      final output = openApiToTypeScriptTypes(
+        jsonEncode({
+          'openapi': '3.0.0',
+          'components': {
+            'schemas': {
+              'user-profile': {
+                'type': 'object',
+                'required': ['first-name'],
+                'properties': {
+                  'first-name': {'type': 'string'},
+                  'address': {
+                    'type': 'object',
+                    'required': ['city'],
+                    'properties': {
+                      'city': {'type': 'string'},
+                      'zip': {'type': 'string'},
+                    },
+                  },
+                },
+              },
+              '2fa': {
+                'type': 'object',
+                'properties': {
+                  'enabled': {'type': 'boolean'},
+                },
+              },
+              'Wrapper': {
+                'type': 'object',
+                'properties': {
+                  'profile': {r'$ref': '#/components/schemas/user-profile'},
+                },
+              },
+              'foo-bar': {
+                'type': 'object',
+                'properties': {
+                  'ok': {'type': 'boolean'},
+                },
+              },
+              'foo_bar': {
+                'type': 'object',
+                'properties': {
+                  'ok': {'type': 'boolean'},
+                },
+              },
+            },
+          },
+        }),
+      );
+      expect(
+        output,
+        contains('export interface T2fa {\n  enabled?: boolean;\n}'),
+      );
+      expect(
+        output,
+        contains('export interface Wrapper {\n  profile?: user_profile;\n}'),
+      );
+      expect(
+        output,
+        contains(
+          'export interface user_profile {\n'
+          '  "first-name": string;\n'
+          '  address?: {\n'
+          '    city: string;\n'
+          '    zip?: string;\n'
+          '  };\n'
+          '}',
+        ),
+      );
+      expect(output, contains('export interface foo_bar {'));
+      expect(output, contains('export interface foo_bar2 {'));
+    });
+
+    test('rejects malformed documents, refs, and schemas', () {
+      expect(
+        () => openApiToTypeScriptTypes('{bad'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes('[]'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes('{}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes('{"components":{"schemas":{}}}'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(
+          '{"components":{"schemas":{"Bad":"not object"}}}',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(
+          jsonEncode({
+            'components': {
+              'schemas': {
+                'Broken': {r'$ref': '#/components/schemas/Missing'},
+              },
+            },
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(
+          jsonEncode({
+            'components': {
+              'schemas': {
+                'External': {r'$ref': 'https://example.com/schema.json'},
+              },
+            },
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(
+          jsonEncode({
+            'components': {
+              'schemas': {
+                'BadPath': {r'$ref': '#/components/responses/Error'},
+              },
+            },
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(
+          jsonEncode({
+            'components': {
+              'schemas': {
+                'UnionType': {
+                  'type': ['string', 'number'],
+                },
+              },
+            },
+          }),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => openApiToTypeScriptTypes(List.filled(500001, ' ').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Unicode confusable detector', () {
+    test('detects Cyrillic and Greek homoglyphs with mixed-script risk', () {
+      final cyrillic = analyzeConfusables('p\u0430ypal.com');
+      expect(cyrillic.skeleton, 'paypal.com');
+      expect(cyrillic.hasMixedScripts, isTrue);
+      expect(cyrillic.isSuspicious, isTrue);
+      expect(cyrillic.risk, 'high');
+      expect(cyrillic.riskLabel, 'High risk');
+      expect(cyrillic.scripts, ['Cyrillic', 'Latin']);
+      expect(cyrillic.findings.length, 1);
+      final finding = cyrillic.findings.single;
+      expect(finding.codePoint, 0x0430);
+      expect(finding.codePointHex, 'U+0430');
+      expect(finding.character, '\u0430');
+      expect(finding.script, 'Cyrillic');
+      expect(finding.lookalike, 'a');
+      expect(finding.index, 1);
+      expect(finding.message, contains('U+0430'));
+      expect(finding.message, contains('resembles "a"'));
+
+      final greek = analyzeConfusables('\u0391pple');
+      expect(greek.skeleton, 'Apple');
+      expect(greek.hasMixedScripts, isTrue);
+      expect(greek.risk, 'high');
+      expect(greek.findings.single.lookalike, 'A');
+      expect(greek.findings.single.script, 'Greek');
+      expect(greek.scripts, ['Greek', 'Latin']);
+
+      final latinLookalike = analyzeConfusables('\u0251');
+      expect(latinLookalike.skeleton, 'a');
+      expect(latinLookalike.findings.single.script, 'Latin');
+      expect(latinLookalike.hasMixedScripts, isFalse);
+      expect(latinLookalike.risk, 'medium');
+    });
+
+    test(
+      'handles pure-script confusables, mixed non-confusables, and clean text',
+      () {
+        final pureCyrillic = analyzeConfusables('\u0440');
+        expect(pureCyrillic.skeleton, 'p');
+        expect(pureCyrillic.hasMixedScripts, isFalse);
+        expect(pureCyrillic.isSuspicious, isTrue);
+        expect(pureCyrillic.risk, 'medium');
+        expect(pureCyrillic.scripts, ['Cyrillic']);
+
+        final uppercase = analyzeConfusables('\u0410\u0412\u0421');
+        expect(uppercase.skeleton, 'ABC');
+        expect(uppercase.findings.length, 3);
+        expect(uppercase.hasMixedScripts, isFalse);
+        expect(uppercase.risk, 'medium');
+
+        final mixedNoGlyphs = analyzeConfusables('abc\u0434');
+        expect(mixedNoGlyphs.findings, isEmpty);
+        expect(mixedNoGlyphs.skeleton, 'abc\u0434');
+        expect(mixedNoGlyphs.hasMixedScripts, isTrue);
+        expect(mixedNoGlyphs.isSuspicious, isTrue);
+        expect(mixedNoGlyphs.risk, 'medium');
+
+        final clean = analyzeConfusables('paypal.com');
+        expect(clean.findings, isEmpty);
+        expect(clean.skeleton, 'paypal.com');
+        expect(clean.scripts, ['Latin']);
+        expect(clean.hasMixedScripts, isFalse);
+        expect(clean.isSuspicious, isFalse);
+        expect(clean.risk, 'low');
+
+        final digits = analyzeConfusables('123-456');
+        expect(digits.scripts, isEmpty);
+        expect(digits.findings, isEmpty);
+        expect(digits.risk, 'low');
+
+        final other = analyzeConfusables('\u4F60\u597D');
+        expect(other.scripts, ['Other']);
+        expect(other.findings, isEmpty);
+        expect(other.hasMixedScripts, isFalse);
+        expect(other.risk, 'low');
+
+        final empty = analyzeConfusables('');
+        expect(empty.skeleton, '');
+        expect(empty.findings, isEmpty);
+        expect(empty.scripts, isEmpty);
+        expect(empty.risk, 'low');
+      },
+    );
+
+    test('rejects oversized input', () {
+      expect(
+        () => analyzeConfusables(List.filled(100001, 'a').join()),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('CRC-8 and CRC-16 calculator', () {
+    test('computes standard check vectors for all supported algorithms', () {
+      final data = utf8.encode('123456789');
+      final expected = <String, int>{
+        'crc8': 0xF4,
+        'crc8-maxim': 0xA1,
+        'crc8-rohc': 0xD0,
+        'crc16-ccitt-false': 0x29B1,
+        'crc16-xmodem': 0x31C3,
+        'crc16-kermit': 0x2189,
+        'crc16-modbus': 0x4B37,
+        'crc16-x25': 0x906E,
+      };
+      expect(crcAlgorithms.length, expected.length);
+      expect(
+        crcAlgorithms.map((algorithm) => algorithm.id).toSet().length,
+        crcAlgorithms.length,
+      );
+      for (final entry in expected.entries) {
+        final algorithm = crcAlgorithmById(entry.key);
+        expect(computeCrc(data, algorithm), entry.value, reason: entry.key);
+      }
+      expect(
+        formatCrcValue(0x29B1, crcAlgorithmById('crc16-ccitt-false')),
+        '0x29B1',
+      );
+      expect(formatCrcValue(0x01, crcAlgorithmById('crc8')), '0x01');
+      expect(formatCrcValue(0xF4, crcAlgorithmById('crc8')), '0xF4');
+      expect(
+        formatCrcValue(0x0ABC, crcAlgorithmById('crc16-modbus')),
+        '0x0ABC',
+      );
+    });
+
+    test('handles empty and binary input, and validates arguments', () {
+      expect(
+        computeCrc(const <int>[], crcAlgorithmById('crc16-ccitt-false')),
+        0xFFFF,
+      );
+      expect(computeCrc(const <int>[], crcAlgorithmById('crc8')), 0x00);
+      expect(computeCrc(const <int>[], crcAlgorithmById('crc8-rohc')), 0xFF);
+      expect(computeCrc(const <int>[], crcAlgorithmById('crc16-x25')), 0x0000);
+      final binary = computeCrc([
+        0,
+        1,
+        2,
+        255,
+      ], crcAlgorithmById('crc16-modbus'));
+      expect(binary, inInclusiveRange(0, 0xFFFF));
+      expect(() => crcAlgorithmById('missing'), throwsA(isA<ArgumentError>()));
+      expect(
+        () => computeCrc([-1], crcAlgorithmById('crc8')),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => computeCrc([256], crcAlgorithmById('crc8')),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
+
+  group('Pregnancy due date calculator', () {
+    test('estimates due date, conception, trimesters, and gestational age', () {
+      final estimate = calculatePregnancyDueDate(DateTime.utc(2024, 1, 1));
+      expect(estimate.lastPeriodStart, DateTime.utc(2024, 1, 1));
+      expect(estimate.cycleLengthDays, 28);
+      expect(estimate.estimatedLmp, DateTime.utc(2024, 1, 1));
+      expect(estimate.dueDate, DateTime.utc(2024, 10, 7));
+      expect(estimate.conceptionDate, DateTime.utc(2024, 1, 15));
+      expect(estimate.secondTrimesterDate, DateTime.utc(2024, 4, 8));
+      expect(estimate.thirdTrimesterDate, DateTime.utc(2024, 7, 15));
+      expect(formatPregnancyDate(estimate.dueDate), '2024-10-07');
+
+      final startAge = estimate.gestationalAgeOn(DateTime.utc(2024, 1, 1));
+      expect(startAge.totalDays, 0);
+      expect(startAge.weeks, 0);
+      expect(startAge.days, 0);
+      expect(startAge.label, '0 week(s) 0 day(s)');
+      final second = estimate.gestationalAgeOn(DateTime.utc(2024, 4, 8));
+      expect(second.totalDays, 98);
+      expect(second.weeks, 14);
+      expect(second.days, 0);
+      expect(second.label, '14 week(s) 0 day(s)');
+      final dueAge = estimate.gestationalAgeOn(DateTime.utc(2024, 10, 7));
+      expect(dueAge.totalDays, 280);
+      expect(dueAge.weeks, 40);
+      expect(dueAge.days, 0);
+    });
+
+    test('adjusts for cycle length and normalizes input dates', () {
+      final longCycle = calculatePregnancyDueDate(
+        DateTime.utc(2024, 1, 1),
+        cycleLengthDays: 35,
+      );
+      expect(longCycle.estimatedLmp, DateTime.utc(2024, 1, 8));
+      expect(longCycle.dueDate, DateTime.utc(2024, 10, 14));
+      expect(longCycle.conceptionDate, DateTime.utc(2024, 1, 22));
+      expect(longCycle.secondTrimesterDate, DateTime.utc(2024, 4, 15));
+      expect(longCycle.thirdTrimesterDate, DateTime.utc(2024, 7, 22));
+      expect(longCycle.lastPeriodStart, DateTime.utc(2024, 1, 1));
+      expect(longCycle.gestationalAgeOn(DateTime.utc(2024, 1, 8)).totalDays, 0);
+      expect(
+        () => longCycle.gestationalAgeOn(DateTime.utc(2024, 1, 7)),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      final normalized = calculatePregnancyDueDate(
+        DateTime(2024, 1, 1, 15, 30),
+      );
+      expect(normalized.lastPeriodStart, DateTime.utc(2024, 1, 1));
+      expect(normalized.dueDate.isUtc, isTrue);
+      expect(formatPregnancyDate(DateTime.utc(2024, 1, 2)), '2024-01-02');
+    });
+
+    test('rejects invalid cycle lengths and early reference dates', () {
+      expect(
+        () => calculatePregnancyDueDate(
+          DateTime.utc(2024, 1, 1),
+          cycleLengthDays: 19,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => calculatePregnancyDueDate(
+          DateTime.utc(2024, 1, 1),
+          cycleLengthDays: 46,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => calculatePregnancyDueDate(
+          DateTime.utc(2024, 1, 1),
+          cycleLengthDays: 0,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      final estimate = calculatePregnancyDueDate(DateTime.utc(2024, 1, 1));
+      expect(
+        () => estimate.gestationalAgeOn(DateTime.utc(2023, 12, 31)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        calculatePregnancyDueDate(
+          DateTime.utc(2024, 1, 1),
+          cycleLengthDays: 20,
+        ).cycleLengthDays,
+        20,
+      );
+      expect(
+        calculatePregnancyDueDate(
+          DateTime.utc(2024, 1, 1),
+          cycleLengthDays: 45,
+        ).cycleLengthDays,
+        45,
+      );
+    });
+  });
+
+  group('Video bitrate calculator', () {
+    test('estimates bitrate from target file size', () {
+      final estimate = estimateVideoFromSize(
+        durationSeconds: 600,
+        targetSizeMb: 500,
+        audioKbps: 128,
+      );
+      expect(estimate.totalKbps, closeTo(6666.6666667, 1e-4));
+      expect(estimate.videoKbps, closeTo(6538.6666667, 1e-4));
+      expect(estimate.audioKbps, 128);
+      expect(estimate.sizeMb, closeTo(500, 1e-6));
+      expect(estimate.videoLabel, '6538.7 kbps');
+      expect(estimate.audioLabel, '128 kbps');
+      expect(estimate.totalLabel, '6666.7 kbps');
+      expect(estimate.sizeLabel, '500 MB');
+      expect(estimate.durationLabel, '00:10:00');
+
+      final silent = estimateVideoFromSize(
+        durationSeconds: 60,
+        targetSizeMb: 100,
+        audioKbps: 0,
+      );
+      expect(silent.totalKbps, closeTo(13333.3333333, 1e-4));
+      expect(silent.videoLabel, '13333.3 kbps');
+      expect(silent.audioLabel, '0 kbps');
+      expect(silent.sizeLabel, '100 MB');
+      expect(silent.durationLabel, '00:01:00');
+    });
+
+    test('estimates file size from video bitrate', () {
+      final estimate = estimateVideoFromBitrate(
+        durationSeconds: 600,
+        videoKbps: 5000,
+        audioKbps: 128,
+      );
+      expect(estimate.totalKbps, 5128);
+      expect(estimate.videoLabel, '5000 kbps');
+      expect(estimate.audioLabel, '128 kbps');
+      expect(estimate.totalLabel, '5128 kbps');
+      expect(estimate.sizeMb, closeTo(384.6, 1e-9));
+      expect(estimate.sizeLabel, '384.6 MB');
+      expect(estimate.durationLabel, '00:10:00');
+
+      final short = estimateVideoFromBitrate(
+        durationSeconds: 90,
+        videoKbps: 2500,
+        audioKbps: 128,
+      );
+      expect(short.totalLabel, '2628 kbps');
+      expect(short.sizeMb, closeTo(29.565, 1e-9));
+      expect(short.sizeLabel, '29.6 MB');
+      expect(short.durationLabel, '00:01:30');
+    });
+
+    test('formats values and rejects invalid inputs', () {
+      expect(formatKbps(0), '0');
+      expect(formatKbps(1234.56), '1234.6');
+      expect(formatMegabytes(0), '0');
+      expect(formatVideoDuration(59.6), '00:01:00');
+      expect(formatVideoDuration(3661), '01:01:01');
+      expect(formatVideoDuration(360000), '100:00:00');
+      expect(() => formatKbps(-1), throwsA(isA<ArgumentError>()));
+      expect(() => formatMegabytes(double.nan), throwsA(isA<ArgumentError>()));
+      expect(() => formatVideoDuration(0), throwsA(isA<ArgumentError>()));
+      expect(
+        () => formatVideoDuration(double.infinity),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      for (final bad in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(
+          () => estimateVideoFromSize(
+            durationSeconds: bad,
+            targetSizeMb: 500,
+            audioKbps: 128,
+          ),
+          throwsA(isA<FormatException>()),
+          reason: 'duration $bad',
+        );
+        expect(
+          () => estimateVideoFromSize(
+            durationSeconds: 600,
+            targetSizeMb: bad,
+            audioKbps: 128,
+          ),
+          throwsA(isA<FormatException>()),
+          reason: 'size $bad',
+        );
+        if (bad != 0.0) {
+          expect(
+            () => estimateVideoFromSize(
+              durationSeconds: 600,
+              targetSizeMb: 500,
+              audioKbps: bad,
+            ),
+            throwsA(isA<FormatException>()),
+            reason: 'audio $bad',
+          );
+        }
+        expect(
+          () => estimateVideoFromBitrate(
+            durationSeconds: bad,
+            videoKbps: 5000,
+            audioKbps: 128,
+          ),
+          throwsA(isA<FormatException>()),
+          reason: 'bitrate duration $bad',
+        );
+        expect(
+          () => estimateVideoFromBitrate(
+            durationSeconds: 600,
+            videoKbps: bad,
+            audioKbps: 128,
+          ),
+          throwsA(isA<FormatException>()),
+          reason: 'video $bad',
+        );
+        if (bad != 0.0) {
+          expect(
+            () => estimateVideoFromBitrate(
+              durationSeconds: 600,
+              videoKbps: 5000,
+              audioKbps: bad,
+            ),
+            throwsA(isA<FormatException>()),
+            reason: 'bitrate audio $bad',
+          );
+        }
+      }
+      expect(
+        () => estimateVideoFromSize(
+          durationSeconds: 3600,
+          targetSizeMb: 1,
+          audioKbps: 128,
+        ),
+        throwsA(isA<FormatException>()),
       );
     });
   });

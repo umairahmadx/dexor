@@ -468,6 +468,11 @@ import 'package:dexor/features/text_data/markdown_asciidoc/markdown_asciidoc_scr
 import 'package:dexor/features/encoding_tools/cbor/cbor_screen.dart';
 import 'package:dexor/features/datetime/ethiopian_date/ethiopian_date_screen.dart';
 import 'package:dexor/features/security/file_type_verifier/file_type_verifier_screen.dart';
+import 'package:dexor/features/developer_tools/openapi_typescript/openapi_typescript_screen.dart';
+import 'package:dexor/features/security/confusable_detector/confusable_detector_screen.dart';
+import 'package:dexor/features/encoding_tools/crc/crc_screen.dart';
+import 'package:dexor/features/datetime/pregnancy_due_date/pregnancy_due_date_screen.dart';
+import 'package:dexor/features/converters/video_bitrate/video_bitrate_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6274,6 +6279,92 @@ void main() {
         find.textContaining('matches detected PNG image'),
         findsAtLeastNWidgets(1),
       );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: OpenApiTypescriptScreen()),
+      );
+      expect(find.text('OpenAPI to TypeScript Types'), findsAtLeastNWidgets(1));
+      expect(find.text('OpenAPI JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('TypeScript types'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('TypeScript types'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: ConfusableDetectorScreen()),
+      );
+      expect(find.text('Unicode Confusable Detector'), findsAtLeastNWidgets(1));
+      expect(find.text('Text or domain to inspect'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Confusable analysis'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Confusable analysis'), findsOneWidget);
+      expect(find.text('High risk'), findsOneWidget);
+      expect(
+        find.textContaining('ASCII skeleton: paypal.com'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CrcCalculatorScreen()));
+      expect(find.text('CRC-8 & CRC-16 Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Algorithm'), findsOneWidget);
+      expect(find.text('Data to checksum'), findsOneWidget);
+      expect(find.text('Input is hex bytes'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('CRC result'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CRC result'), findsOneWidget);
+      expect(find.text('0x29B1'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: PregnancyDueDateScreen()),
+      );
+      expect(
+        find.text('Pregnancy Due Date Calculator'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.text('First day of last period (YYYY-MM-DD)'),
+        findsOneWidget,
+      );
+      expect(find.text('Cycle length (days)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Pregnancy timeline'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Pregnancy timeline'), findsOneWidget);
+      expect(find.text('Second trimester starts'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: VideoBitrateCalculatorScreen()),
+      );
+      expect(find.text('Video Bitrate Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('From target size'), findsOneWidget);
+      expect(find.text('From video bitrate'), findsOneWidget);
+      expect(find.text('Duration (seconds)'), findsOneWidget);
+      expect(find.text('Audio bitrate (kbps)'), findsOneWidget);
+      expect(find.text('Target size (MB)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Video bitrate estimate'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Video bitrate estimate'), findsOneWidget);
+      expect(find.text('6538.7 kbps'), findsOneWidget);
+      expect(find.text('500 MB'), findsOneWidget);
+      expect(find.text('00:10:00'), findsOneWidget);
     },
   );
 
