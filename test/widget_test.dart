@@ -483,6 +483,11 @@ import 'package:dexor/features/developer_tools/json_schema_typescript/json_schem
 import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
 import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
 import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cidr_merge/cidr_merge_screen.dart';
+import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart';
+import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
+import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
+import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -6515,6 +6520,83 @@ void main() {
       expect(find.text('UUID details'), findsOneWidget);
       expect(find.text('Version 4 (random)'), findsOneWidget);
       expect(find.text('550e8400e29b41d4a716446655440000'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: CidrMergeScreen()));
+      expect(find.text('CIDR Merge Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('IPv4 addresses or CIDRs'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Merged CIDR ranges'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Merged CIDR ranges'), findsOneWidget);
+      expect(find.text('Input networks'), findsOneWidget);
+      expect(find.text('Merged networks'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: JwkInspectorScreen()));
+      expect(find.text('JWK Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('JWK JSON input'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('JWK details'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('JWK details'), findsOneWidget);
+      expect(find.text('2048 bits'), findsOneWidget);
+      expect(
+        find.text('NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: TempoDelayCalculatorScreen()),
+      );
+      expect(find.text('Tempo & Delay Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('BPM'), findsOneWidget);
+      expect(find.text('Sample rate (Hz)'), findsOneWidget);
+      expect(find.text('Tap tempo'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Delay times'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Delay times'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: MojibakeFixerScreen()));
+      expect(find.text('Mojibake Fixer'), findsAtLeastNWidgets(1));
+      expect(find.text('Decoding charset'), findsOneWidget);
+      expect(find.text('Mojibake text'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Repaired text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Repaired text'), findsOneWidget);
+      expect(find.text('Status'), findsOneWidget);
+      expect(find.text('Repaired'), findsOneWidget);
+      expect(find.text('Windows-1252'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const MaterialApp(home: RfWavelengthCalculatorScreen()),
+      );
+      expect(find.text('RF Wavelength Calculator'), findsAtLeastNWidgets(1));
+      expect(find.text('Frequency'), findsAtLeastNWidgets(1));
+      expect(find.text('Frequency unit'), findsOneWidget);
+      expect(find.text('Velocity factor'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Wavelength & antenna lengths'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Wavelength & antenna lengths'), findsOneWidget);
+      expect(find.text('UHF (300 MHz–3 GHz)'), findsOneWidget);
+      expect(find.text('0.3454 m'), findsOneWidget);
+      expect(find.text('0.4318 m'), findsOneWidget);
     },
   );
 

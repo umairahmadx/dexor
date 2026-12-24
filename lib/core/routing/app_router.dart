@@ -534,6 +534,11 @@ import 'package:dexor/features/developer_tools/json_schema_typescript/json_schem
 import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
 import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
 import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cidr_merge/cidr_merge_screen.dart';
+import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart';
+import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
+import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
+import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4293,6 +4298,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const UuidInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/cidr-merge') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CidrMergeScreen(),
+      );
+    }
+
+    if (name == '/security/jwk-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JwkInspectorScreen(),
+      );
+    }
+
+    if (name == '/audio/tempo-delay') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TempoDelayCalculatorScreen(),
+      );
+    }
+
+    if (name == '/text/mojibake-fixer') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MojibakeFixerScreen(),
+      );
+    }
+
+    if (name == '/converters/rf-wavelength') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RfWavelengthCalculatorScreen(),
       );
     }
 

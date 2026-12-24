@@ -110,6 +110,11 @@ import 'package:dexor/features/developer_tools/json_schema_typescript/json_schem
 import 'package:dexor/features/encoding_tools/rc4/rc4_screen.dart';
 import 'package:dexor/features/audio/midi_note/midi_note_screen.dart';
 import 'package:dexor/features/developer_tools/uuid_inspector/uuid_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cidr_merge/cidr_merge_screen.dart';
+import 'package:dexor/features/security/jwk_inspector/jwk_inspector_screen.dart';
+import 'package:dexor/features/audio/tempo_delay/tempo_delay_screen.dart';
+import 'package:dexor/features/text_data/mojibake_fixer/mojibake_fixer_screen.dart';
+import 'package:dexor/features/converters/rf_wavelength/rf_wavelength_screen.dart';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dexor/features/developer_tools/csv_json/csv_json_screen.dart';
@@ -43610,6 +43615,476 @@ printf 'Hello %s\\n' "\$1"
         () => inspectUuid('550e8400-e29b-41d4-a716-4466554400000'),
         throwsFormatException,
       );
+    });
+  });
+
+  group('CIDR merge calculator', () {
+    test('normalizes and merges adjacent networks', () {
+      final result = mergeCidrInput(
+        '192.168.1.0/24\n'
+        '192.168.0.0/24\n'
+        '10.0.0.0/25\n'
+        '10.0.0.128/25\n',
+      );
+      expect(result.original.length, 4);
+      expect(result.merged.map((network) => network.cidr).toList(), [
+        '10.0.0.0/24',
+        '192.168.0.0/23',
+      ]);
+      expect(result.originalAddressCount, 768);
+      expect(result.mergedAddressCount, 768);
+      expect(result.overlapSavings, 0);
+      expect(result.mergedText, '10.0.0.0/24\n192.168.0.0/23');
+    });
+
+    test('collapses overlaps, duplicates, host bits, and /32 shorthand', () {
+      final result = mergeCidrInput(
+        '192.168.1.42/24 # normalized\n'
+        '192.168.0.0/24\n'
+        '192.168.0.5, 192.168.0.6\n',
+      );
+      expect(result.original.first.cidr, '192.168.1.0/24');
+      expect(result.original.length, 4);
+      expect(result.merged.map((network) => network.cidr).toList(), [
+        '192.168.0.0/23',
+      ]);
+      expect(result.originalAddressCount, 514);
+      expect(result.mergedAddressCount, 512);
+      expect(result.overlapSavings, 2);
+    });
+
+    test('splits merged ranges into minimal CIDRs and supports /0', () {
+      final partial = mergeCidrInput('10.0.0.0/24\n10.0.1.0/25');
+      expect(partial.merged.map((network) => network.cidr).toList(), [
+        '10.0.0.0/24',
+        '10.0.1.0/25',
+      ]);
+      final all = mergeCidrInput('0.0.0.0/0');
+      expect(all.merged.single.cidr, '0.0.0.0/0');
+      expect(all.merged.single.size, 0x100000000);
+      expect(all.merged.single.broadcastAddress, '255.255.255.255');
+      expect(formatCidrCount(all.mergedAddressCount), '4,294,967,296');
+      final host = parseCidrNetwork('10.1.2.3');
+      expect(host.cidr, '10.1.2.3/32');
+      expect(host.networkAddress, '10.1.2.3');
+      expect(host.broadcastAddress, '10.1.2.3');
+      final range = parseCidrNetwork('172.16.5.9/20');
+      expect(range.networkAddress, '172.16.0.0');
+      expect(range.broadcastAddress, '172.16.15.255');
+      expect(formatCidrCount(768), '768');
+      expect(formatCidrCount(1234567), '1,234,567');
+    });
+
+    test('handles empty input and rejects invalid addresses or prefixes', () {
+      final empty = mergeCidrInput('  \n# comment\n');
+      expect(empty.original, isEmpty);
+      expect(empty.merged, isEmpty);
+      expect(empty.mergedText, '');
+      expect(() => parseCidrNetwork(''), throwsFormatException);
+      expect(() => parseCidrNetwork('256.0.0.1'), throwsFormatException);
+      expect(() => parseCidrNetwork('192.168.01.1'), throwsFormatException);
+      expect(() => parseCidrNetwork('192.168.1'), throwsFormatException);
+      expect(() => parseCidrNetwork('192.168.1.1/33'), throwsFormatException);
+      expect(() => parseCidrNetwork('192.168.1.1/-1'), throwsFormatException);
+      expect(() => parseCidrNetwork('192.168.1.1/08'), throwsFormatException);
+      expect(
+        () => parseCidrNetwork('192.168.1.1/24/25'),
+        throwsFormatException,
+      );
+      expect(() => mergeCidrInput('192.168.1.0/24 bad'), throwsFormatException);
+      expect(
+        () => mergeCidrInput(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JWK inspector', () {
+    test('computes RFC 7638 RSA thumbprint and metadata', () {
+      const rsaJwk = r"""
+{
+  "kty": "RSA",
+  "n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+  "e": "AQAB",
+  "alg": "RS256",
+  "kid": "2011-04-29"
+}
+""";
+      final rsa = inspectJwk(rsaJwk);
+      expect(rsa.kty, 'RSA');
+      expect(rsa.kid, '2011-04-29');
+      expect(rsa.alg, 'RS256');
+      expect(rsa.use, isNull);
+      expect(rsa.crv, isNull);
+      expect(rsa.keyBits, 2048);
+      expect(rsa.keySizeLabel, '2048 bits');
+      expect(rsa.hasPrivateMaterial, isFalse);
+      expect(rsa.keyOps, isEmpty);
+      expect(
+        rsa.canonicalJson,
+        startsWith('{"e":"AQAB","kty":"RSA","n":"0vx7'),
+      );
+      expect(rsa.thumbprint, 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs');
+      final minimal = inspectJwk(r'{"kty":"RSA","n":"AQAB","e":"AQAB"}');
+      expect(minimal.keyBits, 17);
+      final privateRsa = inspectJwk(
+        r'{"kty":"RSA","n":"AQAB","e":"AQAB","d":"AQAB","p":"AQAB"}',
+      );
+      expect(privateRsa.hasPrivateMaterial, isTrue);
+    });
+
+    test('inspects EC, OKP, and oct keys with thumbprints', () {
+      const ecJwk =
+          r'{"kty":"EC","crv":"P-256",'
+          r'"x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",'
+          r'"y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",'
+          r'"d":"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI",'
+          r'"kid":"ec-1","use":"enc","key_ops":["deriveKey","deriveBits"]}';
+      final ec = inspectJwk(ecJwk);
+      expect(ec.kty, 'EC');
+      expect(ec.crv, 'P-256');
+      expect(ec.keyBits, 256);
+      expect(ec.hasPrivateMaterial, isTrue);
+      expect(ec.kid, 'ec-1');
+      expect(ec.use, 'enc');
+      expect(ec.keyOps, ['deriveKey', 'deriveBits']);
+      expect(ec.canonicalJson, startsWith('{"crv":"P-256","kty":"EC","x":'));
+      expect(ec.thumbprint, 'oKIywvGUpTVTyxMQ3bwIIeQUudfr_CkLMjCE19ECD-U');
+
+      const okpJwk =
+          r'{"kty":"OKP","crv":"Ed25519",'
+          r'"x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}';
+      final okp = inspectJwk(okpJwk);
+      expect(okp.kty, 'OKP');
+      expect(okp.crv, 'Ed25519');
+      expect(okp.keyBits, 256);
+      expect(okp.hasPrivateMaterial, isFalse);
+      expect(okp.thumbprint, 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k');
+      const okpPrivate =
+          r'{"kty":"OKP","crv":"X25519",'
+          r'"x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"AQAB"}';
+      expect(inspectJwk(okpPrivate).hasPrivateMaterial, isTrue);
+
+      const octJwk =
+          r'{"kty":"oct","k":"GawgguFyGrWKav7AX4VKUg",'
+          r'"alg":"A128KW","use":"enc","key_ops":["wrapKey"]}';
+      final oct = inspectJwk(octJwk);
+      expect(oct.kty, 'oct');
+      expect(oct.keyBits, 128);
+      expect(oct.hasPrivateMaterial, isTrue);
+      expect(oct.alg, 'A128KW');
+      expect(oct.use, 'enc');
+      expect(oct.keyOps, ['wrapKey']);
+      expect(oct.canonicalJson, '{"k":"GawgguFyGrWKav7AX4VKUg","kty":"oct"}');
+      expect(oct.thumbprint, 'k1JnWRfC-5zzmL72vXIuBgTLfVROXBakS4OmGcrMCoc');
+
+      const unknownCurve = r'{"kty":"EC","crv":"custom","x":"AQAB","y":"AQAB"}';
+      expect(inspectJwk(unknownCurve).keyBits, 24);
+      const p384 = r'{"kty":"EC","crv":"P-384","x":"AQAB","y":"AQAB"}';
+      expect(inspectJwk(p384).keyBits, 384);
+      const ed448 = r'{"kty":"OKP","crv":"Ed448","x":"AQAB"}';
+      expect(inspectJwk(ed448).keyBits, 456);
+    });
+
+    test('rejects malformed JSON, unsupported keys, and invalid members', () {
+      expect(() => inspectJwk('[]'), throwsFormatException);
+      expect(() => inspectJwk('{bad'), throwsFormatException);
+      expect(() => inspectJwk('{}'), throwsFormatException);
+      expect(
+        () => inspectJwk(r'{"kty":"DSA","n":"AQAB"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"RSA","n":"AQAB"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"RSA","n":"***","e":"AQAB"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"EC","crv":"P-256","x":"AQAB"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"OKP","crv":"Ed25519"}'),
+        throwsFormatException,
+      );
+      expect(() => inspectJwk(r'{"kty":"oct","k":""}'), throwsFormatException);
+      expect(
+        () => inspectJwk(r'{"kty":"oct","k":"AQAB","key_ops":"sign"}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"oct","k":"AQAB","key_ops":[1]}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(r'{"kty":"oct","k":"AQAB","kid":5}'),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectJwk(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Tempo and delay calculator', () {
+    test('builds sync delay rows for common note divisions', () {
+      final rows = buildTempoDelayTable(120);
+      expect(rows.length, tempoDivisions.length);
+      TempoDelayRow row(String name) =>
+          rows.firstWhere((item) => item.division.name == name);
+      final quarter = row('1/4');
+      expect(quarter.delayMilliseconds, closeTo(500, 1e-9));
+      expect(quarter.frequencyHz, closeTo(2, 1e-9));
+      expect(quarter.samples, 22050);
+      expect(quarter.delayLabel, '500.00 ms');
+      expect(quarter.frequencyLabel, '2.00 Hz');
+      expect(quarter.samplesLabel, '22050 samples');
+      final eighth = row('1/8');
+      expect(eighth.delayMilliseconds, closeTo(250, 1e-9));
+      expect(eighth.frequencyHz, closeTo(4, 1e-9));
+      expect(eighth.samples, 11025);
+      expect(row('1/1').delayMilliseconds, closeTo(2000, 1e-9));
+      expect(row('1/2D').delayMilliseconds, closeTo(1500, 1e-9));
+      expect(row('1/4D').delayMilliseconds, closeTo(750, 1e-9));
+      expect(row('1/4T').delayMilliseconds, closeTo(333.333333, 1e-4));
+      expect(row('1/4T').frequencyHz, closeTo(3, 1e-9));
+      expect(row('1/4T').samples, 14700);
+      expect(row('1/8T').frequencyHz, closeTo(6, 1e-9));
+      expect(row('1/16T').samples, 3675);
+    });
+
+    test('supports custom BPM and sample rate', () {
+      final rows = buildTempoDelayTable(96, sampleRate: 48000);
+      final quarter = rows.firstWhere((item) => item.division.name == '1/4');
+      expect(quarter.delayMilliseconds, closeTo(625, 1e-9));
+      expect(quarter.frequencyHz, closeTo(1.6, 1e-9));
+      expect(quarter.samples, 30000);
+    });
+
+    test('estimates BPM from tap intervals', () {
+      expect(bpmFromTapIntervals([0, 500]), closeTo(120, 1e-9));
+      expect(bpmFromTapIntervals([1000, 1500, 2000]), closeTo(120, 1e-9));
+      expect(bpmFromTapIntervals([0, 400, 800]), closeTo(150, 1e-9));
+      expect(bpmFromTapIntervals([0, 600]), closeTo(100, 1e-9));
+    });
+
+    test('formats tables and validates inputs', () {
+      final text = formatTempoDelayTable(buildTempoDelayTable(120));
+      expect(text, contains('1/4'));
+      expect(text, contains('500.00 ms'));
+      expect(text, contains('2.00 Hz'));
+      expect(text, contains('22050 samples'));
+      expect(text.split('\n').length, tempoDivisions.length);
+      expect(() => buildTempoDelayTable(0), throwsArgumentError);
+      expect(() => buildTempoDelayTable(-120), throwsArgumentError);
+      expect(() => buildTempoDelayTable(double.nan), throwsArgumentError);
+      expect(() => buildTempoDelayTable(double.infinity), throwsArgumentError);
+      expect(
+        () => buildTempoDelayTable(120, sampleRate: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildTempoDelayTable(120, sampleRate: -44100),
+        throwsArgumentError,
+      );
+      expect(
+        () => buildTempoDelayTable(120, sampleRate: double.nan),
+        throwsArgumentError,
+      );
+      expect(() => bpmFromTapIntervals([]), throwsArgumentError);
+      expect(() => bpmFromTapIntervals([0]), throwsArgumentError);
+      expect(() => bpmFromTapIntervals([0, 0]), throwsArgumentError);
+      expect(() => bpmFromTapIntervals([100, 50]), throwsArgumentError);
+    });
+  });
+
+  group('Mojibake fixer', () {
+    test('repairs common UTF-8 mojibake sequences', () {
+      final cafe = fixMojibake('cafÃ©');
+      expect(cafe.repaired, 'café');
+      expect(cafe.passes, 1);
+      expect(cafe.encoding, MojibakeEncoding.windows1252);
+      expect(cafe.changed, isTrue);
+      expect(fixMojibake('â€™').repaired, '’');
+      expect(fixMojibake('â€œhelloâ€\u009d').repaired, '“hello”');
+      expect(fixMojibake('ðŸ˜€').repaired, '😀');
+      expect(
+        fixMojibake('Itâ€™s a cafÃ© â€” naÃ¯ve').repaired,
+        'It’s a café — naïve',
+      );
+    });
+
+    test('repairs repeated damage and auto-detects encodings', () {
+      final doubled = fixMojibake('ÃƒÂ©');
+      expect(doubled.repaired, 'é');
+      expect(doubled.passes, 2);
+      final auto = autoFixMojibake('Itâ€™s a cafÃ©');
+      expect(auto.repaired, 'It’s a café');
+      expect(auto.encoding, MojibakeEncoding.windows1252);
+      expect(auto.passes, 1);
+      final latinOnly = fixMojibake('Ã©', encoding: MojibakeEncoding.latin1);
+      expect(latinOnly.repaired, 'é');
+      expect(latinOnly.encoding, MojibakeEncoding.latin1);
+      final latinCannotFix = fixMojibake(
+        'â€™',
+        encoding: MojibakeEncoding.latin1,
+      );
+      expect(latinCannotFix.repaired, 'â€™');
+      expect(latinCannotFix.passes, 0);
+      expect(latinCannotFix.changed, isFalse);
+      expect(latinCannotFix.encoding, isNull);
+      expect(autoFixMojibake('â€™').repaired, '’');
+      expect(autoFixMojibake('Ã©').repaired, 'é');
+    });
+
+    test('leaves clean and non-repairable text intact', () {
+      final ascii = fixMojibake('plain ASCII text');
+      expect(ascii.repaired, 'plain ASCII text');
+      expect(ascii.passes, 0);
+      expect(ascii.changed, isFalse);
+      expect(ascii.encoding, isNull);
+      final unicode = fixMojibake('café déjà vu 😀');
+      expect(unicode.repaired, 'café déjà vu 😀');
+      expect(unicode.passes, 0);
+      expect(fixMojibake('').repaired, '');
+      expect(fixMojibake('ï»¿hello').repaired, 'hello');
+      expect(fixMojibake('hello', maxPasses: 1).passes, 0);
+      expect(
+        mojibakeEncodingLabel(MojibakeEncoding.windows1252),
+        'Windows-1252',
+      );
+      expect(mojibakeEncodingLabel(MojibakeEncoding.latin1), 'ISO-8859-1');
+    });
+
+    test('validates input size and pass limits', () {
+      expect(
+        () => fixMojibake(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => fixMojibake('text', maxPasses: 0), throwsArgumentError);
+      expect(() => fixMojibake('text', maxPasses: 11), throwsArgumentError);
+      expect(
+        () => autoFixMojibake(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(() => autoFixMojibake('text', maxPasses: 0), throwsArgumentError);
+      expect(() => autoFixMojibake('text', maxPasses: 11), throwsArgumentError);
+    });
+  });
+
+  group('RF wavelength calculator', () {
+    test('calculates wavelength and antenna lengths', () {
+      final result = calculateRfWavelength(value: 433.92, unit: 'MHz');
+      expect(result.frequencyHz, closeTo(433920000, 1e-3));
+      expect(result.bandName, 'UHF (300 MHz–3 GHz)');
+      expect(result.wavelengthMeters, closeTo(0.6908933859, 1e-9));
+      expect(result.wavelengthLabel, '0.6909 m');
+      expect(result.fullWaveMeters, closeTo(result.wavelengthMeters, 1e-12));
+      expect(result.halfWaveMeters, closeTo(0.3454466929, 1e-9));
+      expect(result.quarterWaveMeters, closeTo(0.1727233465, 1e-9));
+      expect(result.fiveEighthWaveMeters, closeTo(0.4318083662, 1e-9));
+      expect(result.halfWaveLabel, '0.3454 m');
+      expect(result.quarterWaveLabel, '0.1727 m');
+      expect(result.fiveEighthWaveLabel, '0.4318 m');
+      final hf = calculateRfWavelength(value: 7.074, unit: 'MHz');
+      expect(hf.bandName, 'HF (3–30 MHz)');
+      expect(hf.wavelengthMeters, closeTo(42.37948233, 1e-6));
+      expect(hf.wavelengthLabel, '42.3795 m');
+    });
+
+    test('applies velocity factor and frequency unit conversion', () {
+      final result = calculateRfWavelength(
+        value: 2.4,
+        unit: 'GHz',
+        velocityFactor: 0.66,
+      );
+      expect(result.frequencyHz, closeTo(2400000000, 1e-3));
+      expect(result.wavelengthMeters, closeTo(0.1249135242, 1e-9));
+      expect(result.effectiveWavelengthMeters, closeTo(0.082442926, 1e-9));
+      expect(result.quarterWaveMeters, closeTo(0.0206107315, 1e-9));
+      expect(result.quarterWaveLabel, '0.0206 m');
+      expect(rfFrequencyToHz(1000, 'kHz'), 1000000);
+      expect(rfFrequencyToHz(1, 'GHz'), 1000000000);
+      expect(formatRfFrequency(2400000000), '2.4 GHz');
+      expect(formatRfFrequency(7074000), '7.074 MHz');
+      expect(formatRfFrequency(100000000), '100 MHz');
+      expect(formatRfLength(1500), '1.5 km');
+      expect(formatRfLength(0.6908933859), '0.6909 m');
+      expect(formatRfLength(0.123456), '0.1235 m');
+      final report = formatRfWavelengthReport(result);
+      expect(report, contains('Frequency: 2.4 GHz'));
+      expect(report, contains('Band: UHF'));
+      expect(report, contains('1/4 wave: 0.0206 m'));
+    });
+
+    test('classifies ITU radio bands at boundaries', () {
+      expect(rfBandName(1), 'Below ELF (<3 Hz)');
+      expect(rfBandName(3), 'ELF (3–30 Hz)');
+      expect(rfBandName(30), 'SLF (30–300 Hz)');
+      expect(rfBandName(300), 'ULF (300 Hz–3 kHz)');
+      expect(rfBandName(3000), 'VLF (3–30 kHz)');
+      expect(rfBandName(30000), 'LF (30–300 kHz)');
+      expect(rfBandName(300000), 'MF (300 kHz–3 MHz)');
+      expect(rfBandName(3000000), 'HF (3–30 MHz)');
+      expect(rfBandName(30000000), 'VHF (30–300 MHz)');
+      expect(rfBandName(300000000), 'UHF (300 MHz–3 GHz)');
+      expect(rfBandName(3000000000), 'SHF (3–30 GHz)');
+      expect(rfBandName(30000000000), 'EHF (30–300 GHz)');
+      expect(rfBandName(300000000000), 'Above 300 GHz (THz / sub-mm)');
+    });
+
+    test('validates frequency, units, velocity factor, and lengths', () {
+      expect(
+        () => calculateRfWavelength(value: 0, unit: 'MHz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(value: -100, unit: 'MHz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(value: double.nan, unit: 'MHz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(value: double.infinity, unit: 'MHz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(value: 100, unit: 'THz'),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(value: 100, unit: 'MHz', velocityFactor: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(
+          value: 100,
+          unit: 'MHz',
+          velocityFactor: -0.5,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            calculateRfWavelength(value: 100, unit: 'MHz', velocityFactor: 1.1),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateRfWavelength(
+          value: 100,
+          unit: 'MHz',
+          velocityFactor: double.nan,
+        ),
+        throwsArgumentError,
+      );
+      expect(formatRfLength(0), '—');
+      expect(formatRfLength(double.infinity), '—');
     });
   });
 }
