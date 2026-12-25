@@ -639,6 +639,11 @@ import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.
 import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
 import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/macho_inspector/macho_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_screen.dart';
+import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
+import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
+import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5133,6 +5138,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const IcoInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/macho-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MachOInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/wasm-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WasmInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/bmp-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BmpInspectorScreen(),
+      );
+    }
+
+    if (name == '/text/mime-email') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MimeEmailParserScreen(),
+      );
+    }
+
+    if (name == '/security/sm4') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Sm4CipherScreen(),
       );
     }
 

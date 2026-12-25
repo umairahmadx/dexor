@@ -530,6 +530,43 @@ import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.
 import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
 import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/macho_inspector/macho_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_screen.dart';
+import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
+import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
+import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
+
+const String mimeSampleEmail = r'''From: Ada Lovelace <ada@example.com>
+To: Dexor Team <team@example.com>
+Cc: Bob <bob@example.com>
+Subject: =?UTF-8?B?RGV4b3IgTWFpbCBTYW1wbGU=?=
+Date: Tue, 02 Jan 2024 03:04:06 +0000
+Message-ID: <sample@dexor.app>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer-boundary"
+
+--outer-boundary
+Content-Type: multipart/alternative; boundary="alt-boundary"
+
+--alt-boundary
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Hello Dexor=21
+This line has =C3=A9.
+--alt-boundary
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: base64
+
+PGgxPkhlbGxvIERleG9yPC9oMT4=
+--alt-boundary--
+--outer-boundary
+Content-Type: application/octet-stream; name="report.bin"
+Content-Disposition: attachment; filename="report.bin"
+Content-Transfer-Encoding: base64
+
+AAECAwQ=
+--outer-boundary--''';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -62760,6 +62797,1032 @@ Body line
       expect(
         () => parseIcoBytes([...List.filled(5, 0), 300]),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Mach-O binary inspector', () {
+    test('parses Mach-O 64-bit headers, commands, segments, and symbols', () {
+      final info = inspectMachOBase64(
+        'z/rt/gcAAAEDAAAAAgAAAAcAAADIAQAAhQAgAAAAAAAZAAAA6AAAAF9fVEVYVAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAAAAAAAAAAAAAAABAAgAAAAAAAAcAAAAFAAAAAgAAAAAAAABfX3RleHQAAAAAAAAAAAAAX19URVhUAAAAAAAAAAAAAAACAAABAAAAIAAAAAAAAAAAAgAABAAAAAAAAAAAAAAAAAQAgAAAAAAAAAAAAAAAAF9fY3N0cmluZwAAAAAAAABfX1RFWFQAAAAAAAAAAAAAIAIAAAEAAAAMAAAAAAAAACACAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAGQAAAEgAAABfX0xJTktFRElUAAAAAAAAABAAAAEAAAAAEAAAAAAAAEACAAAAAAAAQAAAAAAAAAAHAAAAAQAAAAAAAAAAAAAAAgAAABgAAABAAgAAAgAAAGACAAAQAAAAGwAAABgAAAAAESIzRFVmd4iZqrvM3e7/DAAAADgAAAAYAAAAAgAAAAAADQAAAAEAL3Vzci9saWIvbGliU3lzdGVtLkIuZHlsaWIAAAAAAAAyAAAAGAAAAAEAAAAAAAwAAAMNAAAAAAAoAACAGAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVSInluCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEhlbGxvIGRleG9yAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAA8BAAAAAgAAAQAAAAcAAAAOAQAAEAIAAAEAAAAAX21haW4AX2hlbHBlcgAAAAAAAAAAAAAAAAAAAAAAAA==',
+      );
+      expect(info.fileSize, 640);
+      expect(info.is64Bit, isTrue);
+      expect(info.littleEndian, isTrue);
+      expect(info.magicName, 'Mach-O 64-bit');
+      expect(info.byteOrderName, 'little-endian');
+      expect(info.cpuType, 0x01000007);
+      expect(info.cpuSubtype, 3);
+      expect(info.cpuName, 'x86-64');
+      expect(info.fileType, 2);
+      expect(info.fileTypeName, 'MH_EXECUTE');
+      expect(info.commandCount, 7);
+      expect(info.sizeOfCommands, 456);
+      expect(info.flags, 0x00200085);
+      expect(info.flagsText, contains('NOUNDEFS'));
+      expect(info.flagsText, contains('DYLDLINK'));
+      expect(info.flagsText, contains('TWOLEVEL'));
+      expect(info.flagsText, contains('PIE'));
+      expect(info.entryPointOffset, 0x200);
+      expect(info.uuid, '00112233-4455-6677-8899-AABBCCDDEEFF');
+      expect(info.warnings, isEmpty);
+      expect(info.commands.map((command) => command.name), [
+        'LC_SEGMENT_64',
+        'LC_SEGMENT_64',
+        'LC_SYMTAB',
+        'LC_UUID',
+        'LC_LOAD_DYLIB',
+        'LC_BUILD_VERSION',
+        'LC_MAIN',
+      ]);
+      expect(info.commands[0].detail, contains('__TEXT'));
+      expect(info.commands[0].detail, contains('vmaddr 0x100000000'));
+      expect(info.commands[0].detail, contains('2 section(s)'));
+      expect(info.commands[2].detail, contains('2 symbol(s)'));
+      expect(info.commands[2].detail, contains('symoff 0x240'));
+      expect(info.commands[3].detail, '00112233-4455-6677-8899-AABBCCDDEEFF');
+      expect(info.commands[4].detail, contains('/usr/lib/libSystem.B.dylib'));
+      expect(info.commands[4].detail, contains('version 13.0.0'));
+      expect(info.commands[4].detail, contains('compat 1.0.0'));
+      expect(info.commands[5].detail, contains('macOS'));
+      expect(info.commands[5].detail, contains('minos 12.0.0'));
+      expect(info.commands[5].detail, contains('sdk 13.3.0'));
+      expect(info.commands[6].detail, contains('entryoff 0x200'));
+      expect(info.segments, hasLength(2));
+      final textSegment = info.segments[0];
+      expect(textSegment.name, '__TEXT');
+      expect(textSegment.vmAddress, 0x100000000);
+      expect(textSegment.vmSize, 0x1000);
+      expect(textSegment.fileOffset, 0);
+      expect(textSegment.fileSize, 0x240);
+      expect(textSegment.maxProtection, 7);
+      expect(textSegment.initialProtection, 5);
+      expect(textSegment.maxProtectionText, 'rwx');
+      expect(textSegment.initialProtectionText, 'r-x');
+      expect(textSegment.sections, hasLength(2));
+      final linkSegment = info.segments[1];
+      expect(linkSegment.name, '__LINKEDIT');
+      expect(linkSegment.fileOffset, 0x240);
+      expect(linkSegment.fileSize, 0x40);
+      expect(linkSegment.initialProtectionText, 'r--');
+      expect(linkSegment.sections, isEmpty);
+      expect(info.sections, hasLength(2));
+      final textSection = info.sections[0];
+      expect(textSection.index, 1);
+      expect(textSection.sectionName, '__text');
+      expect(textSection.segmentName, '__TEXT');
+      expect(textSection.address, 0x100000200);
+      expect(textSection.size, 0x20);
+      expect(textSection.offset, 0x200);
+      expect(textSection.align, 4);
+      expect(textSection.flags, 0x80000400);
+      expect(textSection.flagsText, contains('S_REGULAR'));
+      expect(textSection.flagsText, contains('PURE_INSTRUCTIONS'));
+      expect(textSection.flagsText, contains('SOME_INSTRUCTIONS'));
+      final stringSection = info.sections[1];
+      expect(stringSection.sectionName, '__cstring');
+      expect(stringSection.address, 0x100000220);
+      expect(stringSection.size, 12);
+      expect(stringSection.offset, 0x220);
+      expect(stringSection.flagsText, 'S_CSTRING_LITERALS');
+      expect(info.symbols, hasLength(2));
+      final mainSymbol = info.symbols[0];
+      expect(mainSymbol.name, '_main');
+      expect(mainSymbol.typeName, 'SECTION');
+      expect(mainSymbol.sectionIndex, 1);
+      expect(mainSymbol.value, 0x100000200);
+      expect(mainSymbol.isExternal, isTrue);
+      expect(mainSymbol.isDebug, isFalse);
+      final helperSymbol = info.symbols[1];
+      expect(helperSymbol.name, '_helper');
+      expect(helperSymbol.sectionIndex, 1);
+      expect(helperSymbol.value, 0x100000210);
+      expect(helperSymbol.isExternal, isFalse);
+    });
+
+    test('accepts data URL Base64 and parses 32-bit headers', () {
+      final fixture =
+          'z/rt/gcAAAEDAAAAAgAAAAcAAADIAQAAhQAgAAAAAAAZAAAA6AAAAF9fVEVYVAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAAAAAAAAAAAAAAABAAgAAAAAAAAcAAAAFAAAAAgAAAAAAAABfX3RleHQAAAAAAAAAAAAAX19URVhUAAAAAAAAAAAAAAACAAABAAAAIAAAAAAAAAAAAgAABAAAAAAAAAAAAAAAAAQAgAAAAAAAAAAAAAAAAF9fY3N0cmluZwAAAAAAAABfX1RFWFQAAAAAAAAAAAAAIAIAAAEAAAAMAAAAAAAAACACAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAGQAAAEgAAABfX0xJTktFRElUAAAAAAAAABAAAAEAAAAAEAAAAAAAAEACAAAAAAAAQAAAAAAAAAAHAAAAAQAAAAAAAAAAAAAAAgAAABgAAABAAgAAAgAAAGACAAAQAAAAGwAAABgAAAAAESIzRFVmd4iZqrvM3e7/DAAAADgAAAAYAAAAAgAAAAAADQAAAAEAL3Vzci9saWIvbGliU3lzdGVtLkIuZHlsaWIAAAAAAAAyAAAAGAAAAAEAAAAAAAwAAAMNAAAAAAAoAACAGAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVSInluCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEhlbGxvIGRleG9yAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAA8BAAAAAgAAAQAAAAcAAAAOAQAAEAIAAAEAAAAAX21haW4AX2hlbHBlcgAAAAAAAAAAAAAAAAAAAAAAAA==';
+      final bytes = decodeMachOBase64(
+        'data:application/octet-stream;base64,\n '
+        '${fixture.substring(0, 90)} ${fixture.substring(90)}',
+      );
+      expect(bytes.length, 640);
+      expect(parseMachOBytes(bytes).commands, hasLength(7));
+      final little32 = <int>[
+        0xCE,
+        0xFA,
+        0xED,
+        0xFE,
+        7,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+      final little = parseMachOBytes(little32);
+      expect(little.is64Bit, isFalse);
+      expect(little.littleEndian, isTrue);
+      expect(little.cpuName, 'x86');
+      expect(little.fileTypeName, 'MH_EXECUTE');
+      expect(little.commands, isEmpty);
+      expect(little.symbols, isEmpty);
+      final big32 = <int>[
+        0xFE,
+        0xED,
+        0xFA,
+        0xCE,
+        0,
+        0,
+        0,
+        7,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+      final big = parseMachOBytes(big32);
+      expect(big.is64Bit, isFalse);
+      expect(big.littleEndian, isFalse);
+      expect(big.byteOrderName, 'big-endian');
+      expect(big.cpuName, 'x86');
+      expect(big.flagsText, 'none');
+    });
+
+    test('rejects fat binaries and malformed Mach-O input', () {
+      expect(() => parseMachOBytes(const []), throwsFormatException);
+      expect(() => parseMachOBytes(List.filled(20, 0)), throwsFormatException);
+      expect(() => parseMachOBytes(List.filled(64, 0)), throwsFormatException);
+      expect(
+        () => parseMachOBytes([0xCA, 0xFE, 0xBA, 0xBE, ...List.filled(28, 0)]),
+        throwsFormatException,
+      );
+      final base = base64Decode(
+        'z/rt/gcAAAEDAAAAAgAAAAcAAADIAQAAhQAgAAAAAAAZAAAA6AAAAF9fVEVYVAAAAAAAAAAAAAAAAAAAAQAAAAAQAAAAAAAAAAAAAAAAAABAAgAAAAAAAAcAAAAFAAAAAgAAAAAAAABfX3RleHQAAAAAAAAAAAAAX19URVhUAAAAAAAAAAAAAAACAAABAAAAIAAAAAAAAAAAAgAABAAAAAAAAAAAAAAAAAQAgAAAAAAAAAAAAAAAAF9fY3N0cmluZwAAAAAAAABfX1RFWFQAAAAAAAAAAAAAIAIAAAEAAAAMAAAAAAAAACACAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAGQAAAEgAAABfX0xJTktFRElUAAAAAAAAABAAAAEAAAAAEAAAAAAAAEACAAAAAAAAQAAAAAAAAAAHAAAAAQAAAAAAAAAAAAAAAgAAABgAAABAAgAAAgAAAGACAAAQAAAAGwAAABgAAAAAESIzRFVmd4iZqrvM3e7/DAAAADgAAAAYAAAAAgAAAAAADQAAAAEAL3Vzci9saWIvbGliU3lzdGVtLkIuZHlsaWIAAAAAAAAyAAAAGAAAAAEAAAAAAAwAAAMNAAAAAAAoAACAGAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVSInluCoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEhlbGxvIGRleG9yAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAA8BAAAAAgAAAQAAAAcAAAAOAQAAEAIAAAEAAAAAX21haW4AX2hlbHBlcgAAAAAAAAAAAAAAAAAAAAAAAA==',
+      );
+      final tooManyCommands = Uint8List.fromList(base);
+      tooManyCommands[16] = 0x01;
+      tooManyCommands[17] = 0x10;
+      expect(() => parseMachOBytes(tooManyCommands), throwsFormatException);
+      final badCommandSize = Uint8List.fromList(base);
+      badCommandSize[36] = 4;
+      badCommandSize[37] = 0;
+      badCommandSize[38] = 0;
+      badCommandSize[39] = 0;
+      expect(() => parseMachOBytes(badCommandSize), throwsFormatException);
+      final badSectionCount = Uint8List.fromList(base);
+      badSectionCount[96] = 0xFF;
+      badSectionCount[97] = 0xFF;
+      expect(() => parseMachOBytes(badSectionCount), throwsFormatException);
+      final badSymtab = Uint8List.fromList(base);
+      // LC_SYMTAB starts at header 32 + 232 + 72 = 336; symoff at +8.
+      badSymtab.setRange(344, 348, [0xFF, 0xFF, 0xFF, 0x7F]);
+      expect(() => parseMachOBytes(badSymtab), throwsFormatException);
+      expect(
+        () => parseMachOBytes(base.sublist(0, 120)),
+        throwsFormatException,
+      );
+      expect(() => decodeMachOBase64(''), throwsFormatException);
+      expect(() => decodeMachOBase64('***'), throwsFormatException);
+      expect(
+        () => parseMachOBytes(List.filled(500001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseMachOBytes([...List.filled(27, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('WebAssembly module inspector', () {
+    test('parses WASM sections, types, imports, exports, code, and data', () {
+      final info = inspectWasmBase64(
+        'AGFzbQEAAAABCgJgAn9/AX9gAAACCwEDZW52A2xvZwABAwMCAAEEBAFwAAIFBAEBAQQGBgF/AUEqCwcQAgNhZGQAAQZtZW1vcnkCAAoMAgcAIAAgAWoLAgALCwsBAEEQCwVoZWxsbwAKBWRleG9ybWV0YQ==',
+      );
+      expect(info.fileSize, 115);
+      expect(info.version, 1);
+      expect(info.warnings, isEmpty);
+      expect(info.sections, hasLength(10));
+      expect(info.sections.map((section) => section.name), [
+        'Type',
+        'Import',
+        'Function',
+        'Table',
+        'Memory',
+        'Global',
+        'Export',
+        'Code',
+        'Data',
+        'Custom',
+      ]);
+      expect(info.sections[0].summary, '2 type(s)');
+      expect(info.sections[1].summary, '1 import(s)');
+      expect(info.sections[2].summary, '2 function(s)');
+      expect(info.sections[3].summary, '1 table(s)');
+      expect(info.sections[4].summary, '1 memory(ies)');
+      expect(info.sections[5].summary, '1 global(s)');
+      expect(info.sections[6].summary, '2 export(s)');
+      expect(info.sections[7].summary, '2 code body(ies)');
+      expect(info.sections[8].summary, '1 data segment(s)');
+      expect(info.sections[9].id, 0);
+      expect(info.sections[9].summary, 'name "dexor" · 4 data byte(s)');
+      expect(info.customSectionCount, 1);
+      expect(info.types, hasLength(2));
+      expect(info.types[0].parameters, ['i32', 'i32']);
+      expect(info.types[0].results, ['i32']);
+      expect(info.types[0].signature, '(i32, i32) -> i32');
+      expect(info.types[1].signature, '() -> ()');
+      expect(info.imports, hasLength(1));
+      final import = info.imports.single;
+      expect(import.module, 'env');
+      expect(import.field, 'log');
+      expect(import.kind, 0);
+      expect(import.kindName, 'func');
+      expect(import.detail, 'func type[1]');
+      expect(info.importedFunctionCount, 1);
+      expect(info.functionTypeIndices, [0, 1]);
+      expect(info.functionCount, 2);
+      expect(info.totalFunctionCount, 3);
+      expect(info.tables, hasLength(1));
+      expect(info.tables.single.elementType, 'funcref');
+      expect(info.tables.single.minimum, 2);
+      expect(info.tables.single.maximum, isNull);
+      expect(info.tables.single.limitsText, 'min 2');
+      expect(info.memories, hasLength(1));
+      expect(info.memories.single.minimum, 1);
+      expect(info.memories.single.maximum, 4);
+      expect(info.memories.single.shared, isFalse);
+      expect(info.memories.single.memory64, isFalse);
+      expect(info.memories.single.limitsText, 'min 1, max 4');
+      expect(info.globals, hasLength(1));
+      expect(info.globals.single.valueType, 'i32');
+      expect(info.globals.single.mutable, isTrue);
+      expect(info.globals.single.initExpression, 'i32.const 42');
+      expect(info.exports, hasLength(2));
+      expect(info.exports[0].name, 'add');
+      expect(info.exports[0].kindName, 'func');
+      expect(info.exports[0].itemIndex, 1);
+      expect(info.exports[1].name, 'memory');
+      expect(info.exports[1].kindName, 'memory');
+      expect(info.exports[1].itemIndex, 0);
+      expect(info.codeBodies, hasLength(2));
+      expect(info.codeBodies[0].bodySize, 7);
+      expect(info.codeBodies[0].localGroups, 0);
+      expect(info.codeBodies[0].localCount, 0);
+      expect(info.codeBodies[0].instructionBytes, 6);
+      expect(info.codeBodies[1].bodySize, 2);
+      expect(info.codeBodies[1].instructionBytes, 1);
+      expect(info.dataSegments, hasLength(1));
+      final data = info.dataSegments.single;
+      expect(data.memoryIndex, 0);
+      expect(data.isPassive, isFalse);
+      expect(data.offsetExpression, 'i32.const 16');
+      expect(data.dataLength, 5);
+      expect(data.preview, '"hello"');
+      expect(info.startFunction, isNull);
+      expect(info.declaredDataCount, isNull);
+    });
+
+    test('accepts data URL Base64 and empty modules', () {
+      final fixture =
+          'AGFzbQEAAAABCgJgAn9/AX9gAAACCwEDZW52A2xvZwABAwMCAAEEBAFwAAIFBAEBAQQGBgF/AUEqCwcQAgNhZGQAAQZtZW1vcnkCAAoMAgcAIAAgAWoLAgALCwsBAEEQCwVoZWxsbwAKBWRleG9ybWV0YQ==';
+      final bytes = decodeWasmBase64(
+        'data:application/wasm;base64,\n${fixture.substring(0, 60)}\n ${fixture.substring(60)}',
+      );
+      expect(bytes.length, 115);
+      expect(parseWasmBytes(bytes).exports, hasLength(2));
+      final empty = parseWasmBytes([0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0]);
+      expect(empty.version, 1);
+      expect(empty.sections, isEmpty);
+      expect(empty.types, isEmpty);
+      expect(empty.exports, isEmpty);
+      expect(empty.warnings, isEmpty);
+    });
+
+    test('rejects malformed WASM modules', () {
+      expect(() => parseWasmBytes(const []), throwsFormatException);
+      expect(() => parseWasmBytes(List.filled(4, 0)), throwsFormatException);
+      expect(
+        () => parseWasmBytes([1, 0x61, 0x73, 0x6D, 1, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseWasmBytes([0x00, 0x61, 0x73, 0x6D, 2, 0, 0, 0]),
+        throwsFormatException,
+      );
+      final base = base64Decode(
+        'AGFzbQEAAAABCgJgAn9/AX9gAAACCwEDZW52A2xvZwABAwMCAAEEBAFwAAIFBAEBAQQGBgF/AUEqCwcQAgNhZGQAAQZtZW1vcnkCAAoMAgcAIAAgAWoLAgALCwsBAEEQCwVoZWxsbwAKBWRleG9ybWV0YQ==',
+      );
+      expect(() => parseWasmBytes(base.sublist(0, 15)), throwsFormatException);
+      final badSection = Uint8List.fromList(base)..[8] = 99;
+      expect(() => parseWasmBytes(badSection), throwsFormatException);
+      final outOfOrder = <int>[
+        0x00,
+        0x61,
+        0x73,
+        0x6D,
+        1,
+        0,
+        0,
+        0,
+        3,
+        1,
+        0,
+        1,
+        1,
+        0,
+      ];
+      expect(() => parseWasmBytes(outOfOrder), throwsFormatException);
+      final duplicate = <int>[
+        0x00,
+        0x61,
+        0x73,
+        0x6D,
+        1,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        1,
+        0,
+      ];
+      expect(() => parseWasmBytes(duplicate), throwsFormatException);
+      final dataMismatch = <int>[
+        0x00,
+        0x61,
+        0x73,
+        0x6D,
+        1,
+        0,
+        0,
+        0,
+        12,
+        1,
+        1,
+        11,
+        1,
+        0,
+      ];
+      expect(() => parseWasmBytes(dataMismatch), throwsFormatException);
+      final badExport = <int>[
+        0x00,
+        0x61,
+        0x73,
+        0x6D,
+        1,
+        0,
+        0,
+        0,
+        7,
+        5,
+        1,
+        1,
+        0x78,
+        0,
+        5,
+      ];
+      expect(() => parseWasmBytes(badExport), throwsFormatException);
+      final badCodeCount = <int>[
+        0x00,
+        0x61,
+        0x73,
+        0x6D,
+        1,
+        0,
+        0,
+        0,
+        3,
+        2,
+        1,
+        0,
+        10,
+        1,
+        0,
+      ];
+      expect(() => parseWasmBytes(badCodeCount), throwsFormatException);
+      expect(() => decodeWasmBase64(''), throwsFormatException);
+      expect(() => decodeWasmBase64('***'), throwsFormatException);
+      expect(
+        () => parseWasmBytes(List.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseWasmBytes([...List.filled(7, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('BMP image inspector', () {
+    test('parses 24-bit BMP headers and pixel layout', () {
+      final info = inspectBmpBase64(
+        'Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAAAAAPAAoeABQtAB4AFAePFBGeFButFCWAKA8PKBkeKCMtKC0',
+      );
+      expect(info.fileSize, 90);
+      expect(info.declaredFileSize, 90);
+      expect(info.pixelDataOffset, 54);
+      expect(info.reserved1, 0);
+      expect(info.reserved2, 0);
+      expect(info.dibHeaderSize, 40);
+      expect(info.dibHeaderName, 'BITMAPINFOHEADER');
+      expect(info.width, 4);
+      expect(info.height, 3);
+      expect(info.rawHeight, 3);
+      expect(info.topDown, isFalse);
+      expect(info.orientationText, 'bottom-up');
+      expect(info.dimensionsText, '4x3');
+      expect(info.planes, 1);
+      expect(info.bitCount, 24);
+      expect(info.compression, 0);
+      expect(info.compressionName, 'BI_RGB');
+      expect(info.imageSize, 36);
+      expect(info.xPixelsPerMeter, 2835);
+      expect(info.yPixelsPerMeter, 2835);
+      expect(info.colorsUsed, 0);
+      expect(info.colorsImportant, 0);
+      expect(info.paletteColors, 0);
+      expect(info.paletteEntrySize, 4);
+      expect(info.paletteBytes, 0);
+      expect(info.redMask, isNull);
+      expect(info.greenMask, isNull);
+      expect(info.blueMask, isNull);
+      expect(info.alphaMask, isNull);
+      expect(info.hasMasks, isFalse);
+      expect(info.colorSpaceType, isNull);
+      expect(info.colorSpaceName, isNull);
+      expect(info.rowStride, 12);
+      expect(info.expectedPixelBytes, 36);
+      expect(info.pixelBytesAvailable, 36);
+      expect(info.isCompressed, isFalse);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('parses BITMAPV5 masks, top-down orientation, and palette BMPs', () {
+      final v5 = inspectBmpBase64(
+        'Qk2aAAAAAAAAAIoAAAB8AAAAAgAAAP7///8BACAAAwAAABAAAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAD/AAAAAAAA/0JHUnMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADI/2QAyP8AZMj/ZGTI/w==',
+      );
+      expect(v5.fileSize, 154);
+      expect(v5.declaredFileSize, 154);
+      expect(v5.pixelDataOffset, 138);
+      expect(v5.dibHeaderSize, 124);
+      expect(v5.dibHeaderName, 'BITMAPV5HEADER');
+      expect(v5.width, 2);
+      expect(v5.rawHeight, -2);
+      expect(v5.height, 2);
+      expect(v5.topDown, isTrue);
+      expect(v5.orientationText, 'top-down');
+      expect(v5.bitCount, 32);
+      expect(v5.compression, 3);
+      expect(v5.compressionName, 'BI_BITFIELDS');
+      expect(v5.imageSize, 16);
+      expect(v5.xPixelsPerMeter, 3780);
+      expect(v5.yPixelsPerMeter, 3780);
+      expect(v5.redMask, 0x00FF0000);
+      expect(v5.greenMask, 0x0000FF00);
+      expect(v5.blueMask, 0x000000FF);
+      expect(v5.alphaMask, 0xFF000000);
+      expect(v5.hasMasks, isTrue);
+      expect(v5.maskSummary, contains('0x00ff0000'));
+      expect(v5.colorSpaceType, 0x73524742);
+      expect(v5.colorSpaceName, 'sRGB (LCS_sRGB)');
+      expect(v5.rowStride, 8);
+      expect(v5.expectedPixelBytes, 16);
+      expect(v5.pixelBytesAvailable, 16);
+      expect(v5.warnings, isEmpty);
+      final palette = inspectBmpBase64(
+        'data:image/bmp;base64,\n Qk1GAAAAAAAAAD4AAAAoAAAAAgAAAAIAAAABAAgAAAAAAAgAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAP///wAAAQAAAAEAAA== ',
+      );
+      expect(palette.fileSize, 70);
+      expect(palette.pixelDataOffset, 62);
+      expect(palette.bitCount, 8);
+      expect(palette.colorsUsed, 2);
+      expect(palette.paletteColors, 2);
+      expect(palette.paletteBytes, 8);
+      expect(palette.rowStride, 4);
+      expect(palette.expectedPixelBytes, 8);
+      expect(palette.pixelBytesAvailable, 8);
+      expect(palette.warnings, isEmpty);
+    });
+
+    test('reports warnings for mismatched sizes and compressed data', () {
+      final bytes = Uint8List.fromList(
+        base64Decode(
+          'Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAAAAAPAAoeABQtAB4AFAePFBGeFButFCWAKA8PKBkeKCMtKC0',
+        ),
+      );
+      bytes[2] = 80;
+      bytes[10] = 50;
+      bytes[34] = 40;
+      bytes[30] = 1;
+      final info = parseBmpBytes(bytes);
+      expect(info.declaredFileSize, 80);
+      expect(info.pixelDataOffset, 50);
+      expect(info.imageSize, 40);
+      expect(info.compression, 1);
+      expect(info.compressionName, 'BI_RLE8');
+      expect(info.isCompressed, isTrue);
+      expect(info.expectedPixelBytes, isNull);
+      expect(
+        info.warnings.any((warning) => warning.contains('declares 80 byte(s)')),
+        isTrue,
+      );
+      expect(
+        info.warnings.any(
+          (warning) => warning.contains('overlaps the header or palette'),
+        ),
+        isTrue,
+      );
+      final truncated = Uint8List.fromList(
+        base64Decode(
+          'Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAAAAAPAAoeABQtAB4AFAePFBGeFButFCWAKA8PKBkeKCMtKC0',
+        ),
+      );
+      truncated[22] = 4;
+      final truncatedInfo = parseBmpBytes(truncated);
+      expect(
+        truncatedInfo.warnings.any(
+          (warning) => warning.contains('pixel data needs 48 byte(s)'),
+        ),
+        isTrue,
+      );
+      final imageSizeMismatch = Uint8List.fromList(
+        base64Decode(
+          'Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAAAAAPAAoeABQtAB4AFAePFBGeFButFCWAKA8PKBkeKCMtKC0',
+        ),
+      );
+      imageSizeMismatch[34] = 40;
+      expect(
+        parseBmpBytes(
+          imageSizeMismatch,
+        ).warnings.any((warning) => warning.contains('image size 40 differs')),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed BMP input', () {
+      expect(() => parseBmpBytes(const []), throwsFormatException);
+      expect(() => parseBmpBytes(List.filled(10, 0)), throwsFormatException);
+      final base = base64Decode(
+        'Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAAAAAPAAoeABQtAB4AFAePFBGeFButFCWAKA8PKBkeKCMtKC0',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseBmpBytes(badMagic), throwsFormatException);
+      final badHeader = Uint8List.fromList(base);
+      badHeader[14] = 20;
+      expect(() => parseBmpBytes(badHeader), throwsFormatException);
+      final zeroWidth = Uint8List.fromList(base)
+        ..setRange(18, 22, [0, 0, 0, 0]);
+      expect(() => parseBmpBytes(zeroWidth), throwsFormatException);
+      final zeroHeight = Uint8List.fromList(base)
+        ..setRange(22, 26, [0, 0, 0, 0]);
+      expect(() => parseBmpBytes(zeroHeight), throwsFormatException);
+      final badBits = Uint8List.fromList(base);
+      badBits[28] = 7;
+      badBits[29] = 0;
+      expect(() => parseBmpBytes(badBits), throwsFormatException);
+      final zeroPlanes = Uint8List.fromList(base);
+      zeroPlanes[26] = 0;
+      zeroPlanes[27] = 0;
+      expect(() => parseBmpBytes(zeroPlanes), throwsFormatException);
+      final badOffset = Uint8List.fromList(base)
+        ..setRange(10, 14, [0xFF, 0xFF, 0xFF, 0x7F]);
+      expect(() => parseBmpBytes(badOffset), throwsFormatException);
+      expect(() => parseBmpBytes(base.sublist(0, 40)), throwsFormatException);
+      expect(() => decodeBmpBase64(''), throwsFormatException);
+      expect(() => decodeBmpBase64('***'), throwsFormatException);
+      expect(() => parseBmpBytes(List.filled(1000001, 0)), throwsArgumentError);
+      expect(
+        () => parseBmpBytes([...List.filled(25, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('MIME email parser', () {
+    test(
+      'parses multipart headers, encoded subject, bodies, and attachments',
+      () {
+        final message = parseMimeEmail(mimeSampleEmail);
+        expect(message.sizeBytes, utf8.encode(mimeSampleEmail).length);
+        expect(message.headers, hasLength(8));
+        expect(
+          message.header('subject'),
+          '=?UTF-8?B?RGV4b3IgTWFpbCBTYW1wbGU=?=',
+        );
+        expect(message.header('missing'), isNull);
+        expect(message.subject, 'Dexor Mail Sample');
+        expect(message.from, 'Ada Lovelace <ada@example.com>');
+        expect(message.to, 'Dexor Team <team@example.com>');
+        expect(message.cc, 'Bob <bob@example.com>');
+        expect(message.date, 'Tue, 02 Jan 2024 03:04:06 +0000');
+        expect(message.messageId, '<sample@dexor.app>');
+        expect(message.topContentType, 'multipart/mixed');
+        expect(
+          message.contentTypeHeader,
+          'multipart/mixed; boundary="outer-boundary"',
+        );
+        expect(message.isMultipart, isTrue);
+        expect(message.boundary, 'outer-boundary');
+        expect(message.textBody, 'Hello Dexor!\nThis line has é.');
+        expect(message.htmlBody, '<h1>Hello Dexor</h1>');
+        expect(message.parts, hasLength(3));
+        final textPart = message.parts[0];
+        expect(textPart.index, 1);
+        expect(textPart.path, '1.1');
+        expect(textPart.contentType, 'text/plain');
+        expect(textPart.charset, 'UTF-8');
+        expect(textPart.transferEncoding, 'quoted-printable');
+        expect(textPart.disposition, isNull);
+        expect(textPart.filename, isNull);
+        expect(textPart.decodedSize, 30);
+        expect(textPart.isAttachment, isFalse);
+        expect(textPart.isText, isTrue);
+        expect(textPart.decodedText, 'Hello Dexor!\nThis line has é.');
+        final htmlPart = message.parts[1];
+        expect(htmlPart.index, 2);
+        expect(htmlPart.path, '1.2');
+        expect(htmlPart.contentType, 'text/html');
+        expect(htmlPart.transferEncoding, 'base64');
+        expect(htmlPart.decodedSize, 20);
+        expect(htmlPart.isAttachment, isFalse);
+        expect(htmlPart.decodedText, '<h1>Hello Dexor</h1>');
+        final attachmentPart = message.parts[2];
+        expect(attachmentPart.index, 3);
+        expect(attachmentPart.path, '2');
+        expect(attachmentPart.contentType, 'application/octet-stream');
+        expect(attachmentPart.charset, isNull);
+        expect(attachmentPart.transferEncoding, 'base64');
+        expect(attachmentPart.disposition, 'attachment');
+        expect(attachmentPart.filename, 'report.bin');
+        expect(attachmentPart.decodedSize, 5);
+        expect(attachmentPart.isAttachment, isTrue);
+        expect(attachmentPart.isText, isFalse);
+        expect(attachmentPart.decodedText, isNull);
+        expect(message.attachments, hasLength(1));
+        final attachment = message.attachments.single;
+        expect(attachment.partIndex, 3);
+        expect(attachment.filename, 'report.bin');
+        expect(attachment.contentType, 'application/octet-stream');
+        expect(attachment.transferEncoding, 'base64');
+        expect(attachment.decodedSize, 5);
+        expect(message.warnings, isEmpty);
+      },
+    );
+
+    test('decodes folded headers, encoded words, charsets, and RFC 2231', () {
+      expect(
+        decodeMimeWords('=?UTF-8?B?RGV4b3I=?= and =?UTF-8?Q?caf=C3=A9?='),
+        'Dexor and café',
+      );
+      expect(decodeMimeWords('=?UTF-8?Q?hello_world?='), 'hello world');
+      expect(decodeMimeWords('plain subject'), 'plain subject');
+      expect(decodeMimeWords('=?UTF-8?B?***?='), '=?UTF-8?B?***?=');
+      const email = r'''From: =?UTF-8?Q?Ada_Lovelace?= <ada@example.com>
+Subject: Folded
+ subject line
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+caf=E9 =
+line''';
+      final message = parseMimeEmail(email);
+      expect(message.from, 'Ada Lovelace <ada@example.com>');
+      expect(message.subject, 'Folded subject line');
+      expect(message.topContentType, 'text/plain');
+      expect(message.isMultipart, isFalse);
+      expect(message.boundary, isNull);
+      expect(message.textBody, 'café line');
+      expect(message.htmlBody, isNull);
+      expect(message.attachments, isEmpty);
+      expect(message.parts, hasLength(1));
+      expect(message.parts.single.charset, 'iso-8859-1');
+      expect(message.parts.single.decodedSize, 9);
+      expect(message.parts.single.decodedText, 'café line');
+      expect(message.parts.single.path, '1');
+      const rfc2231 = r'''Subject: Star
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain
+
+hi
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment; filename*=UTF-8''caf%C3%A9.pdf
+Content-Transfer-Encoding: base64
+
+JVBERg==
+--b--''';
+      final star = parseMimeEmail(rfc2231);
+      expect(star.textBody, 'hi');
+      expect(star.attachments, hasLength(1));
+      expect(star.attachments.single.filename, 'café.pdf');
+      expect(star.attachments.single.contentType, 'application/pdf');
+      expect(star.attachments.single.decodedSize, 4);
+      expect(star.parts[1].path, '2');
+      expect(star.parts[1].filename, 'café.pdf');
+    });
+
+    test('handles single-part defaults and attachment filename fallbacks', () {
+      final plain = parseMimeEmail('Subject: Plain\n\nJust text');
+      expect(plain.subject, 'Plain');
+      expect(plain.from, '');
+      expect(plain.to, '');
+      expect(plain.cc, '');
+      expect(plain.date, '');
+      expect(plain.messageId, '');
+      expect(plain.topContentType, 'text/plain');
+      expect(plain.isMultipart, isFalse);
+      expect(plain.boundary, isNull);
+      expect(plain.textBody, 'Just text');
+      expect(plain.htmlBody, isNull);
+      expect(plain.parts, hasLength(1));
+      expect(plain.parts.single.path, '1');
+      expect(plain.parts.single.charset, isNull);
+      expect(plain.parts.single.transferEncoding, '7bit');
+      expect(plain.parts.single.decodedSize, 9);
+      expect(plain.parts.single.isAttachment, isFalse);
+      expect(plain.attachments, isEmpty);
+      const fallback = r'''Content-Type: multipart/mixed; boundary=x
+
+--x
+Content-Type: application/octet-stream
+Content-Disposition: attachment
+Content-Transfer-Encoding: base64
+
+AAEC
+--x
+Content-Type: image/png; name="picture.png"
+Content-Transfer-Encoding: base64
+
+iVBORw==
+--x--''';
+      final message = parseMimeEmail(fallback);
+      expect(message.attachments, hasLength(2));
+      expect(message.attachments[0].filename, 'attachment-1');
+      expect(message.attachments[0].decodedSize, 3);
+      expect(message.attachments[1].filename, 'picture.png');
+      expect(message.parts[0].isAttachment, isTrue);
+      expect(message.parts[1].isAttachment, isTrue);
+      expect(message.textBody, isNull);
+      expect(message.htmlBody, isNull);
+      const inline = r'''Content-Type: text/plain; charset=UTF-8
+Content-Disposition: inline; filename="note.txt"
+
+Inline text''';
+      final inlineMessage = parseMimeEmail(inline);
+      expect(inlineMessage.attachments, isEmpty);
+      expect(inlineMessage.textBody, 'Inline text');
+      expect(inlineMessage.parts.single.filename, 'note.txt');
+      expect(inlineMessage.parts.single.isAttachment, isFalse);
+    });
+
+    test('rejects malformed email input', () {
+      expect(() => parseMimeEmail(''), throwsFormatException);
+      expect(() => parseMimeEmail('   \n'), throwsFormatException);
+      expect(
+        () => parseMimeEmail('Not a header\n\nbody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(' Subject: X\n\nbody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail('Content-Type: multipart/mixed\n\nbody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: multipart/mixed; boundary="b"\n\nhello',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: multipart/mixed; boundary="b"\n\n--b\n'
+          'Content-Type: text/plain\n\nhi',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: multipart/mixed; boundary="b"\n\n--b--',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: multipart/mixed; boundary="b"\n\n--b\n--b--',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: application/octet-stream\n'
+          'Content-Transfer-Encoding: base64\n\n***',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Transfer-Encoding: quoted-printable\n\nbad=ZZ',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMimeEmail(
+          'Content-Type: text/plain; charset=UTF-8\n'
+          'Content-Transfer-Encoding: base64\n\nA',
+        ),
+        throwsFormatException,
+      );
+      final longEmail = 'Subject: X\n\n${List.filled(500001, 'a').join()}';
+      expect(() => parseMimeEmail(longEmail), throwsArgumentError);
+    });
+  });
+
+  group('SM4 block cipher', () {
+    const keyHex = '0123456789abcdeffedcba9876543210';
+    const ivHex = '000102030405060708090a0b0c0d0e0f';
+
+    test('matches the GB/T 32907 block cipher test vector', () {
+      final key = parseSm4Hex(keyHex, 'key');
+      final plaintext = parseSm4Hex(keyHex, 'plaintext');
+      final ciphertext = sm4EncryptBlock(plaintext, key);
+      expect(formatSm4Hex(ciphertext), '681edf34d206965e86b3e94f536e4246');
+      expect(formatSm4Hex(sm4DecryptBlock(ciphertext, key)), keyHex);
+      expect(sm4EncryptBlock(plaintext, key), ciphertext);
+      expect(
+        formatSm4Hex(sm4DecryptBlock(sm4EncryptBlock(plaintext, key), key)),
+        keyHex,
+      );
+    });
+
+    test('encrypts and decrypts text in ECB and CBC modes with PKCS#7', () {
+      expect(
+        sm4EncryptTextToHex('Dexor SM4 demo', keyHex),
+        '72cd7e69238be5096e376f1a569ee56d',
+      );
+      expect(
+        sm4DecryptHexToText('72cd7e69238be5096e376f1a569ee56d', keyHex),
+        'Dexor SM4 demo',
+      );
+      expect(
+        sm4EncryptTextToHex('Dexor SM4 demo', keyHex, cbc: true, ivHex: ivHex),
+        '78197e4f35214eb251dc61e4758f7777',
+      );
+      expect(
+        sm4DecryptHexToText(
+          '78197e4f35214eb251dc61e4758f7777',
+          keyHex,
+          cbc: true,
+          ivHex: ivHex,
+        ),
+        'Dexor SM4 demo',
+      );
+      final key = parseSm4Hex(keyHex, 'key');
+      final iv = parseSm4Hex(ivHex, 'iv');
+      final exact = sm4EncryptEcbPkcs7(utf8.encode('0123456789abcdef'), key);
+      expect(exact, hasLength(32));
+      expect(utf8.decode(sm4DecryptEcbPkcs7(exact, key)), '0123456789abcdef');
+      final empty = sm4EncryptEcbPkcs7(const [], key);
+      expect(empty, hasLength(16));
+      expect(sm4DecryptEcbPkcs7(empty, key), isEmpty);
+      final cbc = sm4EncryptCbcPkcs7(
+        utf8.encode('CBC mode padding edge'),
+        key,
+        iv,
+      );
+      expect(cbc.length % 16, 0);
+      expect(
+        utf8.decode(sm4DecryptCbcPkcs7(cbc, key, iv)),
+        'CBC mode padding edge',
+      );
+      final unicode = sm4EncryptTextToHex(
+        'Déxor 🔐 SM4',
+        keyHex,
+        cbc: true,
+        ivHex: ivHex,
+      );
+      expect(
+        sm4DecryptHexToText(unicode, keyHex, cbc: true, ivHex: ivHex),
+        'Déxor 🔐 SM4',
+      );
+    });
+
+    test('parses hex variants and validates padding', () {
+      expect(
+        parseSm4Hex(' 0x0123:4567-89ab_cdef fedcba98 76543210 ', 'key'),
+        parseSm4Hex(keyHex, 'key'),
+      );
+      expect(formatSm4Hex([0, 1, 15, 255]), '00010fff');
+      final key = parseSm4Hex(keyHex, 'key');
+      final zeroBlock = sm4EncryptBlock(List.filled(16, 0), key);
+      expect(() => sm4DecryptEcbPkcs7(zeroBlock, key), throwsFormatException);
+      final oversizedPadBlock = sm4EncryptBlock([
+        ...List.filled(15, 0x10),
+        0x11,
+      ], key);
+      expect(
+        () => sm4DecryptEcbPkcs7(oversizedPadBlock, key),
+        throwsFormatException,
+      );
+      final mismatchedPadBlock = sm4EncryptBlock([
+        ...List.filled(14, 0),
+        0x02,
+        0x03,
+      ], key);
+      expect(
+        () => sm4DecryptEcbPkcs7(mismatchedPadBlock, key),
+        throwsFormatException,
+      );
+      final invalidUtf8 = sm4EncryptEcbPkcs7([0xFF, 0xFE, 0xFD], key);
+      expect(
+        () => sm4DecryptHexToText(formatSm4Hex(invalidUtf8), keyHex),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects malformed keys, IVs, blocks, and hex inputs', () {
+      final key = parseSm4Hex(keyHex, 'key');
+      expect(() => parseSm4Hex('', 'key'), throwsFormatException);
+      expect(() => parseSm4Hex('123', 'key'), throwsFormatException);
+      expect(() => parseSm4Hex('zz', 'key'), throwsFormatException);
+      expect(
+        () => sm4EncryptBlock(List.filled(15, 0), key),
+        throwsArgumentError,
+      );
+      expect(
+        () => sm4DecryptBlock(List.filled(17, 0), key),
+        throwsArgumentError,
+      );
+      expect(
+        () => sm4EncryptBlock(List.filled(16, 0), List.filled(15, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => sm4EncryptEcbPkcs7([1, 2], List.filled(15, 0)),
+        throwsArgumentError,
+      );
+      expect(() => sm4DecryptEcbPkcs7(const [], key), throwsFormatException);
+      expect(
+        () => sm4DecryptEcbPkcs7(List.filled(15, 0), key),
+        throwsFormatException,
+      );
+      expect(
+        () => sm4EncryptCbcPkcs7([1, 2], key, List.filled(15, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => sm4DecryptCbcPkcs7(List.filled(16, 0), key, List.filled(15, 0)),
+        throwsArgumentError,
+      );
+      expect(() => sm4EncryptTextToHex('x', '001122'), throwsFormatException);
+      expect(() => sm4DecryptHexToText('zz', keyHex), throwsFormatException);
+      expect(() => sm4DecryptHexToText('00', keyHex), throwsFormatException);
+      expect(
+        () => sm4EncryptTextToHex('x', keyHex, cbc: true, ivHex: '0011'),
+        throwsFormatException,
       );
     });
   });

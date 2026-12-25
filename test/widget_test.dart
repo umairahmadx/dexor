@@ -588,6 +588,11 @@ import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.
 import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
 import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/macho_inspector/macho_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_screen.dart';
+import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
+import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
+import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8888,6 +8893,212 @@ void main() {
     expect(find.text('Images (2)'), findsOneWidget);
     expect(find.textContaining('#1 16x16 · PNG'), findsAtLeastNWidgets(1));
     expect(find.textContaining('#2 8x8 · DIB'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('Mach-O, WASM, BMP, MIME email, and SM4 screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: MachOInspectorScreen()));
+    expect(find.text('Mach-O Binary Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('Mach-O Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Mach-O summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Mach-O 64-bit'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('x86-64'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('MH_EXECUTE'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Segments: 2'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Sections: 2'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Symbols: 2'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Segments (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('__TEXT'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Sections (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('__TEXT,__text'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Load commands (7)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('LC_LOAD_DYLIB'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('libSystem.B.dylib'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Symbols (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('_main'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WasmInspectorScreen()));
+    expect(find.text('WebAssembly Module Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('WASM Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('WASM summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('WebAssembly binary version 1'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('Functions: 2 defined'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Exports: 2'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Types (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('(i32, i32) -> i32'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Imports (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('env.log'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Exports (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('add · func [1]'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Sections (10)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('name "dexor"'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Code (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('7 B body'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Data (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('"hello"'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BmpInspectorScreen()));
+    expect(find.text('BMP Image Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('BMP Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('BMP summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('4x3 · 24-bit · bottom-up · BI_RGB'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('BITMAPINFOHEADER (40 B)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Pixel data @54'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Bitmap layout'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('row stride 12 B'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('expected pixels 36 B'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: MimeEmailParserScreen()));
+    expect(find.text('MIME Email Parser'), findsAtLeastNWidgets(1));
+    expect(find.text('Email source'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Email summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Subject: Dexor Mail Sample'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('Content-Type: multipart/mixed'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Parts: 3'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Attachments: 1'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('HTML body: yes'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Parts (3)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('1.1 · text/plain'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Hello Dexor!'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Attachments (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('report.bin · application/octet-stream'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Sm4CipherScreen()));
+    expect(find.text('SM4 Block Cipher'), findsAtLeastNWidgets(1));
+    expect(find.text('SM4 key (hex)'), findsOneWidget);
+    expect(find.text('Plaintext'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SM4 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('72cd7e69238be5096e376f1a569ee56d'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Sm4CipherScreen()));
+    await tester.tap(find.text('Decrypt'));
+    await tester.pump();
+    expect(find.text('Ciphertext (hex)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SM4 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Dexor SM4 demo'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Sm4CipherScreen()));
+    await tester.tap(find.text('CBC'));
+    await tester.pump();
+    expect(find.text('IV (hex)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SM4 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('78197e4f35214eb251dc61e4758f7777'),
+      findsAtLeastNWidgets(1),
+    );
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
