@@ -563,6 +563,11 @@ import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
 import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
 import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
 import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
+import 'package:dexor/features/security_tools/aes_gcm/aes_gcm_screen.dart';
+import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
+import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
+import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8199,6 +8204,124 @@ void main() {
         find.textContaining('IHDR · 13 byte(s) · CRC ok'),
         findsAtLeastNWidgets(1),
       );
+    },
+  );
+  testWidgets(
+    'AES-GCM, FLAC metadata, XML/YAML, ASN.1 DER, and GIF frame inspector '
+    'screens render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: AesGcmScreen()));
+      expect(find.text('AES-GCM Encryption'), findsAtLeastNWidgets(1));
+      expect(find.text('Encrypt'), findsAtLeastNWidgets(1));
+      expect(find.text('Decrypt'), findsAtLeastNWidgets(1));
+      expect(find.text('Key (hex)'), findsOneWidget);
+      expect(find.text('Nonce (hex)'), findsOneWidget);
+      expect(find.text('AAD'), findsOneWidget);
+      expect(find.text('Plaintext'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ciphertext (hex)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ciphertext (hex)'), findsOneWidget);
+      expect(find.text('Tag (hex)'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('AES-256-GCM'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: FlacMetadataScreen()));
+      expect(find.text('FLAC Metadata Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('FLAC Base64'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('FLAC summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('FLAC summary'), findsOneWidget);
+      expect(find.textContaining('44100 Hz'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Vorbis comments'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Vorbis comments'), findsOneWidget);
+      expect(find.textContaining('TITLE=Dexor Demo'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Pictures (1)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Pictures (1)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Metadata blocks (4)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Metadata blocks (4)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: XmlYamlScreen()));
+      expect(find.text('XML ↔ YAML Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('XML → YAML'), findsAtLeastNWidgets(1));
+      expect(find.text('YAML → XML'), findsAtLeastNWidgets(1));
+      expect(find.text('XML input'), findsOneWidget);
+      expect(find.text('Attribute prefix'), findsOneWidget);
+      expect(find.text('Text key'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('YAML output'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('YAML output'), findsOneWidget);
+      expect(find.textContaining('catalog:'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('bk101'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Asn1DerScreen()));
+      expect(find.text('ASN.1 DER Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('Hex'), findsAtLeastNWidgets(1));
+      expect(find.text('Base64'), findsAtLeastNWidgets(1));
+      expect(find.text('DER input (Hex)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('ASN.1 tree'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('ASN.1 tree'), findsOneWidget);
+      expect(find.textContaining('SEQUENCE [73] @0'), findsAtLeastNWidgets(1));
+      expect(
+        find.textContaining('INTEGER [4] = 123456789 @2'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('rsaEncryption'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: GifInspectorScreen()));
+      expect(find.text('GIF Frame Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('GIF Base64'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('GIF summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('GIF summary'), findsOneWidget);
+      expect(
+        find.textContaining('GIF89a · 4×4 · 2 frame(s) · 300 ms'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Frames (2)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Frames (2)'), findsOneWidget);
+      expect(find.textContaining('Frame 1 · 4×4'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Applications (1)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Applications (1)'), findsOneWidget);
+      expect(find.textContaining('NETSCAPE 2.0'), findsAtLeastNWidgets(1));
     },
   );
   testWidgets('Implemented tool screens keep registry title consistency', (

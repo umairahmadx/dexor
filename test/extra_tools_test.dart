@@ -505,6 +505,11 @@ import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
 import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
 import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
 import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
+import 'package:dexor/features/security_tools/aes_gcm/aes_gcm_screen.dart';
+import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
+import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
+import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -57411,6 +57416,1613 @@ end
       expect(
         () => computeArgon2id(password: const [256], salt: validSalt),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('AES-GCM Encryption', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches FIPS-197 AES block encryption vectors', () {
+      const plaintext = '00112233445566778899aabbccddeeff';
+      expect(
+        hex(
+          aesEncryptBlock(
+            parseAesGcmHex('000102030405060708090a0b0c0d0e0f'),
+            parseAesGcmHex(plaintext),
+          ),
+        ),
+        '69c4e0d86a7b0430d8cdb78070b4c55a',
+      );
+      expect(
+        hex(
+          aesEncryptBlock(
+            parseAesGcmHex('000102030405060708090a0b0c0d0e0f1011121314151617'),
+            parseAesGcmHex(plaintext),
+          ),
+        ),
+        'dda97ca4864cdfe06eaf70a0ec0d7191',
+      );
+      expect(
+        hex(
+          aesEncryptBlock(
+            parseAesGcmHex(
+              '000102030405060708090a0b0c0d0e0f'
+              '101112131415161718191a1b1c1d1e1f',
+            ),
+            parseAesGcmHex(plaintext),
+          ),
+        ),
+        '8ea2b7ca516745bfeafc49904b496089',
+      );
+    });
+
+    test('matches NIST and reference AES-GCM vectors', () {
+      final zeroKey = parseAesGcmHex('00000000000000000000000000000000');
+      final zeroNonce = parseAesGcmHex('000000000000000000000000');
+      final empty = aesGcmEncrypt(
+        key: zeroKey,
+        nonce: zeroNonce,
+        plaintext: const [],
+      );
+      expect(empty.ciphertext, isEmpty);
+      expect(hex(empty.tag), '58e2fccefa7e3061367f1d57a4e7455a');
+      expect(
+        aesGcmDecrypt(
+          key: zeroKey,
+          nonce: zeroNonce,
+          ciphertext: empty.ciphertext,
+          tag: empty.tag,
+        ),
+        isEmpty,
+      );
+
+      final block = aesGcmEncrypt(
+        key: zeroKey,
+        nonce: zeroNonce,
+        plaintext: List<int>.filled(16, 0),
+      );
+      expect(hex(block.ciphertext), '0388dace60b6a392f328c2b971b2fe78');
+      expect(hex(block.tag), 'ab6e47d42cec13bdf53a67b21257bddf');
+
+      final truncated = aesGcmEncrypt(
+        key: zeroKey,
+        nonce: zeroNonce,
+        plaintext: const [],
+        tagLength: 12,
+      );
+      expect(hex(truncated.tag), '58e2fccefa7e3061367f1d57');
+      expect(hex(truncated.tag), hex(empty.tag.sublist(0, 12)));
+      expect(
+        aesGcmDecrypt(
+          key: zeroKey,
+          nonce: zeroNonce,
+          ciphertext: empty.ciphertext,
+          tag: truncated.tag,
+          tagLength: 12,
+        ),
+        isEmpty,
+      );
+
+      final key16 = parseAesGcmHex('000102030405060708090a0b0c0d0e0f');
+      final empty16 = aesGcmEncrypt(
+        key: key16,
+        nonce: zeroNonce,
+        plaintext: const [],
+      );
+      expect(hex(empty16.tag), '7346139595c0b41e497bbde365f42d0a');
+      final zeroBlock16 = aesGcmEncrypt(
+        key: key16,
+        nonce: zeroNonce,
+        plaintext: List<int>.filled(16, 0),
+      );
+      expect(hex(zeroBlock16.ciphertext), '49d68753999ba68ce3897a686081b09d');
+      expect(hex(zeroBlock16.tag), '9f846a8b15fe1603b12833d0e2936b75');
+
+      final aes192 = aesGcmEncrypt(
+        key: parseAesGcmHex('000102030405060708090a0b0c0d0e0f1011121314151617'),
+        nonce: parseAesGcmHex('0c0d0e0f1011121314151617'),
+        aad: utf8.encode('aad'),
+        plaintext: utf8.encode('hello world'),
+      );
+      expect(hex(aes192.ciphertext), 'd86ca20c4020ee4936dca4');
+      expect(hex(aes192.tag), 'db8a7754f168007302d4b2ac6dcee164');
+
+      final aes256 = aesGcmEncrypt(
+        key: parseAesGcmHex(
+          '000102030405060708090a0b0c0d0e0f'
+          '101112131415161718191a1b1c1d1e1f',
+        ),
+        nonce: parseAesGcmHex('000102030405060708090a0b'),
+        aad: utf8.encode('header'),
+        plaintext: utf8.encode('Dexor AES-GCM test'),
+      );
+      expect(hex(aes256.ciphertext), '0367ae74b7c5835ede6cd0c8fcc90c08f0a2');
+      expect(hex(aes256.tag), '2b239c3c1f4d1df0ec9dccc2bba7d40f');
+      expect(
+        utf8.decode(
+          aesGcmDecrypt(
+            key: parseAesGcmHex(
+              '000102030405060708090a0b0c0d0e0f'
+              '101112131415161718191a1b1c1d1e1f',
+            ),
+            nonce: parseAesGcmHex('000102030405060708090a0b'),
+            aad: utf8.encode('header'),
+            ciphertext: aes256.ciphertext,
+            tag: aes256.tag,
+          ),
+        ),
+        'Dexor AES-GCM test',
+      );
+
+      final aadOnly = aesGcmEncrypt(
+        key: parseAesGcmHex(
+          '000102030405060708090a0b0c0d0e0f'
+          '101112131415161718191a1b1c1d1e1f',
+        ),
+        nonce: parseAesGcmHex('6465666768696a6b6c6d6e6f'),
+        aad: utf8.encode('only aad'),
+        plaintext: const [],
+      );
+      expect(aadOnly.ciphertext, isEmpty);
+      expect(hex(aadOnly.tag), 'c2f15ba32c5375936b7ca51214ce7c20');
+
+      final multi = aesGcmEncrypt(
+        key: key16,
+        nonce: parseAesGcmHex('000102030405060708090a0b'),
+        aad: utf8.encode('abc'),
+        plaintext: List<int>.generate(35, (index) => index),
+      );
+      expect(
+        hex(multi.ciphertext),
+        '936da5cd621ef15343db6b813aae7e07a33708f547f8ebe1fe38eb360859bc73'
+        'a585f9',
+      );
+      expect(hex(multi.tag), '25f32c22b836600115e59b65236fc82e');
+    });
+
+    test('round-trips all key sizes and rejects tampering', () {
+      for (final keyLength in [16, 24, 32]) {
+        final key = List<int>.generate(keyLength, (index) => index * 3 + 1);
+        final nonce = List<int>.generate(12, (index) => index + 7);
+        final aad = utf8.encode('associated $keyLength');
+        for (final length in [0, 1, 15, 16, 17, 31, 32, 33]) {
+          final plaintext = List<int>.generate(
+            length,
+            (index) => (index * 11 + keyLength) & 0xFF,
+          );
+          final encrypted = aesGcmEncrypt(
+            key: key,
+            nonce: nonce,
+            aad: aad,
+            plaintext: plaintext,
+          );
+          expect(
+            aesGcmDecrypt(
+              key: key,
+              nonce: nonce,
+              aad: aad,
+              ciphertext: encrypted.ciphertext,
+              tag: encrypted.tag,
+            ),
+            plaintext,
+          );
+        }
+        final encrypted = aesGcmEncrypt(
+          key: key,
+          nonce: nonce,
+          aad: aad,
+          plaintext: utf8.encode('round trip'),
+        );
+        expect(
+          () => aesGcmDecrypt(
+            key: key,
+            nonce: nonce,
+            aad: aad,
+            ciphertext: ([...encrypted.ciphertext]..[0] ^= 1),
+            tag: encrypted.tag,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => aesGcmDecrypt(
+            key: key,
+            nonce: nonce,
+            aad: aad,
+            ciphertext: encrypted.ciphertext,
+            tag: ([...encrypted.tag]..[0] ^= 1),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => aesGcmDecrypt(
+            key: key,
+            nonce: nonce,
+            aad: utf8.encode('wrong AAD'),
+            ciphertext: encrypted.ciphertext,
+            tag: encrypted.tag,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => aesGcmDecrypt(
+            key: ([...key]..[0] ^= 1),
+            nonce: nonce,
+            aad: aad,
+            ciphertext: encrypted.ciphertext,
+            tag: encrypted.tag,
+          ),
+          throwsFormatException,
+        );
+      }
+    });
+
+    test('validates parameters and parses hex input', () {
+      final key = List<int>.filled(16, 1);
+      final nonce = List<int>.filled(12, 2);
+      expect(parseAesGcmHex(' 00 01\nff '), const [0, 1, 255]);
+      expect(() => parseAesGcmHex(''), throwsFormatException);
+      expect(() => parseAesGcmHex('0'), throwsFormatException);
+      expect(() => parseAesGcmHex('zz'), throwsFormatException);
+      expect(
+        () => parseAesGcmHex(List.filled(400002, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: List<int>.filled(15, 0),
+          nonce: nonce,
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: List<int>.filled(24, 0),
+          nonce: List<int>.filled(11, 0),
+          plaintext: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: key,
+          nonce: nonce,
+          plaintext: const [],
+          tagLength: 11,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: key,
+          nonce: nonce,
+          plaintext: const [],
+          tagLength: 17,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(key: key, nonce: nonce, plaintext: const [-1]),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(key: key, nonce: nonce, plaintext: const [256]),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: key,
+          nonce: nonce,
+          plaintext: List<int>.filled(aesGcmMaxInputBytes + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmEncrypt(
+          key: key,
+          nonce: nonce,
+          plaintext: const [],
+          aad: List<int>.filled(aesGcmMaxInputBytes + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      final encrypted = aesGcmEncrypt(
+        key: key,
+        nonce: nonce,
+        plaintext: utf8.encode('data'),
+      );
+      expect(
+        () => aesGcmDecrypt(
+          key: key,
+          nonce: nonce,
+          ciphertext: encrypted.ciphertext,
+          tag: encrypted.tag.sublist(0, 15),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesGcmDecrypt(
+          key: key,
+          nonce: nonce,
+          ciphertext: encrypted.ciphertext,
+          tag: encrypted.tag,
+          tagLength: 12,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesEncryptBlock(List<int>.filled(15, 0), List<int>.filled(16, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesEncryptBlock(key, List<int>.filled(15, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => aesEncryptBlock([-1, ...key.sublist(1)], List<int>.filled(16, 0)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('FLAC Metadata Inspector', () {
+    const fixture =
+        'ZkxhQwAAACIQABAAAAAAAAAACsRC8AAArEQAAQIDBAUGBwgJCgsMDQ4PBAAAVxQAAABEZXhvciBGTEFD'
+        'IEluc3BlY3RvcgMAAAAQAAAAVElUTEU9RGV4b3IgRGVtbwwAAABBUlRJU1Q9RGV4b3ITAAAAQUxCVU09'
+        'T2ZmbGluZSBUb29scwYAADYAAAADAAAACWltYWdlL3BuZwAAAAVDb3ZlcgAAAAIAAAACAAAACAAAAAQA'
+        'AAAIiVBORw0KGgqBAAAQAAAAAAAAAAAAAAAAAAAAAP/4aRg=';
+    const fixture2 =
+        'ZkxhQwAAACIEABAAAAAQAAAgC7gBcAAAu4CqqqqqqqqqqqqqqqqqqqqqAgAAB1RFU1QBAgMDAAAS////'
+        '//////8AAAAAAAAAABAABQABvENBVC0wMDEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABWIiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAA'
+        'AAAAAVVTQUJDMTIzNDU2NwAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAQAAAAcAAAIBAoEAAAQAAAAA';
+
+    List<int> block(int type, List<int> data, {bool last = false}) => [
+      (last ? 0x80 : 0) | type,
+      (data.length >> 16) & 0xFF,
+      (data.length >> 8) & 0xFF,
+      data.length & 0xFF,
+      ...data,
+    ];
+
+    List<int> flacFile(List<List<int>> blocks) => [
+      0x66,
+      0x4C,
+      0x61,
+      0x43,
+      for (final item in blocks) ...item,
+    ];
+
+    List<int> streamInfoBytes() => base64Decode(fixture).sublist(8, 42);
+
+    List<int> vorbis(List<String> comments, {String vendor = 'Dexor'}) {
+      final out = <int>[];
+      void writeLe32(int value) {
+        out.addAll([
+          value & 0xFF,
+          (value >> 8) & 0xFF,
+          (value >> 16) & 0xFF,
+          (value >> 24) & 0xFF,
+        ]);
+      }
+
+      void writeText(String text) {
+        final bytes = utf8.encode(text);
+        writeLe32(bytes.length);
+        out.addAll(bytes);
+      }
+
+      writeText(vendor);
+      writeLe32(comments.length);
+      for (final comment in comments) {
+        writeText(comment);
+      }
+      return out;
+    }
+
+    test('inspects STREAMINFO, Vorbis comments, pictures, and blocks', () {
+      final bytes = base64Decode(fixture);
+      final result = inspectFlac(bytes);
+      expect(result.fileSize, 215);
+      expect(result.audioDataOffset, 211);
+      expect(result.warnings, isEmpty);
+      expect(result.streamInfo.minBlockSize, 4096);
+      expect(result.streamInfo.maxBlockSize, 4096);
+      expect(result.streamInfo.minFrameSize, 0);
+      expect(result.streamInfo.maxFrameSize, 0);
+      expect(result.streamInfo.sampleRate, 44100);
+      expect(result.streamInfo.channels, 2);
+      expect(result.streamInfo.bitsPerSample, 16);
+      expect(result.streamInfo.totalSamples, 44100);
+      expect(result.streamInfo.md5, '000102030405060708090a0b0c0d0e0f');
+      expect(result.streamInfo.channelLabel, 'stereo');
+      expect(result.streamInfo.durationSeconds, closeTo(1.0, 1e-9));
+      expect(result.streamInfo.durationLabel, '0m 1s 0ms');
+      expect(
+        result.streamInfo.summaryLabel,
+        '44100 Hz · stereo · 16-bit · 44100 sample(s) · 0m 1s 0ms',
+      );
+      expect(result.blocks.map((entry) => entry.type).toList(), [0, 4, 6, 1]);
+      expect(result.blocks.map((entry) => entry.offset).toList(), [
+        4,
+        42,
+        133,
+        191,
+      ]);
+      expect(result.blocks[0].typeLabel, 'STREAMINFO');
+      expect(result.blocks[0].line, 'STREAMINFO · offset 4 · 34 byte(s)');
+      expect(result.blocks[3].isLast, isTrue);
+      expect(result.blocks[3].summary, 'Padding (16 zero byte(s) expected)');
+      expect(result.vendor, 'Dexor FLAC Inspector');
+      expect(result.comments, [
+        'TITLE=Dexor Demo',
+        'ARTIST=Dexor',
+        'ALBUM=Offline Tools',
+      ]);
+      expect(result.tags['TITLE'], ['Dexor Demo']);
+      expect(result.tags['ARTIST'], ['Dexor']);
+      expect(result.tags['ALBUM'], ['Offline Tools']);
+      expect(result.pictures, hasLength(1));
+      final picture = result.pictures.first;
+      expect(picture.pictureType, 3);
+      expect(picture.typeLabel, 'Front cover');
+      expect(picture.mimeType, 'image/png');
+      expect(picture.description, 'Cover');
+      expect(picture.width, 2);
+      expect(picture.height, 2);
+      expect(picture.colorDepth, 8);
+      expect(picture.colorsUsed, 4);
+      expect(picture.dataLength, 8);
+      expect(
+        picture.summaryLabel,
+        'Front cover · image/png · 2×2 · 8-bit · 4 colour(s) · 8 byte(s) · Cover',
+      );
+      expect(result.cueSheet, isNull);
+      expect(
+        inspectFlacBase64('data:audio/flac;base64,$fixture').fileSize,
+        215,
+      );
+      expect(
+        inspectFlacBase64(
+          '  ${fixture.substring(0, 20)}\n${fixture.substring(20)}  ',
+        ).blocks,
+        hasLength(4),
+      );
+    });
+
+    test('parses ancillary blocks, cue sheets, and warnings', () {
+      final result = inspectFlac(base64Decode(fixture2));
+      expect(result.fileSize, 537);
+      expect(result.audioDataOffset, 537);
+      expect(result.streamInfo.sampleRate, 48000);
+      expect(result.streamInfo.channels, 1);
+      expect(result.streamInfo.channelLabel, 'mono');
+      expect(result.streamInfo.bitsPerSample, 24);
+      expect(result.streamInfo.totalSamples, 48000);
+      expect(result.streamInfo.minBlockSize, 1024);
+      expect(result.streamInfo.maxBlockSize, 4096);
+      expect(result.streamInfo.minFrameSize, 16);
+      expect(result.streamInfo.maxFrameSize, 32);
+      expect(result.streamInfo.md5, List.filled(16, 'aa').join());
+      expect(result.streamInfo.durationSeconds, closeTo(1.0, 1e-9));
+      expect(result.blocks.map((entry) => entry.type).toList(), [
+        0,
+        2,
+        3,
+        5,
+        7,
+        1,
+      ]);
+      expect(result.blocks[1].summary, 'Application TEST · 3 byte(s)');
+      expect(result.blocks[2].summary, '1 seek point(s)');
+      expect(result.blocks[5].isLast, isTrue);
+      expect(
+        result.warnings,
+        contains('Reserved FLAC metadata block type 7 present.'),
+      );
+      expect(
+        result.warnings,
+        contains('No audio frames follow the metadata blocks.'),
+      );
+      final cue = result.cueSheet!;
+      expect(cue.catalog, 'CAT-001');
+      expect(cue.leadInSamples, 88200);
+      expect(cue.isCd, isTrue);
+      expect(cue.tracks, hasLength(1));
+      expect(
+        cue.summaryLabel,
+        '1 track(s) · CD-DA · lead-in 88200 sample(s) · catalog CAT-001',
+      );
+      final track = cue.tracks.first;
+      expect(track.offset, 0);
+      expect(track.number, 1);
+      expect(track.isrc, 'USABC1234567');
+      expect(track.isAudio, isTrue);
+      expect(track.preEmphasis, isFalse);
+      expect(track.indices, hasLength(1));
+      expect(track.indices.first.offset, 0);
+      expect(track.indices.first.number, 1);
+      expect(
+        track.summaryLabel,
+        'Track 1 · offset 0 · audio · 1 index(es) · ISRC USABC1234567',
+      );
+      expect(result.pictures, isEmpty);
+      expect(result.comments, isEmpty);
+    });
+
+    test(
+      'handles unknown durations, sync warnings, and custom Vorbis blocks',
+      () {
+        final info = streamInfoBytes();
+        info[13] &= 0xF0;
+        for (var i = 14; i <= 17; i++) {
+          info[i] = 0;
+        }
+        final bytes = [
+          ...flacFile([
+            block(0, info),
+            block(4, vorbis(const [])),
+            block(1, const [], last: true),
+          ]),
+          0x00,
+          0x00,
+        ];
+        final result = inspectFlac(bytes);
+        expect(result.streamInfo.totalSamples, 0);
+        expect(result.streamInfo.durationSeconds, isNull);
+        expect(result.streamInfo.durationLabel, 'Unknown');
+        expect(
+          result.streamInfo.summaryLabel,
+          contains('unknown sample count'),
+        );
+        expect(result.vendor, 'Dexor');
+        expect(result.comments, isEmpty);
+        expect(
+          result.warnings,
+          contains('Audio data does not start with a FLAC frame sync code.'),
+        );
+        expect(result.audioDataOffset, bytes.length - 2);
+
+        final noAudio = flacFile([block(0, streamInfoBytes(), last: true)]);
+        expect(
+          inspectFlac(noAudio).warnings,
+          contains('No audio frames follow the metadata blocks.'),
+        );
+      },
+    );
+
+    test(
+      'rejects malformed FLAC headers, blocks, tags, pictures, and cues',
+      () {
+        expect(() => inspectFlac(const []), throwsFormatException);
+        expect(() => inspectFlac(utf8.encode('OggS')), throwsFormatException);
+        expect(() => inspectFlac(const [-1]), throwsArgumentError);
+        expect(() => inspectFlac(const [256]), throwsArgumentError);
+        expect(() => inspectFlacBase64(''), throwsFormatException);
+        expect(() => inspectFlacBase64('@@@@'), throwsFormatException);
+
+        final info = streamInfoBytes();
+        expect(
+          () => inspectFlac(flacFile([block(1, const [], last: true)])),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, List<int>.filled(33, 0), last: true)]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(0, info, last: true)]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          inspectFlac([
+            ...flacFile([block(0, info, last: true)]),
+            0,
+            0,
+          ]).warnings,
+          contains('Audio data does not start with a FLAC frame sync code.'),
+        );
+        expect(
+          () => inspectFlac([
+            ...flacFile([block(0, info, last: true)]).sublist(0, 10),
+          ]),
+          throwsFormatException,
+        );
+        final missingLast = flacFile([block(0, info)]);
+        expect(() => inspectFlac(missingLast), throwsFormatException);
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(127, const [], last: true)]),
+          ),
+          throwsFormatException,
+        );
+        final badRate = List<int>.from(info);
+        badRate[10] = 0;
+        badRate[11] = 0;
+        badRate[12] &= 0x0F;
+        expect(
+          () => inspectFlac(flacFile([block(0, badRate, last: true)])),
+          throwsFormatException,
+        );
+        final badBits = List<int>.from(info);
+        badBits[12] &= 0xFE;
+        badBits[13] = (badBits[13] & 0x0F) | 0x20;
+        expect(
+          () => inspectFlac(flacFile([block(0, badBits, last: true)])),
+          throwsFormatException,
+        );
+
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(2, const [84, 69, 83], last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(3, List<int>.filled(17, 0), last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(4, const [1, 2, 3], last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(4, vorbis(const ['NO_EQUALS']), last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(4, [...vorbis(const []), 0], last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        final oversizedVendor = <int>[0xFF, 0xFF, 0xFF, 0x7F];
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(4, oversizedVendor, last: true)]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(6, const [0, 0, 0, 3], last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        final badPicture = <int>[
+          0,
+          0,
+          0,
+          3,
+          0,
+          0,
+          0,
+          9,
+          ...utf8.encode('image/png'),
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          5,
+        ];
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(6, badPicture, last: true)]),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => inspectFlac(
+            flacFile([
+              block(0, info),
+              block(5, List<int>.filled(100, 0), last: true),
+            ]),
+          ),
+          throwsFormatException,
+        );
+        final noTracks = List<int>.filled(396, 0);
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(5, noTracks, last: true)]),
+          ),
+          throwsFormatException,
+        );
+        final truncatedTrack = List<int>.filled(396, 0)..[395] = 1;
+        expect(
+          () => inspectFlac(
+            flacFile([block(0, info), block(5, truncatedTrack, last: true)]),
+          ),
+          throwsFormatException,
+        );
+      },
+    );
+  });
+
+  group('XML ↔ YAML Converter', () {
+    test(
+      'converts XML to YAML and back with attributes and repeated nodes',
+      () {
+        const xml =
+            '<catalog id="1">'
+            '<book id="bk101"><author>Alice</author><title>Hello</title></book>'
+            '<book id="bk102"><author>Bob</author><title>World</title></book>'
+            '</catalog>';
+        final yaml = xmlToYaml(xml);
+        expect(
+          yaml,
+          "catalog:\n"
+          "  '@id': '1'\n"
+          '  book:\n'
+          "    - '@id': bk101\n"
+          '      author: Alice\n'
+          '      title: Hello\n'
+          "    - '@id': bk102\n"
+          '      author: Bob\n'
+          '      title: World',
+        );
+        expect(xmlToYaml(yamlToXml(yaml)), yaml);
+
+        const yamlInput =
+            'book:\n'
+            "  '@id': bk101\n"
+            '  author: Alice\n'
+            '  title: Hello\n'
+            '  tags:\n'
+            '    - xml\n'
+            '    - yaml\n';
+        expect(
+          yamlToXml(yamlInput),
+          '<book id="bk101">\n'
+          '  <author>Alice</author>\n'
+          '  <title>Hello</title>\n'
+          '  <tags>xml</tags>\n'
+          '  <tags>yaml</tags>\n'
+          '</book>',
+        );
+        expect(xmlToYaml(yamlToXml(yamlInput)), yamlInput.trimRight());
+      },
+    );
+
+    test('supports text keys, custom prefixes, roots, and mixed content', () {
+      expect(
+        xmlToYaml(
+          '<item id="7">text</item>',
+          attributePrefix: 'attr_',
+          textKey: 'value',
+        ),
+        "item:\n  attr_id: '7'\n  value: text",
+      );
+      expect(
+        yamlToXml(
+          "item:\n  attr_id: '7'\n  value: text\n",
+          attributePrefix: 'attr_',
+          textKey: 'value',
+        ),
+        '<item id="7">text</item>',
+      );
+      expect(
+        yamlToXml(
+          'name: Dexor\nitems:\n  - one\n  - two\n',
+          rootName: 'config',
+        ),
+        '<config>\n'
+        '  <name>Dexor</name>\n'
+        '  <items>one</items>\n'
+        '  <items>two</items>\n'
+        '</config>',
+      );
+      expect(
+        yamlToXml('- one\n- two\n', rootName: 'item'),
+        '<item>\n  <item>one</item>\n  <item>two</item>\n</item>',
+      );
+      expect(yamlToXml('hello', rootName: 'value'), '<value>hello</value>');
+      expect(
+        xmlToYaml('<p>Hello <b>world</b>!</p>'),
+        "p:\n  b: world\n  '#text': Hello !",
+      );
+      expect(
+        xmlToYaml(
+          '<?xml version="1.0"?><root><empty/><note>Tom &amp; Jerry</note></root>',
+        ),
+        'root:\n  empty: \'\'\n  note: Tom & Jerry',
+      );
+      expect(
+        yamlToXml("book:\n  '@id': bk101\n  title: 'Hello: World & <More>'\n"),
+        '<book id="bk101">\n'
+        '  <title>Hello: World &amp; &lt;More&gt;</title>\n'
+        '</book>',
+      );
+      expect(
+        xmlToYaml('  <root><![CDATA[raw <text>]]><!-- comment --></root>  '),
+        'root: raw <text>',
+      );
+    });
+
+    test('rejects empty, malformed, and oversized input', () {
+      expect(() => xmlToYaml(''), throwsFormatException);
+      expect(() => xmlToYaml('   \n'), throwsFormatException);
+      expect(() => xmlToYaml('<a><b></a>'), throwsFormatException);
+      expect(() => yamlToXml(''), throwsFormatException);
+      expect(() => yamlToXml('   '), throwsFormatException);
+      expect(() => yamlToXml('a: 1\n  b: 2'), throwsFormatException);
+      expect(() => xmlToYaml('<a/>', textKey: ' '), throwsArgumentError);
+      expect(() => yamlToXml('a: 1', textKey: ''), throwsArgumentError);
+      expect(
+        () => yamlToXml('a: 1', rootName: 'invalid name'),
+        throwsArgumentError,
+      );
+      expect(
+        () => xmlToYaml(List.filled(xmlYamlMaxChars + 1, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => yamlToXml(List.filled(xmlYamlMaxChars + 1, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ASN.1 DER Inspector', () {
+    const fixtureHex =
+        '30490204075bcd150101ff050006092a864886f70d0101010c094465786f7220444552'
+        '0404deadbeef0303006b3f170d3234303130313030303030305a300c06035504031305'
+        '4465786f72';
+    const fixtureBase64 =
+        'MEkCBAdbzRUBAf8FAAYJKoZIhvcNAQEBDAlEZXhvciBERVIEBN6tvu8DAwBrPxcNMjQwMTAxMDAw'
+        'MDAwWjAMBgNVBAMTBURleG9y';
+
+    List<int> tlv(int tag, List<int> content) {
+      final length = content.length;
+      final header = <int>[tag];
+      if (length < 128) {
+        header.add(length);
+      } else if (length < 256) {
+        header.addAll([0x81, length]);
+      } else {
+        header.addAll([0x82, (length >> 8) & 0xFF, length & 0xFF]);
+      }
+      return [...header, ...content];
+    }
+
+    test('inspects the DER fixture tree and decodes common types', () {
+      final bytes = parseDerHex(fixtureHex);
+      final root = inspectDer(bytes);
+      expect(root.tagLabel, 'SEQUENCE');
+      expect(root.constructed, isTrue);
+      expect(root.offset, 0);
+      expect(root.headerLength, 2);
+      expect(root.contentLength, 73);
+      expect(root.totalLength, 75);
+      expect(countAsn1Nodes(root), 12);
+      expect(asn1TreeDepth(root), 2);
+      expect(
+        formatAsn1Tree(root),
+        'SEQUENCE [73] @0\n'
+        '  INTEGER [4] = 123456789 @2\n'
+        '  BOOLEAN [1] = TRUE @8\n'
+        '  NULL [0] = NULL @11\n'
+        '  OBJECT IDENTIFIER [9] = 1.2.840.113549.1.1.1 (rsaEncryption) @13\n'
+        '  UTF8String [9] = Dexor DER @24\n'
+        '  OCTET STRING [4] = 4 byte(s): deadbeef @35\n'
+        '  BIT STRING [3] = 16 bit(s), 0 unused @41\n'
+        '  UTCTime [13] = 240101000000Z @46\n'
+        '  SEQUENCE [12] @61\n'
+        '    OBJECT IDENTIFIER [3] = 2.5.4.3 (commonName) @63\n'
+        '    PrintableString [5] = Dexor @68',
+      );
+      expect(root.children[0].summary, 'INTEGER: 123456789');
+      expect(root.children[8].children[0].tagLabel, 'OBJECT IDENTIFIER');
+      expect(parseDerBase64(fixtureBase64), bytes);
+      expect(
+        parseDerBase64(
+          '-----BEGIN CERTIFICATE-----\n'
+          '${fixtureBase64.substring(0, 30)}\n'
+          '${fixtureBase64.substring(30)}\n'
+          '-----END CERTIFICATE-----\n',
+        ),
+        bytes,
+      );
+    });
+
+    test('decodes integers, strings, OIDs, bit strings, and tagged values', () {
+      expect(inspectDer(tlv(0x01, const [0x00])).detail, 'FALSE');
+      expect(inspectDer(tlv(0x01, const [0xFF])).detail, 'TRUE');
+      expect(inspectDer(tlv(0x02, const [0x00])).detail, '0');
+      expect(inspectDer(tlv(0x02, const [0x7F])).detail, '127');
+      expect(inspectDer(tlv(0x02, const [0x00, 0x80])).detail, '128');
+      expect(inspectDer(tlv(0x02, const [0xFF])).detail, '-1');
+      expect(inspectDer(tlv(0x02, const [0xFF, 0x7F])).detail, '-129');
+      expect(
+        inspectDer(tlv(0x02, const [0x80, 0, 0, 0, 0, 0, 0, 0])).detail,
+        '-9223372036854775808',
+      );
+      expect(
+        inspectDer(
+          tlv(0x02, const [
+            0x00,
+            0xFF,
+            0xFF,
+            0xFF,
+            0xFF,
+            0xFF,
+            0xFF,
+            0xFF,
+            0xFF,
+          ]),
+        ).detail,
+        '18446744073709551615',
+      );
+      expect(inspectDer(tlv(0x0A, const [0x02])).tagLabel, 'ENUMERATED');
+      expect(inspectDer(tlv(0x0A, const [0x02])).detail, '2');
+      expect(
+        inspectDer(tlv(0x03, const [0x00, 0xA0])).detail,
+        '8 bit(s), 0 unused',
+      );
+      expect(
+        inspectDer(tlv(0x03, const [0x03, 0xA0])).detail,
+        '5 bit(s), 3 unused',
+      );
+      expect(inspectDer(tlv(0x03, const [0x00])).detail, '0 bit(s), 0 unused');
+      expect(inspectDer(tlv(0x04, const [])).detail, '(empty)');
+      expect(
+        inspectDer(tlv(0x04, List<int>.filled(40, 0xAB))).detail,
+        '40 byte(s): ${List.filled(32, 'ab').join()}… (40 bytes)',
+      );
+      expect(inspectDer(tlv(0x05, const [])).detail, 'NULL');
+      expect(inspectDer(tlv(0x0C, utf8.encode('café'))).detail, 'café');
+      expect(inspectDer(tlv(0x13, ascii.encode('Hello'))).detail, 'Hello');
+      expect(inspectDer(tlv(0x16, ascii.encode('a@b.com'))).detail, 'a@b.com');
+      expect(
+        inspectDer(tlv(0x1E, const [0x00, 0x41, 0x00, 0x42])).detail,
+        'AB',
+      );
+      expect(
+        inspectDer(tlv(0x1C, const [0x00, 0x01, 0xF6, 0x00])).detail,
+        '😀',
+      );
+      expect(
+        inspectDer(
+          tlv(0x06, const [
+            0x2A,
+            0x86,
+            0x48,
+            0x86,
+            0xF7,
+            0x0D,
+            0x01,
+            0x01,
+            0x01,
+          ]),
+        ).detail,
+        '1.2.840.113549.1.1.1 (rsaEncryption)',
+      );
+      expect(
+        inspectDer(tlv(0x06, const [0x55, 0x04, 0x03])).detail,
+        '2.5.4.3 (commonName)',
+      );
+      expect(inspectDer(tlv(0x06, const [0x2A, 0x03, 0x04])).detail, '1.2.3.4');
+      expect(inspectDer(tlv(0x0D, const [0x2A, 0x03, 0x04])).detail, '42.3.4');
+
+      final contextPrimitive = inspectDer(tlv(0x80, const [0x01, 0x02]));
+      expect(contextPrimitive.tagClass, 2);
+      expect(contextPrimitive.tagLabel, '[0]');
+      expect(contextPrimitive.detail, '0102');
+      final application = inspectDer(tlv(0x40, const [0x03]));
+      expect(application.tagClass, 1);
+      expect(application.tagLabel, 'APPLICATION[0]');
+      final private = inspectDer(tlv(0xC0, const [0x04]));
+      expect(private.tagClass, 3);
+      expect(private.tagLabel, 'PRIVATE[0]');
+      final explicit = inspectDer(tlv(0xA0, tlv(0x30, const [])));
+      expect(explicit.constructed, isTrue);
+      expect(explicit.tagLabel, '[0]');
+      expect(explicit.children, hasLength(1));
+      expect(explicit.children.first.tagLabel, 'SEQUENCE');
+      final highTag = inspectDer(const [0x9F, 0x81, 0x00, 0x01, 0x05]);
+      expect(highTag.tagNumber, 128);
+      expect(highTag.tagLabel, '[128]');
+      expect(highTag.detail, '05');
+    });
+
+    test('handles long lengths and rejects malformed DER', () {
+      final longOctet = inspectDer(tlv(0x04, List<int>.filled(128, 0xAB)));
+      expect(longOctet.contentLength, 128);
+      expect(longOctet.detail, startsWith('128 byte(s): abab'));
+      final veryLong = inspectDer(tlv(0x04, List<int>.filled(256, 0xCD)));
+      expect(veryLong.contentLength, 256);
+
+      expect(() => inspectDer(const []), throwsFormatException);
+      expect(() => inspectDer(const [-1]), throwsArgumentError);
+      expect(() => inspectDer(const [256]), throwsArgumentError);
+      expect(() => inspectDer(parseDerHex('30')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('3002')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('300301')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('0480')), throwsFormatException);
+      expect(
+        () => inspectDer(parseDerHex('04850000000001')),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectDer(parseDerHex('0482000100')),
+        throwsFormatException,
+      );
+      expect(() => inspectDer(parseDerHex('04817f00')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('050000')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('0100')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('01020001')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('050100')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('0200')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('0300')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('03020800')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('030101')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('0600')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('060180')), throwsFormatException);
+      expect(() => inspectDer(parseDerHex('1e0100')), throwsFormatException);
+      expect(
+        () => inspectDer(parseDerHex('1c03000102')),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectDer(parseDerHex('9f80010105')),
+        throwsFormatException,
+      );
+      expect(() => inspectDer(parseDerHex('9f1e0105')), throwsFormatException);
+      expect(
+        () => inspectDer(parseDerHex('9f81818080800105')),
+        throwsFormatException,
+      );
+      expect(inspectDer(parseDerHex('30020500')).children, hasLength(1));
+
+      expect(() => parseDerHex(''), throwsFormatException);
+      expect(() => parseDerHex('0'), throwsFormatException);
+      expect(() => parseDerHex('zz'), throwsFormatException);
+      expect(() => parseDerBase64(''), throwsFormatException);
+      expect(() => parseDerBase64('@@@@'), throwsFormatException);
+      expect(parseDerHex('0x30 02:05 00'), const [0x30, 0x02, 0x05, 0x00]);
+
+      var nested = tlv(0x05, const []);
+      for (var i = 0; i < 70; i++) {
+        nested = tlv(0x30, nested);
+      }
+      expect(() => inspectDer(nested), throwsFormatException);
+    });
+  });
+
+  group('GIF Frame Inspector', () {
+    const fixture =
+        'R0lGODlhBAAEAPEAAP8AAAD/AAAA/////yH/C05FVFNDQVBFMi4wAwEAAAAh/gtEZXhvciBHSUYhIQAh'
+        '+QQACgAAACwAAAAABAAEAAACBIQdCgAAIfkECRQAAgAsAQABAAMAAgDAAAAA//8AAgNEAQACqlUAOw==';
+
+    List<int> u16(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+
+    List<int> gifHeader({
+      String version = 'GIF89a',
+      int width = 2,
+      int height = 2,
+      bool globalColorTable = true,
+      int background = 0,
+      int aspect = 0,
+    }) => [
+      ...latin1.encode(version),
+      ...u16(width),
+      ...u16(height),
+      globalColorTable ? 0x81 : 0x00,
+      background,
+      aspect,
+      if (globalColorTable) ...[0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 255],
+    ];
+
+    List<int> imageBlock({
+      int left = 0,
+      int top = 0,
+      int width = 2,
+      int height = 2,
+      int packed = 0,
+      int lzwMinCodeSize = 2,
+      List<int> data = const [0xAA, 0xBB],
+    }) => [
+      0x2C,
+      ...u16(left),
+      ...u16(top),
+      ...u16(width),
+      ...u16(height),
+      packed,
+      lzwMinCodeSize,
+      if (data.isNotEmpty) ...[data.length, ...data],
+      0x00,
+    ];
+
+    List<int> gce({
+      int disposal = 0,
+      bool userInput = false,
+      bool transparency = false,
+      int delay = 0,
+      int transparentIndex = 0,
+    }) => [
+      0x21,
+      0xF9,
+      0x04,
+      (disposal << 2) | (userInput ? 0x02 : 0) | (transparency ? 0x01 : 0),
+      ...u16(delay),
+      transparentIndex,
+      0x00,
+    ];
+
+    List<int> minimalGif({List<int>? extra}) => [
+      ...gifHeader(),
+      ...imageBlock(),
+      ...?extra,
+      0x3B,
+    ];
+
+    test('inspects animated GIF frames, palettes, loops, and comments', () {
+      final bytes = base64Decode(fixture);
+      final result = inspectGif(bytes);
+      expect(result.version, 'GIF89a');
+      expect(result.width, 4);
+      expect(result.height, 4);
+      expect(result.globalPalette, hasLength(4));
+      expect(result.globalPalette.map((color) => color.hex).toList(), [
+        '#FF0000',
+        '#00FF00',
+        '#0000FF',
+        '#FFFFFF',
+      ]);
+      expect(result.hasGlobalColorTable, isTrue);
+      expect(result.paletteLabel, '4 colour(s)');
+      expect(result.backgroundColorIndex, 0);
+      expect(result.pixelAspectRatio, 0);
+      expect(result.pixelAspectLabel, '1:1 (none)');
+      expect(result.loopCount, 0);
+      expect(result.loopLabel, 'Infinite');
+      expect(result.frames, hasLength(2));
+      expect(result.totalDurationMs, 300);
+      expect(
+        result.summaryLabel,
+        'GIF89a · 4×4 · 2 frame(s) · 300 ms · loop Infinite',
+      );
+      expect(result.comments, ['Dexor GIF!!']);
+      expect(result.plainTexts, isEmpty);
+      expect(result.applications, hasLength(1));
+      final app = result.applications.first;
+      expect(app.identifier, 'NETSCAPE');
+      expect(app.authCode, '2.0');
+      expect(app.dataBytes, 3);
+      expect(app.subBlockCount, 1);
+      expect(app.loopCount, 0);
+      expect(
+        app.summaryLabel,
+        'NETSCAPE 2.0 · 3 byte(s) in 1 sub-block(s) · loop infinite',
+      );
+      expect(result.fileSize, 118);
+      expect(result.trailerOffset, 117);
+      expect(result.warnings, isEmpty);
+
+      final first = result.frames[0];
+      expect(first.index, 1);
+      expect(first.left, 0);
+      expect(first.top, 0);
+      expect(first.width, 4);
+      expect(first.height, 4);
+      expect(first.interlaced, isFalse);
+      expect(first.hasLocalColorTable, isFalse);
+      expect(first.localPaletteSize, 0);
+      expect(first.paletteLabel, 'global palette');
+      expect(first.lzwMinCodeSize, 2);
+      expect(first.dataBytes, 4);
+      expect(first.subBlockCount, 1);
+      expect(first.delayCentiseconds, 10);
+      expect(first.delayMs, 100);
+      expect(first.disposalMethod, 0);
+      expect(first.disposalLabel, 'Unspecified');
+      expect(first.userInput, isFalse);
+      expect(first.hasTransparency, isFalse);
+      expect(first.transparentColorIndex, isNull);
+      expect(
+        first.line,
+        'Frame 1 · 4×4 at (0,0) · non-interlaced · global palette',
+      );
+      expect(
+        first.summaryLabel,
+        'Frame 1 · 4×4 at (0,0) · non-interlaced · global palette · 100 ms · '
+        'Unspecified · LZW min code 2 · 4 data byte(s) in 1 sub-block(s)',
+      );
+
+      final second = result.frames[1];
+      expect(second.index, 2);
+      expect(second.left, 1);
+      expect(second.top, 1);
+      expect(second.width, 3);
+      expect(second.height, 2);
+      expect(second.interlaced, isTrue);
+      expect(second.hasLocalColorTable, isTrue);
+      expect(second.localPaletteSize, 2);
+      expect(second.paletteLabel, 'local palette (2 colour(s))');
+      expect(second.lzwMinCodeSize, 2);
+      expect(second.dataBytes, 5);
+      expect(second.subBlockCount, 2);
+      expect(second.delayCentiseconds, 20);
+      expect(second.delayMs, 200);
+      expect(second.disposalMethod, 2);
+      expect(second.disposalLabel, 'Restore to background');
+      expect(second.hasTransparency, isTrue);
+      expect(second.transparentColorIndex, 2);
+      expect(second.userInput, isFalse);
+      expect(
+        second.summaryLabel,
+        'Frame 2 · 3×2 at (1,1) · interlaced · local palette (2 colour(s)) · '
+        '200 ms · Restore to background · transparent index 2 · '
+        'LZW min code 2 · 5 data byte(s) in 2 sub-block(s)',
+      );
+
+      expect(formatGifDuration(0), '0 ms');
+      expect(formatGifDuration(300), '300 ms');
+      expect(formatGifDuration(1000), '1 s');
+      expect(formatGifDuration(1500), '1.50 s');
+      expect(gifDisposalMethodLabel(1), 'Do not dispose');
+      expect(gifDisposalMethodLabel(2), 'Restore to background');
+      expect(gifDisposalMethodLabel(3), 'Restore to previous');
+      expect(gifDisposalMethodLabel(7), 'Reserved (7)');
+      expect(
+        inspectGifBase64('data:image/gif;base64,$fixture').frames,
+        hasLength(2),
+      );
+      expect(
+        inspectGifBase64(
+          '  ${fixture.substring(0, 20)}\n${fixture.substring(20)}  ',
+        ).fileSize,
+        118,
+      );
+    });
+
+    test('parses GIF87a, extensions, loops, aspects, and warnings', () {
+      final basic = inspectGif([
+        ...gifHeader(version: 'GIF87a', background: 1, aspect: 32),
+        ...imageBlock(),
+        0x3B,
+      ]);
+      expect(basic.version, 'GIF87a');
+      expect(basic.loopCount, isNull);
+      expect(basic.loopLabel, 'None');
+      expect(basic.pixelAspectRatio, 32);
+      expect(basic.pixelAspectLabel, '0.734:1');
+      expect(basic.backgroundColorIndex, 1);
+      expect(basic.frames.single.delayMs, 0);
+      expect(basic.frames.single.disposalMethod, 0);
+      expect(basic.frames.single.hasTransparency, isFalse);
+      expect(basic.comments, isEmpty);
+      expect(basic.applications, isEmpty);
+
+      final withControl = inspectGif([
+        ...gifHeader(),
+        ...gce(
+          disposal: 3,
+          userInput: true,
+          transparency: true,
+          delay: 5,
+          transparentIndex: 1,
+        ),
+        ...imageBlock(),
+        ...imageBlock(left: 0, top: 0, width: 1, height: 1),
+        0x3B,
+      ]);
+      final controlled = withControl.frames[0];
+      expect(controlled.delayMs, 50);
+      expect(controlled.disposalMethod, 3);
+      expect(controlled.disposalLabel, 'Restore to previous');
+      expect(controlled.userInput, isTrue);
+      expect(controlled.hasTransparency, isTrue);
+      expect(controlled.transparentColorIndex, 1);
+      final plain = withControl.frames[1];
+      expect(plain.delayMs, 0);
+      expect(plain.disposalMethod, 0);
+      expect(plain.userInput, isFalse);
+      expect(plain.hasTransparency, isFalse);
+      expect(withControl.totalDurationMs, 50);
+
+      final withExtensions = inspectGif([
+        ...gifHeader(),
+        0x21,
+        0xFF,
+        0x0B,
+        ...latin1.encode('NETSCAPE2.0'),
+        0x03,
+        0x01,
+        0x03,
+        0x00,
+        0x00,
+        0x21,
+        0xFF,
+        0x0B,
+        ...latin1.encode('MYAPP123'),
+        ...latin1.encode('001'),
+        0x02,
+        ...latin1.encode('hi'),
+        0x00,
+        0x21,
+        0xFE,
+        0x03,
+        ...latin1.encode('abc'),
+        0x03,
+        ...latin1.encode('def'),
+        0x00,
+        0x21,
+        0x01,
+        0x0C,
+        ...List<int>.filled(12, 0),
+        0x04,
+        ...latin1.encode('Text'),
+        0x00,
+        0x21,
+        0xF0,
+        0x02,
+        0x01,
+        0x02,
+        0x00,
+        ...imageBlock(left: 1, top: 1, width: 2, height: 2),
+        0x3B,
+      ]);
+      expect(withExtensions.loopCount, 3);
+      expect(withExtensions.loopLabel, '3 time(s)');
+      expect(withExtensions.comments, ['abcdef']);
+      expect(withExtensions.plainTexts, ['Text']);
+      expect(withExtensions.applications, hasLength(2));
+      expect(withExtensions.applications[0].loopCount, 3);
+      expect(withExtensions.applications[1].identifier, 'MYAPP123');
+      expect(withExtensions.applications[1].authCode, '001');
+      expect(withExtensions.applications[1].dataBytes, 2);
+      expect(withExtensions.applications[1].loopCount, isNull);
+      expect(
+        withExtensions.applications[1].summaryLabel,
+        'MYAPP123 001 · 2 byte(s) in 1 sub-block(s)',
+      );
+      expect(withExtensions.warnings, hasLength(1));
+      expect(
+        withExtensions.warnings.single,
+        'Frame 1 extends beyond the logical screen.',
+      );
+
+      final trailing = inspectGif([...minimalGif(), 1, 2]);
+      expect(
+        trailing.warnings,
+        contains('Trailing data after GIF trailer (2 byte(s)).'),
+      );
+      expect(trailing.trailerOffset, minimalGif().length - 1);
+
+      final localPalette = inspectGif([
+        ...gifHeader(globalColorTable: false),
+        0x2C,
+        ...u16(0),
+        ...u16(0),
+        ...u16(2),
+        ...u16(2),
+        0x80,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        0x02,
+        0x01,
+        0x11,
+        0x00,
+        0x3B,
+      ]);
+      expect(localPalette.globalPalette, isEmpty);
+      expect(localPalette.hasGlobalColorTable, isFalse);
+      expect(localPalette.paletteLabel, 'none');
+      expect(
+        localPalette.frames.single.paletteLabel,
+        'local palette (2 colour(s))',
+      );
+    });
+
+    test('rejects malformed GIF data and invalid Base64', () {
+      expect(() => inspectGif(const []), throwsFormatException);
+      expect(() => inspectGif(utf8.encode('GIF89a')), throwsFormatException);
+      expect(
+        () => inspectGif(utf8.encode('notagif1234567')),
+        throwsFormatException,
+      );
+      expect(() => inspectGif(const [-1]), throwsArgumentError);
+      expect(() => inspectGif(const [256]), throwsArgumentError);
+      expect(() => inspectGifBase64(''), throwsFormatException);
+      expect(() => inspectGifBase64('@@@@'), throwsFormatException);
+
+      expect(
+        () => inspectGif([...gifHeader(width: 0), ...imageBlock(), 0x3B]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(height: 0), ...imageBlock(), 0x3B]),
+        throwsFormatException,
+      );
+      final noPalette = gifHeader().sublist(0, 13);
+      expect(
+        () => inspectGif([...noPalette, ...imageBlock(), 0x3B]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), 0x2C, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), ...imageBlock(width: 0), 0x3B]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x2C,
+          ...u16(0),
+          ...u16(0),
+          ...u16(2),
+          ...u16(2),
+          0x00,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          ...imageBlock(lzwMinCodeSize: 1),
+          0x3B,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          ...imageBlock(lzwMinCodeSize: 9),
+          0x3B,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x2C,
+          ...u16(0),
+          ...u16(0),
+          ...u16(2),
+          ...u16(2),
+          0x00,
+          0x02,
+          0x05,
+          0x01,
+          0x02,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x2C,
+          ...u16(0),
+          ...u16(0),
+          ...u16(2),
+          ...u16(2),
+          0x00,
+          0x02,
+          0x02,
+          0x01,
+          0x02,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), ...imageBlock()]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), ...imageBlock(), 0x99, 0x3B]),
+        throwsFormatException,
+      );
+      expect(() => inspectGif([...gifHeader(), 0x3B]), throwsFormatException);
+      expect(
+        () => inspectGif([...gifHeader(), 0x21, 0xF9, 0x03, 0, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), 0x21, 0xF9]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), 0x21, 0xF9, 0x04, 0, 0, 0, 0, 0x01]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([...gifHeader(), 0x21, 0xFE]),
+        throwsFormatException,
+      );
+      expect(() => inspectGif([...gifHeader(), 0x21]), throwsFormatException);
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x21,
+          0x01,
+          0x0B,
+          ...List<int>.filled(11, 0),
+          0x00,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x21,
+          0xFF,
+          0x0A,
+          ...List<int>.filled(10, 0),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectGif([
+          ...gifHeader(),
+          0x2C,
+          ...u16(0),
+          ...u16(0),
+          ...u16(2),
+          ...u16(2),
+          0x81,
+        ]),
+        throwsFormatException,
       );
     });
   });

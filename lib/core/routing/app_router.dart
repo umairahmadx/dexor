@@ -614,6 +614,11 @@ import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
 import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
 import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
 import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
+import 'package:dexor/features/security_tools/aes_gcm/aes_gcm_screen.dart';
+import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
+import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
+import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
+import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4933,6 +4938,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PngChunksScreen(),
+      );
+    }
+
+    if (name == '/security/aes-gcm') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AesGcmScreen(),
+      );
+    }
+
+    if (name == '/audio/flac-metadata') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FlacMetadataScreen(),
+      );
+    }
+
+    if (name == '/text/xml-yaml') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const XmlYamlScreen(),
+      );
+    }
+
+    if (name == '/encoding/asn1-der') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Asn1DerScreen(),
+      );
+    }
+
+    if (name == '/image/gif-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const GifInspectorScreen(),
       );
     }
 
