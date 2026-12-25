@@ -545,6 +545,11 @@ import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_scree
 import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
 import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
 import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/bplist_inspector/bplist_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pcap_inspector/pcap_inspector_screen.dart';
+import 'package:dexor/features/encoding_tools/nbt_inspector/nbt_inspector_screen.dart';
+import 'package:dexor/features/image/qoi_inspector/qoi_inspector_screen.dart';
+import 'package:dexor/features/image/tga_inspector/tga_inspector_screen.dart';
 
 const String mimeSampleEmail = r'''From: Ada Lovelace <ada@example.com>
 To: Dexor Team <team@example.com>
@@ -65611,6 +65616,876 @@ AAECAwQ=
       );
       expect(
         () => parseIcnsBytes([...List.filled(8, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Binary plist inspector', () {
+    const fixture =
+        'YnBsaXN0MDDZAQIDBAUGBwgJCgsMDQ4PEBEUVG5hbWVXdmVyc2lvbldlbmFibGVkVXJhdGlvWG5lZ2F0aXZlV2NyZWF0ZWRXcGF5bG9hZFVpdGVtc1ZuZXN0ZWRVRGV4b3IQKgkjP/gAAAAAAAAT//////////kzQcWh2lMAAABEAAEC/6ISE1VhbHBoYVRiZXRh0hUWFxhVY291bnRXdW5pY29kZRADZwBjAGEAZgDpACDYPd0QCBsgKDA2P0dPVVxiZGVud4CFiI6TmJ6mqAAAAAAAAAEBAAAAAAAAABkAAAAAAAAAAAAAAAAAAAC3';
+    const edgeFixture =
+        'YnBsaXN0MDCjAQIDgQEsdmjDqWxsb18QFGFiY2RlZmdoaWprbG1ub3BxcnN0CAwPFgAAAAAAAAEBAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAt';
+
+    test('parses trailer, objects, dates, data, and nested containers', () {
+      final info = inspectBplistBase64(fixture);
+      expect(info.fileSize, 240);
+      expect(info.formatVersion, 'bplist00');
+      expect(info.offsetIntSize, 1);
+      expect(info.objectRefSize, 1);
+      expect(info.objectCount, 25);
+      expect(info.topObjectIndex, 0);
+      expect(info.offsetTableOffset, 183);
+      expect(info.objectOffsets, hasLength(25));
+      expect(
+        info.objectOffsets.every((offset) => offset >= 8 && offset < 183),
+        isTrue,
+      );
+      expect(info.resolvedCount, 25);
+      expect(info.warnings, isEmpty);
+      final root = info.rootValue as Map<String, Object?>;
+      expect(root.keys.toList(), [
+        'name',
+        'version',
+        'enabled',
+        'ratio',
+        'negative',
+        'created',
+        'payload',
+        'items',
+        'nested',
+      ]);
+      expect(root['name'], 'Dexor');
+      expect(root['version'], 42);
+      expect(root['enabled'], isTrue);
+      expect(root['ratio'], 1.5);
+      expect(root['negative'], -7);
+      expect(
+        (root['created']! as DateTime).toIso8601String(),
+        '2024-01-02T03:04:06.000Z',
+      );
+      expect(root['payload'], [0, 1, 2, 255]);
+      expect(root['payload'], isA<Uint8List>());
+      expect(root['items'], ['alpha', 'beta']);
+      final nested = root['nested']! as Map<String, Object?>;
+      expect(nested['count'], 3);
+      expect(nested['unicode'], 'café 🔐');
+      expect(bplistTypeName(root), 'dictionary (9 keys)');
+      expect(bplistTypeName(nested), 'dictionary (2 keys)');
+      expect(bplistTypeName(root['items']), 'array (2 items)');
+      expect(bplistTypeName(root['payload']), 'data (4 bytes)');
+      expect(bplistTypeName(root['created']), 'date');
+      final jsonText = bplistValueToJson(root);
+      expect(jsonText, contains('"name": "Dexor"'));
+      expect(jsonText, contains('"version": 42'));
+      expect(jsonText, contains('"enabled": true'));
+      expect(jsonText, contains('"ratio": 1.5'));
+      expect(jsonText, contains('"negative": -7'));
+      expect(jsonText, contains('"created": "2024-01-02T03:04:06.000Z"'));
+      expect(jsonText, contains('"payload": "AAEC/w=="'));
+      expect(jsonText, contains('"unicode": "café 🔐"'));
+      final decoded = jsonDecode(jsonText) as Map<String, Object?>;
+      expect(decoded['name'], 'Dexor');
+      expect(decoded['payload'], 'AAEC/w==');
+    });
+
+    test('accepts data URL Base64 and decodes whitespace', () {
+      final bytes = decodeBplistBase64(
+        'data:application/x-plist;base64,\n '
+        '${fixture.substring(0, 76)} ${fixture.substring(76)}',
+      );
+      expect(bytes.length, 240);
+      final info = parseBplistBytes(bytes);
+      expect(info.rootValue, isA<Map<String, Object?>>());
+      expect(info.resolvedCount, 25);
+      expect(decodeBplistBase64(fixture).length, 240);
+    });
+
+    test('parses UID, UTF-8 strings, and extended string lengths', () {
+      final info = inspectBplistBase64(edgeFixture);
+      expect(info.fileSize, 81);
+      expect(info.objectCount, 4);
+      expect(info.resolvedCount, 4);
+      expect(info.offsetTableOffset, 45);
+      expect(info.objectOffsets, [8, 12, 15, 22]);
+      expect(info.warnings, isEmpty);
+      final root = info.rootValue as List<Object?>;
+      expect(root, hasLength(3));
+      expect(root[0], const BplistUid(300));
+      expect(bplistTypeName(root[0]), 'UID 300');
+      expect(root[1], 'héllo');
+      expect(root[2], 'abcdefghijklmnopqrst');
+      final jsonText = bplistValueToJson(root);
+      expect(jsonText, contains(r'"$uid": 300'));
+      expect(jsonText, contains('"héllo"'));
+      expect(jsonText, contains('"abcdefghijklmnopqrst"'));
+      expect(bplistToJsonCompatible(const BplistUid(7)), {r'$uid': 7});
+      expect(jsonDecode(jsonText), [
+        {r'$uid': 300},
+        'héllo',
+        'abcdefghijklmnopqrst',
+      ]);
+    });
+
+    test('rejects malformed binary plists and invalid Base64', () {
+      expect(() => parseBplistBytes(const []), throwsFormatException);
+      expect(() => parseBplistBytes(List.filled(20, 0)), throwsFormatException);
+      final base = decodeBplistBase64(fixture);
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseBplistBytes(badMagic), throwsFormatException);
+      expect(
+        () => parseBplistBytes(base.sublist(0, 30)),
+        throwsFormatException,
+      );
+      final badOffsetSize = Uint8List.fromList(base);
+      badOffsetSize[base.length - 32 + 6] = 0;
+      expect(() => parseBplistBytes(badOffsetSize), throwsFormatException);
+      final badRefSize = Uint8List.fromList(base);
+      badRefSize[base.length - 32 + 7] = 9;
+      expect(() => parseBplistBytes(badRefSize), throwsFormatException);
+      final badObjectCount = Uint8List.fromList(
+        base,
+      )..setRange(base.length - 24, base.length - 16, [0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(() => parseBplistBytes(badObjectCount), throwsFormatException);
+      final badTop = Uint8List.fromList(
+        base,
+      )..setRange(base.length - 16, base.length - 8, [0, 0, 0, 0, 0, 0, 0, 99]);
+      expect(() => parseBplistBytes(badTop), throwsFormatException);
+      final badTable = Uint8List.fromList(base)
+        ..setRange(base.length - 8, base.length, [0, 0, 0, 0, 0, 0, 0, 230]);
+      expect(() => parseBplistBytes(badTable), throwsFormatException);
+      final badObjectOffset = Uint8List.fromList(base);
+      badObjectOffset[183] = 2;
+      expect(() => parseBplistBytes(badObjectOffset), throwsFormatException);
+      final badMarker = Uint8List.fromList(base);
+      badMarker[8] = 0xE0;
+      expect(() => parseBplistBytes(badMarker), throwsFormatException);
+      final edgeBytes = decodeBplistBase64(edgeFixture);
+      final cycle = Uint8List.fromList(edgeBytes)..[9] = 0;
+      expect(() => parseBplistBytes(cycle), throwsFormatException);
+      expect(() => decodeBplistBase64(''), throwsFormatException);
+      expect(() => decodeBplistBase64('***'), throwsFormatException);
+      expect(
+        () => parseBplistBytes(List.filled(2000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseBplistBytes([...List.filled(8, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('PCAP capture inspector', () {
+    const fixture =
+        '1MOyoQIABAAAAAAAAAAAAP//AAABAAAAJn2TZUDiAQA2AAAANgAAAAARIjNEVWZ3iJmquwgARQAAKBI0QABABgAACgAAAQoAAAIwOQBQAAAAAQAAAABQAvrwAAAAACd9k2UgoQcARwAAAEcAAAAAESIzRFVmd4iZqrsIAEUAADkSNEAAQBEAAAoAAAEICAgIw1AANQAlAAAaKwEAAAEAAAAAAAAHZXhhbXBsZQNjb20AAAEAASh9k2WQ0AMAKgAAACoAAAD///////9md4iZqrsIBgABCAAGBAABZneImaq7CgAAAQAAAAAAAAoAAAIpfZNlP0IPAEIAAABCAAAAMzMAAAD7ZneImaq7ht1gAAAAAAwR/yABDbgAAAAAAAAAAAAAAAEgAQ24AAAAAAAAAAAAAAACFOkU6QAMAAABAgME';
+    const beFixture =
+        'obI8TQACAAT///7UAAAAAAAAAIAAAABlZVPxAAdbzRUAAAAcAAAAHEUAABwAAUAAQAEAAMCoAQrAqAEBCAAAABI0AAE=';
+    const edgeFixture =
+        '1MOyoQIABAAAAAAAAAAAAP//AAABAAAAZPFTZQAAAAAFAAAABQAAAAECAwQFZfFTZQEAAAAYAAAAGAAAAAARIjNEVWZ3iJmquwgAAAAAAAAAAAAAAGbxU2UCAAAAJgAAACYAAAAAESIzRFVmd4iZqrsIAEUAABgAAUAAQAYAAAoAAAEKAAACMDkAUGfxU2UDAAAAEgAAABIAAAAAESIzRFVmd4iZqruItQECAwQ=';
+    const unknownLinkFixture =
+        '1MOyoQIABAAAAAAAAAAAAP//AADnAwAAyPFTZQUAAAAEAAAABAAAAAECAwQ=';
+
+    test('parses Ethernet TCP, DNS, ARP, and IPv6 UDP packets', () {
+      final info = inspectPcapBase64(fixture);
+      expect(info.fileSize, 321);
+      expect(info.bigEndian, isFalse);
+      expect(info.nanosecondTimestamps, isFalse);
+      expect(info.versionMajor, 2);
+      expect(info.versionMinor, 4);
+      expect(info.thisZone, 0);
+      expect(info.sigfigs, 0);
+      expect(info.snaplen, 65535);
+      expect(info.linkType, 1);
+      expect(info.linkTypeName, 'Ethernet');
+      expect(info.packetCount, 4);
+      expect(info.totalCapturedBytes, 233);
+      expect(info.totalOriginalBytes, 233);
+      expect(info.protocolCounts, {'TCP': 1, 'DNS': 1, 'ARP': 1, 'UDP': 1});
+      expect(info.warnings, isEmpty);
+      expect(info.packets, hasLength(4));
+
+      final tcp = info.packets[0];
+      expect(tcp.index, 1);
+      expect(tcp.timestampSeconds, 1704164646);
+      expect(tcp.timestampFraction, 123456);
+      expect(tcp.timestamp.year, 2024);
+      expect(tcp.timestamp.millisecond, 123);
+      expect(tcp.timestamp.microsecond, 456);
+      expect(tcp.capturedLength, 54);
+      expect(tcp.originalLength, 54);
+      expect(tcp.sourceMac, '66:77:88:99:aa:bb');
+      expect(tcp.destinationMac, '00:11:22:33:44:55');
+      expect(tcp.sourceAddress, '10.0.0.1');
+      expect(tcp.destinationAddress, '10.0.0.2');
+      expect(tcp.sourcePort, 12345);
+      expect(tcp.destinationPort, 80);
+      expect(tcp.protocol, 'TCP');
+      expect(tcp.payloadLength, 0);
+      expect(
+        tcp.summary,
+        contains('TCP 10.0.0.1:12345 → 10.0.0.2:80 [SYN] len=0'),
+      );
+
+      final dns = info.packets[1];
+      expect(dns.index, 2);
+      expect(dns.protocol, 'DNS');
+      expect(dns.sourceAddress, '10.0.0.1');
+      expect(dns.destinationAddress, '8.8.8.8');
+      expect(dns.sourcePort, 50000);
+      expect(dns.destinationPort, 53);
+      expect(dns.payloadLength, 29);
+      expect(dns.summary, contains('DNS query id=0x1a2b example.com A'));
+      expect(dns.summary, contains('UDP 10.0.0.1:50000 → 8.8.8.8:53'));
+
+      final arp = info.packets[2];
+      expect(arp.protocol, 'ARP');
+      expect(arp.sourceAddress, '10.0.0.1');
+      expect(arp.destinationAddress, '10.0.0.2');
+      expect(arp.sourceMac, '66:77:88:99:aa:bb');
+      expect(arp.destinationMac, 'ff:ff:ff:ff:ff:ff');
+      expect(arp.payloadLength, 0);
+      expect(arp.summary, 'ARP request who-has 10.0.0.2 tell 10.0.0.1');
+
+      final ipv6 = info.packets[3];
+      expect(ipv6.protocol, 'UDP');
+      expect(ipv6.sourceAddress, '2001:db8::1');
+      expect(ipv6.destinationAddress, '2001:db8::2');
+      expect(ipv6.sourcePort, 5353);
+      expect(ipv6.destinationPort, 5353);
+      expect(ipv6.payloadLength, 4);
+      expect(ipv6.destinationMac, '33:33:00:00:00:fb');
+      expect(
+        ipv6.summary,
+        contains('UDP [2001:db8::1]:5353 → [2001:db8::2]:5353 len=4'),
+      );
+      expect(pcapFormatIpv6(List<int>.filled(16, 0)), '::');
+      expect(
+        pcapFormatIpv6(List<int>.generate(16, (i) => i == 15 ? 1 : 0)),
+        '::1',
+      );
+    });
+
+    test('parses big-endian nanosecond PCAP and data URL Base64', () {
+      final bytes = decodePcapBase64(
+        'data:application/vnd.tcpdump.pcap;base64,\n '
+        '${fixture.substring(0, 90)} ${fixture.substring(90)}',
+      );
+      expect(bytes.length, 321);
+      expect(parsePcapBytes(bytes).packetCount, 4);
+
+      final info = inspectPcapBase64(beFixture);
+      expect(info.fileSize, 68);
+      expect(info.bigEndian, isTrue);
+      expect(info.nanosecondTimestamps, isTrue);
+      expect(info.versionMajor, 2);
+      expect(info.versionMinor, 4);
+      expect(info.thisZone, -300);
+      expect(info.sigfigs, 0);
+      expect(info.snaplen, 128);
+      expect(info.linkType, 101);
+      expect(info.linkTypeName, 'Raw IP');
+      expect(info.packetCount, 1);
+      expect(info.warnings, isEmpty);
+      final packet = info.packets.single;
+      expect(packet.timestampSeconds, 1700000000);
+      expect(packet.timestampFraction, 123456789);
+      expect(packet.timestamp.millisecondsSinceEpoch, 1700000000123);
+      expect(packet.timestamp.microsecond, 456);
+      expect(packet.capturedLength, 28);
+      expect(packet.originalLength, 28);
+      expect(packet.protocol, 'ICMP');
+      expect(packet.sourceAddress, '192.168.1.10');
+      expect(packet.destinationAddress, '192.168.1.1');
+      expect(packet.payloadLength, 0);
+      expect(packet.summary, 'ICMP echo request (type 8, code 0) len=8');
+    });
+
+    test('handles truncated and unknown link-type packets with warnings', () {
+      final edge = inspectPcapBase64(edgeFixture);
+      expect(edge.packetCount, 4);
+      expect(edge.linkTypeName, 'Ethernet');
+      expect(edge.warnings, hasLength(3));
+      expect(edge.warnings.first, contains('truncated'));
+      final truncatedEth = edge.packets[0];
+      expect(truncatedEth.protocol, 'Unknown');
+      expect(truncatedEth.summary, 'Truncated Ethernet frame (5 bytes)');
+      expect(truncatedEth.payloadLength, 0);
+      final truncatedIp = edge.packets[1];
+      expect(truncatedIp.protocol, 'IPv4');
+      expect(truncatedIp.summary, 'Truncated IPv4 header (10 bytes)');
+      final truncatedTcp = edge.packets[2];
+      expect(truncatedTcp.protocol, 'TCP');
+      expect(truncatedTcp.summary, 'Truncated TCP header (4 bytes)');
+      expect(truncatedTcp.sourceAddress, '10.0.0.1');
+      final unknownEther = edge.packets[3];
+      expect(unknownEther.protocol, 'Ethernet');
+      expect(unknownEther.summary, contains('etherType 0x88b5'));
+      expect(unknownEther.payloadLength, 4);
+      expect(
+        edge.warnings.any(
+          (warning) => warning.contains('TCP header is truncated'),
+        ),
+        isTrue,
+      );
+
+      final unknown = inspectPcapBase64(unknownLinkFixture);
+      expect(unknown.linkType, 999);
+      expect(unknown.linkTypeName, 'Link type 999');
+      expect(
+        unknown.warnings,
+        contains('No protocol decoder for link type 999.'),
+      );
+      final unknownPacket = unknown.packets.single;
+      expect(unknownPacket.protocol, 'Link type 999');
+      expect(unknownPacket.summary, 'Raw packet (4 bytes)');
+      expect(unknownPacket.payloadLength, 4);
+    });
+
+    test('rejects malformed PCAP and invalid Base64', () {
+      expect(() => parsePcapBytes(const []), throwsFormatException);
+      expect(() => parsePcapBytes(List.filled(20, 0)), throwsFormatException);
+      expect(() => decodePcapBase64(''), throwsFormatException);
+      expect(() => decodePcapBase64('***'), throwsFormatException);
+      final base = decodePcapBase64(fixture);
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parsePcapBytes(badMagic), throwsFormatException);
+      final pcapng = Uint8List.fromList([
+        0x0A,
+        0x0D,
+        0x0D,
+        0x0A,
+        ...List<int>.filled(20, 0),
+      ]);
+      expect(
+        () => parsePcapBytes(pcapng),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('PCAPNG'),
+          ),
+        ),
+      );
+      expect(() => parsePcapBytes(base.sublist(0, 30)), throwsFormatException);
+      void putLe32(Uint8List bytes, int offset, int value) {
+        bytes[offset] = value & 0xFF;
+        bytes[offset + 1] = (value >> 8) & 0xFF;
+        bytes[offset + 2] = (value >> 16) & 0xFF;
+        bytes[offset + 3] = (value >> 24) & 0xFF;
+      }
+
+      final badCaptured = Uint8List.fromList(base);
+      putLe32(badCaptured, 32, 5000);
+      expect(() => parsePcapBytes(badCaptured), throwsFormatException);
+      final badOriginal = Uint8List.fromList(base);
+      putLe32(badOriginal, 36, 10);
+      expect(() => parsePcapBytes(badOriginal), throwsFormatException);
+      expect(
+        () => parsePcapBytes(List.filled(2000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parsePcapBytes([...base.sublist(0, 23), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('NBT binary inspector', () {
+    const fixture =
+        'CgAEcm9vdAgABG5hbWUABURleG9yAwAHdmVyc2lvbgAAAAcGAAVyYXRpbz/4AAAAAAAAAQAHZW5hYmxlZAECAAVsZXZlbAEsBAADYmlnAAABH3H7BMsFAApzbWFsbEZsb2F0QCAAAAcABWJ5dGVzAAAAAwEC/wsABGludHMAAAADAAAAAQAAAAL////9DAAFbG9uZ3MAAAACAAAAAAAAAAUAAAAAAAAABgkABHRhZ3MIAAAAAgAFYWxwaGEABGJldGEKAAZuZXN0ZWQBAARmbGFnAAgABHRleHQABWNhZsOpAAkABWVtcHR5AAAAAAAA';
+
+    test('parses compounds, lists, arrays, numbers, and SNBT', () {
+      final info = inspectNbtBase64(fixture);
+      expect(info.fileSize, 240);
+      expect(info.root.name, 'root');
+      expect(info.root.type, 10);
+      expect(info.root.typeName, 'Compound');
+      expect(info.root.children, hasLength(13));
+      expect(info.tagCount, 18);
+      expect(info.maxDepth, 2);
+      expect(info.warnings, isEmpty);
+      expect(info.typeCounts[10], 2);
+      expect(info.typeCounts[8], 4);
+      expect(info.typeCounts[1], 2);
+      expect(info.typeCounts[3], 1);
+      expect(info.typeCounts[6], 1);
+      expect(info.typeCounts[9], 2);
+      expect(
+        info.typeCounts.values.fold<int>(0, (sum, value) => sum + value),
+        18,
+      );
+      NbtNode child(String name) =>
+          info.root.children.firstWhere((node) => node.name == name);
+      expect(child('name').type, 8);
+      expect(child('name').value, 'Dexor');
+      expect(child('version').type, 3);
+      expect(child('version').value, 7);
+      expect(child('ratio').type, 6);
+      expect(child('ratio').value, 1.5);
+      expect(child('enabled').type, 1);
+      expect(child('enabled').value, 1);
+      expect(child('level').type, 2);
+      expect(child('level').value, 300);
+      expect(child('big').type, 4);
+      expect(child('big').value, 1234567890123);
+      expect(child('smallFloat').type, 5);
+      expect(child('smallFloat').value, 2.5);
+      expect(child('bytes').type, 7);
+      expect(child('bytes').value, [1, 2, -1]);
+      expect(child('ints').type, 11);
+      expect(child('ints').value, [1, 2, -3]);
+      expect(child('longs').type, 12);
+      expect(child('longs').value, [5, 6]);
+      final tags = child('tags');
+      expect(tags.type, 9);
+      expect(tags.elementType, 8);
+      expect(tags.children, hasLength(2));
+      expect(tags.children[0].name, '');
+      expect(tags.children[0].value, 'alpha');
+      expect(tags.children[1].value, 'beta');
+      final nested = child('nested');
+      expect(nested.type, 10);
+      expect(nested.children, hasLength(2));
+      expect(nested.children[0].name, 'flag');
+      expect(nested.children[0].value, 0);
+      expect(nested.children[1].name, 'text');
+      expect(nested.children[1].value, 'café');
+      final empty = child('empty');
+      expect(empty.type, 9);
+      expect(empty.elementType, 0);
+      expect(empty.children, isEmpty);
+
+      final snbt = renderNbtSnbt(info.root);
+      expect(
+        snbt,
+        '{name: "Dexor", version: 7, ratio: 1.5d, enabled: 1b, level: 300s, '
+        'big: 1234567890123L, smallFloat: 2.5f, bytes: [B; 1b, 2b, -1b], '
+        'ints: [I; 1, 2, -3], longs: [L; 5L, 6L], tags: ["alpha", "beta"], '
+        'nested: {flag: 0b, text: "café"}, empty: []}',
+      );
+      final tree = renderNbtTree(info);
+      expect(tree, contains('root: Compound (13)'));
+      expect(tree, contains('tags: List<String> (2)'));
+      expect(tree, contains('nested: Compound (2)'));
+      expect(tree, contains('text: String = "café"'));
+    });
+
+    test('accepts data URL Base64, whitespace, and trailing bytes', () {
+      final bytes = decodeNbtBase64(
+        'data:application/x-nbt;base64,\n '
+        '${fixture.substring(0, 80)} ${fixture.substring(80)}',
+      );
+      expect(bytes.length, 240);
+      final info = parseNbtBytes(bytes);
+      expect(info.root.children, hasLength(13));
+      final trailing = parseNbtBytes([...bytes, 0, 0]);
+      expect(trailing.root.children, hasLength(13));
+      expect(
+        trailing.warnings,
+        contains('2 trailing byte(s) after NBT root tag.'),
+      );
+      expect(() => decodeNbtBase64(''), throwsFormatException);
+      expect(() => decodeNbtBase64('***'), throwsFormatException);
+    });
+
+    test('parses minimal root tags and rejects gzipped NBT', () {
+      final message = <int>[
+        8,
+        0,
+        3,
+        ...utf8.encode('msg'),
+        0,
+        5,
+        ...utf8.encode('hello'),
+      ];
+      final info = parseNbtBytes(message);
+      expect(info.fileSize, message.length);
+      expect(info.root.name, 'msg');
+      expect(info.root.type, 8);
+      expect(info.root.value, 'hello');
+      expect(info.tagCount, 1);
+      expect(info.maxDepth, 0);
+      expect(info.warnings, isEmpty);
+      expect(renderNbtSnbt(info.root), '"hello"');
+      expect(renderNbtTree(info), 'msg: String = "hello"');
+
+      final emptyCompound = parseNbtBytes([10, 0, 0, 0]);
+      expect(emptyCompound.root.type, 10);
+      expect(emptyCompound.root.children, isEmpty);
+      expect(emptyCompound.tagCount, 1);
+      expect(renderNbtSnbt(emptyCompound.root), '{}');
+      expect(
+        () => parseNbtBytes([0x1F, 0x8B, 8, 0, 0]),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('Gzip'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects malformed NBT and invalid Base64', () {
+      expect(() => parseNbtBytes(const []), throwsFormatException);
+      expect(() => parseNbtBytes([10]), throwsFormatException);
+      expect(() => parseNbtBytes([0, 0, 0]), throwsFormatException);
+      expect(() => parseNbtBytes([13, 0, 0]), throwsFormatException);
+      expect(() => parseNbtBytes([8, 0, 0]), throwsFormatException);
+      expect(
+        () => parseNbtBytes([9, 0, 0, 0, 0, 0, 0, 1]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseNbtBytes([9, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseNbtBytes([7, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]),
+        throwsFormatException,
+      );
+      final deep = <int>[10, 0, 0];
+      for (var index = 0; index < 70; index++) {
+        deep.addAll([10, 0, 0]);
+      }
+      deep.addAll([1, 0, 0, 0]);
+      for (var index = 0; index < 71; index++) {
+        deep.add(0);
+      }
+      expect(() => parseNbtBytes(deep), throwsFormatException);
+      expect(() => parseNbtBytes(List.filled(2000001, 0)), throwsArgumentError);
+      expect(() => parseNbtBytes([10, 0, 0, 300]), throwsArgumentError);
+    });
+  });
+
+  group('QOI image inspector', () {
+    const fixture = 'cW9pZgAAAAQAAAACBAD+ChQe/ygyPMgJeaKXwgAAAAAAAAAB';
+
+    List<int> buildQoi(
+      int width,
+      int height,
+      int channels,
+      int colorspace,
+      List<int> chunks,
+    ) {
+      return [
+        0x71,
+        0x6F,
+        0x69,
+        0x66,
+        (width >> 24) & 0xFF,
+        (width >> 16) & 0xFF,
+        (width >> 8) & 0xFF,
+        width & 0xFF,
+        (height >> 24) & 0xFF,
+        (height >> 16) & 0xFF,
+        (height >> 8) & 0xFF,
+        height & 0xFF,
+        channels,
+        colorspace,
+        ...chunks,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+      ];
+    }
+
+    test('parses header, pixel stream, and every operation type', () {
+      final info = inspectQoiBase64(fixture);
+      expect(info.fileSize, 36);
+      expect(info.width, 4);
+      expect(info.height, 2);
+      expect(info.channels, 4);
+      expect(info.channelName, 'RGBA');
+      expect(info.colorspace, 0);
+      expect(info.colorspaceName, 'sRGB with linear alpha');
+      expect(info.pixelCount, 8);
+      expect(info.chunkDataLength, 14);
+      expect(info.endMarkerValid, isTrue);
+      expect(info.warnings, isEmpty);
+      final ops = info.opCounts;
+      expect(ops.rgb, 1);
+      expect(ops.rgba, 1);
+      expect(ops.indexed, 1);
+      expect(ops.diff, 1);
+      expect(ops.luma, 1);
+      expect(ops.run, 1);
+      expect(ops.runPixels, 3);
+      expect(ops.totalOps, 6);
+    });
+
+    test('accepts data URL Base64 and RGB one-pixel images', () {
+      final bytes = decodeQoiBase64(
+        'data:image/qoi;base64,\n '
+        '${fixture.substring(0, 24)} ${fixture.substring(24)}',
+      );
+      expect(bytes.length, 36);
+      expect(parseQoiBytes(bytes).opCounts.totalOps, 6);
+      final rgb = parseQoiBytes(buildQoi(1, 1, 3, 1, [0xFE, 1, 2, 3]));
+      expect(rgb.width, 1);
+      expect(rgb.height, 1);
+      expect(rgb.channels, 3);
+      expect(rgb.channelName, 'RGB');
+      expect(rgb.colorspace, 1);
+      expect(rgb.colorspaceName, 'all channels linear');
+      expect(rgb.pixelCount, 1);
+      expect(rgb.chunkDataLength, 4);
+      expect(rgb.opCounts.rgb, 1);
+      expect(rgb.opCounts.totalOps, 1);
+      final run = parseQoiBytes(buildQoi(1, 1, 4, 0, [0xC0]));
+      expect(run.pixelCount, 1);
+      expect(run.opCounts.run, 1);
+      expect(run.opCounts.runPixels, 1);
+      expect(run.opCounts.totalOps, 1);
+    });
+
+    test('rejects malformed headers, missing markers, and bad chunks', () {
+      expect(() => parseQoiBytes(const []), throwsFormatException);
+      expect(() => parseQoiBytes(List.filled(10, 0)), throwsFormatException);
+      final base = decodeQoiBase64(fixture);
+      final badSignature = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseQoiBytes(badSignature), throwsFormatException);
+      expect(
+        () => parseQoiBytes(buildQoi(0, 1, 4, 0, [0xC0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(1, 0, 4, 0, [0xC0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(1, 1, 2, 0, [0xC0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(1, 1, 4, 2, [0xC0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(10000, 10000, 4, 0, [0xC0])),
+        throwsFormatException,
+      );
+      final missingMarker = Uint8List.fromList(
+        buildQoi(1, 1, 4, 0, [0xFE, 1, 2, 3]),
+      );
+      missingMarker[missingMarker.length - 1] = 2;
+      expect(() => parseQoiBytes(missingMarker), throwsFormatException);
+      expect(
+        () => parseQoiBytes([
+          0x71,
+          0x6F,
+          0x69,
+          0x66,
+          ...List<int>.filled(9, 0),
+          0xFF,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(1, 1, 4, 0, [0xFE, 1, 2])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(1, 1, 4, 0, [0x80])),
+        throwsFormatException,
+      );
+      expect(() => decodeQoiBase64(''), throwsFormatException);
+      expect(() => decodeQoiBase64('***'), throwsFormatException);
+      expect(() => parseQoiBytes(List.filled(1000001, 0)), throwsArgumentError);
+      expect(
+        () =>
+            parseQoiBytes([0x71, 0x6F, 0x69, 0x66, ...List.filled(10, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+
+    test('validates decoded pixel counts and overflow', () {
+      expect(
+        () => parseQoiBytes(buildQoi(2, 2, 4, 0, [0xFE, 1, 2, 3, 0xC4])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(2, 2, 4, 0, [0xFE, 1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            parseQoiBytes(buildQoi(1, 1, 4, 0, [0xFE, 1, 2, 3, 0xFE, 4, 5, 6])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseQoiBytes(buildQoi(4, 2, 4, 0, [0xFE, 1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        parseQoiBytes(
+          buildQoi(2, 2, 4, 0, [0xFE, 1, 2, 3, 0xFE, 4, 5, 6, 0xC1]),
+        ).pixelCount,
+        4,
+      );
+    });
+  });
+
+  group('TGA image inspector', () {
+    const uncompressedFixture =
+        'BQACAAAAAAAAAAAAAgACABggRGV4b3L/AAAA/wAAAP////8=';
+    const rleFixture = 'AAEJAAAEABgAAAAABAACAAgAAAAA/wAAAP8AAAD/ggECAAECgQM=';
+    const footerFixture =
+        'AAADAAAAAAAAAAAAAQABAAgAgO8BRGV4b3IgTGFicwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABHZW5lcmF0ZWQgZml4dHVyZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAIA6AcDAAQABgBUR0EgdGVzdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAERleG9yAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgBhAAAAAAEAAQACAAIAAAAAAAAAAAAAAAAAAxMAAAAAAAAAVFJVRVZJU0lPTi1YRklMRS4A';
+
+    test('parses uncompressed true-color headers and ID fields', () {
+      final info = inspectTgaBase64(uncompressedFixture);
+      expect(info.fileSize, 35);
+      expect(info.idLength, 5);
+      expect(info.idText, 'Dexor');
+      expect(info.colorMapType, 0);
+      expect(info.colorMapPresent, isFalse);
+      expect(info.colorMapLength, 0);
+      expect(info.colorMapDepth, 0);
+      expect(info.colorMapBytes, 0);
+      expect(info.imageType, 2);
+      expect(info.imageTypeName, 'Uncompressed true-color');
+      expect(info.width, 2);
+      expect(info.height, 2);
+      expect(info.pixelDepth, 24);
+      expect(info.bytesPerPixel, 3);
+      expect(info.imageDescriptor, 0x20);
+      expect(info.topOrigin, isTrue);
+      expect(info.rightOrigin, isFalse);
+      expect(info.originText, 'top-left');
+      expect(info.alphaBits, 0);
+      expect(info.xOrigin, 0);
+      expect(info.yOrigin, 0);
+      expect(info.pixelDataOffset, 23);
+      expect(info.expectedPixels, 4);
+      expect(info.pixelsDecoded, 4);
+      expect(info.imageDataBytes, 12);
+      expect(info.rlePackets, 0);
+      expect(info.rawPackets, 0);
+      expect(info.footerPresent, isFalse);
+      expect(info.extension, isNull);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('parses RLE color-mapped packets and color map layout', () {
+      final info = inspectTgaBase64(rleFixture);
+      expect(info.fileSize, 38);
+      expect(info.idLength, 0);
+      expect(info.idText, '');
+      expect(info.colorMapType, 1);
+      expect(info.colorMapPresent, isTrue);
+      expect(info.colorMapOrigin, 0);
+      expect(info.colorMapLength, 4);
+      expect(info.colorMapDepth, 24);
+      expect(info.colorMapBytes, 12);
+      expect(info.colorMapOffset, 18);
+      expect(info.pixelDataOffset, 30);
+      expect(info.imageType, 9);
+      expect(info.imageTypeName, 'RLE color-mapped');
+      expect(info.width, 4);
+      expect(info.height, 2);
+      expect(info.pixelDepth, 8);
+      expect(info.bytesPerPixel, 1);
+      expect(info.imageDescriptor, 0);
+      expect(info.originText, 'bottom-left');
+      expect(info.expectedPixels, 8);
+      expect(info.pixelsDecoded, 8);
+      expect(info.imageDataBytes, 8);
+      expect(info.rlePackets, 2);
+      expect(info.rawPackets, 1);
+      expect(info.footerPresent, isFalse);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('parses TGA 2.0 footer extension and reports warnings', () {
+      final info = inspectTgaBase64(footerFixture);
+      expect(info.fileSize, 540);
+      expect(info.imageType, 3);
+      expect(info.imageTypeName, 'Uncompressed grayscale');
+      expect(info.width, 1);
+      expect(info.height, 1);
+      expect(info.pixelDepth, 8);
+      expect(info.pixelDataOffset, 18);
+      expect(info.imageDataBytes, 1);
+      expect(info.pixelsDecoded, 1);
+      expect(info.footerPresent, isTrue);
+      expect(info.extensionOffset, 19);
+      expect(info.developerDirectoryOffset, 0);
+      expect(info.warnings, isEmpty);
+      final extension = info.extension!;
+      expect(extension.size, 495);
+      expect(extension.authorName, 'Dexor Labs');
+      expect(extension.authorComments, 'Generated fixture');
+      expect(extension.jobName, 'TGA test');
+      expect(extension.jobTimeText, isNull);
+      expect(extension.softwareId, 'Dexor');
+      expect(extension.softwareVersion, '2a');
+      expect(extension.dateTimeText, '2024-01-02 03:04:06');
+      expect(extension.attributesType, 3);
+      expect(extension.attributesTypeName, 'Useful alpha channel');
+      expect(extension.pixelAspectWidth, 1);
+      expect(extension.pixelAspectHeight, 1);
+      expect(extension.gammaNumerator, 2);
+      expect(extension.gammaDenominator, 2);
+
+      final bytes = decodeTgaBase64(
+        'data:image/x-tga;base64,\n '
+        '${uncompressedFixture.substring(0, 20)} '
+        '${uncompressedFixture.substring(20)}',
+      );
+      expect(bytes.length, 35);
+      final trailing = parseTgaBytes([...bytes, 1, 2]);
+      expect(
+        trailing.warnings,
+        contains('2 trailing byte(s) after TGA image data.'),
+      );
+      final reserved = Uint8List.fromList(bytes)..[17] = 0xE0;
+      final reservedInfo = parseTgaBytes(reserved);
+      expect(reservedInfo.topOrigin, isTrue);
+      expect(
+        reservedInfo.warnings.any(
+          (warning) => warning.contains('reserved bits'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed TGA files and invalid Base64', () {
+      expect(() => parseTgaBytes(const []), throwsFormatException);
+      expect(() => parseTgaBytes(List.filled(17, 0)), throwsFormatException);
+      final base = decodeTgaBase64(uncompressedFixture);
+      final rle = decodeTgaBase64(rleFixture);
+      final badType = Uint8List.fromList(base)..[2] = 4;
+      expect(() => parseTgaBytes(badType), throwsFormatException);
+      final badWidth = Uint8List.fromList(base)..setRange(12, 14, [0, 0]);
+      expect(() => parseTgaBytes(badWidth), throwsFormatException);
+      final badHeight = Uint8List.fromList(base)..setRange(14, 16, [0, 0]);
+      expect(() => parseTgaBytes(badHeight), throwsFormatException);
+      final badDepth = Uint8List.fromList(base)..[16] = 12;
+      expect(() => parseTgaBytes(badDepth), throwsFormatException);
+      final badMapType = Uint8List.fromList(base)..[1] = 2;
+      expect(() => parseTgaBytes(badMapType), throwsFormatException);
+      final missingMap = Uint8List.fromList(rle)..[1] = 0;
+      expect(() => parseTgaBytes(missingMap), throwsFormatException);
+      final badMapDepth = Uint8List.fromList(rle)..[7] = 7;
+      expect(() => parseTgaBytes(badMapDepth), throwsFormatException);
+      expect(() => parseTgaBytes(base.sublist(0, 20)), throwsFormatException);
+      expect(() => parseTgaBytes(base.sublist(0, 30)), throwsFormatException);
+      expect(() => parseTgaBytes(rle.sublist(0, 35)), throwsFormatException);
+      final overflow = Uint8List.fromList(rle)..[30] = 0x8F;
+      expect(() => parseTgaBytes(overflow), throwsFormatException);
+      expect(() => decodeTgaBase64(''), throwsFormatException);
+      expect(() => decodeTgaBase64('***'), throwsFormatException);
+      expect(() => parseTgaBytes(List.filled(2000001, 0)), throwsArgumentError);
+      expect(
+        () => parseTgaBytes([...List.filled(18, 0), 300]),
         throwsArgumentError,
       );
     });

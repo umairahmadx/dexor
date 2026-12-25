@@ -654,6 +654,11 @@ import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_scree
 import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
 import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
 import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/bplist_inspector/bplist_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pcap_inspector/pcap_inspector_screen.dart';
+import 'package:dexor/features/encoding_tools/nbt_inspector/nbt_inspector_screen.dart';
+import 'package:dexor/features/image/qoi_inspector/qoi_inspector_screen.dart';
+import 'package:dexor/features/image/tga_inspector/tga_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5253,6 +5258,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const IcnsInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/bplist-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BplistInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/pcap-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PcapInspectorScreen(),
+      );
+    }
+
+    if (name == '/encoding/nbt-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const NbtInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/qoi-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const QoiInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/tga-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TgaInspectorScreen(),
       );
     }
 

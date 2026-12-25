@@ -603,6 +603,11 @@ import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_scree
 import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
 import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
 import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/bplist_inspector/bplist_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pcap_inspector/pcap_inspector_screen.dart';
+import 'package:dexor/features/encoding_tools/nbt_inspector/nbt_inspector_screen.dart';
+import 'package:dexor/features/image/qoi_inspector/qoi_inspector_screen.dart';
+import 'package:dexor/features/image/tga_inspector/tga_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -9409,6 +9414,129 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('32 x 32 · 1x · PNG'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('Plist, PCAP, NBT, QOI, and TGA screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BplistInspectorScreen()));
+    expect(find.text('Binary Plist Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('Binary plist Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Plist summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('bplist00'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('Root: dictionary (9 keys)'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Plist JSON'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('"name": "Dexor"'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: PcapInspectorScreen()));
+    expect(find.text('PCAP Capture Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('PCAP Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('PCAP summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Classic PCAP'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Packets: 4'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Packets (4)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('DNS query id=0x1a2b example.com A'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('TCP'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: NbtInspectorScreen()));
+    expect(find.text('NBT Binary Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('NBT Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('NBT summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('NBT root "root" (Compound)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Tags: 18'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('NBT tree (18)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('nested: Compound (2)'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('SNBT output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('bytes: [B; 1b, 2b, -1b]'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: QoiInspectorScreen()));
+    expect(find.text('QOI Image Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('QOI Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('QOI summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Quite OK Image (QOI)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('4 x 2'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('QOI operations (6)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('RUN ops: 1 (3 pixels)'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: TgaInspectorScreen()));
+    expect(find.text('TGA Image Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('TGA Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('TGA summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Truevision TGA'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('RLE color-mapped'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Color map: present'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('TGA details'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('RLE packets 2'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
