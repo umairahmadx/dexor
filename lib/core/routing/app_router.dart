@@ -644,6 +644,11 @@ import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_scr
 import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
 import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
 import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
+import 'package:dexor/features/developer_tools/dex_inspector/dex_inspector_screen.dart';
+import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
+import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
+import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
+import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5173,6 +5178,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const Sm4CipherScreen(),
+      );
+    }
+
+    if (name == '/developer/dex-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const DexInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/jpeg-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JpegInspectorScreen(),
+      );
+    }
+
+    if (name == '/security/sm3') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Sm3HashScreen(),
+      );
+    }
+
+    if (name == '/encoding/bson') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BsonCodecScreen(),
+      );
+    }
+
+    if (name == '/image/psd-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PsdInspectorScreen(),
       );
     }
 

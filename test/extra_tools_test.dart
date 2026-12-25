@@ -535,6 +535,11 @@ import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_scr
 import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
 import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
 import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
+import 'package:dexor/features/developer_tools/dex_inspector/dex_inspector_screen.dart';
+import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
+import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
+import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
+import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
 
 const String mimeSampleEmail = r'''From: Ada Lovelace <ada@example.com>
 To: Dexor Team <team@example.com>
@@ -63823,6 +63828,821 @@ Inline text''';
       expect(
         () => sm4EncryptTextToHex('x', keyHex, cbc: true, ivHex: '0011'),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('DEX file inspector', () {
+    test('parses header, identifier tables, classes, and class data', () {
+      final info = inspectDexBase64(
+        'ZGV4CjAzNQCClxmtqYXCGZiUvvVNuPYAazwr8L+NqItUBAAAcAAAAHhWNBIAAAAAAAAAAKgDAAAVAAAAcAAAAAYAAADEAAAABwAAANwAAAACAAAAMAEAAAgAAABAAQAAAQAAAIABAAC0AgAAoAEAAD4CAABCAgAASgIAAFICAABVAgAAWgIAAF0CAABhAgAAZQIAAHQCAACIAgAAnAIAALcCAADEAgAAxwIAAMsCAADQAgAA2AIAAN8CAADlAgAA7wIAAAMAAAAIAAAACQAAAAoAAAALAAAADQAAAAQAAAAAAAAAKAIAAAUAAAADAAAAAAAAAAYAAAADAAAAMAIAAAYAAAAEAAAAMAIAAAcAAAAEAAAAOAIAAA0AAAAFAAAAAAAAAA4AAAAFAAAAOAIAAAEAAAACAAAAAQADABIAAAABAAYAAQAAAAEAAAAPAAAAAQACABEAAAACAAUAAQAAAAQABQABAAAABAADABAAAAAEAAQAEAAAAAQAAQATAAAAAQAAAAEAAAACAAAAAAAAAAwAAAAAAAAAjwMAAKUDAAACAAIAAAAAABQCAAACAAAAsBAPAAQAAgACAAAAGgIAABoAAAAiAAQAcBAEAAAAVCEBAG4gBgAQAAwAGgEAAG4gBgAQAAwAbiAFADAADANuEAcAAwAMAxEDAgACAAEAAAAfAgAABgAAAHAQAwAAAFsBAQAOABACAAAOAAwBAA4ABwEADjwtAAAAAgAAAAAAAAABAAAAAAAAAAEAAAADAAIgeAAGPGluaXQ+AAZBTlNXRVIAAUkAA0lJSQABTAACTEkAAkxMAA1MZGVtby9TYW1wbGU7ABJMamF2YS9sYW5nL09iamVjdDsAEkxqYXZhL2xhbmcvU3RyaW5nOwAZTGphdmEvbGFuZy9TdHJpbmdCdWlsZGVyOwALU2FtcGxlLmphdmEAAVYAAlZMAANhZGQABmFwcGVuZAAFZ3JlZXQABG5hbWUACHRvU3RyaW5nAJ0Bfn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJkZWJ1ZyIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoyMSwic2hhLTEiOiJhN2FkMThhNzA0NjBiNzk5ZDA0ODJlNDk3YzEwOWE3NWJmN2Y5MWRlIiwidmVyc2lvbiI6IjguMTAuOS1kZXYifQABAQIBABkBEgCBgAT4AwEJoAMCAbQDAQQqDgAAAAAAAAABAAAAAAAAAAEAAAAVAAAAcAAAAAIAAAAGAAAAxAAAAAMAAAAHAAAA3AAAAAQAAAACAAAAMAEAAAUAAAAIAAAAQAEAAAYAAAABAAAAgAEAAAEgAAADAAAAoAEAAAMgAAADAAAAFAIAAAEQAAADAAAAKAIAAAIgAAAVAAAAPgIAAAAgAAABAAAAjwMAAAUgAAABAAAApQMAAAAQAAABAAAAqAMAAA==',
+      );
+      expect(info.fileSize, 1108);
+      expect(info.declaredFileSize, 1108);
+      expect(info.version, '035');
+      expect(info.versionLabel, 'DEX 035');
+      expect(info.checksum, 0xad199782);
+      expect(info.computedChecksum, 0xad199782);
+      expect(info.checksumValid, isTrue);
+      expect(info.signatureHex, 'a985c2199894bef54db8f6006b3c2bf0bf8da88b');
+      expect(info.computedSignatureHex, info.signatureHex);
+      expect(info.signatureValid, isTrue);
+      expect(info.headerSize, 112);
+      expect(info.endianTag, 0x12345678);
+      expect(info.mapOffset, 936);
+      expect(info.linkSize, 0);
+      expect(info.linkOffset, 0);
+      expect(info.dataSize, 692);
+      expect(info.dataOffset, 416);
+      expect(info.warnings, isEmpty);
+      expect(info.strings, hasLength(21));
+      expect(info.strings, contains('Ldemo/Sample;'));
+      expect(info.strings, contains('ANSWER'));
+      expect(info.types, hasLength(6));
+      expect(
+        info.types.any(
+          (type) =>
+              type.descriptor == 'Ldemo/Sample;' &&
+              type.prettyName == 'demo.Sample',
+        ),
+        isTrue,
+      );
+      expect(info.protos, hasLength(7));
+      expect(
+        info.protos.any((proto) => proto.prototype == '(Ljava/lang/String;)V'),
+        isTrue,
+      );
+      expect(info.fields, hasLength(2));
+      expect(info.fields[0].name, 'ANSWER');
+      expect(info.fields[0].typeDescriptor, 'I');
+      expect(info.fields[0].qualifiedName, 'demo.Sample.ANSWER : int');
+      expect(info.fields[1].name, 'name');
+      expect(info.fields[1].typeDescriptor, 'Ljava/lang/String;');
+      expect(info.methods, hasLength(8));
+      expect(
+        info.methods.any(
+          (method) =>
+              method.name == 'greet' &&
+              method.prototype == '(I)Ljava/lang/String;' &&
+              method.classDescriptor == 'Ldemo/Sample;',
+        ),
+        isTrue,
+      );
+      expect(
+        info.methods.any(
+          (method) =>
+              method.name == '<init>' &&
+              method.prototype == '(Ljava/lang/String;)V' &&
+              method.qualifiedName ==
+                  'demo.Sample.<init> : (Ljava/lang/String;)V',
+        ),
+        isTrue,
+      );
+      expect(info.classes, hasLength(1));
+      final cls = info.classes.single;
+      expect(cls.index, 1);
+      expect(cls.descriptor, 'Ldemo/Sample;');
+      expect(cls.prettyName, 'demo.Sample');
+      expect(cls.accessFlags, 0x1);
+      expect(cls.accessText, 'public');
+      expect(cls.superclassDescriptor, 'Ljava/lang/Object;');
+      expect(cls.superclassPrettyName, 'java.lang.Object');
+      expect(cls.interfaces, isEmpty);
+      expect(cls.sourceFile, 'Sample.java');
+      expect(cls.classDataOffset, 911);
+      expect(cls.staticFieldCount, 1);
+      expect(cls.instanceFieldCount, 1);
+      expect(cls.directMethodCount, 2);
+      expect(cls.virtualMethodCount, 1);
+      expect(cls.fields, hasLength(2));
+      expect(cls.fields[0].name, 'ANSWER');
+      expect(cls.fields[0].typeDescriptor, 'I');
+      expect(cls.fields[0].isStatic, isTrue);
+      expect(cls.fields[0].accessText, 'public | static | final');
+      expect(cls.fields[1].name, 'name');
+      expect(cls.fields[1].typeDescriptor, 'Ljava/lang/String;');
+      expect(cls.fields[1].isStatic, isFalse);
+      expect(cls.fields[1].accessText, 'private | final');
+      expect(cls.methods, hasLength(3));
+      expect(cls.methods[0].name, '<init>');
+      expect(cls.methods[0].prototype, '(Ljava/lang/String;)V');
+      expect(cls.methods[0].accessText, 'public | constructor');
+      expect(cls.methods[0].isDirect, isTrue);
+      expect(cls.methods[0].registersSize, 2);
+      expect(cls.methods[0].insSize, 2);
+      expect(cls.methods[0].insnsSize, 6);
+      expect(cls.methods[1].name, 'add');
+      expect(cls.methods[1].prototype, '(II)I');
+      expect(cls.methods[1].accessText, 'public | static');
+      expect(cls.methods[1].isDirect, isTrue);
+      expect(cls.methods[1].insnsSize, 2);
+      expect(cls.methods[2].name, 'greet');
+      expect(cls.methods[2].prototype, '(I)Ljava/lang/String;');
+      expect(cls.methods[2].accessText, 'public');
+      expect(cls.methods[2].isDirect, isFalse);
+      expect(cls.methods[2].codeOffset, greaterThan(0));
+      expect(info.mapItems, hasLength(14));
+      expect(info.mapItems.first.name, 'HEADER_ITEM');
+      expect(info.mapItems.first.size, 1);
+      expect(info.mapItems.first.offset, 0);
+      expect(
+        info.mapItems.any(
+          (item) => item.name == 'CLASS_DEF_ITEM' && item.size == 1,
+        ),
+        isTrue,
+      );
+    });
+
+    test('accepts data URL Base64 and reports checksum/signature mismatches', () {
+      final fixture =
+          'ZGV4CjAzNQCClxmtqYXCGZiUvvVNuPYAazwr8L+NqItUBAAAcAAAAHhWNBIAAAAAAAAAAKgDAAAVAAAAcAAAAAYAAADEAAAABwAAANwAAAACAAAAMAEAAAgAAABAAQAAAQAAAIABAAC0AgAAoAEAAD4CAABCAgAASgIAAFICAABVAgAAWgIAAF0CAABhAgAAZQIAAHQCAACIAgAAnAIAALcCAADEAgAAxwIAAMsCAADQAgAA2AIAAN8CAADlAgAA7wIAAAMAAAAIAAAACQAAAAoAAAALAAAADQAAAAQAAAAAAAAAKAIAAAUAAAADAAAAAAAAAAYAAAADAAAAMAIAAAYAAAAEAAAAMAIAAAcAAAAEAAAAOAIAAA0AAAAFAAAAAAAAAA4AAAAFAAAAOAIAAAEAAAACAAAAAQADABIAAAABAAYAAQAAAAEAAAAPAAAAAQACABEAAAACAAUAAQAAAAQABQABAAAABAADABAAAAAEAAQAEAAAAAQAAQATAAAAAQAAAAEAAAACAAAAAAAAAAwAAAAAAAAAjwMAAKUDAAACAAIAAAAAABQCAAACAAAAsBAPAAQAAgACAAAAGgIAABoAAAAiAAQAcBAEAAAAVCEBAG4gBgAQAAwAGgEAAG4gBgAQAAwAbiAFADAADANuEAcAAwAMAxEDAgACAAEAAAAfAgAABgAAAHAQAwAAAFsBAQAOABACAAAOAAwBAA4ABwEADjwtAAAAAgAAAAAAAAABAAAAAAAAAAEAAAADAAIgeAAGPGluaXQ+AAZBTlNXRVIAAUkAA0lJSQABTAACTEkAAkxMAA1MZGVtby9TYW1wbGU7ABJMamF2YS9sYW5nL09iamVjdDsAEkxqYXZhL2xhbmcvU3RyaW5nOwAZTGphdmEvbGFuZy9TdHJpbmdCdWlsZGVyOwALU2FtcGxlLmphdmEAAVYAAlZMAANhZGQABmFwcGVuZAAFZ3JlZXQABG5hbWUACHRvU3RyaW5nAJ0Bfn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJkZWJ1ZyIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoyMSwic2hhLTEiOiJhN2FkMThhNzA0NjBiNzk5ZDA0ODJlNDk3YzEwOWE3NWJmN2Y5MWRlIiwidmVyc2lvbiI6IjguMTAuOS1kZXYifQABAQIBABkBEgCBgAT4AwEJoAMCAbQDAQQqDgAAAAAAAAABAAAAAAAAAAEAAAAVAAAAcAAAAAIAAAAGAAAAxAAAAAMAAAAHAAAA3AAAAAQAAAACAAAAMAEAAAUAAAAIAAAAQAEAAAYAAAABAAAAgAEAAAEgAAADAAAAoAEAAAMgAAADAAAAFAIAAAEQAAADAAAAKAIAAAIgAAAVAAAAPgIAAAAgAAABAAAAjwMAAAUgAAABAAAApQMAAAAQAAABAAAAqAMAAA==';
+      final bytes = decodeDexBase64(
+        'data:application/octet-stream;base64,\n '
+        '${fixture.substring(0, 100)} ${fixture.substring(100)}',
+      );
+      expect(bytes.length, 1108);
+      expect(parseDexBytes(bytes).classes, hasLength(1));
+      final tampered = Uint8List.fromList(bytes)..[1100] = 0;
+      final info = parseDexBytes(tampered);
+      expect(info.checksumValid, isFalse);
+      expect(info.signatureValid, isFalse);
+      expect(
+        info.warnings.any((warning) => warning.contains('Adler-32')),
+        isTrue,
+      );
+      expect(info.warnings.any((warning) => warning.contains('SHA-1')), isTrue);
+      final trailing = parseDexBytes([...bytes, 0]);
+      expect(trailing.fileSize, 1109);
+      expect(
+        trailing.warnings.any((warning) => warning.contains('trailing byte')),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed DEX input', () {
+      expect(() => parseDexBytes(const []), throwsFormatException);
+      expect(() => parseDexBytes(List.filled(50, 0)), throwsFormatException);
+      final base = base64Decode(
+        'ZGV4CjAzNQCClxmtqYXCGZiUvvVNuPYAazwr8L+NqItUBAAAcAAAAHhWNBIAAAAAAAAAAKgDAAAVAAAAcAAAAAYAAADEAAAABwAAANwAAAACAAAAMAEAAAgAAABAAQAAAQAAAIABAAC0AgAAoAEAAD4CAABCAgAASgIAAFICAABVAgAAWgIAAF0CAABhAgAAZQIAAHQCAACIAgAAnAIAALcCAADEAgAAxwIAAMsCAADQAgAA2AIAAN8CAADlAgAA7wIAAAMAAAAIAAAACQAAAAoAAAALAAAADQAAAAQAAAAAAAAAKAIAAAUAAAADAAAAAAAAAAYAAAADAAAAMAIAAAYAAAAEAAAAMAIAAAcAAAAEAAAAOAIAAA0AAAAFAAAAAAAAAA4AAAAFAAAAOAIAAAEAAAACAAAAAQADABIAAAABAAYAAQAAAAEAAAAPAAAAAQACABEAAAACAAUAAQAAAAQABQABAAAABAADABAAAAAEAAQAEAAAAAQAAQATAAAAAQAAAAEAAAACAAAAAAAAAAwAAAAAAAAAjwMAAKUDAAACAAIAAAAAABQCAAACAAAAsBAPAAQAAgACAAAAGgIAABoAAAAiAAQAcBAEAAAAVCEBAG4gBgAQAAwAGgEAAG4gBgAQAAwAbiAFADAADANuEAcAAwAMAxEDAgACAAEAAAAfAgAABgAAAHAQAwAAAFsBAQAOABACAAAOAAwBAA4ABwEADjwtAAAAAgAAAAAAAAABAAAAAAAAAAEAAAADAAIgeAAGPGluaXQ+AAZBTlNXRVIAAUkAA0lJSQABTAACTEkAAkxMAA1MZGVtby9TYW1wbGU7ABJMamF2YS9sYW5nL09iamVjdDsAEkxqYXZhL2xhbmcvU3RyaW5nOwAZTGphdmEvbGFuZy9TdHJpbmdCdWlsZGVyOwALU2FtcGxlLmphdmEAAVYAAlZMAANhZGQABmFwcGVuZAAFZ3JlZXQABG5hbWUACHRvU3RyaW5nAJ0Bfn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJkZWJ1ZyIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoyMSwic2hhLTEiOiJhN2FkMThhNzA0NjBiNzk5ZDA0ODJlNDk3YzEwOWE3NWJmN2Y5MWRlIiwidmVyc2lvbiI6IjguMTAuOS1kZXYifQABAQIBABkBEgCBgAT4AwEJoAMCAbQDAQQqDgAAAAAAAAABAAAAAAAAAAEAAAAVAAAAcAAAAAIAAAAGAAAAxAAAAAMAAAAHAAAA3AAAAAQAAAACAAAAMAEAAAUAAAAIAAAAQAEAAAYAAAABAAAAgAEAAAEgAAADAAAAoAEAAAMgAAADAAAAFAIAAAEQAAADAAAAKAIAAAIgAAAVAAAAPgIAAAAgAAABAAAAjwMAAAUgAAABAAAApQMAAAAQAAABAAAAqAMAAA==',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseDexBytes(badMagic), throwsFormatException);
+      final badVersion = Uint8List.fromList(base)..[4] = 0x41;
+      expect(() => parseDexBytes(badVersion), throwsFormatException);
+      final tooShort = Uint8List.fromList(base)
+        ..[32] = 0x10
+        ..[33] = 0
+        ..[34] = 0
+        ..[35] = 0;
+      expect(() => parseDexBytes(tooShort), throwsFormatException);
+      final tooLong = Uint8List.fromList(base)
+        ..[32] = 0xFF
+        ..[33] = 0xFF
+        ..[34] = 0
+        ..[35] = 0;
+      expect(() => parseDexBytes(tooLong), throwsFormatException);
+      final badEndian = Uint8List.fromList(base)
+        ..[40] = 0x12
+        ..[41] = 0x34
+        ..[42] = 0x56
+        ..[43] = 0x78;
+      expect(() => parseDexBytes(badEndian), throwsFormatException);
+      final badHeaderSize = Uint8List.fromList(base)
+        ..[36] = 0x10
+        ..[37] = 0
+        ..[38] = 0
+        ..[39] = 0;
+      expect(() => parseDexBytes(badHeaderSize), throwsFormatException);
+      final badStringCount = Uint8List.fromList(base)
+        ..[56] = 0xFF
+        ..[57] = 0xFF
+        ..[58] = 0x03
+        ..[59] = 0;
+      expect(() => parseDexBytes(badStringCount), throwsFormatException);
+      final badMap = Uint8List.fromList(base)
+        ..[52] = 0xFF
+        ..[53] = 0xFF
+        ..[54] = 0xFF
+        ..[55] = 0x7F;
+      expect(() => parseDexBytes(badMap), throwsFormatException);
+      expect(() => parseDexBytes(base.sublist(0, 120)), throwsFormatException);
+      expect(() => decodeDexBase64(''), throwsFormatException);
+      expect(() => decodeDexBase64('***'), throwsFormatException);
+      expect(() => parseDexBytes(List.filled(1000001, 0)), throwsArgumentError);
+      expect(
+        () => parseDexBytes([...List.filled(111, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('JPEG segment inspector', () {
+    test('parses markers, frame, tables, APP segments, comments, and scan', () {
+      final info = inspectJpegBase64(
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSgBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAgAEAMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/4QAURXhpZgAASUkqAAgAAAAAAAAA//4AE0RleG9yIEpQRUcgc2FtcGxl/9oADAMBAAIRAxEAPwDntJ+Hf3f3P6V9lXzzzPmcq4j21Oz0n4d/d/c/pXjV888z9JyriPbU/wD/2Q==',
+      );
+      expect(info.fileSize, 694);
+      expect(info.segments, hasLength(9));
+      expect(info.segments.map((segment) => segment.name), [
+        'SOI',
+        'APP0',
+        'DQT',
+        'SOF0',
+        'DHT',
+        'APP1',
+        'COM',
+        'SOS',
+        'EOI',
+      ]);
+      expect(info.frame.name, 'SOF0');
+      expect(info.frame.description, 'Baseline DCT');
+      expect(info.frame.precision, 8);
+      expect(info.frame.width, 16);
+      expect(info.frame.height, 8);
+      expect(info.dimensionsText, '16x8');
+      expect(info.isProgressive, isFalse);
+      expect(info.frame.components, hasLength(3));
+      expect(info.frame.components[0].id, 1);
+      expect(info.frame.components[0].samplingText, '1x1');
+      expect(info.frame.components[0].quantizationTableId, 0);
+      expect(info.frame.components[1].quantizationTableId, 1);
+      expect(info.frame.components[2].quantizationTableId, 1);
+      expect(info.quantTables, hasLength(2));
+      expect(info.quantTables[0].id, 0);
+      expect(info.quantTables[0].precision, 8);
+      expect(info.quantTables[0].minValue, 4);
+      expect(info.quantTables[0].maxValue, 48);
+      expect(info.quantTables[1].id, 1);
+      expect(info.quantTables[1].minValue, 7);
+      expect(info.quantTables[1].maxValue, 40);
+      expect(info.huffmanTables, hasLength(4));
+      expect(info.huffmanTables.map((table) => table.label), [
+        'DC#0',
+        'AC#0',
+        'DC#1',
+        'AC#1',
+      ]);
+      expect(info.huffmanTables[0].symbolCount, 12);
+      expect(info.huffmanTables[1].symbolCount, 162);
+      expect(info.scans, hasLength(1));
+      final scan = info.scans.single;
+      expect(scan.components, hasLength(3));
+      expect(scan.components[0].id, 1);
+      expect(scan.components[0].dcTable, 0);
+      expect(scan.components[0].acTable, 0);
+      expect(scan.components[1].dcTable, 1);
+      expect(scan.components[1].acTable, 1);
+      expect(scan.spectralStart, 0);
+      expect(scan.spectralEnd, 63);
+      expect(scan.successiveHigh, 0);
+      expect(scan.successiveLow, 0);
+      expect(scan.dataOffset, 650);
+      expect(scan.dataLength, 42);
+      expect(info.scanDataTotal, 42);
+      expect(info.hasJfif, isTrue);
+      expect(info.hasExif, isTrue);
+      expect(info.hasXmp, isFalse);
+      expect(info.hasIcc, isFalse);
+      expect(info.comments, ['Dexor JPEG sample']);
+      expect(info.restartInterval, isNull);
+      expect(info.eoiOffset, 692);
+      expect(info.appSegmentCount, 2);
+      expect(info.warnings, isEmpty);
+      final app0 = info.segments[1];
+      expect(app0.offset, 2);
+      expect(app0.length, 16);
+      expect(app0.dataLength, 14);
+      expect(app0.detail, contains('JFIF 1.01'));
+      expect(app0.detail, contains('density 1x1'));
+      final dqt = info.segments[2];
+      expect(dqt.offset, 20);
+      expect(dqt.length, 132);
+      expect(dqt.detail, '2 table(s) · ids 0, 1');
+      final sof = info.segments[3];
+      expect(sof.offset, 154);
+      expect(sof.detail, contains('16x8'));
+      expect(sof.detail, contains('8-bit precision'));
+      final dht = info.segments[4];
+      expect(dht.detail, contains('4 table(s)'));
+      expect(info.segments[5].detail, 'Exif');
+      expect(info.segments[6].detail, 'Dexor JPEG sample');
+      final sos = info.segments[7];
+      expect(sos.offset, 636);
+      expect(sos.detail, contains('scan data 42 B'));
+      expect(info.segments[8].offset, 692);
+    });
+
+    test('accepts data URL Base64 and decodes DRI and XMP/ICC markers', () {
+      final fixture =
+          '/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSgBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAgAEAMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/4QAURXhpZgAASUkqAAgAAAAAAAAA//4AE0RleG9yIEpQRUcgc2FtcGxl/9oADAMBAAIRAxEAPwDntJ+Hf3f3P6V9lXzzzPmcq4j21Oz0n4d/d/c/pXjV888z9JyriPbU/wD/2Q==';
+      final bytes = decodeJpegBase64(
+        'data:image/jpeg;base64,\n ${fixture.substring(0, 120)} '
+        '${fixture.substring(120)}',
+      );
+      expect(bytes.length, 694);
+      expect(parseJpegBytes(bytes).comments, ['Dexor JPEG sample']);
+      final xmp = latin1.encode(
+        'http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta/>',
+      );
+      final icc = latin1.encode('ICC_PROFILE\u0000data');
+      final dri = [0x00, 0x04];
+      final custom = <int>[
+        0xFF, 0xD8,
+        0xFF,
+        0xE1,
+        ((xmp.length + 2) >> 8) & 0xFF,
+        (xmp.length + 2) & 0xFF,
+        ...xmp,
+        0xFF,
+        0xE2,
+        ((icc.length + 2) >> 8) & 0xFF,
+        (icc.length + 2) & 0xFF,
+        ...icc,
+        0xFF,
+        0xDD,
+        ((dri.length + 2) >> 8) & 0xFF,
+        (dri.length + 2) & 0xFF,
+        ...dri,
+        // SOF0: 1x1, 8-bit, 1 component
+        0xFF,
+        0xC0,
+        0x00,
+        0x0B,
+        0x08,
+        0x00,
+        0x01,
+        0x00,
+        0x01,
+        0x01,
+        0x01,
+        0x11,
+        0x00,
+        // SOS: 1 component, Ss 0, Se 63, Ah/Al 0
+        0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        0x12, 0x34, 0xFF, 0x00, 0x56,
+        0xFF, 0xD9,
+      ];
+      final info = parseJpegBytes(custom);
+      expect(info.hasXmp, isTrue);
+      expect(info.hasIcc, isTrue);
+      expect(info.restartInterval, 4);
+      expect(info.frame.width, 1);
+      expect(info.frame.height, 1);
+      expect(info.frame.components.single.id, 1);
+      expect(info.scans.single.dataLength, 5);
+      expect(info.segments.any((segment) => segment.detail == 'XMP'), isTrue);
+      expect(
+        info.segments.any((segment) => segment.detail == 'ICC profile'),
+        isTrue,
+      );
+      expect(
+        info.segments.any(
+          (segment) => segment.detail == 'restart interval 4 MCU(s)',
+        ),
+        isTrue,
+      );
+    });
+
+    test('reports warnings and rejects malformed JPEG input', () {
+      final base = base64Decode(
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSgBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAgAEAMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/4QAURXhpZgAASUkqAAgAAAAAAAAA//4AE0RleG9yIEpQRUcgc2FtcGxl/9oADAMBAAIRAxEAPwDntJ+Hf3f3P6V9lXzzzPmcq4j21Oz0n4d/d/c/pXjV888z9JyriPbU/wD/2Q==',
+      );
+      final trailing = parseJpegBytes([...base, 0, 0]);
+      expect(
+        trailing.warnings.any((warning) => warning.contains('trailing byte')),
+        isTrue,
+      );
+      // Remove COM segment to trigger no warnings; mutate SOF height to zero.
+      final zeroHeight = Uint8List.fromList(base)..setRange(159, 161, [0, 0]);
+      expect(
+        parseJpegBytes(
+          zeroHeight,
+        ).warnings.any((warning) => warning.contains('zero dimensions')),
+        isTrue,
+      );
+      // Keep only SOI + EOI: missing SOF/SOS.
+      expect(
+        () => parseJpegBytes([0xFF, 0xD8, 0xFF, 0xD9]),
+        throwsFormatException,
+      );
+      expect(() => parseJpegBytes(const []), throwsFormatException);
+      expect(() => parseJpegBytes([0xFF]), throwsFormatException);
+      final badSos = Uint8List.fromList(base)..[637] = 0;
+      expect(() => parseJpegBytes(badSos), throwsFormatException);
+      expect(
+        () => parseJpegBytes([0xFF, 0xD8, 0xFF, 0xE0, 0, 1]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseJpegBytes([0xFF, 0xD8, 0xFF, 0xD9]),
+        throwsFormatException,
+      );
+      final missingEoi = base.sublist(0, base.length - 2);
+      expect(() => parseJpegBytes(missingEoi), throwsFormatException);
+      final noSos = base.sublist(0, 636);
+      expect(() => parseJpegBytes(noSos), throwsFormatException);
+      final badFrame = Uint8List.fromList(base)..[155] = 0xFF;
+      expect(() => parseJpegBytes(badFrame), throwsFormatException);
+      expect(() => decodeJpegBase64(''), throwsFormatException);
+      expect(() => decodeJpegBase64('***'), throwsFormatException);
+      expect(
+        () => parseJpegBytes(List.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseJpegBytes([...List.filled(3, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('SM3 hash', () {
+    test('matches standard SM3 test vectors', () {
+      expect(
+        formatSm3Hex(sm3Digest(const [])),
+        '1ab21d8355cfa17f8e61194831e81a8f22bec8c728fefb747ed035eb5082aa2b',
+      );
+      expect(
+        sm3TextHex('abc'),
+        '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+      );
+      expect(
+        sm3TextHex(List.filled(16, 'abcd').join()),
+        'debe9ff92275b8a138604889c18e5a4d6fdb70e5387e5765293dcba39c0c5732',
+      );
+      expect(
+        sm3TextHex('abcdabcdabcdabcdabcdabcdabcdabcd'),
+        isNot(
+          '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+        ),
+      );
+      expect(sm3Digest(utf8.encode('abc')), hasLength(32));
+      expect(sm3TextHex('abc'), isNot(sm3TextHex('abd')));
+      expect(
+        formatSm3Hex(sm3Digest(parseSm3Hex('61 62 63', 'input'))),
+        '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+      );
+    });
+
+    test('computes HMAC-SM3 with short and long keys', () {
+      const message = 'Dexor SM3 hash';
+      expect(
+        hmacSm3TextHex('secret key', message),
+        '012db194ca393cb56707d3fed647c88bafb7df6d9035ba5fa35ef62db9079d7b',
+      );
+      const longKey =
+          'a key longer than sixty four bytes 0123456789abcdefghijklmnopqrstuvwxyz';
+      expect(longKey.length, greaterThan(64));
+      expect(
+        hmacSm3TextHex(longKey, message),
+        'fff09c6f7b7c461164e863be6607574bd918f5f6a2268a9d4b11eba96e02f43e',
+      );
+      expect(
+        hmacSm3(utf8.encode('secret key'), utf8.encode(message)),
+        hasLength(32),
+      );
+      expect(
+        hmacSm3TextHex('secret key', '$message!'),
+        isNot(hmacSm3TextHex('secret key', message)),
+      );
+    });
+
+    test('parses hex variants and validates inputs', () {
+      expect(parseSm3Hex(' 0x6162:63-64_65 ', 'input'), [
+        0x61,
+        0x62,
+        0x63,
+        0x64,
+        0x65,
+      ]);
+      expect(() => parseSm3Hex('', 'input'), throwsFormatException);
+      expect(() => parseSm3Hex('123', 'input'), throwsFormatException);
+      expect(() => parseSm3Hex('zz', 'input'), throwsFormatException);
+      expect(() => sm3Digest([256]), throwsArgumentError);
+      expect(() => sm3Digest([-1]), throwsArgumentError);
+      expect(() => hmacSm3([256], const []), throwsArgumentError);
+      expect(() => sm3Digest(List.filled(1000001, 0)), throwsArgumentError);
+      expect(
+        () => hmacSm3(List.filled(1000001, 0), const []),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('BSON codec', () {
+    test('decodes and encodes the fixture document', () {
+      final fixtureHex =
+          '8a000000026e616d6500060000004465786f72001076657273696f6e00010000000170726963650000000000000023400861637469766500010474616773001e0000000230000500000062736f6e0002310006000000636f6465630000036d657461001d00000010636f756e740002000000026e6f746500030000006f6b00000a6e6f7468696e670000';
+      final bytes = parseBsonHex(fixtureHex);
+      expect(bytes, hasLength(138));
+      final document = decodeBson(bytes);
+      expect(document['name'], 'Dexor');
+      expect(document['version'], 1);
+      expect(document['price'], 9.5);
+      expect(document['active'], isTrue);
+      expect(document['tags'], ['bson', 'codec']);
+      expect(document['meta'], {'count': 2, 'note': 'ok'});
+      expect(document['nothing'], isNull);
+      expect(document.containsKey('nothing'), isTrue);
+      expect(formatBsonHex(encodeBson(document)), fixtureHex);
+      expect(
+        encodeBsonJsonToHex('''{
+  "name": "Dexor",
+  "version": 1,
+  "price": 9.5,
+  "active": true,
+  "tags": ["bson", "codec"],
+  "meta": {"count": 2, "note": "ok"},
+  "nothing": null
+}'''),
+        fixtureHex,
+      );
+      expect(decodeBsonHexToJson(fixtureHex), contains('"name": "Dexor"'));
+      expect(parseBsonHex(' 0x${fixtureHex.toUpperCase()} '), bytes);
+      expect(formatBsonHex(encodeBson({})), '0500000000');
+      expect(decodeBson([5, 0, 0, 0, 0]), isEmpty);
+    });
+
+    test('round-trips Extended JSON and scalar types', () {
+      final document = <String, Object?>{
+        'id': {r'$oid': '507f1f77bcf86cd799439011'},
+        'when': {r'$date': '2024-01-01T03:04:06.000Z'},
+        'epoch': {r'$date': 0},
+        'bin': {
+          r'$binary': {
+            'base64': base64Encode([1, 2, 3]),
+            'subType': '80',
+          },
+        },
+        'regex': {r'$regex': '^de.*', r'$options': 'im'},
+        'ts': {
+          r'$timestamp': {'t': 1700000000, 'i': 5},
+        },
+        'dec': {r'$decimal128': '0123456789abcdef0123456789abcdef'},
+        'code': {r'$code': 'function () { return 1; }'},
+        'codeScope': {
+          r'$code': 'x + 1',
+          r'$scope': {'x': 2},
+        },
+        'sym': {r'$symbol': 'sym'},
+        'undef': {r'$undefined': true},
+        'min': {r'$minKey': true},
+        'max': {r'$maxKey': true},
+        'longValue': 5000000000,
+        'negativeLong': -5000000000,
+        'int32Min': -2147483648,
+        'int32Max': 2147483647,
+        'double': 1.25,
+        'list': [1, 'two', null, true],
+      };
+      final bytes = encodeBson(document);
+      final decoded = decodeBson(bytes);
+      expect(decoded['id'], {r'$oid': '507f1f77bcf86cd799439011'});
+      expect(decoded['when'], {r'$date': '2024-01-01T03:04:06.000Z'});
+      expect(decoded['epoch'], {r'$date': '1970-01-01T00:00:00.000Z'});
+      expect(decoded['bin'], {
+        r'$binary': {
+          'base64': base64Encode([1, 2, 3]),
+          'subType': '80',
+        },
+      });
+      expect(decoded['regex'], {r'$regex': '^de.*', r'$options': 'im'});
+      expect(decoded['ts'], {
+        r'$timestamp': {'t': 1700000000, 'i': 5},
+      });
+      expect(decoded['dec'], {
+        r'$decimal128': '0123456789abcdef0123456789abcdef',
+      });
+      expect(decoded['code'], {r'$code': 'function () { return 1; }'});
+      expect(decoded['codeScope'], {
+        r'$code': 'x + 1',
+        r'$scope': {'x': 2},
+      });
+      expect(decoded['sym'], {r'$symbol': 'sym'});
+      expect(decoded['undef'], {r'$undefined': true});
+      expect(decoded['min'], {r'$minKey': true});
+      expect(decoded['max'], {r'$maxKey': true});
+      expect(decoded['longValue'], 5000000000);
+      expect(decoded['negativeLong'], -5000000000);
+      expect(decoded['int32Min'], -2147483648);
+      expect(decoded['int32Max'], 2147483647);
+      expect(decoded['double'], 1.25);
+      expect(decoded['list'], [1, 'two', null, true]);
+      expect(encodeBson(decoded), bytes);
+      final json = decodeBsonHexToJson(formatBsonHex(bytes));
+      expect(json, contains(r'"$oid": "507f1f77bcf86cd799439011"'));
+      expect(json, contains(r'"$timestamp"'));
+    });
+
+    test('rejects malformed BSON and invalid markers', () {
+      expect(() => decodeBson(const []), throwsFormatException);
+      expect(() => decodeBson([5, 0, 0, 0]), throwsFormatException);
+      expect(() => decodeBson([4, 0, 0, 0, 0]), throwsFormatException);
+      expect(() => decodeBson([10, 0, 0, 0, 0]), throwsFormatException);
+      expect(() => decodeBson([5, 0, 0, 0, 0, 0]), throwsFormatException);
+      final badType = Uint8List.fromList([
+        12,
+        0,
+        0,
+        0,
+        0x99,
+        0x61,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+      expect(() => decodeBson(badType), throwsFormatException);
+      final badBool = Uint8List.fromList([9, 0, 0, 0, 0x08, 0x61, 0, 2, 0]);
+      expect(() => decodeBson(badBool), throwsFormatException);
+      final duplicate = Uint8List.fromList([
+        19,
+        0,
+        0,
+        0,
+        0x10,
+        0x61,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0x10,
+        0x61,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+      ]);
+      expect(() => decodeBson(duplicate), throwsFormatException);
+      final badArray = Uint8List.fromList([
+        20,
+        0,
+        0,
+        0,
+        0x04,
+        0x61,
+        0,
+        12,
+        0,
+        0,
+        0,
+        0x10,
+        0x78,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+      expect(() => decodeBson(badArray), throwsFormatException);
+      expect(() => parseBsonHex(''), throwsFormatException);
+      expect(() => parseBsonHex('123'), throwsFormatException);
+      expect(() => parseBsonHex('zz'), throwsFormatException);
+      expect(() => decodeBson(List.filled(4000001, 0)), throwsArgumentError);
+      expect(
+        () => decodeBson([...List.filled(4, 0), 300]),
+        throwsArgumentError,
+      );
+      expect(() => encodeBsonJsonToHex('[1, 2]'), throwsFormatException);
+      expect(() => encodeBsonJsonToHex('{bad}'), throwsFormatException);
+      expect(() => encodeBson({'bad\u0000key': 1}), throwsFormatException);
+      expect(() => encodeBson({'bad': DateTime(2024)}), throwsArgumentError);
+      expect(() => encodeBson({'bad': double.nan}), throwsArgumentError);
+      expect(
+        () => encodeBson({
+          'id': {r'$oid': 'xyz'},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeBson({
+          'date': {r'$date': 'not-a-date'},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeBson({
+          'bin': {
+            r'$binary': {'base64': '***', 'subType': '00'},
+          },
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => encodeBson({
+          'long': {r'$numberLong': 'abc'},
+        }),
+        throwsFormatException,
+      );
+      Map<String, Object?> nested = {'value': 1};
+      for (var index = 0; index < 105; index++) {
+        nested = {'nested': nested};
+      }
+      expect(() => encodeBson(nested), throwsFormatException);
+    });
+  });
+
+  group('PSD header inspector', () {
+    test('parses header, resources, layer length, and image data', () {
+      final info = inspectPsdBase64(
+        'OEJQUwABAAAAAAAAAAMAAAADAAAABAAIAAMAAAAAAAAAHDhCSU0D7QAAAAAAEABIAAAAAQABAEgAAAABAAEAAAAAAAD///////////////8AAAAAAAAAAAAAAACAgICAgICAgICAgIA=',
+      );
+      expect(info.fileSize, 104);
+      expect(info.version, 1);
+      expect(info.versionName, 'PSD (version 1)');
+      expect(info.channels, 3);
+      expect(info.width, 4);
+      expect(info.height, 3);
+      expect(info.dimensionsText, '4x3');
+      expect(info.depth, 8);
+      expect(info.channelDepthText, '3 channel(s) · 8-bit');
+      expect(info.colorMode, 3);
+      expect(info.colorModeName, 'RGB');
+      expect(info.reservedZero, isTrue);
+      expect(info.colorModeDataLength, 0);
+      expect(info.imageResourcesLength, 28);
+      expect(info.resources, hasLength(1));
+      final resource = info.resources.single;
+      expect(resource.index, 1);
+      expect(resource.id, 1005);
+      expect(resource.name, 'Resolution Info');
+      expect(resource.dataLength, 16);
+      expect(resource.dataOffset, 46);
+      expect(resource.detail, contains('72.00 px/in'));
+      expect(resource.detail, contains('unit 1'));
+      expect(info.layerMaskLength, 0);
+      expect(info.compression, 0);
+      expect(info.compressionName, 'Raw');
+      expect(info.expectedImageBytes, 36);
+      expect(info.imageDataBytes, 36);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('accepts data URL Base64 and reports header warnings', () {
+      final fixture =
+          'OEJQUwABAAAAAAAAAAMAAAADAAAABAAIAAMAAAAAAAAAHDhCSU0D7QAAAAAAEABIAAAAAQABAEgAAAABAAEAAAAAAAD///////////////8AAAAAAAAAAAAAAACAgICAgICAgICAgIA=';
+      final bytes = decodePsdBase64(
+        'data:image/vnd.adobe.photoshop;base64,\n '
+        '${fixture.substring(0, 70)} ${fixture.substring(70)}',
+      );
+      expect(bytes.length, 104);
+      expect(parsePsdBytes(bytes).resources, hasLength(1));
+      final reserved = Uint8List.fromList(bytes)..[6] = 1;
+      final reservedInfo = parsePsdBytes(reserved);
+      expect(reservedInfo.reservedZero, isFalse);
+      expect(
+        reservedInfo.warnings.any((warning) => warning.contains('reserved')),
+        isTrue,
+      );
+      final truncatedImage = parsePsdBytes(bytes.sublist(0, 80));
+      expect(truncatedImage.imageDataBytes, 12);
+      expect(
+        truncatedImage.warnings.any(
+          (warning) => warning.contains('raw image data needs 36 byte(s)'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed PSD and PSB input', () {
+      expect(() => parsePsdBytes(const []), throwsFormatException);
+      expect(() => parsePsdBytes(List.filled(20, 0)), throwsFormatException);
+      final base = base64Decode(
+        'OEJQUwABAAAAAAAAAAMAAAADAAAABAAIAAMAAAAAAAAAHDhCSU0D7QAAAAAAEABIAAAAAQABAEgAAAABAAEAAAAAAAD///////////////8AAAAAAAAAAAAAAACAgICAgICAgICAgIA=',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parsePsdBytes(badMagic), throwsFormatException);
+      final badVersion = Uint8List.fromList(base)..[5] = 3;
+      expect(() => parsePsdBytes(badVersion), throwsFormatException);
+      final zeroChannels = Uint8List.fromList(base)
+        ..[12] = 0
+        ..[13] = 0;
+      expect(() => parsePsdBytes(zeroChannels), throwsFormatException);
+      final zeroWidth = Uint8List.fromList(base)
+        ..setRange(18, 22, [0, 0, 0, 0]);
+      expect(() => parsePsdBytes(zeroWidth), throwsFormatException);
+      final badDepth = Uint8List.fromList(base)..[23] = 7;
+      expect(() => parsePsdBytes(badDepth), throwsFormatException);
+      final badColor = Uint8List.fromList(base)..[25] = 99;
+      expect(() => parsePsdBytes(badColor), throwsFormatException);
+      final badSignature = Uint8List.fromList(base)..[34] = 0;
+      expect(() => parsePsdBytes(badSignature), throwsFormatException);
+      final badCompression = Uint8List.fromList(base)..[67] = 99;
+      expect(() => parsePsdBytes(badCompression), throwsFormatException);
+      expect(() => parsePsdBytes(base.sublist(0, 30)), throwsFormatException);
+      expect(() => decodePsdBase64(''), throwsFormatException);
+      expect(() => decodePsdBase64('***'), throwsFormatException);
+      expect(() => parsePsdBytes(List.filled(1000001, 0)), throwsArgumentError);
+      expect(
+        () => parsePsdBytes([...List.filled(25, 0), 300]),
+        throwsArgumentError,
       );
     });
   });

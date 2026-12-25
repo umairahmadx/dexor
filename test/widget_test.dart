@@ -593,6 +593,11 @@ import 'package:dexor/features/developer_tools/wasm_inspector/wasm_inspector_scr
 import 'package:dexor/features/image/bmp_inspector/bmp_inspector_screen.dart';
 import 'package:dexor/features/text_data/mime_email/mime_email_screen.dart';
 import 'package:dexor/features/security_tools/sm4/sm4_screen.dart';
+import 'package:dexor/features/developer_tools/dex_inspector/dex_inspector_screen.dart';
+import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
+import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
+import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
+import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -9099,6 +9104,172 @@ void main() {
       find.textContaining('78197e4f35214eb251dc61e4758f7777'),
       findsAtLeastNWidgets(1),
     );
+  });
+
+  testWidgets('DEX, JPEG, SM3, BSON, and PSD screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: DexInspectorScreen()));
+    expect(find.text('DEX File Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('DEX Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('DEX summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('DEX 035'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('checksum 0xad199782 (valid)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Strings: 21'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Classes: 1'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Classes (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('demo.Sample'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Field ANSWER'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Method greet'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Method IDs (8)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('demo.Sample.greet'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Map items (14)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('CLASS_DEF_ITEM'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: JpegInspectorScreen()));
+    expect(find.text('JPEG Segment Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('JPEG Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('JPEG summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('16x8'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Baseline DCT'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('JFIF: yes'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Exif: yes'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Comments: 1'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('JPEG details'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Components: #1 id 1 1x1 q0'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('Quantization tables: 2'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Segments (9)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Exif'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Dexor JPEG sample'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Sm3HashScreen()));
+    expect(find.text('SM3 Hash'), findsAtLeastNWidgets(1));
+    expect(find.text('Text input'), findsOneWidget);
+    expect(find.text('HMAC key (optional)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SM3 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(
+        '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+      ),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Sm3HashScreen()));
+    await tester.enterText(find.byType(TextField).at(0), 'Dexor SM3 hash');
+    await tester.enterText(find.byType(TextField).at(1), 'secret key');
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('SM3 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(
+        '012db194ca393cb56707d3fed647c88bafb7df6d9035ba5fa35ef62db9079d7b',
+      ),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('HMAC-SM3'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BsonCodecScreen()));
+    expect(find.text('BSON Encoder/Decoder'), findsAtLeastNWidgets(1));
+    expect(find.text('JSON input'), findsOneWidget);
+    expect(find.text('BSON hex output'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('BSON hex output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('8a000000026e616d6500060000004465786f72'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BsonCodecScreen()));
+    await tester.tap(find.text('Decode'));
+    await tester.pump();
+    expect(find.text('BSON hex input'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('JSON output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('"name": "Dexor"'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: PsdInspectorScreen()));
+    expect(find.text('PSD Header Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('PSD Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('PSD summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('PSD (version 1)'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('4x3'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('RGB (3)'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('Compression: Raw (0)'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('PSD details'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Signature: 8BPS'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Image resources (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Resolution Info'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('72.00 px/in'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
