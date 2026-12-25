@@ -510,6 +510,11 @@ import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
 import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
 import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
 import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
+import 'package:dexor/features/security_tools/bcrypt/bcrypt_screen.dart';
+import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
+import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
+import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
+import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -59024,6 +59029,615 @@ end
         ]),
         throwsFormatException,
       );
+    });
+  });
+
+  group('Bcrypt password hasher', () {
+    test('encodes and decodes bcrypt Base64', () {
+      expect(bcryptBase64Encode([0, 0, 0]), '....');
+      expect(bcryptBase64Decode('....', 3), [0, 0, 0]);
+      final bytes = List<int>.generate(16, (index) => index * 7);
+      final encoded = bcryptBase64Encode(bytes);
+      expect(encoded.length, 22);
+      expect(bcryptBase64Decode(encoded, 16), bytes);
+      expect(() => bcryptBase64Decode('!!!!', 1), throwsFormatException);
+      expect(() => bcryptBase64Decode('..', 4), throwsFormatException);
+    });
+
+    test('matches known bcrypt hash vectors', () {
+      const salt = r'$2b$04$abcdefghijklmnopqrstuu';
+      expect(
+        bcryptHash('password', salt),
+        r'$2b$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm',
+      );
+      expect(
+        bcryptHash('', salt),
+        r'$2b$04$abcdefghijklmnopqrstuubyCG3zY1GIXMyxfivm.ClDiInHzxjiq',
+      );
+      expect(
+        bcryptHash('pässwörd', salt),
+        r'$2b$04$abcdefghijklmnopqrstuuyx2n0Zzopyr9QuYTMCfOJJOj526QVoC',
+      );
+      expect(
+        bcryptHash('password', r'$2b$05$abcdefghijklmnopqrstuu'),
+        r'$2b$05$abcdefghijklmnopqrstuuWG29KuyeAicPCJODk1zjyGvyQUU2awu',
+      );
+      expect(
+        bcryptHash('password', r'$2a$04$abcdefghijklmnopqrstuu'),
+        r'$2a$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm',
+      );
+      expect(
+        bcryptHash('password', r'$2y$04$abcdefghijklmnopqrstuu'),
+        r'$2y$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm',
+      );
+      expect(
+        bcryptHash(List.filled(72, 'a').join(), salt),
+        r'$2b$04$abcdefghijklmnopqrstuuBzzIgyKkz7xMWYSzkIjUSnxEQFQ0WNe',
+      );
+      expect(
+        bcryptHash(List.filled(100, 'a').join(), salt),
+        bcryptHash(List.filled(72, 'a').join(), salt),
+      );
+    });
+
+    test('verifies passwords and preserves salt variants', () {
+      const salt = r'$2b$04$abcdefghijklmnopqrstuu';
+      final hash = bcryptHash('password', salt);
+      expect(bcryptVerify('password', hash), isTrue);
+      expect(bcryptVerify('Password', hash), isFalse);
+      expect(bcryptHash('password', hash), hash);
+      expect(
+        bcryptVerify(
+          'password',
+          r'$2b$04$...................uuulSKQmhJKYPidpvOLjvAlWv.WAyGLWZ6',
+        ),
+        isTrue,
+      );
+      expect(
+        bcryptVerify(
+          'password',
+          r'$2y$04$abcdefghijklmnopqrstuughE8Ev8uGFaUgY2cNEySvxngrb/Jzdm',
+        ),
+        isTrue,
+      );
+      expect(
+        () => bcryptVerify('password', 'not-a-hash'),
+        throwsFormatException,
+      );
+    });
+
+    test('generates salts and validates inputs', () {
+      final salt = bcryptGenerateSalt(
+        4,
+        saltBytes: List<int>.generate(16, (index) => index),
+      );
+      expect(salt, hasLength(29));
+      expect(salt, startsWith(r'$2b$04$'));
+      expect(salt, matches(RegExp(r'^\$2b\$04\$[./A-Za-z0-9]{22}$')));
+      final hash = bcryptHash('secret', salt);
+      expect(bcryptVerify('secret', hash), isTrue);
+      expect(bcryptVerify('wrong', hash), isFalse);
+      expect(() => bcryptGenerateSalt(3), throwsArgumentError);
+      expect(() => bcryptGenerateSalt(32), throwsArgumentError);
+      expect(
+        () => bcryptGenerateSalt(4, saltBytes: [1, 2]),
+        throwsArgumentError,
+      );
+      expect(
+        () => bcryptGenerateSalt(4, saltBytes: List<int>.filled(16, 256)),
+        throwsArgumentError,
+      );
+      expect(
+        () => bcryptHash('x', r'$2b$03$abcdefghijklmnopqrstuu'),
+        throwsFormatException,
+      );
+      expect(
+        () => bcryptHash('x', r'$2x$04$abcdefghijklmnopqrstuu'),
+        throwsFormatException,
+      );
+      expect(
+        () => bcryptHash('x', r'$2b$04$abcdefghijklmnopqrstu!'),
+        throwsFormatException,
+      );
+      expect(() => bcryptHash('x', r'$2b$04$short'), throwsFormatException);
+    });
+  });
+
+  group('RSS and Atom feed converter', () {
+    const rss = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Dexor &amp; News</title>
+    <link>https://dexor.example/</link>
+    <description>Offline tools &amp; updates</description>
+    <language>en-us</language>
+    <lastBuildDate>Tue, 10 Jun 2025 12:00:00 +0200</lastBuildDate>
+    <item>
+      <title>First &lt;post&gt;</title>
+      <link>https://dexor.example/1</link>
+      <guid isPermaLink="false">dexor-1</guid>
+      <description>Hello &amp; welcome</description>
+      <pubDate>Tue, 10 Jun 2025 10:00:00 GMT</pubDate>
+      <author>editor@dexor.example</author>
+      <category>tools</category>
+      <category>release</category>
+      <enclosure url="https://dexor.example/a.mp3" length="1234" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Second</title>
+      <description>Plain summary</description>
+    </item>
+  </channel>
+</rss>
+''';
+
+    const atom = '''
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title>Dexor Atom</title>
+  <subtitle>Syndicated tools</subtitle>
+  <link href="https://atom.example/" rel="alternate"/>
+  <link href="https://atom.example/feed.xml" rel="self"/>
+  <id>urn:uuid:feed-1</id>
+  <updated>2025-06-10T12:00:00Z</updated>
+  <entry>
+    <title>Entry One</title>
+    <link href="https://atom.example/one" rel="alternate"/>
+    <id>urn:uuid:entry-1</id>
+    <published>2025-06-10T12:00:00+02:00</published>
+    <updated>2025-06-10T11:00:00Z</updated>
+    <summary>Summary &amp; details</summary>
+    <content>Full content</content>
+    <author><name>Ada</name><email>ada@example.com</email></author>
+    <category term="alpha"/>
+    <category term="beta"/>
+    <link rel="enclosure" href="https://atom.example/one.pdf" length="999" type="application/pdf"/>
+  </entry>
+  <entry>
+    <title>No Link</title>
+    <id>urn:uuid:entry-2</id>
+    <updated>2025-06-11T00:00:00Z</updated>
+    <content>Only content</content>
+  </entry>
+</feed>
+''';
+
+    test('converts RSS 2.0 to Atom 1.0', () {
+      final result = rssToAtom(rss);
+      expect(result, startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+      expect(
+        result,
+        contains('<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-us">'),
+      );
+      expect(result, contains('<title>Dexor &amp; News</title>'));
+      expect(
+        result,
+        contains('<link href="https://dexor.example/" rel="alternate"/>'),
+      );
+      expect(
+        result,
+        contains('<subtitle>Offline tools &amp; updates</subtitle>'),
+      );
+      expect(result, contains('<id>https://dexor.example/</id>'));
+      expect(result, contains('<updated>2025-06-10T10:00:00Z</updated>'));
+      expect(result, contains('<title>First &lt;post&gt;</title>'));
+      expect(result, contains('<id>dexor-1</id>'));
+      expect(
+        result,
+        contains('<summary type="html">Hello &amp; welcome</summary>'),
+      );
+      expect(result, contains('<name>editor@dexor.example</name>'));
+      expect(result, contains('<category term="tools"/>'));
+      expect(result, contains('<category term="release"/>'));
+      expect(
+        result,
+        contains(
+          '<link href="https://dexor.example/a.mp3" rel="enclosure" '
+          'length="1234" type="audio/mpeg"/>',
+        ),
+      );
+      expect(result, contains('<id>https://dexor.example/#entry-2</id>'));
+      expect(result, contains('<summary type="html">Plain summary</summary>'));
+    });
+
+    test('converts Atom 1.0 to RSS 2.0', () {
+      final result = atomToRss(atom);
+      expect(result, startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+      expect(result, contains('<rss version="2.0">'));
+      expect(result, contains('<title>Dexor Atom</title>'));
+      expect(result, contains('<link>https://atom.example/</link>'));
+      expect(result, contains('<description>Syndicated tools</description>'));
+      expect(result, contains('<language>en</language>'));
+      expect(
+        result,
+        contains(
+          '<lastBuildDate>Tue, 10 Jun 2025 12:00:00 GMT</lastBuildDate>',
+        ),
+      );
+      expect(result, contains('<title>Entry One</title>'));
+      expect(result, contains('<link>https://atom.example/one</link>'));
+      expect(
+        result,
+        contains('<guid isPermaLink="false">urn:uuid:entry-1</guid>'),
+      );
+      expect(
+        result,
+        contains('<description>Summary &amp; details</description>'),
+      );
+      expect(
+        result,
+        contains('<pubDate>Tue, 10 Jun 2025 10:00:00 GMT</pubDate>'),
+      );
+      expect(result, contains('<author>Ada</author>'));
+      expect(result, contains('<category>alpha</category>'));
+      expect(result, contains('<category>beta</category>'));
+      expect(
+        result,
+        contains(
+          '<enclosure url="https://atom.example/one.pdf" length="999" '
+          'type="application/pdf"/>',
+        ),
+      );
+      expect(result, contains('<title>No Link</title>'));
+      expect(result, contains('<description>Only content</description>'));
+      expect(
+        result,
+        contains('<pubDate>Wed, 11 Jun 2025 00:00:00 GMT</pubDate>'),
+      );
+    });
+
+    test('inspects RSS and Atom feed metadata', () {
+      final rssInfo = inspectFeed(rss);
+      expect(rssInfo.format, 'RSS');
+      expect(rssInfo.title, 'Dexor & News');
+      expect(rssInfo.link, 'https://dexor.example/');
+      expect(rssInfo.description, 'Offline tools & updates');
+      expect(rssInfo.entryCount, 2);
+      expect(rssInfo.updated, '2025-06-10T10:00:00Z');
+      final atomInfo = inspectFeed(atom);
+      expect(atomInfo.format, 'Atom');
+      expect(atomInfo.title, 'Dexor Atom');
+      expect(atomInfo.link, 'https://atom.example/');
+      expect(atomInfo.description, 'Syndicated tools');
+      expect(atomInfo.entryCount, 2);
+      expect(atomInfo.updated, '2025-06-10T12:00:00Z');
+    });
+
+    test('handles feed fallbacks and rejects invalid documents', () {
+      final fallback = rssToAtom(
+        '<rss version="2.0"><channel><title>Minimal</title>'
+        '<item><title>Only title</title></item></channel></rss>',
+      );
+      expect(fallback, contains('<id>urn:uuid:dexor-rss-feed</id>'));
+      expect(fallback, contains('<id>urn:uuid:dexor-rss-feed#entry-1</id>'));
+      expect(fallback, contains('<updated>1970-01-01T00:00:00Z</updated>'));
+      final atomRss = atomToRss(
+        '<feed xmlns="http://www.w3.org/2005/Atom"><title>Only</title>'
+        '<entry><title>Item</title></entry></feed>',
+      );
+      expect(atomRss, contains('<description>Only</description>'));
+      expect(atomRss, isNot(contains('<author>')));
+      expect(() => rssToAtom(''), throwsFormatException);
+      expect(() => rssToAtom(atom), throwsFormatException);
+      expect(() => atomToRss(rss), throwsFormatException);
+      expect(
+        () => rssToAtom('<rss version="2.0"></rss>'),
+        throwsFormatException,
+      );
+      expect(() => rssToAtom('<foo/>'), throwsFormatException);
+      expect(() => inspectFeed('<foo/>'), throwsFormatException);
+      expect(
+        () => rssToAtom('<rss><channel><title>broken</rss>'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('LZW compressor and decompressor', () {
+    test('matches known test vectors', () {
+      expect(lzwCompressTextToBase64('hello'), 'gBoMpsNhvgI=');
+      expect(
+        lzwCompressTextToBase64('TOBEORNOTTOBEORTOBEORNOT'),
+        'gBUJ5CIpPKROJ5UgUEg0LgsHhMBA',
+      );
+      expect(lzwCompressTextToBase64(''), 'gEBA');
+      expect(lzwDecompressBase64ToText('gEBA'), '');
+      expect(
+        lzwDecompressBase64ToText('gBUJ5CIpPKROJ5UgUEg0LgsHhMBA'),
+        'TOBEORNOTTOBEORTOBEORNOT',
+      );
+      expect(lzwCompress(const <int>[]), [128, 64, 64]);
+    });
+
+    test('round-trips binary data and dictionary resets', () {
+      final random = math.Random(42);
+      final binary = List<int>.generate(12000, (_) => random.nextInt(256));
+      expect(lzwDecompress(lzwCompress(binary)), binary);
+      final repeated = List.filled(1000, 'abracadabra').join();
+      final bytes = utf8.encode(repeated);
+      expect(lzwDecompress(lzwCompress(bytes)), bytes);
+    });
+
+    test('accepts whitespace and data URLs in Base64', () {
+      final encoded = lzwCompressTextToBase64('LZW offline tool');
+      expect(lzwDecompressBase64ToText('  $encoded\n'), 'LZW offline tool');
+      expect(
+        lzwDecompressBase64ToText('data:text/plain;base64,$encoded'),
+        'LZW offline tool',
+      );
+    });
+
+    test('rejects malformed streams and limits', () {
+      expect(() => lzwCompress([256]), throwsArgumentError);
+      expect(
+        () => lzwCompress(List<int>.filled(100001, 0)),
+        throwsArgumentError,
+      );
+      expect(() => lzwDecompress(const <int>[]), throwsFormatException);
+      expect(() => lzwDecompress(base64Decode('gBo=')), throwsFormatException);
+      expect(
+        () => lzwDecompress(
+          base64Decode('gBUJ5CIpPKROJ5UgUEg0LgsHhMBA'),
+          maxOutputBytes: 5,
+        ),
+        throwsArgumentError,
+      );
+      expect(() => lzwDecompressBase64ToText(''), throwsFormatException);
+      expect(
+        () => lzwDecompressBase64ToText('not base64!'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('MP4 atom inspector', () {
+    List<int> u32(int value) => [
+      (value >> 24) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 8) & 0xFF,
+      value & 0xFF,
+    ];
+    List<int> u64(int value) => [...u32(0), ...u32(value)];
+    List<int> box(String type, List<int> payload) => [
+      ...u32(8 + payload.length),
+      ...ascii.encode(type),
+      ...payload,
+    ];
+
+    test('inspects audio and video tracks from Base64', () {
+      const sample =
+          'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAJ8bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAMDkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQR0cmFrAAAAXHRraGQAAAAHAAAAAAAAAAAAAAABAAAAAAAAMDkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACgbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAC7gAAJCrAVxwAAAAAALGhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABEZXhvciBBdWRpbwAAAABMbWluZgAAAERzdGJsAAAAKHN0c2QAAAAAAAAAAQAAABhtcDRhAAAAAAAAAAEAAAAAAAAAAAAAABRzdHN6AAAAAAAAAAAAAACQAAABBHRyYWsAAABcdGtoZAAAAAcAAAAAAAAAAAAAAAIAAAAAAAAwOQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAAAtAAAAAAAKBtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAHUwAAWmrhXHAAAAAAAsaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAERleG9yIFZpZGVvAAAAAExtaW5mAAAARHN0YmwAAAAoc3RzZAAAAAAAAAABAAAAGGF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAXEAAAAobWRhdAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f';
+      final inspection = inspectMp4Base64(sample);
+      expect(inspection.majorBrand, 'isom');
+      expect(inspection.minorVersion, 512);
+      expect(inspection.compatibleBrands, ['isom', 'iso2', 'avc1', 'mp41']);
+      expect(inspection.timescale, 1000);
+      expect(inspection.durationSeconds, closeTo(12.345, 1e-9));
+      expect(inspection.mdatPayloadBytes, 32);
+      expect(inspection.warnings, isEmpty);
+      expect(inspection.tracks, hasLength(2));
+      final audio = inspection.tracks[0];
+      expect(audio.trackId, 1);
+      expect(audio.handlerType, 'soun');
+      expect(audio.handlerName, 'Dexor Audio');
+      expect(audio.codec, 'mp4a');
+      expect(audio.language, 'eng');
+      expect(audio.width, isNull);
+      expect(audio.height, isNull);
+      expect(audio.durationSeconds, closeTo(12.345, 1e-9));
+      expect(audio.sampleCount, 144);
+      final video = inspection.tracks[1];
+      expect(video.trackId, 2);
+      expect(video.handlerType, 'vide');
+      expect(video.handlerName, 'Dexor Video');
+      expect(video.codec, 'avc1');
+      expect(video.language, 'eng');
+      expect(video.width, 1280);
+      expect(video.height, 720);
+      expect(video.durationSeconds, closeTo(12.345, 1e-9));
+      expect(video.sampleCount, 369);
+      final tree = formatMp4Tree(inspection.atoms);
+      expect(tree, contains('ftyp @0 (32 bytes)'));
+      expect(tree, contains('moov @32 (636 bytes)'));
+      expect(tree, contains('  mvhd @40 (108 bytes)'));
+      expect(tree, contains('  trak @148 (260 bytes)'));
+      expect(tree, contains('    tkhd @156 (92 bytes)'));
+      expect(tree, contains('    mdia @248 (160 bytes)'));
+      expect(tree, contains('          stsd @'));
+      expect(tree, contains('mdat @668 (40 bytes)'));
+      final dataUrl = inspectMp4Base64('data:video/mp4;base64,$sample');
+      expect(dataUrl.tracks, hasLength(2));
+    });
+
+    test('parses extended sizes, size zero, uuid, meta, and warnings', () {
+      final zero = parseMp4Atoms([...u32(0), ...ascii.encode('free'), 1, 2, 3]);
+      expect(zero.atoms.single.size, 11);
+      expect(zero.atoms.single.payloadSize, 3);
+      expect(zero.warnings, isEmpty);
+
+      final payload = [1, 2, 3, 4, 5];
+      final extended = parseMp4Atoms([
+        ...u32(1),
+        ...ascii.encode('free'),
+        ...u64(16 + payload.length),
+        ...payload,
+      ]);
+      expect(extended.atoms.single.headerSize, 16);
+      expect(extended.atoms.single.size, 21);
+      expect(extended.atoms.single.payloadSize, 5);
+
+      final uuidBytes = List<int>.generate(16, (index) => index);
+      final uuidAtom = parseMp4Atoms([
+        ...u32(8 + 16 + 2),
+        ...ascii.encode('uuid'),
+        ...uuidBytes,
+        0xAA,
+        0xBB,
+      ]);
+      expect(uuidAtom.atoms.single.uuid, '000102030405060708090a0b0c0d0e0f');
+      expect(uuidAtom.atoms.single.payloadSize, 2);
+
+      final meta = parseMp4Atoms(
+        box('meta', [0, 0, 0, 0, ...box('hdlr', List<int>.filled(24, 0))]),
+      );
+      expect(meta.atoms.single.type, 'meta');
+      expect(meta.atoms.single.children.single.type, 'hdlr');
+
+      final trailing = parseMp4Atoms([
+        ...box('free', [1]),
+        9,
+        9,
+        9,
+      ]);
+      expect(trailing.warnings.single, contains('Skipped 3 trailing byte(s)'));
+
+      final minimal = inspectMp4Bytes(box('free', const []));
+      expect(minimal.warnings, contains('No ftyp atom found.'));
+      expect(
+        minimal.warnings,
+        contains('No moov atom found; metadata summary is unavailable.'),
+      );
+      expect(minimal.tracks, isEmpty);
+    });
+
+    test('rejects malformed atoms and Base64', () {
+      expect(() => parseMp4Atoms(const []), throwsFormatException);
+      expect(() => parseMp4Atoms([1, 2, 3]), throwsFormatException);
+      expect(
+        () => parseMp4Atoms([0, 0, 0, 4, ...ascii.encode('free')]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMp4Atoms([0, 0, 0, 20, ...ascii.encode('free'), 1, 2]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMp4Atoms([0, 0, 0, 8, 0, 1, 2, 3]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMp4Atoms([0, 0, 0, 1, ...ascii.encode('free'), 0, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMp4Atoms([0, 0, 0, 8, ...ascii.encode('uuid'), 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMp4Bytes(box('ftyp', [1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectMp4Bytes(
+          box('moov', box('mvhd', [2, 0, 0, 0, ...List<int>.filled(28, 0)])),
+        ),
+        throwsFormatException,
+      );
+      expect(() => decodeMp4Base64(''), throwsFormatException);
+      expect(() => decodeMp4Base64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('LRC lyrics converter', () {
+    const lrc = '''
+[ti:Dexor Demo]
+[ar:Dexor]
+[offset:+250]
+[00:01.00]Hello
+[00:02.5][00:05.000]Chorus
+[00:03.250]
+''';
+
+    test('parses timestamps, metadata, offsets, and sorting', () {
+      final document = parseLrc(lrc);
+      expect(document.metadata['ti'], 'Dexor Demo');
+      expect(document.metadata['ar'], 'Dexor');
+      expect(document.metadata['offset'], '+250');
+      expect(document.offsetMs, 250);
+      expect(document.lines, hasLength(4));
+      expect(document.lines[0].timeMs, 1250);
+      expect(document.lines[0].text, 'Hello');
+      expect(document.lines[1].timeMs, 2750);
+      expect(document.lines[1].text, 'Chorus');
+      expect(document.lines[2].timeMs, 3500);
+      expect(document.lines[2].text, '');
+      expect(document.lines[3].timeMs, 5250);
+      expect(document.lines[3].text, 'Chorus');
+      final negative = parseLrc('[offset:-500]\n[00:00.250]early');
+      expect(negative.offsetMs, -500);
+      expect(negative.lines.single.timeMs, 0);
+    });
+
+    test('converts LRC to SRT and plain text', () {
+      expect(
+        lrcToSrt(lrc),
+        '1\n'
+        '00:00:01,250 --> 00:00:02,750\n'
+        'Hello\n'
+        '\n'
+        '2\n'
+        '00:00:02,750 --> 00:00:05,250\n'
+        'Chorus\n'
+        '\n'
+        '3\n'
+        '00:00:05,250 --> 00:00:08,250\n'
+        'Chorus',
+      );
+      expect(lrcToPlainText(lrc), 'Hello\nChorus\nChorus');
+      expect(
+        lrcToSrt('[00:01.00]Line A\n[00:01.00]Line B\n[00:04.00]Line C'),
+        '1\n'
+        '00:00:01,000 --> 00:00:04,000\n'
+        'Line A\n'
+        'Line B\n'
+        '\n'
+        '2\n'
+        '00:00:04,000 --> 00:00:07,000\n'
+        'Line C',
+      );
+    });
+
+    test('converts SRT to LRC with centisecond or millisecond precision', () {
+      const srt = '''
+1
+00:00:00,500 --> 00:00:03,000
+First line
+continued
+
+2
+00:00:03,250 --> 00:00:06,000
+Second line
+''';
+      expect(
+        srtToLrc(srt),
+        '[00:00.50]First line continued\n'
+        '[00:03.25]Second line',
+      );
+      expect(
+        srtToLrc('1\n00:00:01,234 --> 00:00:02,000\nMillis\n'),
+        '[00:01.234]Millis',
+      );
+      expect(
+        srtToLrc('1\n01:02:03,400 --> 01:02:04,000\nLong\n'),
+        '[62:03.40]Long',
+      );
+    });
+
+    test('rejects malformed lyrics and empty conversions', () {
+      expect(() => parseLrc(''), throwsFormatException);
+      expect(() => parseLrc('lyrics without timestamp'), throwsFormatException);
+      expect(() => parseLrc('[00:61.00]bad'), throwsFormatException);
+      expect(() => parseLrc('[bad]line'), throwsFormatException);
+      expect(() => parseLrc('[ar:Artist] trailing'), throwsFormatException);
+      expect(
+        () => parseLrc('[offset:abc]\n[00:01.00]line'),
+        throwsFormatException,
+      );
+      expect(() => lrcToSrt('[ti:Only metadata]'), throwsFormatException);
+      expect(() => lrcToPlainText('[00:01.00]'), throwsFormatException);
+      expect(() => srtToLrc(''), throwsFormatException);
+      expect(() => srtToLrc('not an srt file'), throwsFormatException);
     });
   });
 }

@@ -568,6 +568,11 @@ import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
 import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
 import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
 import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
+import 'package:dexor/features/security_tools/bcrypt/bcrypt_screen.dart';
+import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
+import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
+import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
+import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8324,6 +8329,136 @@ void main() {
       expect(find.textContaining('NETSCAPE 2.0'), findsAtLeastNWidgets(1));
     },
   );
+
+  testWidgets('Additional tool screens render and convert content', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: BcryptHasherScreen()));
+    expect(find.text('Bcrypt Password Hasher'), findsAtLeastNWidgets(1));
+    expect(find.text('Hash password'), findsOneWidget);
+    expect(find.text('Salt (optional)'), findsOneWidget);
+    expect(find.textContaining('Cost: 10'), findsAtLeastNWidgets(1));
+    await tester.tap(find.text('Verify'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bcrypt hash'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Verify password'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Verify password'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Verification result'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('MATCH — password matches the bcrypt hash'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: RssAtomScreen()));
+    expect(find.text('RSS ↔ Atom Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('Source RSS XML'), findsOneWidget);
+    await tester.tap(find.text('Atom → RSS'));
+    await tester.pump();
+    expect(find.text('Source Atom XML'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('This is an RSS feed'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('This is an RSS feed'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: RssAtomScreen()));
+    await tester.scrollUntilVisible(
+      find.text('Atom output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('<feed xmlns="http://www.w3.org/2005/Atom"'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Dexor Notes'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: LzwScreen()));
+    expect(find.text('LZW Compressor & Decompressor'), findsAtLeastNWidgets(1));
+    expect(find.text('Compress'), findsOneWidget);
+    expect(find.text('Decompress'), findsOneWidget);
+    expect(find.textContaining('of original'), findsAtLeastNWidgets(1));
+    await tester.tap(find.text('Decompress'));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Decompressed text'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('TOBEORNOTTOBEORTOBEORNOT'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: Mp4InspectorScreen()));
+    expect(find.text('MP4 / M4A Atom Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('MP4 / M4A Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Movie summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Major brand: isom'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Tracks: 2'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('mp4a'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Atom tree'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Atom tree'), findsOneWidget);
+    expect(find.textContaining('ftyp @0 (32 bytes)'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('trak @148 (260 bytes)'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: LrcLyricsScreen()));
+    expect(find.text('LRC Lyrics Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('LRC → SRT'), findsAtLeastNWidgets(1));
+    expect(find.text('LRC → Text'), findsAtLeastNWidgets(1));
+    expect(find.text('SRT → LRC'), findsAtLeastNWidgets(1));
+    expect(find.text('LRC lyrics input'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SRT output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('00:00:00,500 --> 00:00:03,250'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Hello from LRC'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: LrcLyricsScreen()));
+    await tester.tap(find.text('SRT → LRC'));
+    await tester.pump();
+    expect(find.text('SRT subtitles input'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('LRC output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('[00:00.50]First subtitle line'),
+      findsAtLeastNWidgets(1),
+    );
+  });
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

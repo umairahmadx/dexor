@@ -619,6 +619,11 @@ import 'package:dexor/features/audio/flac_metadata/flac_metadata_screen.dart';
 import 'package:dexor/features/text_data/xml_yaml/xml_yaml_screen.dart';
 import 'package:dexor/features/encoding_tools/asn1_der/asn1_der_screen.dart';
 import 'package:dexor/features/image/gif_inspector/gif_inspector_screen.dart';
+import 'package:dexor/features/security_tools/bcrypt/bcrypt_screen.dart';
+import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
+import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
+import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
+import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4973,6 +4978,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const GifInspectorScreen(),
+      );
+    }
+
+    if (name == '/security/bcrypt') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const BcryptHasherScreen(),
+      );
+    }
+
+    if (name == '/text/rss-atom') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const RssAtomScreen(),
+      );
+    }
+
+    if (name == '/encoding/lzw') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LzwScreen(),
+      );
+    }
+
+    if (name == '/audio/mp4-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Mp4InspectorScreen(),
+      );
+    }
+
+    if (name == '/audio/lrc-lyrics') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const LrcLyricsScreen(),
       );
     }
 
