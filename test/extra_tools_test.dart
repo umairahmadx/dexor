@@ -525,6 +525,11 @@ import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
 import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
 import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
+import 'package:dexor/features/developer_tools/elf_inspector/elf_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
+import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -61826,6 +61831,934 @@ Body line
       );
       expect(
         () => parseFrontMatter(List.filled(300001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ELF binary inspector', () {
+    test('parses ELF64 headers, sections, and symbols', () {
+      final info = inspectElfBase64(
+        'f0VMRgIBAQAAAAAAAAAAAAEAPgABAAAAAAAAAAAAAAAAAAAAAAAAAPgBAAAAAAAAAAAAAEAAAAAAAEAADQAMAPMPHvpVSInliX38iXX4i1X8i0X4AcKLBQAAAAAB0F3DKgAAAGRleG9yAAAAAAAAAAAAAAAAAAAABAAAABAAAAAFAAAAR05VAAIAAMAEAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAABADx/wAAAAAAAAAAAAAAAAAAAAAAAAAAAwAFAAAAAAAAAAAAAAAAAAAAAAAOAAAAEQADAAAAAAAAAAAABAAAAAAAAAAZAAAAEQAGAAAAAAAAAAAACAAAAAAAAAAhAAAAEgABAAAAAAAAAAAAIAAAAAAAAAAAZWxmX3NhbXBsZS5jAGRhdGFfdmFsdWUAbWVzc2FnZQBhZGQAAAAAGAAAAAAAAAACAAAAAwAAAPz/////////AAAAAAAAAAABAAAAAgAAAAAAAAAAAAAAAC5zeW10YWIALnN0cnRhYgAuc2hzdHJ0YWIALnJlbGEudGV4dAAuZGF0YQAuYnNzAC5yb2RhdGEALnJlbGEuZGF0YS5yZWwubG9jYWwALm5vdGUuR05VLXN0YWNrAC5ub3RlLmdudS5wcm9wZXJ0eQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAABAAAABgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAbAAAABAAAAEAAAAAAAAAAAAAAAAAAAABQAQAAAAAAABgAAAAAAAAACgAAAAEAAAAIAAAAAAAAABgAAAAAAAAAJgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAACwAAAAIAAAAAwAAAAAAAAAAAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAxAAAAAQAAAAIAAAAAAAAAAAAAAAAAAABkAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAPgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAADkAAAAEAAAAQAAAAAAAAAAAAAAAAAAAAGgBAAAAAAAAGAAAAAAAAAAKAAAABgAAAAgAAAAAAAAAGAAAAAAAAABOAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAXgAAAAcAAAACAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAEAAAACAAAAAAAAAAAAAAAAAAAAAAAAAJgAAAAAAAAAkAAAAAAAAAALAAAAAwAAAAgAAAAAAAAAGAAAAAAAAAAJAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAoAQAAAAAAACUAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAEQAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAgAEAAAAAAABxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==',
+      );
+      expect(info.fileSize, 1336);
+      expect(info.className, 'ELF64');
+      expect(info.littleEndian, isTrue);
+      expect(info.byteOrderName, 'little-endian');
+      expect(info.type, 1);
+      expect(info.typeName, 'Relocatable file');
+      expect(info.typeLabel, 'Relocatable file (1)');
+      expect(info.machine, 62);
+      expect(info.machineName, 'x86-64');
+      expect(info.machineLabel, 'x86-64 (0x3e)');
+      expect(info.osAbi, 0);
+      expect(info.osAbiName, 'System V');
+      expect(info.entryPoint, 0);
+      expect(info.sectionHeaderOffset, 504);
+      expect(info.sectionHeaderCount, 13);
+      expect(info.sectionHeaderEntrySize, 64);
+      expect(info.programHeaderCount, 0);
+      expect(info.sectionNameTableIndex, 12);
+      expect(info.segments, isEmpty);
+      expect(info.sections, hasLength(13));
+      final text = info.sections[1];
+      expect(text.name, '.text');
+      expect(text.type, 1);
+      expect(text.typeName, 'PROGBITS');
+      expect(text.flags, 0x6);
+      expect(text.flagsText, 'ALLOC | EXECINSTR');
+      expect(text.address, 0);
+      expect(text.offset, 64);
+      expect(text.size, 32);
+      expect(text.addressAlign, 1);
+      expect(text.entrySize, 0);
+      final symtab = info.sections[10];
+      expect(symtab.name, '.symtab');
+      expect(symtab.typeName, 'SYMTAB');
+      expect(symtab.link, 11);
+      expect(symtab.info, 3);
+      expect(symtab.size, 144);
+      expect(symtab.entrySize, 24);
+      expect(info.symbols, hasLength(6));
+      final add = info.symbols.firstWhere((symbol) => symbol.name == 'add');
+      expect(add.type, 'FUNC');
+      expect(add.binding, 'GLOBAL');
+      expect(add.visibility, 'DEFAULT');
+      expect(add.value, 0);
+      expect(add.size, 32);
+      expect(add.sectionIndex, 1);
+      expect(add.sectionName, '.text');
+      expect(add.isDynamic, isFalse);
+      final dataValue = info.symbols.firstWhere(
+        (symbol) => symbol.name == 'data_value',
+      );
+      expect(dataValue.type, 'OBJECT');
+      expect(dataValue.size, 4);
+      expect(dataValue.sectionName, '.data');
+      final message = info.symbols.firstWhere(
+        (symbol) => symbol.name == 'message',
+      );
+      expect(message.sectionName, '.data.rel.local');
+      expect(info.warnings, isEmpty);
+    });
+
+    test('accepts data URLs and whitespace in Base64 input', () {
+      final fixture =
+          'f0VMRgIBAQAAAAAAAAAAAAEAPgABAAAAAAAAAAAAAAAAAAAAAAAAAPgBAAAAAAAAAAAAAEAAAAAAAEAADQAMAPMPHvpVSInliX38iXX4i1X8i0X4AcKLBQAAAAAB0F3DKgAAAGRleG9yAAAAAAAAAAAAAAAAAAAABAAAABAAAAAFAAAAR05VAAIAAMAEAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAABADx/wAAAAAAAAAAAAAAAAAAAAAAAAAAAwAFAAAAAAAAAAAAAAAAAAAAAAAOAAAAEQADAAAAAAAAAAAABAAAAAAAAAAZAAAAEQAGAAAAAAAAAAAACAAAAAAAAAAhAAAAEgABAAAAAAAAAAAAIAAAAAAAAAAAZWxmX3NhbXBsZS5jAGRhdGFfdmFsdWUAbWVzc2FnZQBhZGQAAAAAGAAAAAAAAAACAAAAAwAAAPz/////////AAAAAAAAAAABAAAAAgAAAAAAAAAAAAAAAC5zeW10YWIALnN0cnRhYgAuc2hzdHJ0YWIALnJlbGEudGV4dAAuZGF0YQAuYnNzAC5yb2RhdGEALnJlbGEuZGF0YS5yZWwubG9jYWwALm5vdGUuR05VLXN0YWNrAC5ub3RlLmdudS5wcm9wZXJ0eQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAABAAAABgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAbAAAABAAAAEAAAAAAAAAAAAAAAAAAAABQAQAAAAAAABgAAAAAAAAACgAAAAEAAAAIAAAAAAAAABgAAAAAAAAAJgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAACwAAAAIAAAAAwAAAAAAAAAAAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAxAAAAAQAAAAIAAAAAAAAAAAAAAAAAAABkAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAPgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAADkAAAAEAAAAQAAAAAAAAAAAAAAAAAAAAGgBAAAAAAAAGAAAAAAAAAAKAAAABgAAAAgAAAAAAAAAGAAAAAAAAABOAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAXgAAAAcAAAACAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAEAAAACAAAAAAAAAAAAAAAAAAAAAAAAAJgAAAAAAAAAkAAAAAAAAAALAAAAAwAAAAgAAAAAAAAAGAAAAAAAAAAJAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAoAQAAAAAAACUAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAEQAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAgAEAAAAAAABxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==';
+      final bytes = decodeElfBase64(
+        'data:application/octet-stream;base64,\n'
+        '${fixture.substring(0, 80)}\n ${fixture.substring(80)}',
+      );
+      expect(bytes.length, 1336);
+      expect(parseElfBytes(bytes).sections[1].name, '.text');
+      final info = inspectElfBase64(
+        ' ${fixture.substring(0, 120)}\n${fixture.substring(120)} ',
+      );
+      expect(info.symbols, hasLength(6));
+    });
+
+    test('parses minimal ELF headers with unknown machine labels', () {
+      final bytes = Uint8List(64);
+      bytes.setRange(0, 4, [0x7F, 0x45, 0x4C, 0x46]);
+      bytes[4] = 2;
+      bytes[5] = 2;
+      bytes[6] = 1;
+      bytes[17] = 2;
+      bytes[18] = 0x12;
+      bytes[19] = 0x34;
+      bytes[23] = 1;
+      bytes[53] = 64;
+      final info = parseElfBytes(bytes);
+      expect(info.is64Bit, isTrue);
+      expect(info.littleEndian, isFalse);
+      expect(info.byteOrderName, 'big-endian');
+      expect(info.typeName, 'Executable file');
+      expect(info.machine, 0x1234);
+      expect(info.machineName, 'Machine 4660');
+      expect(info.machineLabel, 'Machine 4660 (0x1234)');
+      expect(info.sections, isEmpty);
+      expect(info.segments, isEmpty);
+      expect(info.symbols, isEmpty);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('rejects malformed ELF input', () {
+      expect(() => parseElfBytes(const []), throwsFormatException);
+      expect(() => parseElfBytes(List.filled(20, 0)), throwsFormatException);
+      expect(() => parseElfBytes(List.filled(52, 0)), throwsFormatException);
+      final base = base64Decode(
+        'f0VMRgIBAQAAAAAAAAAAAAEAPgABAAAAAAAAAAAAAAAAAAAAAAAAAPgBAAAAAAAAAAAAAEAAAAAAAEAADQAMAPMPHvpVSInliX38iXX4i1X8i0X4AcKLBQAAAAAB0F3DKgAAAGRleG9yAAAAAAAAAAAAAAAAAAAABAAAABAAAAAFAAAAR05VAAIAAMAEAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAABADx/wAAAAAAAAAAAAAAAAAAAAAAAAAAAwAFAAAAAAAAAAAAAAAAAAAAAAAOAAAAEQADAAAAAAAAAAAABAAAAAAAAAAZAAAAEQAGAAAAAAAAAAAACAAAAAAAAAAhAAAAEgABAAAAAAAAAAAAIAAAAAAAAAAAZWxmX3NhbXBsZS5jAGRhdGFfdmFsdWUAbWVzc2FnZQBhZGQAAAAAGAAAAAAAAAACAAAAAwAAAPz/////////AAAAAAAAAAABAAAAAgAAAAAAAAAAAAAAAC5zeW10YWIALnN0cnRhYgAuc2hzdHJ0YWIALnJlbGEudGV4dAAuZGF0YQAuYnNzAC5yb2RhdGEALnJlbGEuZGF0YS5yZWwubG9jYWwALm5vdGUuR05VLXN0YWNrAC5ub3RlLmdudS5wcm9wZXJ0eQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAABAAAABgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAbAAAABAAAAEAAAAAAAAAAAAAAAAAAAABQAQAAAAAAABgAAAAAAAAACgAAAAEAAAAIAAAAAAAAABgAAAAAAAAAJgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAACwAAAAIAAAAAwAAAAAAAAAAAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAxAAAAAQAAAAIAAAAAAAAAAAAAAAAAAABkAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAPgAAAAEAAAADAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAADkAAAAEAAAAQAAAAAAAAAAAAAAAAAAAAGgBAAAAAAAAGAAAAAAAAAAKAAAABgAAAAgAAAAAAAAAGAAAAAAAAABOAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAXgAAAAcAAAACAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAEAAAACAAAAAAAAAAAAAAAAAAAAAAAAAJgAAAAAAAAAkAAAAAAAAAALAAAAAwAAAAgAAAAAAAAAGAAAAAAAAAAJAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAoAQAAAAAAACUAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAEQAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAgAEAAAAAAABxAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseElfBytes(badMagic), throwsFormatException);
+      final badClass = Uint8List.fromList(base)..[4] = 3;
+      expect(() => parseElfBytes(badClass), throwsFormatException);
+      final badData = Uint8List.fromList(base)..[5] = 0;
+      expect(() => parseElfBytes(badData), throwsFormatException);
+      final badVersion = Uint8List.fromList(base)..[6] = 2;
+      expect(() => parseElfBytes(badVersion), throwsFormatException);
+      expect(() => parseElfBytes(base.sublist(0, 60)), throwsFormatException);
+      final badShoff = Uint8List.fromList(base)
+        ..setRange(40, 48, [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F]);
+      expect(() => parseElfBytes(badShoff), throwsFormatException);
+      final badSection = Uint8List.fromList(
+        base,
+      )..setRange(504 + 64 + 24, 504 + 64 + 32, [0xFF, 0xFF, 0, 0, 0, 0, 0, 0]);
+      expect(() => parseElfBytes(badSection), throwsFormatException);
+      expect(() => decodeElfBase64(''), throwsFormatException);
+      expect(() => decodeElfBase64('***'), throwsFormatException);
+      expect(() => parseElfBytes(List.filled(500001, 0)), throwsArgumentError);
+      expect(
+        () => parseElfBytes([...List.filled(51, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('PE executable inspector', () {
+    test('parses PE32+ headers, directories, and sections', () {
+      final info = inspectPeBase64(
+        'TVqQAAMAAAAEAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAFRoaXMgcHJvZ3JhbSBjYW5ub3QgYmUgcnVuIGluIERPUyBtb2RlLg0KJAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQRQAAZIYCAMOyoWUAAAAAAAAAAPAAIgALAg4AAAIAAAACAAAAAAAAABAAAAAQAAAAAABAAQAAAAAQAAAAAgAABgAAAAAAAAAGAAAAAAAAAABAAAAAAgAAAAAAAAMAYIEAABAAAAAAAAAQAAAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAIAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAudGV4dAAAAAABAAAAEAAAAAIAAAACAAAAAAAAAAAAAAAAAAAgAABgLnJkYXRhAAAAAQAAACAAAAACAAAABAAAAAAAAAAAAAAAAAAAQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQkMPMzMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGRleG9yLXBlLWltcG9ydCEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      );
+      expect(info.fileSize, 1536);
+      expect(info.peOffset, 0x80);
+      expect(info.optionalFormat, 'PE32+');
+      expect(info.isPe32Plus, isTrue);
+      expect(info.machine, 0x8664);
+      expect(info.machineName, 'x86-64');
+      expect(info.machineLabel, 'x86-64 (0x8664)');
+      expect(info.sectionCount, 2);
+      expect(info.timestamp, 0x65A1B2C3);
+      expect(info.timestampText, '2024-01-12 21:44:35 UTC');
+      expect(info.characteristics, 0x22);
+      expect(info.fileCharacteristicsText, contains('EXECUTABLE_IMAGE'));
+      expect(info.fileCharacteristicsText, contains('LARGE_ADDRESS_AWARE'));
+      expect(info.optionalHeaderSize, 0xF0);
+      expect(info.majorLinkerVersion, 14);
+      expect(info.minorLinkerVersion, 0);
+      expect(info.sizeOfCode, 0x200);
+      expect(info.sizeOfInitializedData, 0x200);
+      expect(info.sizeOfUninitializedData, 0);
+      expect(info.addressOfEntryPoint, 0x1000);
+      expect(info.baseOfCode, 0x1000);
+      expect(info.baseOfData, 0);
+      expect(info.imageBase, 0x140000000);
+      expect(info.sectionAlignment, 0x1000);
+      expect(info.fileAlignment, 0x200);
+      expect(info.osVersionMajor, 6);
+      expect(info.osVersionMinor, 0);
+      expect(info.sizeOfImage, 0x4000);
+      expect(info.sizeOfHeaders, 0x200);
+      expect(info.checksum, 0);
+      expect(info.subsystem, 3);
+      expect(info.subsystemName, 'Windows console');
+      expect(info.dllCharacteristics, 0x8160);
+      expect(info.dllCharacteristicsText, contains('HIGH_ENTROPY_VA'));
+      expect(info.dllCharacteristicsText, contains('DYNAMIC_BASE'));
+      expect(info.dllCharacteristicsText, contains('NX_COMPAT'));
+      expect(info.dllCharacteristicsText, contains('TERMINAL_SERVER_AWARE'));
+      expect(info.sizeOfStackReserve, 0x100000);
+      expect(info.sizeOfStackCommit, 0x1000);
+      expect(info.sizeOfHeapReserve, 0x100000);
+      expect(info.sizeOfHeapCommit, 0x1000);
+      expect(info.loaderFlags, 0);
+      expect(info.numberOfRvaAndSizes, 16);
+      expect(info.dataDirectories, hasLength(16));
+      expect(info.presentDataDirectoryCount, 3);
+      expect(info.dataDirectories[0].isPresent, isFalse);
+      final importDir = info.dataDirectories[1];
+      expect(importDir.name, 'Import Table');
+      expect(importDir.virtualAddress, 0x2000);
+      expect(importDir.size, 0x40);
+      final relocDir = info.dataDirectories[5];
+      expect(relocDir.name, 'Base Relocation Table');
+      expect(relocDir.virtualAddress, 0x3000);
+      expect(relocDir.size, 0xC);
+      final iatDir = info.dataDirectories[12];
+      expect(iatDir.name, 'Import Address Table');
+      expect(iatDir.virtualAddress, 0x2040);
+      expect(iatDir.size, 0x10);
+      expect(info.sections, hasLength(2));
+      final text = info.sections[0];
+      expect(text.name, '.text');
+      expect(text.virtualAddress, 0x1000);
+      expect(text.virtualSize, 0x100);
+      expect(text.rawPointer, 0x200);
+      expect(text.rawSize, 0x200);
+      expect(text.isExecutable, isTrue);
+      expect(text.isReadable, isTrue);
+      expect(text.isWritable, isFalse);
+      expect(text.characteristicsText, contains('CODE'));
+      expect(text.characteristicsText, contains('MEM_EXECUTE'));
+      expect(text.characteristicsText, contains('MEM_READ'));
+      final rdata = info.sections[1];
+      expect(rdata.name, '.rdata');
+      expect(rdata.characteristicsText, contains('INITIALIZED_DATA'));
+      expect(rdata.isExecutable, isFalse);
+      expect(rdata.isReadable, isTrue);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('parses PE32 images and data URL Base64', () {
+      final info = inspectPeBase64(
+        'data:application/octet-stream;base64,\n'
+        ' TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQRQAATAEBAAAAAGAAAAAAAAAAAOAAAgELAQkAAAIAAAAAAAAAAAAAABAAAAAQAAAAEAAAAABAAAAQAAAAAgAABAAAAAAAAAAEAAAAAAAAAAAwAAAAAgAAAAAAAAIAQAEAABAAACAAAAAAIAAAQAAAAAAAAAQAAAAAMAAAIAAAAABAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC50ZXh0AAAAgAAAAAAQAAAAAgAAAAIAAAAAAAAAAAAAAAAAACAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA== ',
+      );
+      expect(info.fileSize, 1024);
+      expect(info.peOffset, 0x80);
+      expect(info.optionalFormat, 'PE32');
+      expect(info.isPe32Plus, isFalse);
+      expect(info.machine, 0x14C);
+      expect(info.machineName, 'x86');
+      expect(info.machineLabel, 'x86 (0x014c)');
+      expect(info.sectionCount, 1);
+      expect(info.characteristics, 0x0102);
+      expect(info.timestampText, startsWith('2021-01-'));
+      expect(info.baseOfData, 0x1000);
+      expect(info.imageBase, 0x400000);
+      expect(info.addressOfEntryPoint, 0x1000);
+      expect(info.sizeOfCode, 0x200);
+      expect(info.sizeOfInitializedData, 0);
+      expect(info.sizeOfUninitializedData, 0);
+      expect(info.subsystem, 2);
+      expect(info.subsystemName, 'Windows GUI');
+      expect(info.dllCharacteristics, 0x0140);
+      expect(info.dllCharacteristicsText, contains('DYNAMIC_BASE'));
+      expect(info.dllCharacteristicsText, contains('NX_COMPAT'));
+      expect(info.sizeOfStackReserve, 0x100000);
+      expect(info.sizeOfStackCommit, 0x2000);
+      expect(info.sizeOfHeapReserve, 0x200000);
+      expect(info.sizeOfHeapCommit, 0x4000);
+      expect(info.numberOfRvaAndSizes, 4);
+      expect(info.dataDirectories, hasLength(4));
+      expect(info.presentDataDirectoryCount, 2);
+      expect(info.dataDirectories[0].name, 'Export Table');
+      expect(info.dataDirectories[0].virtualAddress, 0x3000);
+      expect(info.dataDirectories[1].name, 'Import Table');
+      expect(info.dataDirectories[1].virtualAddress, 0x4000);
+      expect(info.sections, hasLength(1));
+      final text = info.sections.single;
+      expect(text.name, '.text');
+      expect(text.virtualAddress, 0x1000);
+      expect(text.virtualSize, 0x80);
+      expect(text.rawPointer, 0x200);
+      expect(text.rawSize, 0x200);
+      expect(info.warnings, isEmpty);
+    });
+
+    test('reports warnings for out-of-range metadata', () {
+      final bytes = Uint8List.fromList(
+        base64Decode(
+          'TVqQAAMAAAAEAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAFRoaXMgcHJvZ3JhbSBjYW5ub3QgYmUgcnVuIGluIERPUyBtb2RlLg0KJAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQRQAAZIYCAMOyoWUAAAAAAAAAAPAAIgALAg4AAAIAAAACAAAAAAAAABAAAAAQAAAAAABAAQAAAAAQAAAAAgAABgAAAAAAAAAGAAAAAAAAAABAAAAAAgAAAAAAAAMAYIEAABAAAAAAAAAQAAAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAIAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAudGV4dAAAAAABAAAAEAAAAAIAAAACAAAAAAAAAAAAAAAAAAAgAABgLnJkYXRhAAAAAQAAACAAAAACAAAABAAAAAAAAAAAAAAAAAAAQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQkMPMzMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGRleG9yLXBlLWltcG9ydCEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        ),
+      );
+      const optionalStart = 0x98;
+      const sectionTable = optionalStart + 0xF0;
+      bytes[sectionTable + 16] = 0;
+      bytes[sectionTable + 17] = 0x10;
+      bytes[sectionTable + 18] = 0;
+      bytes[sectionTable + 19] = 0;
+      bytes[optionalStart + 108] = 20;
+      bytes[optionalStart + 60] = 0x88;
+      bytes[optionalStart + 61] = 0x13;
+      final info = parsePeBytes(bytes);
+      expect(
+        info.warnings.any(
+          (warning) => warning.contains('raw data exceeds file length'),
+        ),
+        isTrue,
+      );
+      expect(
+        info.warnings.any((warning) => warning.contains('only the first 16')),
+        isTrue,
+      );
+      expect(
+        info.warnings.any(
+          (warning) => warning.contains('SizeOfHeaders exceeds'),
+        ),
+        isTrue,
+      );
+      expect(info.dataDirectories, hasLength(16));
+    });
+
+    test('rejects malformed PE input', () {
+      expect(() => parsePeBytes(const []), throwsFormatException);
+      expect(() => parsePeBytes(List.filled(20, 0)), throwsFormatException);
+      expect(() => parsePeBytes(List.filled(64, 0)), throwsFormatException);
+      final base = base64Decode(
+        'TVqQAAMAAAAEAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAFRoaXMgcHJvZ3JhbSBjYW5ub3QgYmUgcnVuIGluIERPUyBtb2RlLg0KJAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQRQAAZIYCAMOyoWUAAAAAAAAAAPAAIgALAg4AAAIAAAACAAAAAAAAABAAAAAQAAAAAABAAQAAAAAQAAAAAgAABgAAAAAAAAAGAAAAAAAAAABAAAAAAgAAAAAAAAMAYIEAABAAAAAAAAAQAAAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAIAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAudGV4dAAAAAABAAAAEAAAAAIAAAACAAAAAAAAAAAAAAAAAAAgAABgLnJkYXRhAAAAAQAAACAAAAACAAAABAAAAAAAAAAAAAAAAAAAQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQkMPMzMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGRleG9yLXBlLWltcG9ydCEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      );
+      final badMZ = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parsePeBytes(badMZ), throwsFormatException);
+      final badOffset = Uint8List.fromList(base)
+        ..setRange(0x3C, 0x40, [0xFF, 0xFF, 0xFF, 0x7F]);
+      expect(() => parsePeBytes(badOffset), throwsFormatException);
+      final badSignature = Uint8List.fromList(base)..[0x81] = 0;
+      expect(() => parsePeBytes(badSignature), throwsFormatException);
+      final noOptional = Uint8List.fromList(base);
+      noOptional[0x84 + 16] = 0;
+      noOptional[0x84 + 17] = 0;
+      expect(() => parsePeBytes(noOptional), throwsFormatException);
+      final badMagic = Uint8List.fromList(base);
+      badMagic[0x98] = 0x0C;
+      badMagic[0x99] = 0;
+      expect(() => parsePeBytes(badMagic), throwsFormatException);
+      expect(() => parsePeBytes(base.sublist(0, 200)), throwsFormatException);
+      final shortOptional = Uint8List.fromList(base);
+      shortOptional[0x84 + 16] = 50;
+      shortOptional[0x84 + 17] = 0;
+      expect(() => parsePeBytes(shortOptional), throwsFormatException);
+      expect(() => decodePeBase64(''), throwsFormatException);
+      expect(() => decodePeBase64('***'), throwsFormatException);
+      expect(() => parsePeBytes(List.filled(500001, 0)), throwsArgumentError);
+      expect(
+        () => parsePeBytes([...List.filled(63, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Java class file inspector', () {
+    test('parses class structure, constant pool, fields, and methods', () {
+      final info = inspectJavaClassBase64(
+        'yv66vgAAAD0ANwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWCQAIAAkHAAoMAAsADAEAC2RlbW8vU2FtcGxlAQAEbmFtZQEAEkxqYXZhL2xhbmcvU3RyaW5nOwcADgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyCgANAAMKAA0AEQwAEgATAQAGYXBwZW5kAQAtKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZ0J1aWxkZXI7CgANABUMABIAFgEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsKAA0AGAwAGQAaAQAIdG9TdHJpbmcBABQoKUxqYXZhL2xhbmcvU3RyaW5nOwoAHAAdBwAeDAAfACABABBqYXZhL2xhbmcvU3RyaW5nAQAJY29tcGFyZVRvAQAVKExqYXZhL2xhbmcvU3RyaW5nOylJCgAIACIMAB8AIwEAEChMZGVtby9TYW1wbGU7KUkHACUBABRqYXZhL2lvL1NlcmlhbGl6YWJsZQcAJwEAFGphdmEvbGFuZy9Db21wYXJhYmxlAQAGQU5TV0VSAQABSQEADUNvbnN0YW50VmFsdWUDAAAAKgEAFShMamF2YS9sYW5nL1N0cmluZzspVgEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBAAVncmVldAEAFShJKUxqYXZhL2xhbmcvU3RyaW5nOwEADVN0YWNrTWFwVGFibGUBABUoTGphdmEvbGFuZy9PYmplY3Q7KUkBAAlTaWduYXR1cmUBAE1MamF2YS9sYW5nL09iamVjdDtMamF2YS9pby9TZXJpYWxpemFibGU7TGphdmEvbGFuZy9Db21wYXJhYmxlPExkZW1vL1NhbXBsZTs+OwEAClNvdXJjZUZpbGUBAAtTYW1wbGUuamF2YQAhAAgAAgACACQAJgACABkAKAApAAEAKgAAAAIAKwASAAsADAAAAAQAAQAFACwAAQAtAAAAKgACAAIAAAAKKrcAASortQAHsQAAAAEALgAAAA4AAwAAAAcABAAIAAkACQABAC8AMAABAC0AAABiAAIABAAAACi7AA1ZtwAPTQM+HRuiABcsKrQAB7YAEBAhtgAUV4QDAaf/6iy2ABewAAAAAgAuAAAAFgAFAAAADAAIAA0ADwAOAB0ADQAjABAAMQAAAAwAAv0ACgcADQH6ABgAAQAfACMAAQAtAAAAJAACAAIAAAAMKrQAByu0AAe2ABusAAAAAQAuAAAABgABAAAAFBBBAB8AMgABAC0AAAAhAAIAAgAAAAkqK8AACLYAIawAAAABAC4AAAAGAAEAAAADAAIAMwAAAAIANAA1AAAAAgA2',
+      );
+      expect(info.fileSize, 1044);
+      expect(info.minorVersion, 0);
+      expect(info.majorVersion, 61);
+      expect(info.versionName, 'Java 17');
+      expect(info.accessFlags, 0x21);
+      expect(info.accessText, 'public | super');
+      expect(info.thisClass, 'demo/Sample');
+      expect(info.simpleName, 'Sample');
+      expect(info.superClass, 'java/lang/Object');
+      expect(info.interfaces, ['java/io/Serializable', 'java/lang/Comparable']);
+      expect(info.sourceFile, 'Sample.java');
+      expect(info.warnings, isEmpty);
+      expect(info.constantPool.length, greaterThan(40));
+      expect(
+        info.constantPool.any(
+          (constant) =>
+              constant.tagName == 'Class' && constant.value == 'demo/Sample',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) => constant.tagName == 'Integer' && constant.value == '42',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) =>
+              constant.tagName == 'Utf8' && constant.value == 'ANSWER',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) =>
+              constant.tagName == 'Methodref' &&
+              constant.value == 'java/lang/Object.<init>:()V',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) =>
+              constant.tagName == 'Fieldref' &&
+              constant.value == 'demo/Sample.name:Ljava/lang/String;',
+        ),
+        isTrue,
+      );
+      expect(info.fields, hasLength(2));
+      final answer = info.fields[0];
+      expect(answer.name, 'ANSWER');
+      expect(answer.descriptor, 'I');
+      expect(answer.accessText, 'public | static | final');
+      expect(answer.constantValue, '42');
+      expect(answer.attributes.single.name, 'ConstantValue');
+      final nameField = info.fields[1];
+      expect(nameField.name, 'name');
+      expect(nameField.descriptor, 'Ljava/lang/String;');
+      expect(nameField.accessText, 'private | final');
+      expect(nameField.constantValue, isNull);
+      expect(info.methods, hasLength(4));
+      expect(
+        info.methods.map((method) => method.name),
+        containsAll(['<init>', 'greet', 'compareTo']),
+      );
+      final constructor = info.methods.first;
+      expect(constructor.name, '<init>');
+      expect(constructor.isConstructor, isTrue);
+      expect(constructor.descriptor, '(Ljava/lang/String;)V');
+      expect(constructor.code, isNotNull);
+      expect(constructor.code!.maxStack, 2);
+      expect(constructor.code!.maxLocals, 2);
+      expect(constructor.code!.lineNumbers, isNotEmpty);
+      expect(
+        constructor.code!.attributes.any(
+          (attribute) => attribute.name == 'LineNumberTable',
+        ),
+        isTrue,
+      );
+      expect(
+        constructor.attributes.single.detail,
+        contains('byte(s) of bytecode'),
+      );
+      final greet = info.methods.firstWhere((method) => method.name == 'greet');
+      expect(greet.descriptor, '(I)Ljava/lang/String;');
+      expect(greet.accessText, 'public');
+      expect(greet.code, isNotNull);
+      expect(greet.code!.maxStack, 2);
+      expect(greet.code!.codeLength, greaterThan(10));
+      expect(greet.code!.lineNumbers.length, greaterThan(3));
+      final bridges = info.methods.where((method) => method.isBridge).toList();
+      expect(bridges, hasLength(1));
+      expect(bridges.single.name, 'compareTo');
+      expect(bridges.single.descriptor, '(Ljava/lang/Object;)I');
+      expect(bridges.single.isSynthetic, isTrue);
+      expect(info.attributes, hasLength(2));
+      expect(
+        info.attributes.map((attribute) => attribute.name),
+        containsAll(['SourceFile', 'Signature']),
+      );
+      final sourceAttr = info.attributes.firstWhere(
+        (attribute) => attribute.name == 'SourceFile',
+      );
+      expect(sourceAttr.detail, 'Sample.java');
+      final signatureAttr = info.attributes.firstWhere(
+        (attribute) => attribute.name == 'Signature',
+      );
+      expect(signatureAttr.detail, contains('Comparable<Ldemo/Sample;>'));
+    });
+
+    test('handles long, double, float, and string constants via data URLs', () {
+      final info = inspectJavaClassBase64(
+        'data:application/octet-stream;base64,\n yv66vgAAAD0AHQoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAJQ29uc3RhbnRzAQADQklHAQABSgEADUNvbnN0YW50VmFsdWUFAAABH3H7BMsBAAVSQVRJTwEAAUQGQAwAAAAAAAABAAVTQ0FMRQEAAUYEP6AAAAEABUdSRUVUAQASTGphdmEvbGFuZy9TdHJpbmc7CAAYAQACaGkBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAKU291cmNlRmlsZQEADkNvbnN0YW50cy5qYXZhACEABwACAAAABAAZAAkACgABAAsAAAACAAwAGQAOAA8AAQALAAAAAgAQABkAEgATAAEACwAAAAIAFAAZABUAFgABAAsAAAACABcAAQABAAUABgABABkAAAAdAAEAAQAAAAUqtwABsQAAAAEAGgAAAAYAAQAAAAEAAQAbAAAAAgAc ',
+      );
+      expect(info.fileSize, 366);
+      expect(info.thisClass, 'Constants');
+      expect(info.superClass, 'java/lang/Object');
+      expect(info.sourceFile, 'Constants.java');
+      expect(info.fields, hasLength(4));
+      expect(
+        info.constantPool.any(
+          (constant) =>
+              constant.tagName == 'Long' && constant.value == '1234567890123',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) => constant.tagName == 'Double' && constant.value == '3.5',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) => constant.tagName == 'Float' && constant.value == '1.25',
+        ),
+        isTrue,
+      );
+      expect(
+        info.constantPool.any(
+          (constant) => constant.tagName == 'String' && constant.value == 'hi',
+        ),
+        isTrue,
+      );
+      JavaField field(String name) =>
+          info.fields.firstWhere((field) => field.name == name);
+      expect(field('BIG').constantValue, '1234567890123');
+      expect(field('RATIO').constantValue, '3.5');
+      expect(field('SCALE').constantValue, '1.25');
+      expect(field('GREET').constantValue, 'hi');
+      expect(field('GREET').descriptor, 'Ljava/lang/String;');
+      expect(info.methods, hasLength(1));
+      expect(info.methods.single.isConstructor, isTrue);
+    });
+
+    test('reports trailing bytes and older class versions', () {
+      final bytes = base64Decode(
+        'yv66vgAAAD0ANwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWCQAIAAkHAAoMAAsADAEAC2RlbW8vU2FtcGxlAQAEbmFtZQEAEkxqYXZhL2xhbmcvU3RyaW5nOwcADgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyCgANAAMKAA0AEQwAEgATAQAGYXBwZW5kAQAtKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZ0J1aWxkZXI7CgANABUMABIAFgEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsKAA0AGAwAGQAaAQAIdG9TdHJpbmcBABQoKUxqYXZhL2xhbmcvU3RyaW5nOwoAHAAdBwAeDAAfACABABBqYXZhL2xhbmcvU3RyaW5nAQAJY29tcGFyZVRvAQAVKExqYXZhL2xhbmcvU3RyaW5nOylJCgAIACIMAB8AIwEAEChMZGVtby9TYW1wbGU7KUkHACUBABRqYXZhL2lvL1NlcmlhbGl6YWJsZQcAJwEAFGphdmEvbGFuZy9Db21wYXJhYmxlAQAGQU5TV0VSAQABSQEADUNvbnN0YW50VmFsdWUDAAAAKgEAFShMamF2YS9sYW5nL1N0cmluZzspVgEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBAAVncmVldAEAFShJKUxqYXZhL2xhbmcvU3RyaW5nOwEADVN0YWNrTWFwVGFibGUBABUoTGphdmEvbGFuZy9PYmplY3Q7KUkBAAlTaWduYXR1cmUBAE1MamF2YS9sYW5nL09iamVjdDtMamF2YS9pby9TZXJpYWxpemFibGU7TGphdmEvbGFuZy9Db21wYXJhYmxlPExkZW1vL1NhbXBsZTs+OwEAClNvdXJjZUZpbGUBAAtTYW1wbGUuamF2YQAhAAgAAgACACQAJgACABkAKAApAAEAKgAAAAIAKwASAAsADAAAAAQAAQAFACwAAQAtAAAAKgACAAIAAAAKKrcAASortQAHsQAAAAEALgAAAA4AAwAAAAcABAAIAAkACQABAC8AMAABAC0AAABiAAIABAAAACi7AA1ZtwAPTQM+HRuiABcsKrQAB7YAEBAhtgAUV4QDAaf/6iy2ABewAAAAAgAuAAAAFgAFAAAADAAIAA0ADwAOAB0ADQAjABAAMQAAAAwAAv0ACgcADQH6ABgAAQAfACMAAQAtAAAAJAACAAIAAAAMKrQAByu0AAe2ABusAAAAAQAuAAAABgABAAAAFBBBAB8AMgABAC0AAAAhAAIAAgAAAAkqK8AACLYAIawAAAABAC4AAAAGAAEAAAADAAIAMwAAAAIANAA1AAAAAgA2',
+      );
+      final older = Uint8List.fromList(bytes);
+      older[4] = 0;
+      older[5] = 3;
+      older[6] = 0;
+      older[7] = 45;
+      final olderInfo = parseJavaClassBytes(older);
+      expect(olderInfo.majorVersion, 45);
+      expect(olderInfo.minorVersion, 3);
+      expect(olderInfo.versionName, 'Java 1.1.3');
+      expect(olderInfo.fields[0].constantValue, '42');
+      final legacy = Uint8List.fromList(bytes);
+      legacy[6] = 0;
+      legacy[7] = 48;
+      expect(parseJavaClassBytes(legacy).versionName, 'Java 1.4');
+      final newerMinor = Uint8List.fromList(bytes);
+      newerMinor[4] = 0;
+      newerMinor[5] = 2;
+      expect(parseJavaClassBytes(newerMinor).versionName, 'Java 17.2');
+      final trailing = parseJavaClassBytes([...bytes, 0, 0]);
+      expect(trailing.fileSize, 1046);
+      expect(trailing.warnings.single, contains('2 trailing byte(s)'));
+    });
+
+    test('rejects malformed Java class input', () {
+      expect(() => parseJavaClassBytes(const []), throwsFormatException);
+      expect(
+        () => parseJavaClassBytes(List.filled(8, 0)),
+        throwsFormatException,
+      );
+      final base = base64Decode(
+        'yv66vgAAAD0ANwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWCQAIAAkHAAoMAAsADAEAC2RlbW8vU2FtcGxlAQAEbmFtZQEAEkxqYXZhL2xhbmcvU3RyaW5nOwcADgEAF2phdmEvbGFuZy9TdHJpbmdCdWlsZGVyCgANAAMKAA0AEQwAEgATAQAGYXBwZW5kAQAtKExqYXZhL2xhbmcvU3RyaW5nOylMamF2YS9sYW5nL1N0cmluZ0J1aWxkZXI7CgANABUMABIAFgEAHChDKUxqYXZhL2xhbmcvU3RyaW5nQnVpbGRlcjsKAA0AGAwAGQAaAQAIdG9TdHJpbmcBABQoKUxqYXZhL2xhbmcvU3RyaW5nOwoAHAAdBwAeDAAfACABABBqYXZhL2xhbmcvU3RyaW5nAQAJY29tcGFyZVRvAQAVKExqYXZhL2xhbmcvU3RyaW5nOylJCgAIACIMAB8AIwEAEChMZGVtby9TYW1wbGU7KUkHACUBABRqYXZhL2lvL1NlcmlhbGl6YWJsZQcAJwEAFGphdmEvbGFuZy9Db21wYXJhYmxlAQAGQU5TV0VSAQABSQEADUNvbnN0YW50VmFsdWUDAAAAKgEAFShMamF2YS9sYW5nL1N0cmluZzspVgEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBAAVncmVldAEAFShJKUxqYXZhL2xhbmcvU3RyaW5nOwEADVN0YWNrTWFwVGFibGUBABUoTGphdmEvbGFuZy9PYmplY3Q7KUkBAAlTaWduYXR1cmUBAE1MamF2YS9sYW5nL09iamVjdDtMamF2YS9pby9TZXJpYWxpemFibGU7TGphdmEvbGFuZy9Db21wYXJhYmxlPExkZW1vL1NhbXBsZTs+OwEAClNvdXJjZUZpbGUBAAtTYW1wbGUuamF2YQAhAAgAAgACACQAJgACABkAKAApAAEAKgAAAAIAKwASAAsADAAAAAQAAQAFACwAAQAtAAAAKgACAAIAAAAKKrcAASortQAHsQAAAAEALgAAAA4AAwAAAAcABAAIAAkACQABAC8AMAABAC0AAABiAAIABAAAACi7AA1ZtwAPTQM+HRuiABcsKrQAB7YAEBAhtgAUV4QDAaf/6iy2ABewAAAAAgAuAAAAFgAFAAAADAAIAA0ADwAOAB0ADQAjABAAMQAAAAwAAv0ACgcADQH6ABgAAQAfACMAAQAtAAAAJAACAAIAAAAMKrQAByu0AAe2ABusAAAAAQAuAAAABgABAAAAFBBBAB8AMgABAC0AAAAhAAIAAgAAAAkqK8AACLYAIawAAAABAC4AAAAGAAEAAAADAAIAMwAAAAIANAA1AAAAAgA2',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseJavaClassBytes(badMagic), throwsFormatException);
+      final oldVersion = Uint8List.fromList(base);
+      oldVersion[6] = 0;
+      oldVersion[7] = 44;
+      expect(() => parseJavaClassBytes(oldVersion), throwsFormatException);
+      expect(
+        () => parseJavaClassBytes(base.sublist(0, 40)),
+        throwsFormatException,
+      );
+      final zeroPool = Uint8List.fromList(base);
+      zeroPool[8] = 0;
+      zeroPool[9] = 0;
+      expect(() => parseJavaClassBytes(zeroPool), throwsFormatException);
+      final hugePool = Uint8List.fromList(base);
+      hugePool[8] = 0xFF;
+      hugePool[9] = 0xFF;
+      expect(() => parseJavaClassBytes(hugePool), throwsFormatException);
+      final badTag = Uint8List.fromList(base)..[10] = 99;
+      expect(() => parseJavaClassBytes(badTag), throwsFormatException);
+      expect(
+        () => parseJavaClassBytes(base.sublist(0, base.length - 1)),
+        throwsFormatException,
+      );
+      expect(() => decodeJavaClassBase64(''), throwsFormatException);
+      expect(() => decodeJavaClassBase64('***'), throwsFormatException);
+      expect(
+        () => parseJavaClassBytes(List.filled(500001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseJavaClassBytes([...List.filled(9, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('SQLite database inspector', () {
+    test('parses SQLite header, encoding, pages, and schema entries', () {
+      final info = inspectSqliteBase64(
+        'U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAACAAAAAUAAAAAAAAAAAAAAAUAAAAEAAAAAAAAAAAAAAABAAAAAAAAAABERVhSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAC52iQUAAAAAAgAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQHkAAHkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgEGABMXBxRBZGFhZG1pbkAjAAAAAAAA3q2+7w0AAAABAe0AAe0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARAQUACSUJaGVsbG8gc3FsaXRlCgAAAAEB/AAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDCQkNAAAABAAdAAFnAMUAdwAdAAAATAMGFykXAWdpblgEBhUlJQh5dmlld2FjdGl2ZV91c2Vyc2FjdGl2ZV91c2Vyc0NSRUFURSBWSUVXIGFjdGl2ZV91c2VycyBBUyBTRUxFQ1QgaWQsIG5hbWUgRlJPTSB1c2Vyc0wDBhcpFwFnaW5kZXhpZHhfbm90ZXNfdXNlcm5vdGVzBENSRUFURSBJTkRFWCBpZHhfbm90ZXNfdXNlciBPTiBub3Rlcyh1c2VyX2lkKYEfAgcXFxcBgh10YWJsZW5vdGVzbm90ZXMDQ1JFQVRFIFRBQkxFIG5vdGVzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgdXNlcl9pZCBJTlRFR0VSIE5PVCBOVUxMIFJFRkVSRU5DRVMgdXNlcnMoaWQpLAogIGJvZHkgVEVYVCwKICBhY3RpdmUgSU5URUdFUiBERUZBVUxUIDEKKYEWAQcXFxcBggt0YWJsZXVzZXJzdXNlcnMCQ1JFQVRFIFRBQkxFIHVzZXJzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgbmFtZSBURVhUIE5PVCBOVUxMLAogIHJvbGUgVEVYVCBERUZBVUxUICdtZW1iZXInLAogIHNjb3JlIFJFQUwsCiAgYXZhdGFyIEJMT0IKKQ==',
+      );
+      expect(info.fileSize, 2560);
+      expect(info.pageSize, 512);
+      expect(info.reservedBytes, 0);
+      expect(info.usableSize, 512);
+      expect(info.writeVersion, 1);
+      expect(info.readVersion, 1);
+      expect(info.writeVersionName, 'Legacy rollback');
+      expect(info.readVersionName, 'Legacy rollback');
+      expect(info.isWal, isFalse);
+      expect(info.changeCounter, 8);
+      expect(info.headerPageCount, 5);
+      expect(info.actualPageCount, 5);
+      expect(info.headerPageCountValid, isTrue);
+      expect(info.freelistTrunkPage, 0);
+      expect(info.freelistPageCount, 0);
+      expect(info.schemaCookie, 5);
+      expect(info.schemaFormat, 4);
+      expect(info.defaultPageCacheSize, 0);
+      expect(info.largestRootPage, 0);
+      expect(info.textEncoding, 1);
+      expect(info.encodingName, 'UTF-8');
+      expect(info.userVersion, 0);
+      expect(info.incrementalVacuumMode, 0);
+      expect(info.applicationId, 0x44455852);
+      expect(info.applicationIdHex, '0x44455852');
+      expect(info.applicationIdText, 'DEXR');
+      expect(info.versionValidFor, 8);
+      expect(info.sqliteVersionNumber, 3045001);
+      expect(info.sqliteVersion, '3.45.1');
+      expect(info.warnings, isEmpty);
+      expect(info.pages, hasLength(5));
+      expect(info.btreePageCount, 5);
+      expect(info.pageCountOfType(0x05), 1);
+      expect(info.pageCountOfType(0x0D), 3);
+      expect(info.pageCountOfType(0x0A), 1);
+      final page1 = info.pages[0];
+      expect(page1.pageNumber, 1);
+      expect(page1.typeName, 'Table interior');
+      expect(page1.cellCount, 0);
+      expect(page1.headerOffset, 100);
+      expect(page1.isBTreePage, isTrue);
+      final schemaPage = info.pages[4];
+      expect(schemaPage.pageNumber, 5);
+      expect(schemaPage.typeName, 'Table leaf');
+      expect(schemaPage.cellCount, 4);
+      expect(schemaPage.headerOffset, 0);
+      expect(info.schemaEntries, hasLength(4));
+      expect(info.schemaEntries.map((entry) => entry.name), [
+        'users',
+        'notes',
+        'idx_notes_user',
+        'active_users',
+      ]);
+      expect(info.schemaEntries.map((entry) => entry.type), [
+        'table',
+        'table',
+        'index',
+        'view',
+      ]);
+      expect(info.schemaEntries[1].tableName, 'notes');
+      expect(info.schemaEntries[2].tableName, 'notes');
+      expect(info.schemaEntries.map((entry) => entry.rootPage), [2, 3, 4, 0]);
+      expect(info.schemaEntries[0].sql, contains('CREATE TABLE users'));
+      expect(
+        info.schemaEntries[2].sql,
+        contains('CREATE INDEX idx_notes_user'),
+      );
+      expect(info.schemaEntries[3].sql, contains('CREATE VIEW active_users'));
+    });
+
+    test('reads schema records across overflow pages', () {
+      final info = inspectSqliteBase64(
+        'U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAAAgAAAAMAAAAAAAAAAAAAAAIAAAAEAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAC52iQ0AAAABAN8AAN8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIYWAQcXExMBjBN0YWJsZWJpZ2JpZwJDUkVBVEUgVEFCTEUgYmlnKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgcGF5bG9hZCBURVhUIERFRkFVTFQgJ3h4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eAAAAAMNAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Jwop',
+      );
+      expect(info.pageSize, 512);
+      expect(info.actualPageCount, 3);
+      expect(info.headerPageCountValid, isTrue);
+      expect(info.schemaEntries, hasLength(1));
+      final entry = info.schemaEntries.single;
+      expect(entry.type, 'table');
+      expect(entry.name, 'big');
+      expect(entry.tableName, 'big');
+      expect(entry.rootPage, 2);
+      expect(entry.sql, startsWith('CREATE TABLE big('));
+      expect(entry.sql.length, greaterThan(700));
+      expect(entry.sql, contains(List.filled(50, 'x').join()));
+      expect(info.pageCountOfType(0x0D), 2);
+      expect(info.pages.last.typeName, 'Other / overflow');
+      expect(info.warnings, isEmpty);
+    });
+
+    test('detects WAL headers and stale page count counters', () {
+      final bytes = Uint8List.fromList(
+        base64Decode(
+          'U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAACAAAAAUAAAAAAAAAAAAAAAUAAAAEAAAAAAAAAAAAAAABAAAAAAAAAABERVhSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAC52iQUAAAAAAgAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQHkAAHkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgEGABMXBxRBZGFhZG1pbkAjAAAAAAAA3q2+7w0AAAABAe0AAe0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARAQUACSUJaGVsbG8gc3FsaXRlCgAAAAEB/AAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDCQkNAAAABAAdAAFnAMUAdwAdAAAATAMGFykXAWdpblgEBhUlJQh5dmlld2FjdGl2ZV91c2Vyc2FjdGl2ZV91c2Vyc0NSRUFURSBWSUVXIGFjdGl2ZV91c2VycyBBUyBTRUxFQ1QgaWQsIG5hbWUgRlJPTSB1c2Vyc0wDBhcpFwFnaW5kZXhpZHhfbm90ZXNfdXNlcm5vdGVzBENSRUFURSBJTkRFWCBpZHhfbm90ZXNfdXNlciBPTiBub3Rlcyh1c2VyX2lkKYEfAgcXFxcBgh10YWJsZW5vdGVzbm90ZXMDQ1JFQVRFIFRBQkxFIG5vdGVzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgdXNlcl9pZCBJTlRFR0VSIE5PVCBOVUxMIFJFRkVSRU5DRVMgdXNlcnMoaWQpLAogIGJvZHkgVEVYVCwKICBhY3RpdmUgSU5URUdFUiBERUZBVUxUIDEKKYEWAQcXFxcBggt0YWJsZXVzZXJzdXNlcnMCQ1JFQVRFIFRBQkxFIHVzZXJzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgbmFtZSBURVhUIE5PVCBOVUxMLAogIHJvbGUgVEVYVCBERUZBVUxUICdtZW1iZXInLAogIHNjb3JlIFJFQUwsCiAgYXZhdGFyIEJMT0IKKQ==',
+        ),
+      );
+      bytes[18] = 2;
+      bytes[19] = 2;
+      bytes[92] = 0;
+      bytes[93] = 0;
+      bytes[94] = 0;
+      bytes[95] = 0;
+      final info = parseSqliteBytes(bytes);
+      expect(info.isWal, isTrue);
+      expect(info.writeVersionName, 'WAL');
+      expect(info.readVersionName, 'WAL');
+      expect(info.headerPageCountValid, isFalse);
+      expect(
+        info.warnings.any((warning) => warning.contains('version-valid-for')),
+        isTrue,
+      );
+      expect(info.schemaEntries, hasLength(4));
+      expect(info.applicationIdText, 'DEXR');
+      final mismatch = Uint8List.fromList(
+        base64Decode(
+          'U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAACAAAAAUAAAAAAAAAAAAAAAUAAAAEAAAAAAAAAAAAAAABAAAAAAAAAABERVhSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAC52iQUAAAAAAgAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQHkAAHkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgEGABMXBxRBZGFhZG1pbkAjAAAAAAAA3q2+7w0AAAABAe0AAe0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARAQUACSUJaGVsbG8gc3FsaXRlCgAAAAEB/AAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDCQkNAAAABAAdAAFnAMUAdwAdAAAATAMGFykXAWdpblgEBhUlJQh5dmlld2FjdGl2ZV91c2Vyc2FjdGl2ZV91c2Vyc0NSRUFURSBWSUVXIGFjdGl2ZV91c2VycyBBUyBTRUxFQ1QgaWQsIG5hbWUgRlJPTSB1c2Vyc0wDBhcpFwFnaW5kZXhpZHhfbm90ZXNfdXNlcm5vdGVzBENSRUFURSBJTkRFWCBpZHhfbm90ZXNfdXNlciBPTiBub3Rlcyh1c2VyX2lkKYEfAgcXFxcBgh10YWJsZW5vdGVzbm90ZXMDQ1JFQVRFIFRBQkxFIG5vdGVzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgdXNlcl9pZCBJTlRFR0VSIE5PVCBOVUxMIFJFRkVSRU5DRVMgdXNlcnMoaWQpLAogIGJvZHkgVEVYVCwKICBhY3RpdmUgSU5URUdFUiBERUZBVUxUIDEKKYEWAQcXFxcBggt0YWJsZXVzZXJzdXNlcnMCQ1JFQVRFIFRBQkxFIHVzZXJzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgbmFtZSBURVhUIE5PVCBOVUxMLAogIHJvbGUgVEVYVCBERUZBVUxUICdtZW1iZXInLAogIHNjb3JlIFJFQUwsCiAgYXZhdGFyIEJMT0IKKQ==',
+        ),
+      );
+      mismatch[31] = 9;
+      final mismatchInfo = parseSqliteBytes(mismatch);
+      expect(mismatchInfo.headerPageCount, 9);
+      expect(mismatchInfo.headerPageCountValid, isTrue);
+      expect(
+        mismatchInfo.warnings.any(
+          (warning) => warning.contains('Header declares 9 page(s)'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed SQLite input', () {
+      expect(() => parseSqliteBytes(const []), throwsFormatException);
+      expect(() => parseSqliteBytes(List.filled(50, 0)), throwsFormatException);
+      final base = base64Decode(
+        'U1FMaXRlIGZvcm1hdCAzAAIAAQEAQCAgAAAACAAAAAUAAAAAAAAAAAAAAAUAAAAEAAAAAAAAAAAAAAABAAAAAAAAAABERVhSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAC52iQUAAAAAAgAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQHkAAHkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgEGABMXBxRBZGFhZG1pbkAjAAAAAAAA3q2+7w0AAAABAe0AAe0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARAQUACSUJaGVsbG8gc3FsaXRlCgAAAAEB/AAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDCQkNAAAABAAdAAFnAMUAdwAdAAAATAMGFykXAWdpblgEBhUlJQh5dmlld2FjdGl2ZV91c2Vyc2FjdGl2ZV91c2Vyc0NSRUFURSBWSUVXIGFjdGl2ZV91c2VycyBBUyBTRUxFQ1QgaWQsIG5hbWUgRlJPTSB1c2Vyc0wDBhcpFwFnaW5kZXhpZHhfbm90ZXNfdXNlcm5vdGVzBENSRUFURSBJTkRFWCBpZHhfbm90ZXNfdXNlciBPTiBub3Rlcyh1c2VyX2lkKYEfAgcXFxcBgh10YWJsZW5vdGVzbm90ZXMDQ1JFQVRFIFRBQkxFIG5vdGVzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgdXNlcl9pZCBJTlRFR0VSIE5PVCBOVUxMIFJFRkVSRU5DRVMgdXNlcnMoaWQpLAogIGJvZHkgVEVYVCwKICBhY3RpdmUgSU5URUdFUiBERUZBVUxUIDEKKYEWAQcXFxcBggt0YWJsZXVzZXJzdXNlcnMCQ1JFQVRFIFRBQkxFIHVzZXJzKAogIGlkIElOVEVHRVIgUFJJTUFSWSBLRVksCiAgbmFtZSBURVhUIE5PVCBOVUxMLAogIHJvbGUgVEVYVCBERUZBVUxUICdtZW1iZXInLAogIHNjb3JlIFJFQUwsCiAgYXZhdGFyIEJMT0IKKQ==',
+      );
+      final badMagic = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseSqliteBytes(badMagic), throwsFormatException);
+      final badPageSize = Uint8List.fromList(base);
+      badPageSize[16] = 0x01;
+      badPageSize[17] = 0x2C;
+      expect(() => parseSqliteBytes(badPageSize), throwsFormatException);
+      final zeroPageSize = Uint8List.fromList(base);
+      zeroPageSize[16] = 0;
+      zeroPageSize[17] = 0;
+      expect(() => parseSqliteBytes(zeroPageSize), throwsFormatException);
+      final badEncoding = Uint8List.fromList(base)..[59] = 4;
+      expect(() => parseSqliteBytes(badEncoding), throwsFormatException);
+      expect(
+        () => parseSqliteBytes(base.sublist(0, 200)),
+        throwsFormatException,
+      );
+      final badSchemaPage = Uint8List.fromList(base)..[100] = 0;
+      expect(() => parseSqliteBytes(badSchemaPage), throwsFormatException);
+      final badReserved = Uint8List.fromList(base)..[20] = 255;
+      expect(() => parseSqliteBytes(badReserved), throwsFormatException);
+      expect(() => decodeSqliteBase64(''), throwsFormatException);
+      expect(() => decodeSqliteBase64('***'), throwsFormatException);
+      expect(
+        () => parseSqliteBytes(List.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseSqliteBytes([...List.filled(99, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ICO / CUR icon inspector', () {
+    test('parses ICO containers with PNG and DIB images', () {
+      final info = inspectIcoBase64(
+        'AAABAAIAEBAAAAEAIAC0AQAAJgAAAAgIAAABACAASAEAANoBAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAF7SURBVHjaFdAxkQUhFEXBkfAljAQkIAEJSEACEpCABCQQbogEJOBgtgm6Tt2Eot7zPH/f70nfSyDaSTOFajftDKa9dHN4nl/6fryE398XNZEpdtVGZ9hTF5tjP8/rAd737wsaSWS7aKXR7aGTxbbPe38QPBD+vlcDkWRnLVSa3XUwWfbWE+4D0Q2iHxCIdtJModpNO4NpL92ceB9IfsBLSG6giUyxqzY6w5662Jx0b5A9wJvdQCOJbBetNLo9dLLY9sn3B8UDxQ00EEl21kKl2V0Hk2VvPeU+UN2g+gGBaCfNFKrdtDOY9tLNqfeB5ge8hOYGmsgUu2qjM+ypi81p9wbdA7zdDTSSyHbRSqPbQyeLbZ9+fzA8MNxAA5FkZy1Umt11MFn21jPuA9MNph8QiHbSTKHaTTuDaS/dnHkfWH7AS1huoIlMsas2OsOeuticdW+wPcC73UAjiWwXrTS6PXSy2PbZ9wfHA8cNNBBJdtZCpdldB5Nlbz38A8UgXR9AetUZAAAAAElFTkSuQmCCKAAAAAgAAAAQAAAAAQAgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAADgoP8g4KD/QOCg/2DgoP+A4KD/oOCg/8DgoP/g4KD/AMCg/yDAoP9AwKD/YMCg/4DAoP+gwKD/wMCg/+DAoP8AoKD/IKCg/0CgoP9goKD/gKCg/6CgoP/AoKD/4KCg/wCAoP8ggKD/QICg/2CAoP+AgKD/oICg/8CAoP/ggKD/AGCg/yBgoP9AYKD/YGCg/4BgoP+gYKD/wGCg/+BgoP8AQKD/IECg/0BAoP9gQKD/gECg/6BAoP/AQKD/4ECg/wAgoP8gIKD/QCCg/2AgoP+AIKD/oCCg/8AgoP/gIKD/AACg/yAAoP9AAKD/YACg/4AAoP+gAKD/wACg/+AAoP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+      );
+      expect(info.fileSize, 802);
+      expect(info.type, 1);
+      expect(info.isCursor, isFalse);
+      expect(info.typeName, 'Icon (ICO)');
+      expect(info.imageCount, 2);
+      expect(info.images, hasLength(2));
+      expect(info.warnings, isEmpty);
+      expect(info.largestImage!.index, 1);
+      final png = info.images[0];
+      expect(png.index, 1);
+      expect(png.width, 16);
+      expect(png.height, 16);
+      expect(png.pixelArea, 256);
+      expect(png.colorCount, 0);
+      expect(png.directoryField1, 1);
+      expect(png.directoryField2, 32);
+      expect(png.bytesInRes, 436);
+      expect(png.imageOffset, 38);
+      expect(png.isCursor, isFalse);
+      expect(png.format, 'PNG');
+      expect(png.bitCount, 32);
+      expect(png.planes, isNull);
+      expect(png.pngBitDepth, 8);
+      expect(png.pngColorType, 6);
+      expect(png.pngColorTypeName, 'RGBA');
+      expect(png.pngInterlace, 0);
+      expect(png.dibHeaderSize, isNull);
+      expect(png.expectedPixelSize, isNull);
+      final dib = info.images[1];
+      expect(dib.index, 2);
+      expect(dib.width, 8);
+      expect(dib.height, 8);
+      expect(dib.pixelArea, 64);
+      expect(dib.directoryField1, 1);
+      expect(dib.directoryField2, 32);
+      expect(dib.bytesInRes, 328);
+      expect(dib.imageOffset, 474);
+      expect(dib.format, 'DIB');
+      expect(dib.bitCount, 32);
+      expect(dib.planes, 1);
+      expect(dib.dibHeaderSize, 40);
+      expect(dib.dibCompression, 0);
+      expect(dib.dibCompressionName, 'BI_RGB');
+      expect(dib.dibSizeImage, 256);
+      expect(dib.paletteColors, 0);
+      expect(dib.pixelDataOffset, 40);
+      expect(dib.expectedPixelSize, 328);
+      expect(dib.warnings, isEmpty);
+    });
+
+    test('parses CUR hotspots and accepts data URL Base64', () {
+      final bytes = Uint8List.fromList(
+        base64Decode(
+          'AAABAAIAEBAAAAEAIAC0AQAAJgAAAAgIAAABACAASAEAANoBAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAF7SURBVHjaFdAxkQUhFEXBkfAljAQkIAEJSEACEpCABCQQbogEJOBgtgm6Tt2Eot7zPH/f70nfSyDaSTOFajftDKa9dHN4nl/6fryE398XNZEpdtVGZ9hTF5tjP8/rAd737wsaSWS7aKXR7aGTxbbPe38QPBD+vlcDkWRnLVSa3XUwWfbWE+4D0Q2iHxCIdtJModpNO4NpL92ceB9IfsBLSG6giUyxqzY6w5662Jx0b5A9wJvdQCOJbBetNLo9dLLY9sn3B8UDxQ00EEl21kKl2V0Hk2VvPeU+UN2g+gGBaCfNFKrdtDOY9tLNqfeB5ge8hOYGmsgUu2qjM+ypi81p9wbdA7zdDTSSyHbRSqPbQyeLbZ9+fzA8MNxAA5FkZy1Umt11MFn21jPuA9MNph8QiHbSTKHaTTuDaS/dnHkfWH7AS1huoIlMsas2OsOeuticdW+wPcC73UAjiWwXrTS6PXSy2PbZ9wfHA8cNNBBJdtZCpdldB5Nlbz38A8UgXR9AetUZAAAAAElFTkSuQmCCKAAAAAgAAAAQAAAAAQAgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAADgoP8g4KD/QOCg/2DgoP+A4KD/oOCg/8DgoP/g4KD/AMCg/yDAoP9AwKD/YMCg/4DAoP+gwKD/wMCg/+DAoP8AoKD/IKCg/0CgoP9goKD/gKCg/6CgoP/AoKD/4KCg/wCAoP8ggKD/QICg/2CAoP+AgKD/oICg/8CAoP/ggKD/AGCg/yBgoP9AYKD/YGCg/4BgoP+gYKD/wGCg/+BgoP8AQKD/IECg/0BAoP9gQKD/gECg/6BAoP/AQKD/4ECg/wAgoP8gIKD/QCCg/2AgoP+AIKD/oCCg/8AgoP/gIKD/AACg/yAAoP9AAKD/YACg/4AAoP+gAKD/wACg/+AAoP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+        ),
+      );
+      bytes[2] = 2;
+      final info = parseIcoBytes(bytes);
+      expect(info.isCursor, isTrue);
+      expect(info.type, 2);
+      expect(info.typeName, 'Cursor (CUR)');
+      expect(info.images, hasLength(2));
+      final first = info.images[0];
+      expect(first.hotspotX, 1);
+      expect(first.hotspotY, 32);
+      expect(first.isCursor, isTrue);
+      expect(first.format, 'PNG');
+      expect(first.bitCount, 32);
+      final second = info.images[1];
+      expect(second.hotspotX, 1);
+      expect(second.hotspotY, 32);
+      expect(second.format, 'DIB');
+      expect(second.bitCount, 32);
+      expect(second.dibHeaderSize, 40);
+      expect(info.warnings, isEmpty);
+      final fromUrl = inspectIcoBase64(
+        'data:image/x-icon;base64,\n AAABAAIAEBAAAAEAIAC0AQAAJgAAAAgIAAABACAASAEAANoBAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAF7SURBVHjaFdAxkQUhFEXBkfAljAQkIAEJSEACEpCABCQQbogEJOBgtgm6Tt2Eot7zPH/f70nfSyDaSTOFajftDKa9dHN4nl/6fryE398XNZEpdtVGZ9hTF5tjP8/rAd737wsaSWS7aKXR7aGTxbbPe38QPBD+vlcDkWRnLVSa3XUwWfbWE+4D0Q2iHxCIdtJModpNO4NpL92ceB9IfsBLSG6giUyxqzY6w5662Jx0b5A9wJvdQCOJbBetNLo9dLLY9sn3B8UDxQ00EEl21kKl2V0Hk2VvPeU+UN2g+gGBaCfNFKrdtDOY9tLNqfeB5ge8hOYGmsgUu2qjM+ypi81p9wbdA7zdDTSSyHbRSqPbQyeLbZ9+fzA8MNxAA5FkZy1Umt11MFn21jPuA9MNph8QiHbSTKHaTTuDaS/dnHkfWH7AS1huoIlMsas2OsOeuticdW+wPcC73UAjiWwXrTS6PXSy2PbZ9wfHA8cNNBBJdtZCpdldB5Nlbz38A8UgXR9AetUZAAAAAElFTkSuQmCCKAAAAAgAAAAQAAAAAQAgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAADgoP8g4KD/QOCg/2DgoP+A4KD/oOCg/8DgoP/g4KD/AMCg/yDAoP9AwKD/YMCg/4DAoP+gwKD/wMCg/+DAoP8AoKD/IKCg/0CgoP9goKD/gKCg/6CgoP/AoKD/4KCg/wCAoP8ggKD/QICg/2CAoP+AgKD/oICg/8CAoP/ggKD/AGCg/yBgoP9AYKD/YGCg/4BgoP+gYKD/wGCg/+BgoP8AQKD/IECg/0BAoP9gQKD/gECg/6BAoP/AQKD/4ECg/wAgoP8gIKD/QCCg/2AgoP+AIKD/oCCg/8AgoP/gIKD/AACg/yAAoP9AAKD/YACg/4AAoP+gAKD/wACg/+AAoP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA== ',
+      );
+      expect(fromUrl.images, hasLength(2));
+      expect(fromUrl.images[0].format, 'PNG');
+    });
+
+    test('reports warnings for mismatched sizes and truncated pixels', () {
+      final bytes = Uint8List.fromList(
+        base64Decode(
+          'AAABAAIAEBAAAAEAIAC0AQAAJgAAAAgIAAABACAASAEAANoBAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAF7SURBVHjaFdAxkQUhFEXBkfAljAQkIAEJSEACEpCABCQQbogEJOBgtgm6Tt2Eot7zPH/f70nfSyDaSTOFajftDKa9dHN4nl/6fryE398XNZEpdtVGZ9hTF5tjP8/rAd737wsaSWS7aKXR7aGTxbbPe38QPBD+vlcDkWRnLVSa3XUwWfbWE+4D0Q2iHxCIdtJModpNO4NpL92ceB9IfsBLSG6giUyxqzY6w5662Jx0b5A9wJvdQCOJbBetNLo9dLLY9sn3B8UDxQ00EEl21kKl2V0Hk2VvPeU+UN2g+gGBaCfNFKrdtDOY9tLNqfeB5ge8hOYGmsgUu2qjM+ypi81p9wbdA7zdDTSSyHbRSqPbQyeLbZ9+fzA8MNxAA5FkZy1Umt11MFn21jPuA9MNph8QiHbSTKHaTTuDaS/dnHkfWH7AS1huoIlMsas2OsOeuticdW+wPcC73UAjiWwXrTS6PXSy2PbZ9wfHA8cNNBBJdtZCpdldB5Nlbz38A8UgXR9AetUZAAAAAElFTkSuQmCCKAAAAAgAAAAQAAAAAQAgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAADgoP8g4KD/QOCg/2DgoP+A4KD/oOCg/8DgoP/g4KD/AMCg/yDAoP9AwKD/YMCg/4DAoP+gwKD/wMCg/+DAoP8AoKD/IKCg/0CgoP9goKD/gKCg/6CgoP/AoKD/4KCg/wCAoP8ggKD/QICg/2CAoP+AgKD/oICg/8CAoP/ggKD/AGCg/yBgoP9AYKD/YGCg/4BgoP+gYKD/wGCg/+BgoP8AQKD/IECg/0BAoP9gQKD/gECg/6BAoP/AQKD/4ECg/wAgoP8gIKD/QCCg/2AgoP+AIKD/oCCg/8AgoP/gIKD/AACg/yAAoP9AAKD/YACg/4AAoP+gAKD/wACg/+AAoP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+        ),
+      );
+      bytes[6] = 8;
+      bytes[9] = 2;
+      bytes[22] = 4;
+      bytes[30] = 0x2C;
+      bytes[31] = 0x01;
+      bytes[32] = 0;
+      bytes[33] = 0;
+      final info = parseIcoBytes(bytes);
+      expect(info.images[0].width, 8);
+      expect(info.images[1].width, 4);
+      expect(info.images[1].bytesInRes, 300);
+      expect(
+        info.warnings.any((warning) => warning.contains('reserved byte is 2')),
+        isTrue,
+      );
+      expect(
+        info.warnings.any(
+          (warning) => warning.contains('differs from PNG 16x16'),
+        ),
+        isTrue,
+      );
+      expect(
+        info.warnings.any(
+          (warning) => warning.contains('differs from DIB 8x8'),
+        ),
+        isTrue,
+      );
+      expect(
+        info.warnings.any((warning) => warning.contains('need 328 bytes')),
+        isTrue,
+      );
+      expect(info.images[1].warnings, isNotEmpty);
+    });
+
+    test('rejects malformed icon input', () {
+      expect(() => parseIcoBytes(const []), throwsFormatException);
+      expect(() => parseIcoBytes(List.filled(4, 0)), throwsFormatException);
+      final base = base64Decode(
+        'AAABAAIAEBAAAAEAIAC0AQAAJgAAAAgIAAABACAASAEAANoBAACJUE5HDQoaCgAAAA1JSERSAAAAEAAAABAIBgAAAB/z/2EAAAF7SURBVHjaFdAxkQUhFEXBkfAljAQkIAEJSEACEpCABCQQbogEJOBgtgm6Tt2Eot7zPH/f70nfSyDaSTOFajftDKa9dHN4nl/6fryE398XNZEpdtVGZ9hTF5tjP8/rAd737wsaSWS7aKXR7aGTxbbPe38QPBD+vlcDkWRnLVSa3XUwWfbWE+4D0Q2iHxCIdtJModpNO4NpL92ceB9IfsBLSG6giUyxqzY6w5662Jx0b5A9wJvdQCOJbBetNLo9dLLY9sn3B8UDxQ00EEl21kKl2V0Hk2VvPeU+UN2g+gGBaCfNFKrdtDOY9tLNqfeB5ge8hOYGmsgUu2qjM+ypi81p9wbdA7zdDTSSyHbRSqPbQyeLbZ9+fzA8MNxAA5FkZy1Umt11MFn21jPuA9MNph8QiHbSTKHaTTuDaS/dnHkfWH7AS1huoIlMsas2OsOeuticdW+wPcC73UAjiWwXrTS6PXSy2PbZ9wfHA8cNNBBJdtZCpdldB5Nlbz38A8UgXR9AetUZAAAAAElFTkSuQmCCKAAAAAgAAAAQAAAAAQAgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAADgoP8g4KD/QOCg/2DgoP+A4KD/oOCg/8DgoP/g4KD/AMCg/yDAoP9AwKD/YMCg/4DAoP+gwKD/wMCg/+DAoP8AoKD/IKCg/0CgoP9goKD/gKCg/6CgoP/AoKD/4KCg/wCAoP8ggKD/QICg/2CAoP+AgKD/oICg/8CAoP/ggKD/AGCg/yBgoP9AYKD/YGCg/4BgoP+gYKD/wGCg/+BgoP8AQKD/IECg/0BAoP9gQKD/gECg/6BAoP/AQKD/4ECg/wAgoP8gIKD/QCCg/2AgoP+AIKD/oCCg/8AgoP/gIKD/AACg/yAAoP9AAKD/YACg/4AAoP+gAKD/wACg/+AAoP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+      );
+      final badReserved = Uint8List.fromList(base)..[0] = 1;
+      expect(() => parseIcoBytes(badReserved), throwsFormatException);
+      final badType = Uint8List.fromList(base)..[2] = 3;
+      expect(() => parseIcoBytes(badType), throwsFormatException);
+      final noImages = Uint8List.fromList(base);
+      noImages[4] = 0;
+      noImages[5] = 0;
+      expect(() => parseIcoBytes(noImages), throwsFormatException);
+      final tooMany = Uint8List.fromList(base);
+      tooMany[4] = 1;
+      tooMany[5] = 4;
+      expect(() => parseIcoBytes(tooMany), throwsFormatException);
+      expect(() => parseIcoBytes(base.sublist(0, 20)), throwsFormatException);
+      final zeroSize = Uint8List.fromList(base);
+      zeroSize[14] = 0;
+      zeroSize[15] = 0;
+      zeroSize[16] = 0;
+      zeroSize[17] = 0;
+      expect(() => parseIcoBytes(zeroSize), throwsFormatException);
+      final badOffset = Uint8List.fromList(base)
+        ..setRange(18, 22, [0xFF, 0xFF, 0xFF, 0x7F]);
+      expect(() => parseIcoBytes(badOffset), throwsFormatException);
+      final badPng = Uint8List.fromList(base)..[38] = 0;
+      expect(() => parseIcoBytes(badPng), throwsFormatException);
+      final badDibHeader = Uint8List.fromList(base);
+      badDibHeader[474] = 20;
+      badDibHeader[475] = 0;
+      badDibHeader[476] = 0;
+      badDibHeader[477] = 0;
+      expect(() => parseIcoBytes(badDibHeader), throwsFormatException);
+      final badBitCount = Uint8List.fromList(base);
+      badBitCount[474 + 14] = 7;
+      badBitCount[474 + 15] = 0;
+      expect(() => parseIcoBytes(badBitCount), throwsFormatException);
+      expect(() => decodeIcoBase64(''), throwsFormatException);
+      expect(() => decodeIcoBase64('***'), throwsFormatException);
+      expect(() => parseIcoBytes(List.filled(500001, 0)), throwsArgumentError);
+      expect(
+        () => parseIcoBytes([...List.filled(5, 0), 300]),
         throwsArgumentError,
       );
     });

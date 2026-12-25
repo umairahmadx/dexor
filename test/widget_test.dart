@@ -583,6 +583,11 @@ import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
 import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
 import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
+import 'package:dexor/features/developer_tools/elf_inspector/elf_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
+import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8733,6 +8738,158 @@ void main() {
       findsAtLeastNWidgets(1),
     );
   });
+  testWidgets('ELF, PE, Java class, SQLite, and ICO screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ElfInspectorScreen()));
+    expect(find.text('ELF Binary Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('ELF Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ELF summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('ELF64'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Relocatable file'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('x86-64'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Sections: 13'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Symbols: 6'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Sections (13)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sections (13)'), findsOneWidget);
+    expect(find.textContaining('#1 .text'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Symbols (6)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Symbols (6)'), findsOneWidget);
+    expect(find.textContaining('add · FUNC'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: PeInspectorScreen()));
+    expect(find.text('PE Executable Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('PE Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('PE summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('PE32+'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Windows console'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Sections (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sections (2)'), findsOneWidget);
+    expect(find.textContaining('#0 .text'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Data directories (3)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Data directories (3)'), findsOneWidget);
+    expect(find.textContaining('Import Table'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      const MaterialApp(home: JavaClassInspectorScreen()),
+    );
+    expect(find.text('Java Class File Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('Java class Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Java class summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Java 17'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('demo/Sample'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Interfaces (2)'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Source: Sample.java'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Fields (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('ANSWER : I'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('ConstantValue 42'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Methods (4)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Methods (4)'), findsOneWidget);
+    expect(
+      find.textContaining('greet : (I)Ljava/lang/String;'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('Constant pool ('),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Methodref'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: SqliteInspectorScreen()));
+    expect(find.text('SQLite Database Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('SQLite Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SQLite summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('SQLite 3.45.1'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('page size 512 B'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Encoding: UTF-8'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('Application ID 0x44455852 (DEXR)'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Schema (4)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Schema (4)'), findsOneWidget);
+    expect(find.textContaining('CREATE TABLE users'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Pages (5)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Pages (5)'), findsOneWidget);
+    expect(find.textContaining('#1 Table interior'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: IcoInspectorScreen()));
+    expect(find.text('ICO / CUR Icon Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('ICO / CUR Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Icon summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Icon (ICO) · 2 image(s)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Largest: #1 16x16'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Images (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Images (2)'), findsOneWidget);
+    expect(find.textContaining('#1 16x16 · PNG'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('#2 8x8 · DIB'), findsAtLeastNWidgets(1));
+  });
+
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
   ) async {

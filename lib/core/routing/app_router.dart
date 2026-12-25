@@ -634,6 +634,11 @@ import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
 import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
 import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
+import 'package:dexor/features/developer_tools/elf_inspector/elf_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/pe_inspector/pe_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/java_class_inspector/java_class_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/sqlite_inspector/sqlite_inspector_screen.dart';
+import 'package:dexor/features/image/ico_inspector/ico_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5093,6 +5098,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const FrontMatterScreen(),
+      );
+    }
+
+    if (name == '/developer/elf-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ElfInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/pe-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PeInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/java-class-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const JavaClassInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/sqlite-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const SqliteInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/ico-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IcoInspectorScreen(),
       );
     }
 
