@@ -540,6 +540,11 @@ import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
 import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
 import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
 import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/axml_inspector/axml_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_screen.dart';
+import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
+import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
+import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
 
 const String mimeSampleEmail = r'''From: Ada Lovelace <ada@example.com>
 To: Dexor Team <team@example.com>
@@ -64646,4 +64651,971 @@ Inline text''';
       );
     });
   });
+
+  group('AXML binary XML inspector', () {
+    const fixture =
+        'AwAIADQHAAABABwAGAQAABwAAAAAAAAAAAAAAIwAAAAAAAAAAAAAAA4AAAAaAAAAMgAAAEYAAABgAAAAegAAAKAAAADWAAAA9AAAAAIBAAAKAQAAJgEAADYBAABKAQAAXAEAAJQBAADYAQAAEgIAACwCAABAAgAAZAIAALwCAADaAgAA7gIAAAADAAA0AwAAaAMAAAUAbABhAGIAZQBsAAAABABuAGEAbQBlAAAACgBkAGUAYgB1AGcAZwBhAGIAbABlAAAACABlAHgAcABvAHIAdABlAGQAAAALAHYAZQByAHMAaQBvAG4AQwBvAGQAZQAAAAsAdgBlAHIAcwBpAG8AbgBOAGEAbQBlAAAAEQBjAG8AbQBwAGkAbABlAFMAZABrAFYAZQByAHMAaQBvAG4AAAAZAGMAbwBtAHAAaQBsAGUAUwBkAGsAVgBlAHIAcwBpAG8AbgBDAG8AZABlAG4AYQBtAGUAAAANAC4ATQBhAGkAbgBBAGMAdABpAHYAaQB0AHkAAAAFADEALgAyAC4AMwAAAAIAMQA2AAAADABEAGUAeABvAHIAIABTAGEAbQBwAGwAZQAAAAYAYQBjAHQAaQBvAG4AAAAIAGEAYwB0AGkAdgBpAHQAeQAAAAcAYQBuAGQAcgBvAGkAZAAAABoAYQBuAGQAcgBvAGkAZAAuAGkAbgB0AGUAbgB0AC4AYQBjAHQAaQBvAG4ALgBNAEEASQBOAAAAIABhAG4AZAByAG8AaQBkAC4AaQBuAHQAZQBuAHQALgBjAGEAdABlAGcAbwByAHkALgBMAEEAVQBOAEMASABFAFIAAAAbAGEAbgBkAHIAbwBpAGQALgBwAGUAcgBtAGkAcwBzAGkAbwBuAC4ASQBOAFQARQBSAE4ARQBUAAAACwBhAHAAcABsAGkAYwBhAHQAaQBvAG4AAAAIAGMAYQB0AGUAZwBvAHIAeQAAABAAYwBvAG0ALgBkAGUAeABvAHIALgBzAGEAbQBwAGwAZQAAACoAaAB0AHQAcAA6AC8ALwBzAGMAaABlAG0AYQBzAC4AYQBuAGQAcgBvAGkAZAAuAGMAbwBtAC8AYQBwAGsALwByAGUAcwAvAGEAbgBkAHIAbwBpAGQAAAANAGkAbgB0AGUAbgB0AC0AZgBpAGwAdABlAHIAAAAIAG0AYQBuAGkAZgBlAHMAdAAAAAcAcABhAGMAawBhAGcAZQAAABgAcABsAGEAdABmAG8AcgBtAEIAdQBpAGwAZABWAGUAcgBzAGkAbwBuAEMAbwBkAGUAAAAYAHAAbABhAHQAZgBvAHIAbQBCAHUAaQBsAGQAVgBlAHIAcwBpAG8AbgBOAGEAbQBlAAAADwB1AHMAZQBzAC0AcABlAHIAbQBpAHMAcwBpAG8AbgAAAAAAgAEIACgAAAABAAEBAwABAQ8AAQEQAAEBGwIBARwCAQFyBQEBcwUBAQABEAAYAAAAAQAAAP////8OAAAAFQAAAAIBEACwAAAAAQAAAP//////////FwAAABQAFAAHAAAAAAAAABUAAAAEAAAA/////wgAABAHAAAAFQAAAAUAAAAJAAAACAAAAwkAAAAVAAAABgAAAP////8IAAAQJAAAABUAAAAHAAAACgAAAAgAAAMKAAAA/////xgAAAAUAAAACAAAAxQAAAD/////GQAAAP////8IAAAQJAAAAP////8aAAAA/////wgAABAQAAAAAgEQADgAAAAFAAAA//////////8bAAAAFAAUAAEAAAAAAAAAFQAAAAEAAAARAAAACAAAAxEAAAADARAAGAAAAAUAAAD//////////xsAAAACARAATAAAAAYAAAD//////////xIAAAAUABQAAgAAAAAAAAAVAAAAAAAAAAsAAAAIAAADCwAAABUAAAACAAAA/////wgAABL/////AgEQAEwAAAAHAAAA//////////8NAAAAFAAUAAIAAAAAAAAAFQAAAAEAAAAIAAAACAAAAwgAAAAVAAAAAwAAAP////8IAAAS/////wIBEAAkAAAACAAAAP//////////FgAAABQAFAAAAAAAAAAAAAIBEAA4AAAACQAAAP//////////DAAAABQAFAABAAAAAAAAABUAAAABAAAADwAAAAgAAAMPAAAAAwEQABgAAAAJAAAA//////////8MAAAAAgEQADgAAAAKAAAA//////////8TAAAAFAAUAAEAAAAAAAAAFQAAAAEAAAAQAAAACAAAAxAAAAADARAAGAAAAAoAAAD//////////xMAAAADARAAGAAAAAgAAAD//////////xYAAAADARAAGAAAAAcAAAD//////////w0AAAADARAAGAAAAAYAAAD//////////xIAAAADARAAGAAAAAEAAAD//////////xcAAAABARAAGAAAAAEAAAD/////DgAAABUAAAA=';
+
+    test('parses manifest chunks, string pool, namespaces, and attributes', () {
+      final info = inspectAxmlBase64(fixture);
+      expect(info.fileSize, 1844);
+      expect(info.declaredSize, 1844);
+      expect(info.strings, hasLength(28));
+      expect(info.stringEncoding, 'UTF-16');
+      expect(info.styleCount, 0);
+      expect(info.resourceIds, hasLength(8));
+      expect(info.namespaces, hasLength(1));
+      expect(info.namespaces.single.prefix, 'android');
+      expect(
+        info.namespaces.single.uri,
+        'http://schemas.android.com/apk/res/android',
+      );
+      expect(info.elementCount, 7);
+      expect(info.attributeCount, 14);
+      expect(info.maxDepth, 4);
+      expect(info.chunks, hasLength(19));
+      expect(info.warnings, isEmpty);
+      expect(info.roots, hasLength(1));
+
+      final root = info.roots.single;
+      expect(root.name, 'manifest');
+      expect(root.qualifiedName, 'manifest');
+      expect(root.lineNumber, 1);
+      expect(root.attributes, hasLength(7));
+      AxmlAttribute attr(AxmlElement element, String name) =>
+          element.attributes.firstWhere((attribute) => attribute.name == name);
+      final package = attr(root, 'package');
+      expect(package.value, 'com.dexor.sample');
+      expect(package.rawValue, 'com.dexor.sample');
+      expect(package.valueType, 0x03);
+      expect(package.resourceId, isNull);
+      expect(package.qualifiedName, 'package');
+      final versionCode = attr(root, 'versionCode');
+      expect(versionCode.value, '7');
+      expect(versionCode.rawValue, isNull);
+      expect(versionCode.resourceId, 0x0101021b);
+      expect(versionCode.qualifiedName, 'android:versionCode');
+      expect(versionCode.valueTypeName, 'int dec');
+      expect(attr(root, 'versionName').value, '1.2.3');
+      expect(attr(root, 'versionName').resourceId, 0x0101021c);
+      expect(attr(root, 'compileSdkVersion').value, '36');
+      expect(attr(root, 'compileSdkVersion').resourceId, 0x01010572);
+      expect(attr(root, 'compileSdkVersionCodename').value, '16');
+      expect(attr(root, 'platformBuildVersionCode').value, '36');
+      expect(attr(root, 'platformBuildVersionName').value, '16');
+
+      expect(root.children, hasLength(2));
+      final permission = root.children[0];
+      expect(permission.name, 'uses-permission');
+      expect(permission.lineNumber, 5);
+      expect(attr(permission, 'name').value, 'android.permission.INTERNET');
+      expect(attr(permission, 'name').resourceId, 0x01010003);
+      final application = root.children[1];
+      expect(application.name, 'application');
+      expect(attr(application, 'label').value, 'Dexor Sample');
+      expect(attr(application, 'debuggable').value, 'true');
+      expect(attr(application, 'debuggable').valueType, 0x12);
+      expect(attr(application, 'debuggable').valueTypeName, 'boolean');
+      expect(attr(application, 'debuggable').resourceId, 0x0101000f);
+      final activity = application.children.single;
+      expect(attr(activity, 'name').value, '.MainActivity');
+      expect(attr(activity, 'exported').value, 'true');
+      final filter = activity.children.single;
+      expect(filter.name, 'intent-filter');
+      expect(filter.attributes, isEmpty);
+      expect(filter.children, hasLength(2));
+      expect(
+        attr(filter.children[0], 'name').value,
+        'android.intent.action.MAIN',
+      );
+      expect(
+        attr(filter.children[1], 'name').value,
+        'android.intent.category.LAUNCHER',
+      );
+      final tree = renderAxmlTree(info);
+      expect(tree, contains('manifest [L1]'));
+      expect(tree, contains('package="com.dexor.sample"'));
+      expect(tree, contains('android:versionCode(0x0101021b)=7'));
+      expect(tree, contains('android:debuggable(0x0101000f)=true'));
+      expect(
+        tree,
+        contains('android:name(0x01010003)="android.intent.category.LAUNCHER"'),
+      );
+    });
+
+    test(
+      'accepts data URL Base64, reports trailing bytes, and lists chunks',
+      () {
+        final bytes = decodeAxmlBase64(
+          'data:application/xml;base64,\n '
+          '${fixture.substring(0, 120)} ${fixture.substring(120)}',
+        );
+        expect(bytes.length, 1844);
+        final info = inspectAxmlBase64(fixture);
+        expect(info.strings.first, 'label');
+        expect(info.strings[27], 'uses-permission');
+        expect(info.resourceIds.first, 0x01010001);
+        expect(info.chunks.first.type, 0x0003);
+        expect(info.chunks.first.typeName, 'XML');
+        expect(info.chunks[1].type, 0x0001);
+        expect(info.chunks[1].typeName, 'String pool');
+        expect(
+          info.chunks.where((chunk) => chunk.type == 0x0102),
+          hasLength(7),
+        );
+        expect(
+          info.chunks.where((chunk) => chunk.type == 0x0103),
+          hasLength(7),
+        );
+        final trailing = parseAxmlBytes([...bytes, 0, 0]);
+        expect(trailing.fileSize, 1846);
+        expect(trailing.declaredSize, 1844);
+        expect(
+          trailing.warnings.any(
+            (warning) => warning.contains('trailing byte(s)'),
+          ),
+          isTrue,
+        );
+        final names = info.allElements.map((element) => element.name).toList();
+        expect(names, [
+          'manifest',
+          'uses-permission',
+          'application',
+          'activity',
+          'intent-filter',
+          'action',
+          'category',
+        ]);
+      },
+    );
+
+    test('parses UTF-8 string pools and CDATA content', () {
+      final strings = ['root', 'greeting', 'Hello', 'café'];
+      final stringData = BytesBuilder();
+      final offsets = <int>[];
+      for (final value in strings) {
+        offsets.add(stringData.length);
+        final encoded = utf8.encode(value);
+        stringData.addByte(value.length);
+        stringData.addByte(encoded.length);
+        stringData.add(encoded);
+        stringData.addByte(0);
+      }
+      final dataBytes = stringData.toBytes();
+      final poolSize = 28 + offsets.length * 4 + dataBytes.length;
+      final pool = BytesBuilder();
+      void put16(BytesBuilder builder, int value) {
+        builder.addByte(value & 0xFF);
+        builder.addByte((value >> 8) & 0xFF);
+      }
+
+      void put32(BytesBuilder builder, int value) {
+        builder.addByte(value & 0xFF);
+        builder.addByte((value >> 8) & 0xFF);
+        builder.addByte((value >> 16) & 0xFF);
+        builder.addByte((value >> 24) & 0xFF);
+      }
+
+      put16(pool, 0x0001);
+      put16(pool, 28);
+      put32(pool, poolSize);
+      put32(pool, strings.length);
+      put32(pool, 0);
+      put32(pool, 0x100);
+      put32(pool, 28 + offsets.length * 4);
+      put32(pool, 0);
+      for (final offset in offsets) {
+        put32(pool, offset);
+      }
+      pool.add(dataBytes);
+      final poolChunk = pool.toBytes();
+
+      final start = BytesBuilder();
+      put16(start, 0x0102);
+      put16(start, 16);
+      put32(start, 56);
+      put32(start, 7);
+      put32(start, 0);
+      put32(start, 0xFFFFFFFF);
+      put32(start, 0);
+      put16(start, 20);
+      put16(start, 20);
+      put16(start, 1);
+      put16(start, 0);
+      put16(start, 0);
+      put16(start, 0);
+      put32(start, 0xFFFFFFFF);
+      put32(start, 1);
+      put32(start, 0xFFFFFFFF);
+      put16(start, 8);
+      start.addByte(0);
+      start.addByte(0x03);
+      put32(start, 2);
+      final startChunk = start.toBytes();
+
+      final cdata = BytesBuilder();
+      put16(cdata, 0x0104);
+      put16(cdata, 16);
+      put32(cdata, 28);
+      put32(cdata, 8);
+      put32(cdata, 0);
+      put32(cdata, 3);
+      put32(cdata, 0);
+      put32(cdata, 0);
+      final cdataChunk = cdata.toBytes();
+
+      final end = BytesBuilder();
+      put16(end, 0x0103);
+      put16(end, 16);
+      put32(end, 24);
+      put32(end, 9);
+      put32(end, 0);
+      put32(end, 0xFFFFFFFF);
+      put32(end, 0);
+      final endChunk = end.toBytes();
+
+      final totalSize =
+          8 +
+          poolChunk.length +
+          startChunk.length +
+          cdataChunk.length +
+          endChunk.length;
+      final root = BytesBuilder();
+      put16(root, 0x0003);
+      put16(root, 8);
+      put32(root, totalSize);
+      root.add(poolChunk);
+      root.add(startChunk);
+      root.add(cdataChunk);
+      root.add(endChunk);
+
+      final info = parseAxmlBytes(root.toBytes());
+      expect(info.stringEncoding, 'UTF-8');
+      expect(info.strings, strings);
+      expect(info.elementCount, 1);
+      expect(info.attributeCount, 1);
+      expect(info.maxDepth, 0);
+      expect(info.chunks, hasLength(5));
+      final rootElement = info.roots.single;
+      expect(rootElement.name, 'root');
+      expect(rootElement.lineNumber, 7);
+      expect(rootElement.textContent, 'café');
+      expect(rootElement.attributes.single.name, 'greeting');
+      expect(rootElement.attributes.single.value, 'Hello');
+      expect(rootElement.attributes.single.valueType, 0x03);
+      expect(rootElement.attributes.single.resourceId, isNull);
+      expect(renderAxmlTree(info), contains('root [L7] greeting="Hello"'));
+    });
+
+    test('rejects malformed AXML and invalid Base64', () {
+      expect(() => parseAxmlBytes(const []), throwsFormatException);
+      expect(() => parseAxmlBytes(List.filled(7, 0)), throwsFormatException);
+      final base = decodeAxmlBase64(fixture);
+      final badType = Uint8List.fromList(base)..[0] = 4;
+      expect(() => parseAxmlBytes(badType), throwsFormatException);
+      final badSize = Uint8List.fromList(base)..[4] = 0xFF;
+      expect(() => parseAxmlBytes(badSize), throwsFormatException);
+      final badHeader = Uint8List.fromList(base)..[2] = 4;
+      expect(() => parseAxmlBytes(badHeader), throwsFormatException);
+      final noPool = Uint8List.fromList(base)
+        ..[8] = 0x11
+        ..[9] = 0x00;
+      expect(() => parseAxmlBytes(noPool), throwsFormatException);
+      final badChunkSize = Uint8List.fromList(base)..[15] = 0x7F;
+      expect(() => parseAxmlBytes(badChunkSize), throwsFormatException);
+      expect(() => parseAxmlBytes(base.sublist(0, 100)), throwsFormatException);
+      expect(
+        () => parseAxmlBytes(base.sublist(0, base.length - 10)),
+        throwsFormatException,
+      );
+      expect(() => decodeAxmlBase64(''), throwsFormatException);
+      expect(() => decodeAxmlBase64('***'), throwsFormatException);
+      expect(
+        () => parseAxmlBytes(List.filled(2000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseAxmlBytes([...List.filled(8, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('OLE2 compound file inspector', () {
+    const fixture =
+        '0M8R4KGxGuEAAAAAAAAAAAAAAAAAAAAAPgADAP7/CQAGAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAEAAAAQAAAAEAAAD+////AAAAAAsAAAD///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9SAG8AbwB0ACAARQBuAHQAcgB5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFgAFAf//////////AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFfhWCg92gEAV+FYKD3aAQoAAACAAAAAAAAAAEIAaQBnAFMAdAByAGUAYQBtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAIB/////wIAAAD/////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAQAAAAAAAAUwBtAGEAbABsAFMAdAByAGUAYQBtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAgH/////AwAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACgAAAAAAAABOAG8AdABlAHMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAACAf///////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAFAAAAAAAAAP7////+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/AMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+P8GDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8Pf+BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PP6AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2/QQLEhkgJy41PENKUVhfZm10e4KJkJeepayzusHIz9bd5Ovy+QAHDhUcIyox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qK+2vcTL0tng5+71/AMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+P8GDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8Pf+BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PP6AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2/QQLEhkgJy41PENKUVhfZm10e4KJkJeepayzusHIz9bd5Ovy+UhlbGxvIENGQiEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABEZXhvcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/v////7///8DAAAABAAAAAUAAAAGAAAABwAAAAgAAAAJAAAA/v////7////9//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=';
+
+    test('parses header, FAT, directory, MiniFAT, and streams', () {
+      final info = inspectCfbBase64(fixture);
+      expect(info.fileSize, 6656);
+      expect(info.minorVersion, 62);
+      expect(info.majorVersion, 3);
+      expect(info.byteOrder, 0xFFFE);
+      expect(info.sectorShift, 9);
+      expect(info.miniSectorShift, 6);
+      expect(info.sectorSize, 512);
+      expect(info.miniSectorSize, 64);
+      expect(info.sectorCount, 12);
+      expect(info.fatSectorIds, [11]);
+      expect(info.difatSectorIds, isEmpty);
+      expect(info.firstDirSector, 0);
+      expect(info.transactionSignature, 0);
+      expect(info.miniStreamCutoff, 4096);
+      expect(info.miniFatSectorIds, [1]);
+      expect(info.miniFatEntryCount, 128);
+      expect(info.miniStreamBytes, 128);
+      expect(info.miniStreamSectorIds, [10]);
+      expect(info.directorySectorIds, [0]);
+      expect(info.rootCount, 1);
+      expect(info.storageCount, 0);
+      expect(info.warnings, isEmpty);
+
+      expect(info.directoryEntries, hasLength(4));
+      final root = info.directoryEntries[0];
+      expect(root.name, 'Root Entry');
+      expect(root.objectType, 5);
+      expect(root.typeName, 'Root storage');
+      expect(root.colorName, 'Black');
+      expect(root.childId, 1);
+      expect(root.leftSibling, 0xFFFFFFFF);
+      expect(root.rightSibling, 0xFFFFFFFF);
+      expect(root.clsid, isNull);
+      expect(root.startSector, 10);
+      expect(root.streamSize, 128);
+      expect(root.createdAt?.toIso8601String(), '2024-01-02T03:04:06.000Z');
+      expect(root.modifiedAt?.toIso8601String(), '2024-01-02T03:04:06.000Z');
+      final big = info.directoryEntries[1];
+      expect(big.name, 'BigStream');
+      expect(big.objectType, 2);
+      expect(big.typeName, 'Stream');
+      expect(big.rightSibling, 2);
+      expect(big.createdAt, isNull);
+      expect(big.startSector, 2);
+      expect(big.streamSize, 4096);
+      expect(info.directoryEntries[2].name, 'SmallStream');
+      expect(info.directoryEntries[2].streamSize, 10);
+      expect(info.directoryEntries[3].name, 'Notes');
+      expect(info.directoryEntries[3].streamSize, 5);
+
+      expect(info.streams, hasLength(3));
+      final bigStream = info.streams[0];
+      expect(bigStream.name, 'BigStream');
+      expect(bigStream.isMini, isFalse);
+      expect(bigStream.storageKind, 'FAT');
+      expect(bigStream.sectorIds, [2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(bigStream.sectorCount, 8);
+      expect(bigStream.sizeBytes, 4096);
+      expect(bigStream.allocatedBytes, 4096);
+      final smallStream = info.streams[1];
+      expect(smallStream.name, 'SmallStream');
+      expect(smallStream.isMini, isTrue);
+      expect(smallStream.storageKind, 'MiniFAT');
+      expect(smallStream.sectorIds, [0]);
+      expect(smallStream.sizeBytes, 10);
+      expect(smallStream.allocatedBytes, 64);
+      final notes = info.streams[2];
+      expect(notes.name, 'Notes');
+      expect(notes.isMini, isTrue);
+      expect(notes.sectorIds, [1]);
+      expect(notes.sizeBytes, 5);
+      expect(notes.allocatedBytes, 64);
+    });
+
+    test('accepts data URL Base64 and reports trailing bytes', () {
+      final bytes = decodeCfbBase64(
+        'data:application/x-cfb;base64,\n '
+        '${fixture.substring(0, 100)} ${fixture.substring(100)}',
+      );
+      expect(bytes.length, 6656);
+      final trailing = parseCfbBytes([...bytes, 7]);
+      expect(trailing.fileSize, 6657);
+      expect(trailing.fatSectorIds, [11]);
+      expect(trailing.streams, hasLength(3));
+      expect(
+        trailing.warnings.any(
+          (warning) => warning.contains('trailing byte(s)'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed CFB headers and invalid Base64', () {
+      expect(() => parseCfbBytes(const []), throwsFormatException);
+      expect(() => parseCfbBytes(List.filled(100, 0)), throwsFormatException);
+      final base = decodeCfbBase64(fixture);
+      final badSignature = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseCfbBytes(badSignature), throwsFormatException);
+      final badOrder = Uint8List.fromList(base);
+      badOrder[28] = 0;
+      badOrder[29] = 0;
+      expect(() => parseCfbBytes(badOrder), throwsFormatException);
+      final badMajor = Uint8List.fromList(base);
+      badMajor[26] = 2;
+      badMajor[27] = 0;
+      expect(() => parseCfbBytes(badMajor), throwsFormatException);
+      final badSectorShift = Uint8List.fromList(base);
+      badSectorShift[30] = 10;
+      badSectorShift[31] = 0;
+      expect(() => parseCfbBytes(badSectorShift), throwsFormatException);
+      final badMiniShift = Uint8List.fromList(base);
+      badMiniShift[32] = 7;
+      badMiniShift[33] = 0;
+      expect(() => parseCfbBytes(badMiniShift), throwsFormatException);
+      final noFat = Uint8List.fromList(base)..setRange(44, 48, [0, 0, 0, 0]);
+      expect(() => parseCfbBytes(noFat), throwsFormatException);
+      final badDir = Uint8List.fromList(base)
+        ..setRange(48, 52, [0xFE, 0xFF, 0xFF, 0xFF]);
+      expect(() => parseCfbBytes(badDir), throwsFormatException);
+      expect(() => decodeCfbBase64(''), throwsFormatException);
+      expect(() => decodeCfbBase64('***'), throwsFormatException);
+      expect(() => parseCfbBytes(List.filled(5000001, 0)), throwsArgumentError);
+      expect(
+        () => parseCfbBytes([...List.filled(512, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+
+    test('detects circular, broken, and undersized stream chains', () {
+      void put32(Uint8List bytes, int offset, int value) {
+        bytes[offset] = value & 0xFF;
+        bytes[offset + 1] = (value >> 8) & 0xFF;
+        bytes[offset + 2] = (value >> 16) & 0xFF;
+        bytes[offset + 3] = (value >> 24) & 0xFF;
+      }
+
+      final base = decodeCfbBase64(fixture);
+      final circular = Uint8List.fromList(base);
+      put32(circular, 6144 + 9 * 4, 2);
+      expect(() => parseCfbBytes(circular), throwsFormatException);
+      final brokenMini = Uint8List.fromList(base);
+      put32(brokenMini, 1024 + 4, 0xFFFFFFFF);
+      expect(() => parseCfbBytes(brokenMini), throwsFormatException);
+      final oversized = Uint8List.fromList(base);
+      put32(oversized, 512 + 128 + 120, 4097);
+      expect(() => parseCfbBytes(oversized), throwsFormatException);
+      final badStart = Uint8List.fromList(base);
+      put32(badStart, 512 + 128 + 116, 99);
+      expect(() => parseCfbBytes(badStart), throwsFormatException);
+    });
+  });
+
+  group('MBOX mailbox analyzer', () {
+    const sampleMbox = '''From ada@example.com Tue Jan 02 03:04:06 2024
+From: Ada <ada@example.com>
+To: team@example.com
+Subject: First mailbox message
+Date: Tue, 02 Jan 2024 03:04:06 +0000
+Message-ID: <first@dexor.app>
+Content-Type: text/plain; charset=utf-8
+
+Hello first message.
+>From quoted line stays body.
+
+From bob@example.com Wed Jan 03 10:00:00 2024
+From: Bob <bob@example.com>
+To: ada@example.com
+Subject: =?UTF-8?B?U2Vjb25kIG1lc3NhZ2U=?=
+Date: Wed, 03 Jan 2024 10:00:00 +0000
+Message-ID: <second@dexor.app>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m2"
+
+--m2
+Content-Type: text/plain; charset=utf-8
+
+Second message body.
+--m2
+Content-Type: application/octet-stream; name="data.bin"
+Content-Disposition: attachment; filename="data.bin"
+Content-Transfer-Encoding: base64
+
+AAECAwQ=
+--m2--
+''';
+
+    test('splits envelopes, unescapes mboxrd lines, and parses MIME', () {
+      final analysis = parseMbox(sampleMbox);
+      expect(analysis.messageCount, 2);
+      expect(analysis.attachmentCount, 1);
+      expect(analysis.failedCount, 0);
+      expect(analysis.warnings, isEmpty);
+      expect(analysis.messages, hasLength(2));
+      final first = analysis.messages[0];
+      expect(first.index, 1);
+      expect(first.startLine, 1);
+      expect(first.envelopeFrom, 'ada@example.com');
+      expect(first.envelopeDate, 'Tue Jan 02 03:04:06 2024');
+      expect(first.subject, 'First mailbox message');
+      expect(first.from, contains('ada@example.com'));
+      expect(first.to, 'team@example.com');
+      expect(first.date, 'Tue, 02 Jan 2024 03:04:06 +0000');
+      expect(first.messageId, '<first@dexor.app>');
+      expect(
+        first.textPreview,
+        'Hello first message. >From quoted line stays body.'.replaceFirst(
+          '>From',
+          'From',
+        ),
+      );
+      expect(first.attachmentCount, 0);
+      expect(first.warnings, isEmpty);
+      expect(first.error, isNull);
+      final second = analysis.messages[1];
+      expect(second.envelopeFrom, 'bob@example.com');
+      expect(second.subject, 'Second message');
+      expect(second.from, contains('bob@example.com'));
+      expect(second.messageId, '<second@dexor.app>');
+      expect(second.textPreview, 'Second message body.');
+      expect(second.attachmentCount, 1);
+      expect(second.attachments, hasLength(1));
+      final attachment = second.attachments.single;
+      expect(attachment.filename, 'data.bin');
+      expect(attachment.contentType, 'application/octet-stream');
+      expect(attachment.transferEncoding, 'base64');
+      expect(attachment.decodedSize, 5);
+      expect(second.warnings, isEmpty);
+    });
+
+    test('handles CRLF input, raw bytes, and data URL Base64 decoding', () {
+      final crlf = '\r\n${sampleMbox.replaceAll('\n', '\r\n')}\r\n';
+      final crlfAnalysis = parseMbox(crlf);
+      expect(crlfAnalysis.messageCount, 2);
+      expect(crlfAnalysis.attachmentCount, 1);
+      expect(crlfAnalysis.messages.first.textPreview, contains('Hello first'));
+      final bytes = utf8.encode(sampleMbox);
+      final bytesAnalysis = parseMboxBytes(bytes);
+      expect(bytesAnalysis.messageCount, 2);
+      expect(bytesAnalysis.messages[1].subject, 'Second message');
+      final latin = parseMboxBytes(
+        latin1.encode(
+          'From a@example.com Tue Jan 02 03:04:06 2024\r\n'
+          'From: A <a@example.com>\r\n'
+          'Subject: caf\u00e9\r\n'
+          '\r\n'
+          'Body caf\u00e9\r\n',
+        ),
+      );
+      expect(latin.messageCount, 1);
+      expect(latin.messages.single.subject, 'caf\u00e9');
+      expect(latin.messages.single.textPreview, contains('caf\u00e9'));
+      final b64 = base64Encode(bytes);
+      final decoded = decodeMboxBase64(
+        'data:application/mbox;base64,\n '
+        '${b64.substring(0, 80)} ${b64.substring(80)}',
+      );
+      expect(decoded.length, bytes.length);
+      expect(parseMboxBytes(decoded).messageCount, 2);
+    });
+
+    test('reports preamble and envelope warnings', () {
+      const mbox =
+          'Preamble text\n'
+          'From alice@example.com\n'
+          'Subject: Hi\n'
+          '\n'
+          'Body\n';
+      final analysis = parseMbox(mbox);
+      expect(analysis.messageCount, 1);
+      expect(
+        analysis.warnings.any(
+          (warning) => warning.contains('before the first'),
+        ),
+        isTrue,
+      );
+      expect(
+        analysis.warnings.any(
+          (warning) => warning.contains('no envelope date'),
+        ),
+        isTrue,
+      );
+      expect(analysis.messages.single.envelopeFrom, 'alice@example.com');
+      expect(analysis.messages.single.envelopeDate, isEmpty);
+      expect(analysis.messages.single.subject, 'Hi');
+    });
+
+    test('rejects empty mailboxes and invalid Base64', () {
+      expect(() => parseMbox(''), throwsFormatException);
+      expect(
+        () => parseMbox('no envelope here\n\nbody'),
+        throwsFormatException,
+      );
+      expect(() => decodeMboxBase64(''), throwsFormatException);
+      expect(() => decodeMboxBase64('***'), throwsFormatException);
+      expect(() => parseMboxBytes([-1]), throwsArgumentError);
+      expect(
+        () => parseMboxBytes(List.filled(2000001, 65)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Fernet encryption', () {
+    const key = 'cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4=';
+    const token =
+        'gAAAAABlU_EAAAECAwQFBgcICQoLDA0OD645bo6moyIv22DwO6tFxugSpTndXPWml8PMJxVAlQYblyWGfVhdfWaHsq1-vLTaEFoK29yivKaipsRy5dBE2G8=';
+    final iv = List<int>.generate(16, (index) => index);
+
+    test('matches the NIST AES-128 block vector', () {
+      List<int> hex(String input) => [
+        for (var index = 0; index < input.length; index += 2)
+          int.parse(input.substring(index, index + 2), radix: 16),
+      ];
+      String toHex(List<int> bytes) =>
+          bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+      final keyBytes = hex('000102030405060708090a0b0c0d0e0f');
+      final plaintext = hex('00112233445566778899aabbccddeeff');
+      final ciphertext = aes128EncryptBlock(plaintext, keyBytes);
+      expect(toHex(ciphertext), '69c4e0d86a7b0430d8cdb78070b4c55a');
+      expect(aes128DecryptBlock(ciphertext, keyBytes), plaintext);
+      expect(
+        () => aes128EncryptBlock(List.filled(15, 0), keyBytes),
+        throwsArgumentError,
+      );
+      expect(
+        () => aes128DecryptBlock(List.filled(16, 0), List.filled(15, 0)),
+        throwsArgumentError,
+      );
+    });
+
+    test('matches the known Fernet token vector and decrypts it', () {
+      final rawKey = listToHex(parseFernetKey(key));
+      expect(
+        rawKey,
+        '730ff4c7af3d46923e8ed451ee813c87f790b0a226bc96a92de49b5e9c05e1ee',
+      );
+      final encrypted = fernetEncryptTextToToken(
+        'Dexor Fernet demo',
+        key,
+        timestampSeconds: 1700000000,
+        iv: iv,
+      );
+      expect(encrypted, token);
+      expect(
+        fernetDecryptTokenToText(token, key, nowSeconds: 1700000000),
+        'Dexor Fernet demo',
+      );
+      final raw = fernetDecryptToken(token, key, nowSeconds: 1700000000);
+      expect(raw, utf8.encode('Dexor Fernet demo'));
+      expect(base64Url.decode(token).length, 89);
+    });
+
+    test('round-trips text, binary data, empty input, and generated keys', () {
+      final generatedKey = generateFernetKey();
+      expect(parseFernetKey(generatedKey), hasLength(32));
+      final text = 'héllo 🔐\nline2';
+      final token = fernetEncryptTextToToken(
+        text,
+        generatedKey,
+        timestampSeconds: 1800000000,
+        iv: List<int>.generate(16, (index) => 15 - index),
+      );
+      expect(
+        fernetDecryptTokenToText(token, generatedKey, nowSeconds: 1800000000),
+        text,
+      );
+      final bytes = <int>[0, 1, 2, 255, 128, 64, 32];
+      final binaryToken = fernetEncryptBytes(
+        bytes,
+        generatedKey,
+        timestampSeconds: 1800000000,
+        iv: List<int>.filled(16, 7),
+      );
+      expect(
+        fernetDecryptToken(
+          base64Url.encode(binaryToken),
+          generatedKey,
+          nowSeconds: 1800000000,
+        ),
+        bytes,
+      );
+      final emptyToken = fernetEncryptTextToToken(
+        '',
+        generatedKey,
+        timestampSeconds: 1800000000,
+        iv: List<int>.filled(16, 0),
+      );
+      expect(base64Url.decode(emptyToken).length, 73);
+      expect(
+        fernetDecryptTokenToText(
+          emptyToken,
+          generatedKey,
+          nowSeconds: 1800000000,
+        ),
+        '',
+      );
+      final noPadding = key.substring(0, key.length - 1);
+      expect(parseFernetKey(noPadding), parseFernetKey(key));
+    });
+
+    test('rejects tampering, expiry, invalid keys, and bad parameters', () {
+      expect(() => parseFernetKey(''), throwsFormatException);
+      expect(() => parseFernetKey('***'), throwsFormatException);
+      expect(
+        () => parseFernetKey(base64Url.encode(List<int>.filled(16, 0))),
+        throwsFormatException,
+      );
+      final raw = List<int>.from(base64Url.decode(token));
+      final tampered = List<int>.from(raw)..[20] ^= 0x01;
+      expect(
+        () => fernetDecryptToken(base64Url.encode(tampered), key),
+        throwsFormatException,
+      );
+      final wrongKey = base64Url.encode(List<int>.filled(32, 1));
+      expect(
+        () => fernetDecryptToken(token, wrongKey, nowSeconds: 1700000000),
+        throwsFormatException,
+      );
+      expect(
+        () => fernetDecryptToken(
+          token,
+          key,
+          nowSeconds: 1700000061,
+          ttlSeconds: 60,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        fernetDecryptTokenToText(
+          token,
+          key,
+          nowSeconds: 1700000030,
+          ttlSeconds: 60,
+        ),
+        'Dexor Fernet demo',
+      );
+      expect(
+        () => fernetDecryptToken(
+          token,
+          key,
+          nowSeconds: 1699999880,
+          ttlSeconds: 60,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => fernetDecryptToken(
+          token,
+          key,
+          nowSeconds: 1700000000,
+          ttlSeconds: -1,
+        ),
+        throwsArgumentError,
+      );
+      final badVersion = List<int>.from(raw)..[0] = 0x81;
+      expect(
+        () => fernetDecryptToken(base64Url.encode(badVersion), key),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            fernetDecryptToken(base64Url.encode(List<int>.filled(10, 0)), key),
+        throwsFormatException,
+      );
+      expect(() => fernetDecryptToken('***', key), throwsFormatException);
+      expect(
+        () => fernetEncryptTextToToken(
+          'x',
+          key,
+          timestampSeconds: 1700000000,
+          iv: List<int>.filled(15, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => fernetEncryptTextToToken('x', key, timestampSeconds: -1, iv: iv),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('ICNS icon inspector', () {
+    const fixture =
+        'aWNucwAAAM1pY3A0AAAAWolQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/YQAAABlJREFUeNpj+M/A8J8SzDBqwKgBowYMFwMAMMT+EIrGTOUAAAAASUVORK5CYIJpY3A1AAAAa4lQTkcNChoKAAAADUlIRFIAAAAgAAAAIAgGAAAAc3p69AAAACpJREFUeNrtziEBAAAAAiD/n9YZFgKdJO2XgICAgICAgICAgICAgIDAOTBblfhqcAVISAAAAABJRU5ErkJggg==';
+
+    test('parses PNG icon entries, dimensions, and metadata', () {
+      final info = inspectIcnsBase64(fixture);
+      expect(info.fileSize, 205);
+      expect(info.declaredLength, 205);
+      expect(info.entries, hasLength(2));
+      expect(info.imageCount, 2);
+      expect(info.pngCount, 2);
+      expect(info.warnings, isEmpty);
+      final icp4 = info.entries[0];
+      expect(icp4.index, 1);
+      expect(icp4.type, 'icp4');
+      expect(icp4.typeName, '16x16 PNG');
+      expect(icp4.width, 16);
+      expect(icp4.height, 16);
+      expect(icp4.scale, 1);
+      expect(icp4.scaleText, '1x');
+      expect(icp4.format, 'PNG');
+      expect(icp4.bitDepth, 8);
+      expect(icp4.colorTypeName, 'RGBA');
+      expect(icp4.dataLength, 82);
+      expect(icp4.dataOffset, 16);
+      expect(icp4.detail, contains('16 x 16 · 1x · PNG · 8-bit RGBA'));
+      final icp5 = info.entries[1];
+      expect(icp5.index, 2);
+      expect(icp5.type, 'icp5');
+      expect(icp5.typeName, '32x32 PNG');
+      expect(icp5.width, 32);
+      expect(icp5.height, 32);
+      expect(icp5.scale, 1);
+      expect(icp5.scaleText, '1x');
+      expect(icp5.format, 'PNG');
+      expect(icp5.bitDepth, 8);
+      expect(icp5.colorTypeName, 'RGBA');
+      expect(icp5.dataLength, 99);
+      expect(icp5.dataOffset, 106);
+      expect(icp5.detail, contains('32 x 32 · 1x · PNG · 8-bit RGBA'));
+      final largest = info.largestImage;
+      expect(largest?.type, 'icp5');
+      expect(largest?.width, 32);
+    });
+
+    test('parses TOC, raw mask, and unknown entries', () {
+      void put32(BytesBuilder builder, int value) {
+        builder.addByte((value >> 24) & 0xFF);
+        builder.addByte((value >> 16) & 0xFF);
+        builder.addByte((value >> 8) & 0xFF);
+        builder.addByte(value & 0xFF);
+      }
+
+      void putAscii(BytesBuilder builder, String value) {
+        builder.add(value.codeUnits);
+      }
+
+      final out = BytesBuilder();
+      putAscii(out, 'icns');
+      put32(out, 308);
+      putAscii(out, 'TOC ');
+      put32(out, 24);
+      putAscii(out, 'icp4');
+      put32(out, 90);
+      putAscii(out, 'icp5');
+      put32(out, 107);
+      putAscii(out, 's8mk');
+      put32(out, 264);
+      out.add(List<int>.filled(256, 0x55));
+      putAscii(out, 'TEST');
+      put32(out, 12);
+      out.add([1, 2, 3, 4]);
+      final info = parseIcnsBytes(out.toBytes());
+      expect(info.fileSize, 308);
+      expect(info.declaredLength, 308);
+      expect(info.entries, hasLength(3));
+      expect(info.warnings, isEmpty);
+      final toc = info.entries[0];
+      expect(toc.type, 'TOC ');
+      expect(toc.typeName, 'Table of Contents');
+      expect(toc.format, 'TOC');
+      expect(toc.width, isNull);
+      expect(toc.dataLength, 16);
+      expect(toc.dataOffset, 16);
+      expect(toc.detail, contains('2 table entries: icp4, icp5'));
+      final mask = info.entries[1];
+      expect(mask.type, 's8mk');
+      expect(mask.width, 16);
+      expect(mask.height, 16);
+      expect(mask.format, '8-bit mask');
+      expect(mask.bitDepth, 8);
+      expect(mask.colorTypeName, 'Mask');
+      expect(mask.dataLength, 256);
+      expect(mask.dataOffset, 40);
+      expect(mask.detail, contains('16 x 16 · 1x · 8-bit mask'));
+      final unknown = info.entries[2];
+      expect(unknown.type, 'TEST');
+      expect(unknown.typeName, 'Unknown type');
+      expect(unknown.format, 'Data');
+      expect(unknown.width, isNull);
+      expect(unknown.dataLength, 4);
+      expect(unknown.detail, contains('Unknown entry type "TEST"'));
+      expect(info.imageCount, 1);
+      expect(info.pngCount, 0);
+      expect(info.largestImage?.type, 's8mk');
+    });
+
+    test('accepts data URL Base64 and reports trailing bytes', () {
+      final bytes = decodeIcnsBase64(
+        'data:image/icns;base64,\n '
+        '${fixture.substring(0, 70)} ${fixture.substring(70)}',
+      );
+      expect(bytes.length, 205);
+      final trailing = parseIcnsBytes([...bytes, 0, 0]);
+      expect(trailing.fileSize, 207);
+      expect(trailing.declaredLength, 205);
+      expect(trailing.entries, hasLength(2));
+      expect(
+        trailing.warnings.any(
+          (warning) => warning.contains('2 trailing byte(s)'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects malformed ICNS and invalid Base64', () {
+      expect(() => parseIcnsBytes(const []), throwsFormatException);
+      expect(() => parseIcnsBytes(List.filled(4, 0)), throwsFormatException);
+      final base = decodeIcnsBase64(fixture);
+      final badSig = Uint8List.fromList(base)..[0] = 0;
+      expect(() => parseIcnsBytes(badSig), throwsFormatException);
+      final shortDeclared = Uint8List.fromList(base)
+        ..setRange(4, 8, [4, 0, 0, 0]);
+      expect(() => parseIcnsBytes(shortDeclared), throwsFormatException);
+      final hugeDeclared = Uint8List.fromList(base)
+        ..setRange(4, 8, [0xFF, 0x10, 0, 0]);
+      expect(() => parseIcnsBytes(hugeDeclared), throwsFormatException);
+      final shortEntry = Uint8List.fromList(base)
+        ..setRange(12, 16, [4, 0, 0, 0]);
+      expect(() => parseIcnsBytes(shortEntry), throwsFormatException);
+      final hugeEntry = Uint8List.fromList(base)
+        ..setRange(12, 16, [0xFF, 0xFF, 0, 0]);
+      expect(() => parseIcnsBytes(hugeEntry), throwsFormatException);
+      expect(() => parseIcnsBytes(base.sublist(0, 190)), throwsFormatException);
+
+      void put32(BytesBuilder builder, int value) {
+        builder.addByte((value >> 24) & 0xFF);
+        builder.addByte((value >> 16) & 0xFF);
+        builder.addByte((value >> 8) & 0xFF);
+        builder.addByte(value & 0xFF);
+      }
+
+      void putAscii(BytesBuilder builder, String value) {
+        builder.add(value.codeUnits);
+      }
+
+      final truncatedPng = BytesBuilder();
+      putAscii(truncatedPng, 'icns');
+      put32(truncatedPng, 36);
+      putAscii(truncatedPng, 'icp4');
+      put32(truncatedPng, 28);
+      truncatedPng.add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      truncatedPng.add(List<int>.filled(12, 0));
+      expect(
+        () => parseIcnsBytes(truncatedPng.toBytes()),
+        throwsFormatException,
+      );
+      final badIhdr = BytesBuilder();
+      putAscii(badIhdr, 'icns');
+      put32(badIhdr, 49);
+      putAscii(badIhdr, 'icp4');
+      put32(badIhdr, 41);
+      badIhdr.add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      badIhdr.add(List<int>.filled(25, 0));
+      expect(() => parseIcnsBytes(badIhdr.toBytes()), throwsFormatException);
+      expect(() => decodeIcnsBase64(''), throwsFormatException);
+      expect(() => decodeIcnsBase64('***'), throwsFormatException);
+      expect(
+        () => parseIcnsBytes(List.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseIcnsBytes([...List.filled(8, 0), 300]),
+        throwsArgumentError,
+      );
+    });
+  });
 }
+
+String listToHex(List<int> bytes) =>
+    bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();

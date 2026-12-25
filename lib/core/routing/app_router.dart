@@ -649,6 +649,11 @@ import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
 import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
 import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
 import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/axml_inspector/axml_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_screen.dart';
+import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
+import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
+import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5213,6 +5218,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const PsdInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/axml-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AxmlInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/cfb-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const CfbInspectorScreen(),
+      );
+    }
+
+    if (name == '/text/mbox-mailbox') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MboxMailboxScreen(),
+      );
+    }
+
+    if (name == '/security/fernet') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FernetScreen(),
+      );
+    }
+
+    if (name == '/image/icns-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const IcnsInspectorScreen(),
       );
     }
 

@@ -598,6 +598,11 @@ import 'package:dexor/features/image/jpeg_inspector/jpeg_inspector_screen.dart';
 import 'package:dexor/features/security_tools/sm3/sm3_screen.dart';
 import 'package:dexor/features/encoding_tools/bson/bson_screen.dart';
 import 'package:dexor/features/image/psd_inspector/psd_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/axml_inspector/axml_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/cfb_inspector/cfb_inspector_screen.dart';
+import 'package:dexor/features/text_data/mbox_mailbox/mbox_mailbox_screen.dart';
+import 'package:dexor/features/security_tools/fernet/fernet_screen.dart';
+import 'package:dexor/features/image/icns_inspector/icns_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -9270,6 +9275,140 @@ void main() {
     );
     expect(find.textContaining('Resolution Info'), findsAtLeastNWidgets(1));
     expect(find.textContaining('72.00 px/in'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('AXML, OLE2, MBOX, Fernet, and ICNS screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: AxmlInspectorScreen()));
+    expect(find.text('AXML Binary XML Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('AXML Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('AXML summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Android Binary XML (AXML)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Elements: 7'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Elements (7)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('android:versionCode(0x0101021b)=7'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('String pool (28)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('uses-permission'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: CfbInspectorScreen()));
+    expect(find.text('OLE2 Compound File Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('CFB Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('CFB summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Compound File Binary v3.62'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('4 entries'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Directory entries (4)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Root Entry'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('BigStream'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Streams (3)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('MiniFAT'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: MboxMailboxScreen()));
+    expect(find.text('MBOX Mailbox Analyzer'), findsAtLeastNWidgets(1));
+    expect(find.text('MBOX source'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Mailbox summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Mailbox: 2 message(s)'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Second message'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Messages (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('First mailbox message'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Attachments (1)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('data.bin'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: FernetScreen()));
+    expect(find.text('Fernet Encryption'), findsAtLeastNWidgets(1));
+    expect(find.text('Fernet key'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Fernet output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Encrypt · token'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: FernetScreen()));
+    await tester.tap(find.text('Decrypt'));
+    await tester.pump();
+    expect(find.text('Fernet token'), findsOneWidget);
+    expect(find.text('TTL (seconds, optional)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Fernet output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Dexor Fernet demo'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Decrypt · plaintext'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: IcnsInspectorScreen()));
+    expect(find.text('ICNS Icon Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('ICNS Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ICNS summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Apple ICNS'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Largest: #2 icp5'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Entries (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('32 x 32 · 1x · PNG'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('Implemented tool screens keep registry title consistency', (
