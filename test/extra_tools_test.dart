@@ -515,6 +515,11 @@ import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
 import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
 import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
 import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
+import 'package:dexor/features/encoding_tools/huffman/huffman_screen.dart';
+import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
+import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
+import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -59638,6 +59643,1244 @@ Second line
       expect(() => lrcToPlainText('[00:01.00]'), throwsFormatException);
       expect(() => srtToLrc(''), throwsFormatException);
       expect(() => srtToLrc('not an srt file'), throwsFormatException);
+    });
+  });
+
+  group('Huffman coding compressor', () {
+    test('matches known compressed vectors', () {
+      expect(huffmanCompressTextToBase64('AB'), 'SEZNMQAAAAIAAkEBQgFA');
+      expect(
+        huffmanCompressTextToBase64('hello huffman'),
+        'SEZNMQAAAA0ACiAEYQRlBGYDaANsA20EbgNvA3UDPJTDQP1g',
+      );
+      expect(
+        huffmanCompressTextToBase64('aaaaabbbbcc'),
+        'SEZNMQAAAAsAA2EBYgJjAgVXgA==',
+      );
+      expect(
+        huffmanCompressTextToBase64('Huffman coding works offline.\n'),
+        'SEZNMQAAAB4AFAoFIAQuBUgFYQVjBWQFZQVmA2cFaQRrBWwFbQVuA28DcgVzBXUFdwSnwOVLWV3OWhd15kBtzicg',
+      );
+      expect(huffmanDecompressBase64ToText('SEZNMQAAAAIAAkEBQgFA'), 'AB');
+      expect(
+        huffmanDecompressBase64ToText(
+          'SEZNMQAAAA0ACiAEYQRlBGYDaANsA20EbgNvA3UDPJTDQP1g',
+        ),
+        'hello huffman',
+      );
+      expect(
+        huffmanDecompressBase64ToText('SEZNMQAAAAsAA2EBYgJjAgVXgA=='),
+        'aaaaabbbbcc',
+      );
+      expect(huffmanCompress(const <int>[]), hasLength(10));
+      expect(huffmanDecompress(huffmanCompress(const <int>[])), isEmpty);
+    });
+
+    test('round-trips binary, repeated, and full-alphabet data', () {
+      final random = math.Random(77);
+      final binary = List<int>.generate(5000, (_) => random.nextInt(256));
+      expect(huffmanDecompress(huffmanCompress(binary)), binary);
+      final allBytes = List<int>.generate(256, (index) => index);
+      expect(huffmanDecompress(huffmanCompress(allBytes)), allBytes);
+      final repeated = utf8.encode(List.filled(1000, 'z').join());
+      expect(huffmanDecompress(huffmanCompress(repeated)), repeated);
+      final text = List.filled(200, 'Huffman canonical coding offline.').join();
+      expect(
+        huffmanDecompressBase64ToText(huffmanCompressTextToBase64(text)),
+        text,
+      );
+    });
+
+    test('accepts whitespace and data URLs in Base64', () {
+      final encoded = huffmanCompressTextToBase64('Huffman offline tool');
+      expect(
+        huffmanDecompressBase64ToText('  $encoded\n'),
+        'Huffman offline tool',
+      );
+      expect(
+        huffmanDecompressBase64ToText('data:text/plain;base64,$encoded'),
+        'Huffman offline tool',
+      );
+    });
+
+    test('rejects malformed streams and limits', () {
+      expect(() => huffmanCompress([256]), throwsArgumentError);
+      expect(
+        () => huffmanCompress(List<int>.filled(100001, 0)),
+        throwsArgumentError,
+      );
+      expect(() => huffmanDecompress(const []), throwsFormatException);
+      expect(
+        () => huffmanDecompress(base64Decode('U0VJTk0=')),
+        throwsFormatException,
+      );
+      expect(
+        () => huffmanDecompress(base64Decode('SEZNMQAAAAI=')),
+        throwsFormatException,
+      );
+      expect(
+        () => huffmanDecompress(
+          base64Decode('SEZNMQAAAA0ACiAEYQRlBGYDaANsA20EbgNvA3UDPJTDQP1g'),
+          maxOutputBytes: 5,
+        ),
+        throwsArgumentError,
+      );
+      expect(() => huffmanDecompressBase64ToText(''), throwsFormatException);
+      expect(
+        () => huffmanDecompressBase64ToText('not base64!'),
+        throwsFormatException,
+      );
+      expect(
+        () => huffmanDecompressBase64ToText(
+          'SEZNMQAAAAIAAkEBQgFA',
+          maxOutputBytes: 1,
+        ),
+        throwsArgumentError,
+      );
+      final duplicateTable = <int>[
+        0x48,
+        0x46,
+        0x4D,
+        0x31,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2,
+        0x41,
+        1,
+        0x41,
+        1,
+        0x40,
+      ];
+      expect(() => huffmanDecompress(duplicateTable), throwsFormatException);
+      final invalidLength = <int>[
+        0x48,
+        0x46,
+        0x4D,
+        0x31,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0x41,
+        0,
+        0x40,
+      ];
+      expect(() => huffmanDecompress(invalidLength), throwsFormatException);
+      final oversubscribed = <int>[
+        0x48,
+        0x46,
+        0x4D,
+        0x31,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3,
+        0x41,
+        1,
+        0x42,
+        1,
+        0x43,
+        2,
+        0x00,
+      ];
+      expect(() => huffmanDecompress(oversubscribed), throwsFormatException);
+      final invalidBits = <int>[
+        0x48,
+        0x46,
+        0x4D,
+        0x31,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0x41,
+        1,
+        0xFF,
+        0xFF,
+        0xFF,
+        0xFF,
+        0xFF,
+      ];
+      expect(() => huffmanDecompress(invalidBits), throwsFormatException);
+      final nonUtf8 = huffmanCompress([0xFF, 0xFE]);
+      expect(
+        () => huffmanDecompressBase64ToText(base64Encode(nonUtf8)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('ASS and SRT subtitle converter', () {
+    const ass = '''
+[Script Info]
+Title: Sample ASS
+ScriptType: v4.00+
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Ignored comment
+Dialogue: 0,0:00:00.50,0:00:03.00,Default,,0,0,0,,{\\i1}Hello{\\i0} from ASS
+Dialogue: 0,0:00:03.25,0:00:06.00,Default,,0,0,0,,Line one\\NLine two, with comma\\hspace
+Dialogue: 0,0:00:06.00,0:00:07.00,Default,,0,0,0,,
+''';
+
+    test('parses ASS and SSA dialogue events with formatting cleanup', () {
+      final cues = parseAssDialogues(ass);
+      expect(cues, hasLength(3));
+      expect(cues[0].startMs, 500);
+      expect(cues[0].endMs, 3000);
+      expect(cues[0].text, 'Hello from ASS');
+      expect(cues[1].startMs, 3250);
+      expect(cues[1].endMs, 6000);
+      expect(cues[1].text, 'Line one\nLine two, with comma space');
+      expect(cues[2].text, '');
+      const ssa = '''
+[Events]
+Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: Marked=0,0:01:02.34,0:01:05.789,Default,,0,0,0,,SSA line
+''';
+      final ssaCues = parseAssDialogues(ssa);
+      expect(ssaCues.single.startMs, 62340);
+      expect(ssaCues.single.endMs, 65789);
+      expect(ssaCues.single.text, 'SSA line');
+      final custom = parseAssDialogues(
+        '[Events]\nFormat: Style, Start, End, Text\n'
+        'Dialogue: Default,0:00:01.5,0:00:02.050,Text\n',
+      );
+      expect(custom.single.startMs, 1500);
+      expect(custom.single.endMs, 2050);
+      expect(custom.single.text, 'Text');
+      final crlf = parseAssDialogues(
+        '\uFEFF[Events]\r\n'
+        'Format: Layer, Start, End, Text\r\n'
+        'Dialogue: 0,0:00:00.00,0:00:01.00,Hi\r\n',
+      );
+      expect(crlf.single.text, 'Hi');
+    });
+
+    test('converts ASS to SRT and skips comments and empty lines', () {
+      expect(
+        assToSrt(ass),
+        '1\n'
+        '00:00:00,500 --> 00:00:03,000\n'
+        'Hello from ASS\n'
+        '\n'
+        '2\n'
+        '00:00:03,250 --> 00:00:06,000\n'
+        'Line one\n'
+        'Line two, with comma space',
+      );
+      expect(
+        () => assToSrt(
+          '[Events]\nFormat: Layer, Start, End, Text\n'
+          'Dialogue: 0,0:00:00.00,0:00:01.00,\n',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('converts SRT to ASS with styling and newlines', () {
+      const srt = '''
+1
+00:00:00,500 --> 00:00:03,000
+First line
+continued
+
+2
+00:00:03,250 --> 00:00:06,000
+<i>Second</i> <b>bold</b> <u>under</u> <font color="red">text</font>
+''';
+      final output = srtToAss(srt);
+      expect(output, startsWith('[Script Info]\nTitle: Converted Subtitles'));
+      expect(output, contains('ScriptType: v4.00+'));
+      expect(output, contains('PlayResX: 1920'));
+      expect(output, contains('[V4+ Styles]'));
+      expect(output, contains('[Events]'));
+      expect(
+        output,
+        contains(
+          r'Dialogue: 0,0:00:00.50,0:00:03.00,Default,,0,0,0,,First line\Ncontinued',
+        ),
+      );
+      expect(
+        output,
+        contains(
+          r'Dialogue: 0,0:00:03.25,0:00:06.00,Default,,0,0,0,,{\i1}Second{\i0} {\b1}bold{\b0} {\u1}under{\u0} text',
+        ),
+      );
+      final custom = srtToAss(
+        '1\n00:00:00,505 --> 00:00:01,000\nMillis\n',
+        title: 'Custom\nTitle',
+        playResX: 1280,
+        playResY: 720,
+      );
+      expect(custom, contains('Title: Custom Title'));
+      expect(custom, contains('PlayResX: 1280'));
+      expect(custom, contains('PlayResY: 720'));
+      expect(
+        custom,
+        contains('Dialogue: 0,0:00:00.51,0:00:01.00,Default,,0,0,0,,Millis'),
+      );
+      final fallbackTitle = srtToAss(
+        '1\n00:00:00,000 --> 00:00:01,000\nA\n',
+        title: '   ',
+      );
+      expect(fallbackTitle, contains('Title: Converted Subtitles'));
+    });
+
+    test('rejects malformed subtitle input and invalid options', () {
+      expect(() => parseAssDialogues(''), throwsFormatException);
+      expect(
+        () => parseAssDialogues('[Script Info]\nTitle: x'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Start, End, Text\n'
+          'Dialogue: 0,0:00:00.00\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Text, Start, End\n'
+          'Dialogue: 0,text,0:00:00.00,0:00:01.00\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Start, End, Style\n'
+          'Dialogue: 0,0:00:00.00,0:00:01.00,Default\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Start, End, Text\n'
+          'Dialogue: 0,0:00:61.00,0:01:02.00,text\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Start, End, Text\n'
+          'Dialogue: 0,0:00:bad,0:00:01.00,text\n',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseAssDialogues(
+          '[Events]\nFormat: Layer, Start, End, Text\n'
+          'Dialogue: 0,0:00:02.00,0:00:01.00,text\n',
+        ),
+        throwsFormatException,
+      );
+      expect(() => srtToAss(''), throwsFormatException);
+      expect(() => srtToAss('not an srt file'), throwsFormatException);
+      expect(
+        () => srtToAss('1\n00:00:00,000 --> 00:00:01,000\nA\n', playResX: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => parseAssDialogues(List.filled(300001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('WebP RIFF chunk inspector', () {
+    List<int> u32le(int value) => [
+      value & 0xFF,
+      (value >> 8) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 24) & 0xFF,
+    ];
+    List<int> u24le(int value) => [
+      value & 0xFF,
+      (value >> 8) & 0xFF,
+      (value >> 16) & 0xFF,
+    ];
+    List<int> u16le(int value) => [value & 0xFF, (value >> 8) & 0xFF];
+    List<int> chunk(String fourCc, List<int> payload) => [
+      ...ascii.encode(fourCc),
+      ...u32le(payload.length),
+      ...payload,
+      if (payload.length.isOdd) 0,
+    ];
+    List<int> webp(List<int> chunkBytes) => [
+      ...ascii.encode('RIFF'),
+      ...u32le(4 + chunkBytes.length),
+      ...ascii.encode('WEBP'),
+      ...chunkBytes,
+    ];
+
+    test('inspects animated extended WebP fixture', () {
+      const sample =
+          'UklGRooAAABXRUJQVlA4WAoAAAAyAAAAPwEA7wAASUNDUBAAAABmYWtlLWljYy1wcm9maWxlQU5JTQYAAAAAAAAAAABBTk1GIAAAAAAAAAAAAJ8AAHcAAOgDAABWUDhMBwAAAC+fwB0AAAAARVhJRgoAAABFeGlmAAB0ZXN0WE1QIAwAAAA8eDp4bXBtZXRhLz4=';
+      final info = inspectWebpBase64(sample);
+      expect(info.fileSize, 146);
+      expect(info.riffSize, 138);
+      expect(info.format, 'Extended (VP8X)');
+      expect(info.width, 320);
+      expect(info.height, 240);
+      expect(info.hasAlpha, isTrue);
+      expect(info.hasAnimation, isTrue);
+      expect(info.hasIcc, isTrue);
+      expect(info.hasExif, isTrue);
+      expect(info.hasXmp, isTrue);
+      expect(info.loopCount, 0);
+      expect(info.backgroundColorRgba, '#00000000');
+      expect(info.warnings, isEmpty);
+      expect(info.chunks.map((chunk) => chunk.fourCc).toList(), [
+        'VP8X',
+        'ICCP',
+        'ANIM',
+        'ANMF',
+        'EXIF',
+        'XMP ',
+      ]);
+      expect(info.chunks.map((chunk) => chunk.offset).toList(), [
+        12,
+        30,
+        54,
+        68,
+        108,
+        126,
+      ]);
+      expect(info.chunks.map((chunk) => chunk.size).toList(), [
+        10,
+        16,
+        6,
+        32,
+        10,
+        12,
+      ]);
+      expect(info.chunks.first.detail, 'canvas 320x240');
+      expect(info.frames, hasLength(1));
+      final frame = info.frames.single;
+      expect(frame.index, 1);
+      expect(frame.offset, 68);
+      expect(frame.x, 0);
+      expect(frame.y, 0);
+      expect(frame.width, 160);
+      expect(frame.height, 120);
+      expect(frame.durationMs, 1000);
+      expect(frame.flags, 0);
+      expect(frame.blendsWithAlpha, isTrue);
+      expect(frame.disposesToBackground, isFalse);
+      final dataUrl = inspectWebpBase64('data:image/webp;base64,$sample');
+      expect(dataUrl.width, 320);
+    });
+
+    test('inspects simple lossless and lossy WebP files', () {
+      final bits = (9) | (19 << 14) | (1 << 28);
+      final lossless = webp(chunk('VP8L', [0x2F, ...u32le(bits), 0xAA, 0xBB]));
+      final losslessInfo = inspectWebpBytes(lossless);
+      expect(losslessInfo.format, 'Lossless (VP8L)');
+      expect(losslessInfo.width, 10);
+      expect(losslessInfo.height, 20);
+      expect(losslessInfo.hasAlpha, isTrue);
+      expect(losslessInfo.hasAnimation, isFalse);
+      expect(losslessInfo.chunks.single.detail, '10x20 + alpha');
+      expect(losslessInfo.warnings, isEmpty);
+
+      final vp8Payload = [
+        0x10,
+        0x00,
+        0x00,
+        0x9D,
+        0x01,
+        0x2A,
+        ...u16le(640),
+        ...u16le(480),
+      ];
+      final lossyInfo = inspectWebpBytes(webp(chunk('VP8 ', vp8Payload)));
+      expect(lossyInfo.format, 'Lossy (VP8)');
+      expect(lossyInfo.width, 640);
+      expect(lossyInfo.height, 480);
+      expect(lossyInfo.hasAlpha, isFalse);
+      expect(lossyInfo.chunks.single.detail, 'key frame 640x480');
+
+      final badVp8 = List<int>.from(vp8Payload)..[3] = 0x00;
+      final badStart = inspectWebpBytes(webp(chunk('VP8 ', badVp8)));
+      expect(
+        badStart.warnings,
+        contains('VP8 key frame start code is invalid.'),
+      );
+      expect(badStart.width, isNull);
+    });
+
+    test(
+      'handles alpha flags, unknown chunks, trailing data, and warnings',
+      () {
+        final vp8lPayload = [0x2F, ...u32le(0), 0x00];
+        final withUnknown = webp(
+          chunk('VP8L', vp8lPayload) + chunk('JUNK', [1, 2, 3]),
+        );
+        final info = inspectWebpBytes(withUnknown);
+        expect(info.chunks.map((chunk) => chunk.fourCc), ['VP8L', 'JUNK']);
+        expect(info.chunks.last.detail, 'chunk data (3 bytes)');
+
+        final trailing = [...webp(chunk('VP8L', vp8lPayload)), 1, 2, 3];
+        final trailingInfo = inspectWebpBytes(trailing);
+        expect(
+          trailingInfo.warnings,
+          contains(contains('Skipped 3 trailing byte(s)')),
+        );
+        expect(trailingInfo.width, 1);
+        expect(trailingInfo.height, 1);
+
+        final unknown = inspectWebpBytes(webp(chunk('free', [1])));
+        expect(unknown.format, 'Unknown');
+        expect(
+          unknown.warnings,
+          contains('No VP8X, VP8, or VP8L image chunk was found.'),
+        );
+
+        final emptyPayload = webp(const []);
+        final emptyInfo = inspectWebpBytes(emptyPayload);
+        expect(emptyInfo.chunks, isEmpty);
+        expect(
+          emptyInfo.warnings,
+          contains('WebP RIFF payload contains no chunks.'),
+        );
+
+        final vp8xFlags = [0x10, 0, 0, 0, ...u24le(99), ...u24le(49)];
+        final alphaInfo = inspectWebpBytes(webp(chunk('VP8X', vp8xFlags)));
+        expect(alphaInfo.format, 'Extended (VP8X)');
+        expect(alphaInfo.width, 100);
+        expect(alphaInfo.height, 50);
+        expect(alphaInfo.hasAlpha, isTrue);
+
+        final animatedNoAnim = webp(
+          chunk('VP8X', [0x02, 0, 0, 0, ...u24le(0), ...u24le(0)]),
+        );
+        final animatedInfo = inspectWebpBytes(animatedNoAnim);
+        expect(animatedInfo.hasAnimation, isTrue);
+        expect(
+          animatedInfo.warnings,
+          contains('Animation flag is set but no ANIM chunk was found.'),
+        );
+        final reserved = inspectWebpBytes(
+          webp(chunk('VP8X', [0x80, 0, 0, 0, ...u24le(0), ...u24le(0)])),
+        );
+        expect(reserved.warnings, contains('VP8X reserved flag bits are set.'));
+      },
+    );
+
+    test('rejects malformed WebP and Base64 input', () {
+      expect(() => inspectWebpBytes(const []), throwsFormatException);
+      expect(() => inspectWebpBytes([1, 2, 3]), throwsFormatException);
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFX'),
+          ...u32le(4),
+          ...ascii.encode('WEBP'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(4),
+          ...ascii.encode('WAVE'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(0),
+          ...ascii.encode('WEBP'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(100),
+          ...ascii.encode('WEBP'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(
+          webp([...ascii.encode('VP8L'), ...u32le(5), 0x2F, 0, 0, 0, 0]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(8),
+          ...ascii.encode('WEBP'),
+          ...ascii.encode('VP8L'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(12),
+          ...ascii.encode('WEBP'),
+          ...ascii.encode('VP8L'),
+          ...u32le(5),
+          0x2F,
+          0,
+          0,
+          0,
+          0,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            inspectWebpBytes(webp(chunk('VP8X', [0, 0, 0, 0, 0, 0, 0, 0, 0]))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(webp(chunk('VP8 ', List<int>.filled(9, 0)))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(webp(chunk('VP8L', [0x2F]))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(
+          webp(chunk('VP8L', [0x00, 0x00, 0x00, 0x00, 0x00])),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(webp(chunk('VP8L', [0x2F, 0, 0, 0, 0x20]))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(webp(chunk('ANIM', [0, 0, 0, 0, 0]))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(webp(chunk('ANMF', List<int>.filled(15, 0)))),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes([
+          ...ascii.encode('RIFF'),
+          ...u32le(14),
+          ...ascii.encode('WEBP'),
+          ...ascii.encode('VP8L'),
+          ...u32le(2),
+          0x2F,
+          0x00,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectWebpBytes(
+          webp([...ascii.encode('VP8L'), ...u32le(0), 0x01, 0x02, 0x03]),
+        ),
+        throwsFormatException,
+      );
+      expect(() => decodeWebpBase64(''), throwsFormatException);
+      expect(() => decodeWebpBase64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('ADTS AAC frame inspector', () {
+    List<int> adtsHeader({
+      int profile = 1,
+      int samplingIndex = 4,
+      int channelConfig = 2,
+      int frameLength = 11,
+      bool crc = false,
+      bool mpeg2 = false,
+      int layer = 0,
+      int rawBlocksMinusOne = 0,
+    }) {
+      final bits = <int>[];
+      void add(int value, int width) {
+        for (var index = width - 1; index >= 0; index--) {
+          bits.add((value >> index) & 1);
+        }
+      }
+
+      add(0xFFF, 12);
+      add(mpeg2 ? 1 : 0, 1);
+      add(layer, 2);
+      add(crc ? 0 : 1, 1);
+      add(profile, 2);
+      add(samplingIndex, 4);
+      add(0, 1);
+      add(channelConfig, 3);
+      add(0, 4);
+      add(frameLength, 13);
+      add(0x7FF, 11);
+      add(rawBlocksMinusOne, 2);
+      final header = <int>[];
+      for (var index = 0; index < bits.length; index += 8) {
+        var value = 0;
+        for (var offset = 0; offset < 8; offset++) {
+          value =
+              (value << 1) |
+              (index + offset < bits.length ? bits[index + offset] : 0);
+        }
+        header.add(value);
+      }
+      if (crc) header.addAll([0x12, 0x34]);
+      return header;
+    }
+
+    test('inspects ID3v2-prefixed ADTS fixture', () {
+      const sample =
+          'SUQzBAAAAAAACjAxMjM0NTY3ODn/8VCAAd/8ISEhISEhIf/xUIABn/whISEhIf/xUIACH/whISEhISEhISE=';
+      final info = inspectAdtsBase64(sample);
+      expect(info.id3v2Bytes, 20);
+      expect(info.id3v1Bytes, 0);
+      expect(info.frames, hasLength(3));
+      expect(info.totalPayloadBytes, 21);
+      expect(info.totalDurationSeconds, closeTo(3 * 1024 / 44100, 1e-9));
+      expect(info.warnings, isEmpty);
+      final first = info.frames[0];
+      expect(first.offset, 20);
+      expect(first.frameLength, 14);
+      expect(first.headerLength, 7);
+      expect(first.payloadLength, 7);
+      expect(first.mpegVersion, 4);
+      expect(first.mpegLabel, 'MPEG-4');
+      expect(first.profile, 1);
+      expect(first.profileName, 'LC');
+      expect(first.samplingFrequencyIndex, 4);
+      expect(first.sampleRate, 44100);
+      expect(first.channelConfiguration, 2);
+      expect(first.channelName, 'Stereo');
+      expect(first.crcProtected, isFalse);
+      expect(first.rawDataBlocks, 1);
+      expect(first.sampleCount, 1024);
+      expect(first.bufferFullness, 0x7FF);
+      expect(first.durationSeconds, closeTo(1024 / 44100, 1e-9));
+      expect(info.frames[1].offset, 34);
+      expect(info.frames[1].frameLength, 12);
+      expect(info.frames[1].payloadLength, 5);
+      expect(info.frames[2].offset, 46);
+      expect(info.frames[2].frameLength, 16);
+      expect(info.frames[2].payloadLength, 9);
+      final dataUrl = inspectAdtsBase64('data:audio/aac;base64,$sample');
+      expect(dataUrl.frames, hasLength(3));
+    });
+
+    test('inspects frames without ID3 and CRC/MPEG-2 frames', () {
+      const noId3 = '//FQgAHf/CEhISEhISH/8VCAAZ/8ISEhISH/8VCAAh/8ISEhISEhISEh';
+      final plain = inspectAdtsBase64(noId3);
+      expect(plain.id3v2Bytes, 0);
+      expect(plain.frames.first.offset, 0);
+      expect(plain.frames, hasLength(3));
+
+      const crcSample = '//gMQAG//RI0qrvM3Q==';
+      final crcInfo = inspectAdtsBase64(crcSample);
+      expect(crcInfo.frames, hasLength(1));
+      final frame = crcInfo.frames.single;
+      expect(frame.frameLength, 13);
+      expect(frame.headerLength, 9);
+      expect(frame.payloadLength, 4);
+      expect(frame.crcProtected, isTrue);
+      expect(frame.mpegVersion, 2);
+      expect(frame.mpegLabel, 'MPEG-2');
+      expect(frame.profile, 0);
+      expect(frame.profileName, 'Main');
+      expect(frame.sampleRate, 48000);
+      expect(frame.channelConfiguration, 1);
+      expect(frame.channelName, 'Mono');
+      expect(frame.rawDataBlocks, 2);
+      expect(frame.sampleCount, 2048);
+      expect(frame.durationSeconds, closeTo(2048 / 48000, 1e-9));
+      expect(crcInfo.totalPayloadBytes, 4);
+    });
+
+    test('reports trailing ID3v1, trailing bytes, and mixed sample rates', () {
+      final noId3 = base64Decode(
+        '//FQgAHf/CEhISEhISH/8VCAAZ/8ISEhISH/8VCAAh/8ISEhISEhISEh',
+      );
+      final withId3v1 = [
+        ...noId3,
+        ...ascii.encode('TAG'),
+        ...List<int>.filled(125, 0),
+      ];
+      final id3v1Info = inspectAdtsBytes(withId3v1);
+      expect(id3v1Info.id3v1Bytes, 128);
+      expect(id3v1Info.frames, hasLength(3));
+      expect(
+        id3v1Info.warnings,
+        contains('Skipped trailing ID3v1 tag (128 bytes).'),
+      );
+
+      final trailingInfo = inspectAdtsBytes([...noId3, 1, 2, 3]);
+      expect(trailingInfo.frames, hasLength(3));
+      expect(
+        trailingInfo.warnings,
+        contains('Skipped 3 trailing byte(s) after the last ADTS frame.'),
+      );
+
+      final mixed = inspectAdtsBytes([
+        ...noId3.sublist(0, 14),
+        ...base64Decode('//gMQAG//RI0qrvM3Q=='),
+      ]);
+      expect(mixed.frames, hasLength(2));
+      expect(mixed.warnings, contains('Mixed ADTS sample rates detected.'));
+    });
+
+    test('rejects malformed ADTS streams and Base64', () {
+      expect(() => inspectAdtsBytes(const []), throwsFormatException);
+      expect(
+        () => inspectAdtsBytes([1, 2, 3, 4, 5, 6, 7]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes(List<int>.filled(7, 0)),
+        throwsFormatException,
+      );
+      expect(() => decodeAdtsBase64(''), throwsFormatException);
+      expect(() => decodeAdtsBase64('!!!!'), throwsFormatException);
+
+      final valid = [...adtsHeader(frameLength: 8), 0x21];
+      expect(inspectAdtsBytes(valid).frames, hasLength(1));
+      expect(
+        () => inspectAdtsBytes([0x00, ...valid.sublist(1)]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes(adtsHeader(layer: 1, frameLength: 8)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes(adtsHeader(samplingIndex: 13, frameLength: 8)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes(adtsHeader(frameLength: 6)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes(adtsHeader(frameLength: 20)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes([
+          0x49,
+          0x44,
+          0x33,
+          4,
+          0,
+          0,
+          0x80,
+          0,
+          0,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 1, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectAdtsBytes([
+          0x49,
+          0x44,
+          0x33,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          10,
+          ...List<int>.filled(10, 0),
+        ]),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('TAR archive inspector', () {
+    List<int> writeOctal(List<int> buffer, int offset, int length, int value) {
+      final text = value.toRadixString(8).padLeft(length - 1, '0');
+      for (var index = 0; index < text.length; index++) {
+        buffer[offset + index] = text.codeUnitAt(index);
+      }
+      buffer[offset + length - 1] = 0;
+      return buffer;
+    }
+
+    void writeString(List<int> buffer, int offset, int length, String value) {
+      final bytes = utf8.encode(value);
+      for (var index = 0; index < bytes.length && index < length; index++) {
+        buffer[offset + index] = bytes[index];
+      }
+    }
+
+    List<int> header({
+      required String name,
+      int size = 0,
+      String typeFlag = '0',
+      int mode = 420,
+      int uid = 1000,
+      int gid = 1000,
+      int mtime = 1700000000,
+      String linkName = '',
+      String userName = 'dexor',
+      String groupName = 'dexor',
+      String prefix = '',
+      String magic = 'ustar',
+      bool corruptChecksum = false,
+      bool base256Size = false,
+      int? base256SizeValue,
+    }) {
+      final block = List<int>.filled(512, 0);
+      writeString(block, 0, 100, name);
+      writeOctal(block, 100, 8, mode);
+      writeOctal(block, 108, 8, uid);
+      writeOctal(block, 116, 8, gid);
+      if (base256Size) {
+        final value = base256SizeValue ?? size;
+        block[124] = 0x80;
+        for (var index = 0; index < 4; index++) {
+          block[124 + 8 + index] = (value >> (24 - index * 8)) & 0xFF;
+        }
+      } else {
+        writeOctal(block, 124, 12, size);
+      }
+      writeOctal(block, 136, 12, mtime);
+      for (var index = 148; index < 156; index++) {
+        block[index] = 0x20;
+      }
+      block[156] = typeFlag.codeUnitAt(0);
+      writeString(block, 157, 100, linkName);
+      writeString(block, 257, 6, magic);
+      writeString(block, 263, 2, '00');
+      writeString(block, 265, 32, userName);
+      writeString(block, 297, 32, groupName);
+      writeOctal(block, 329, 8, 0);
+      writeOctal(block, 337, 8, 0);
+      writeString(block, 345, 155, prefix);
+      var checksum = 0;
+      for (final byte in block) {
+        checksum += byte;
+      }
+      if (corruptChecksum) checksum++;
+      writeString(
+        block,
+        148,
+        8,
+        '${checksum.toRadixString(8).padLeft(6, '0')}\u0000 ',
+      );
+      return block;
+    }
+
+    List<int> dataBlock(List<int> data, {bool pad = true}) {
+      if (!pad) return data;
+      final padding = (512 - data.length % 512) % 512;
+      return [...data, ...List<int>.filled(padding, 0)];
+    }
+
+    List<int> tar(List<int> body) => [...body, ...List<int>.filled(1024, 0)];
+
+    String paxRecord(String key, String value) {
+      final body = ' $key=$value\n';
+      final bodyLength = utf8.encode(body).length;
+      var digits = 1;
+      while (true) {
+        final total = digits + bodyLength;
+        final newDigits = total.toString().length;
+        if (newDigits == digits) return '$total$body';
+        digits = newDigits;
+      }
+    }
+
+    test('parses regular files, directories, symlinks, and metadata', () {
+      const content = 'Hello from TAR!\n';
+      final archiveBytes = tar([
+        ...header(name: 'hello.txt', size: utf8.encode(content).length),
+        ...dataBlock(utf8.encode(content)),
+        ...header(name: 'docs/', typeFlag: '5', mode: 493),
+        ...header(
+          name: 'docs/latest.txt',
+          typeFlag: '2',
+          mode: 511,
+          linkName: 'notes.txt',
+          mtime: 1700000002,
+        ),
+      ]);
+      final archive = parseTarArchive(archiveBytes);
+      expect(archive.hasEndMarker, isTrue);
+      expect(archive.metadataHeaders, 0);
+      expect(archive.warnings, isEmpty);
+      expect(archive.totalPayloadBytes, 16);
+      expect(archive.entries, hasLength(3));
+      final file = archive.entries[0];
+      expect(file.name, 'hello.txt');
+      expect(file.headerOffset, 0);
+      expect(file.dataOffset, 512);
+      expect(file.size, 16);
+      expect(file.typeFlag, '0');
+      expect(file.typeName, 'Regular file');
+      expect(file.mode, 420);
+      expect(file.uid, 1000);
+      expect(file.gid, 1000);
+      expect(file.mtimeSeconds, 1700000000);
+      expect(file.userName, 'dexor');
+      expect(file.groupName, 'dexor');
+      expect(file.isRegular, isTrue);
+      expect(file.linkName, '');
+      final dir = archive.entries[1];
+      expect(dir.name, 'docs/');
+      expect(dir.headerOffset, 1024);
+      expect(dir.dataOffset, 1536);
+      expect(dir.isDirectory, isTrue);
+      expect(dir.typeName, 'Directory');
+      expect(dir.mode, 493);
+      expect(dir.size, 0);
+      final link = archive.entries[2];
+      expect(link.name, 'docs/latest.txt');
+      expect(link.isSymlink, isTrue);
+      expect(link.typeName, 'Symlink');
+      expect(link.linkName, 'notes.txt');
+      expect(link.headerOffset, 1536);
+      expect(link.mtimeSeconds, 1700000002);
+      expect(link.mode, 511);
+      final dataUrl = inspectTarBase64(
+        'data:application/x-tar;base64,${base64Encode(archiveBytes)}',
+      );
+      expect(dataUrl.entries, hasLength(3));
+    });
+
+    test('supports use of prefix, base-256 sizes, and PAX overrides', () {
+      final prefixed = parseTarArchive(
+        tar([
+          ...header(name: 'file.txt', prefix: 'dir/sub', size: 3),
+          ...dataBlock([1, 2, 3]),
+        ]),
+      );
+      expect(prefixed.entries.single.name, 'dir/sub/file.txt');
+
+      final binarySize = parseTarArchive(
+        tar([
+          ...header(name: 'big.bin', base256Size: true, base256SizeValue: 300),
+          ...dataBlock(List<int>.filled(300, 7)),
+        ]),
+      );
+      expect(binarySize.entries.single.size, 300);
+
+      final paxPayload = utf8.encode(
+        paxRecord('path', 'long/pax/path.txt') +
+            paxRecord('linkpath', 'target.txt') +
+            paxRecord('size', '7') +
+            paxRecord('mtime', '1700000123.75') +
+            paxRecord('uid', '2000') +
+            paxRecord('gid', '2001') +
+            paxRecord('uname', 'paxuser') +
+            paxRecord('gname', 'paxgroup'),
+      );
+      final paxArchive = parseTarArchive(
+        tar([
+          ...header(
+            name: 'PaxHeader',
+            typeFlag: 'x',
+            size: paxPayload.length,
+            userName: '',
+            groupName: '',
+          ),
+          ...dataBlock(paxPayload),
+          ...header(name: 'placeholder', size: 0),
+          ...dataBlock(utf8.encode('paxdata')),
+        ]),
+      );
+      expect(paxArchive.metadataHeaders, 1);
+      expect(paxArchive.entries, hasLength(1));
+      final entry = paxArchive.entries.single;
+      expect(entry.name, 'long/pax/path.txt');
+      expect(entry.linkName, 'target.txt');
+      expect(entry.size, 7);
+      expect(entry.mtimeSeconds, 1700000123);
+      expect(entry.uid, 2000);
+      expect(entry.gid, 2001);
+      expect(entry.userName, 'paxuser');
+      expect(entry.groupName, 'paxgroup');
+      expect(paxArchive.warnings, isEmpty);
+    });
+
+    test('supports GNU long names and long link names', () {
+      final longName = '${List.filled(60, 'deep').join('/')}/file.txt';
+      final longLink = List.filled(70, 'target').join('_');
+      final archive = parseTarArchive(
+        tar([
+          ...header(
+            name: '././@LongLink',
+            typeFlag: 'L',
+            size: utf8.encode('$longName\u0000').length,
+          ),
+          ...dataBlock([...utf8.encode(longName), 0]),
+          ...header(
+            name: '././@LongLink',
+            typeFlag: 'K',
+            size: utf8.encode('$longLink\u0000').length,
+          ),
+          ...dataBlock([...utf8.encode(longLink), 0]),
+          ...header(name: 'truncated', typeFlag: '2', linkName: 'short'),
+          ...header(name: 'after.txt', size: 2),
+          ...dataBlock([9, 8]),
+        ]),
+      );
+      expect(archive.metadataHeaders, 2);
+      expect(archive.entries, hasLength(2));
+      expect(archive.entries[0].name, longName);
+      expect(archive.entries[0].linkName, longLink);
+      expect(archive.entries[0].isSymlink, isTrue);
+      expect(archive.entries[1].name, 'after.txt');
+      expect(archive.entries[1].linkName, '');
+      expect(archive.entries[1].size, 2);
+    });
+
+    test(
+      'handles end markers, warnings, unknown types, and empty archives',
+      () {
+        final empty = parseTarArchive(List<int>.filled(1024, 0));
+        expect(empty.entries, isEmpty);
+        expect(empty.hasEndMarker, isTrue);
+        expect(empty.warnings, isEmpty);
+
+        final noEnd = parseTarArchive([
+          ...header(name: 'a.txt', size: 1),
+          ...dataBlock([65]),
+        ]);
+        expect(noEnd.hasEndMarker, isFalse);
+        expect(
+          noEnd.warnings,
+          contains('Archive ended without an end-of-archive zero block.'),
+        );
+
+        final trailing = parseTarArchive([
+          ...tar([
+            ...header(name: 'a.txt', size: 1),
+            ...dataBlock([65]),
+          ]),
+          1,
+          2,
+          3,
+        ]);
+        expect(
+          trailing.warnings,
+          contains(
+            'Skipped 3 trailing byte(s) after the end-of-archive marker.',
+          ),
+        );
+        final partialZero = parseTarArchive([
+          ...header(name: 'a.txt', size: 1),
+          ...dataBlock([65]),
+          ...List<int>.filled(10, 0),
+        ]);
+        expect(
+          partialZero.warnings,
+          contains('Skipped 10 trailing zero byte(s).'),
+        );
+
+        final unknown = parseTarArchive(
+          tar([...header(name: 'weird', typeFlag: 'Z', size: 0)]),
+        );
+        expect(unknown.entries.single.typeName, 'Unknown (Z)');
+        expect(unknown.warnings, contains(contains('Unknown TAR type flag')));
+        final globalPax = parseTarArchive(
+          tar([
+            ...header(name: 'g', typeFlag: 'g', size: 0),
+            ...header(name: 'ok.txt', size: 0),
+          ]),
+        );
+        expect(globalPax.metadataHeaders, 1);
+        expect(globalPax.entries.single.name, 'ok.txt');
+      },
+    );
+
+    test('rejects malformed TAR archives and Base64', () {
+      expect(() => parseTarArchive(const []), throwsFormatException);
+      expect(
+        () => parseTarArchive(List<int>.filled(100, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTarArchive(
+          tar([...header(name: 'bad.txt', corruptChecksum: true)]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTarArchive([
+          ...header(name: 'a.txt', size: 600),
+          ...dataBlock([1]),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTarArchive([...header(name: 'a.txt', size: 1), 1, 2, 3]),
+        throwsFormatException,
+      );
+      final invalidOctal = header(name: 'a.txt');
+      invalidOctal[124] = 0x39;
+      expect(
+        () => parseTarArchive(tar([...invalidOctal])),
+        throwsFormatException,
+      );
+      final malformedRecord = utf8.encode('x bad record\n');
+      expect(
+        () => parseTarArchive(
+          tar([
+            ...header(name: 'x', typeFlag: 'x', size: malformedRecord.length),
+            ...dataBlock(malformedRecord),
+            ...header(name: 'a.txt', size: 0),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      final missingEquals = utf8.encode('8 invalid\n');
+      expect(
+        () => parseTarArchive(
+          tar([
+            ...header(name: 'x', typeFlag: 'x', size: missingEquals.length),
+            ...dataBlock(missingEquals),
+            ...header(name: 'a.txt', size: 0),
+          ]),
+        ),
+        throwsFormatException,
+      );
+
+      final overrunPax = utf8.encode('99 path=abc\n');
+      expect(
+        () => parseTarArchive(
+          tar([
+            ...header(name: 'x', typeFlag: 'x', size: overrunPax.length),
+            ...dataBlock(overrunPax),
+            ...header(name: 'a.txt', size: 0),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(() => decodeTarBase64(''), throwsFormatException);
+      expect(() => decodeTarBase64('!!!!'), throwsFormatException);
     });
   });
 }

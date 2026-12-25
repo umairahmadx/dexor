@@ -624,6 +624,11 @@ import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
 import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
 import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
 import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
+import 'package:dexor/features/encoding_tools/huffman/huffman_screen.dart';
+import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
+import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
+import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5013,6 +5018,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const LrcLyricsScreen(),
+      );
+    }
+
+    if (name == '/encoding/huffman') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const HuffmanScreen(),
+      );
+    }
+
+    if (name == '/text/ass-srt') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AssSrtScreen(),
+      );
+    }
+
+    if (name == '/image/webp-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const WebpInspectorScreen(),
+      );
+    }
+
+    if (name == '/audio/adts-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AdtsInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/tar-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TarInspectorScreen(),
       );
     }
 

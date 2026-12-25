@@ -573,6 +573,11 @@ import 'package:dexor/features/text_data/rss_atom/rss_atom_screen.dart';
 import 'package:dexor/features/encoding_tools/lzw/lzw_screen.dart';
 import 'package:dexor/features/audio/mp4_inspector/mp4_inspector_screen.dart';
 import 'package:dexor/features/audio/lrc_lyrics/lrc_lyrics_screen.dart';
+import 'package:dexor/features/encoding_tools/huffman/huffman_screen.dart';
+import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
+import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
+import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8458,6 +8463,136 @@ void main() {
       find.textContaining('[00:00.50]First subtitle line'),
       findsAtLeastNWidgets(1),
     );
+  });
+
+  testWidgets('Huffman, ASS/SRT, WebP, ADTS, and TAR screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: HuffmanScreen()));
+    expect(
+      find.text('Huffman Coding Compressor & Decompressor'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.text('Compress'), findsOneWidget);
+    expect(find.text('Decompress'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Huffman Base64'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('of original'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('SEZNMQ'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: HuffmanScreen()));
+    await tester.tap(find.text('Decompress'));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Decompressed text'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('Huffman coding works offline.'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: AssSrtScreen()));
+    expect(find.text('ASS ↔ SRT Subtitle Converter'), findsAtLeastNWidgets(1));
+    expect(find.text('ASS / SSA input'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SRT output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('00:00:00,500 --> 00:00:03,000'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('Hello from ASS'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: AssSrtScreen()));
+    await tester.tap(find.text('SRT → ASS'));
+    await tester.pump();
+    expect(find.text('SRT input'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ASS output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(r'Dialogue: 0,0:00:00.50,0:00:03.00'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining(r'First line\Ncontinued'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: WebpInspectorScreen()));
+    expect(find.text('WebP RIFF Chunk Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('WebP Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('WebP summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Extended (VP8X)'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Canvas: 320x240'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Chunks (6)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Chunks (6)'), findsOneWidget);
+    expect(find.textContaining('#1 VP8X @12'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: AdtsInspectorScreen()));
+    expect(find.text('ADTS AAC Frame Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('ADTS Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ADTS summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('MPEG-4 AAC-LC'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('44100 Hz'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Stereo'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('ID3v2 skipped: 20 bytes'),
+      findsAtLeastNWidgets(1),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Frames (3)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Frames (3)'), findsOneWidget);
+    expect(find.textContaining('#1 @20 · 14 bytes'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: TarInspectorScreen()));
+    expect(find.text('TAR Archive Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('TAR Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('TAR summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Entries: 2'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Regular files: 1'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Directories: 1'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Entries (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Entries (2)'), findsOneWidget);
+    expect(find.textContaining('hello.txt'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('docs/'), findsAtLeastNWidgets(1));
   });
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,
