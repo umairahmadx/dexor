@@ -609,6 +609,11 @@ import 'package:dexor/features/converters/resistor_color/resistor_color_screen.d
 import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
 import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
 import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
+import 'package:dexor/features/security_tools/ed25519/ed25519_screen.dart';
+import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
+import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
+import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
+import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -4893,6 +4898,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const LatexMarkdownScreen(),
+      );
+    }
+
+    if (name == '/security/ed25519') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Ed25519Screen(),
+      );
+    }
+
+    if (name == '/security/argon2id') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Argon2idScreen(),
+      );
+    }
+
+    if (name == '/encoding/lz4') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const Lz4Screen(),
+      );
+    }
+
+    if (name == '/audio/aiff-wav') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AiffWavScreen(),
+      );
+    }
+
+    if (name == '/image/png-chunks') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const PngChunksScreen(),
       );
     }
 

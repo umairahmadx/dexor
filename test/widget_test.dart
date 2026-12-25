@@ -558,6 +558,11 @@ import 'package:dexor/features/converters/resistor_color/resistor_color_screen.d
 import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
 import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
 import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
+import 'package:dexor/features/security_tools/ed25519/ed25519_screen.dart';
+import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
+import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
+import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
+import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8080,6 +8085,120 @@ void main() {
         findsAtLeastNWidgets(1),
       );
       expect(find.textContaining('- First item'), findsAtLeastNWidgets(1));
+    },
+  );
+  testWidgets(
+    'Ed25519, Argon2id, LZ4, AIFF/WAV, and PNG chunk inspector screens '
+    'render',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Argon2idScreen()));
+      expect(find.text('Argon2id Password Hasher'), findsAtLeastNWidgets(1));
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Salt (UTF-8)'), findsOneWidget);
+      expect(find.text('Memory (KiB)'), findsOneWidget);
+      expect(find.text('Iterations'), findsOneWidget);
+      expect(find.text('Parallelism'), findsOneWidget);
+      expect(find.text('Tag length (bytes)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Argon2id hash'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Argon2id hash'), findsOneWidget);
+      expect(
+        find.textContaining(r'$argon2id$v=19$m=64,t=3,p=1$'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Ed25519Screen()));
+      expect(find.text('Ed25519 Signer & Verifier'), findsAtLeastNWidgets(1));
+      expect(find.text('Sign'), findsAtLeastNWidgets(1));
+      expect(find.text('Verify'), findsAtLeastNWidgets(1));
+      expect(find.text('Seed (hex)'), findsOneWidget);
+      expect(find.text('Message'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Key & signature'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Key & signature'), findsOneWidget);
+      expect(
+        find.textContaining('Public key: d75a9801'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: Lz4Screen()));
+      expect(
+        find.text('LZ4 Block Compressor & Decompressor'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.text('Compress'), findsAtLeastNWidgets(1));
+      expect(find.text('Decompress'), findsAtLeastNWidgets(1));
+      expect(find.text('Input text'), findsOneWidget);
+      await tester.tap(find.text('Decompress').first);
+      await tester.pump();
+      expect(find.text('LZ4 Base64'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Decompressed text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Decompressed text'), findsOneWidget);
+      expect(find.textContaining('Hello LZ4'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: AiffWavScreen()));
+      expect(find.text('AIFF ↔ WAV Audio Converter'), findsAtLeastNWidgets(1));
+      expect(find.text('AIFF → WAV'), findsAtLeastNWidgets(1));
+      expect(find.text('WAV → AIFF'), findsAtLeastNWidgets(1));
+      expect(find.text('AIFF Base64'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('WAV Base64'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('WAV Base64'), findsOneWidget);
+      expect(find.textContaining('8000 Hz'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MaterialApp(home: PngChunksScreen()));
+      expect(find.text('PNG Chunk Inspector'), findsAtLeastNWidgets(1));
+      expect(find.text('Pick PNG'), findsOneWidget);
+      expect(find.text('PNG Base64'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PNG summary'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('PNG summary'), findsOneWidget);
+      expect(
+        find.text(
+          '2 × 2 · 8-bit · Truecolor RGBA · Non-interlaced · 9 chunk(s)',
+        ),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Embedded text'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Embedded text'), findsOneWidget);
+      expect(
+        find.textContaining('Dexor PNG chunk inspector'),
+        findsAtLeastNWidgets(1),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Chunks (9)'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Chunks (9)'), findsOneWidget);
+      expect(
+        find.textContaining('IHDR · 13 byte(s) · CRC ok'),
+        findsAtLeastNWidgets(1),
+      );
     },
   );
   testWidgets('Implemented tool screens keep registry title consistency', (

@@ -500,6 +500,11 @@ import 'package:dexor/features/converters/resistor_color/resistor_color_screen.d
 import 'package:dexor/features/converters/gpx_track/gpx_track_screen.dart';
 import 'package:dexor/features/encoding_tools/crc_wide/crc_wide_screen.dart';
 import 'package:dexor/features/text_data/latex_markdown/latex_markdown_screen.dart';
+import 'package:dexor/features/security_tools/ed25519/ed25519_screen.dart';
+import 'package:dexor/features/encoding_tools/lz4/lz4_screen.dart';
+import 'package:dexor/features/audio/aiff_wav/aiff_wav_screen.dart';
+import 'package:dexor/features/image/png_chunks/png_chunks_screen.dart';
+import 'package:dexor/features/security_tools/argon2id/argon2id_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -56082,6 +56087,1329 @@ end
       expect(latexToMarkdown('\uFEFF\\section{Hi}\r\nBody'), '# Hi\n\nBody');
       expect(
         () => latexToMarkdown(List.filled(500001, 'a').join()),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('Ed25519 Signer & Verifier', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('matches RFC 8032 public key, signature, and verification vectors', () {
+      final vectors = <({String seed, String publicKey, List<int> message, String signature})>[
+        (
+          seed:
+              '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',
+          publicKey:
+              'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a',
+          message: const <int>[],
+          signature:
+              'e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155'
+              '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b',
+        ),
+        (
+          seed:
+              '4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb',
+          publicKey:
+              '3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c',
+          message: const <int>[0x72],
+          signature:
+              '92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da'
+              '085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00',
+        ),
+        (
+          seed:
+              'c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7',
+          publicKey:
+              'fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025',
+          message: const <int>[0xaf, 0x82],
+          signature:
+              '6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac'
+              '18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a',
+        ),
+      ];
+      for (final vector in vectors) {
+        final seed = parseEd25519Hex(vector.seed);
+        final publicKey = ed25519PublicKey(seed);
+        expect(hex(publicKey), vector.publicKey);
+        final signature = ed25519Sign(seed, vector.message);
+        expect(hex(signature), vector.signature);
+        expect(
+          ed25519Verify(
+            parseEd25519Hex(vector.publicKey),
+            vector.message,
+            signature,
+          ),
+          isTrue,
+        );
+        expect(ed25519Verify(publicKey, vector.message, signature), isTrue);
+        expect(
+          ed25519Verify(publicKey, [...vector.message, 0], signature),
+          isFalse,
+        );
+        final tampered = List<int>.from(signature);
+        tampered[0] ^= 0x01;
+        expect(ed25519Verify(publicKey, vector.message, tampered), isFalse);
+      }
+    });
+
+    test('signs deterministically and rejects invalid signatures and keys', () {
+      final seed = parseEd25519Hex(
+        '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',
+      );
+      final publicKey = ed25519PublicKey(seed);
+      final message = utf8.encode('Dexor Ed25519 test');
+      final first = ed25519Sign(seed, message);
+      final second = ed25519Sign(seed, message);
+      expect(first, second);
+      expect(ed25519Sign(seed, utf8.encode('Different message')), isNot(first));
+      expect(ed25519Verify(publicKey, message, first), isTrue);
+
+      final hugeScalar = List<int>.from(first);
+      hugeScalar[63] = 0xFF;
+      expect(ed25519Verify(publicKey, message, hugeScalar), isFalse);
+
+      expect(
+        ed25519Verify(List<int>.filled(32, 0xFF), message, first),
+        isFalse,
+      );
+      final badR = List<int>.from(first);
+      badR.setRange(0, 32, List<int>.filled(32, 0xFF));
+      expect(ed25519Verify(publicKey, message, badR), isFalse);
+    });
+
+    test('parses hex and rejects invalid lengths, bytes, and input sizes', () {
+      expect(ed25519ToHex(const [0, 1, 255]), '0001ff');
+      expect(parseEd25519Hex(' 00 01\nff '), const [0, 1, 255]);
+      expect(() => parseEd25519Hex(''), throwsFormatException);
+      expect(() => parseEd25519Hex('0'), throwsFormatException);
+      expect(() => parseEd25519Hex('zz'), throwsFormatException);
+      expect(
+        () => parseEd25519Hex(List.filled(2000002, 'a').join()),
+        throwsArgumentError,
+      );
+      expect(
+        () => ed25519PublicKey(List<int>.filled(31, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () => ed25519PublicKey(List<int>.filled(33, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () =>
+            ed25519Sign(List<int>.filled(32, 0), List<int>.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => ed25519Verify(
+          List<int>.filled(31, 0),
+          const [],
+          List<int>.filled(64, 0),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ed25519Verify(
+          List<int>.filled(32, 0),
+          const [],
+          List<int>.filled(63, 0),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ed25519Verify(
+          List<int>.filled(32, 0),
+          const [],
+          List<int>.filled(64, 256),
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('LZ4 Block Compressor & Decompressor', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    test('encodes literal-only blocks and decodes known blocks', () {
+      expect(lz4Compress(const []), isEmpty);
+      expect(lz4Decompress(const []), isEmpty);
+      final hello = utf8.encode('Hello LZ4');
+      expect(hex(lz4Compress(hello)), '9048656c6c6f204c5a34');
+      expect(base64Encode(lz4Compress(hello)), 'kEhlbGxvIExaNA==');
+      expect(
+        utf8.decode(lz4Decompress(base64Decode('kEhlbGxvIExaNA=='))),
+        'Hello LZ4',
+      );
+      expect(hex(lz4Compress(utf8.encode('hello'))), '5068656c6c6f');
+
+      final literal20 = List<int>.generate(20, (index) => 0x41 + index);
+      expect(lz4Decompress(<int>[0xF0, 5, ...literal20]), literal20);
+
+      final rle = <int>[0x1F, 0x61, 0x01, 0x00, 0x00];
+      expect(utf8.decode(lz4Decompress(rle)), List.filled(20, 'a').join());
+    });
+
+    test('compresses repetitive data and round-trips binary inputs', () {
+      final thirteen = List.filled(13, 'a').join();
+      expect(hex(lz4Compress(utf8.encode(thirteen))), '13610100506161616161');
+
+      final repetitive = List.filled(1000, 'x').join();
+      final compressed = lz4Compress(utf8.encode(repetitive));
+      expect(compressed.length, lessThan(100));
+      expect(utf8.decode(lz4Decompress(compressed)), repetitive);
+
+      final pattern = List.filled(5, 'Dexor offline tools. ').join();
+      expect(
+        utf8.decode(lz4Decompress(lz4Compress(utf8.encode(pattern)))),
+        pattern,
+      );
+
+      final binary = List<int>.generate(
+        2000,
+        (index) => (index * 37 + index ~/ 7) & 0xFF,
+      );
+      expect(lz4Decompress(lz4Compress(binary)), binary);
+      final allBytes = List<int>.generate(512, (index) => index & 0xFF);
+      expect(lz4Decompress(lz4Compress(allBytes)), allBytes);
+      final varied = List<int>.generate(
+        300,
+        (index) => (index * 73 + 19) & 0xFF,
+      );
+      expect(lz4Decompress(lz4Compress(varied)), varied);
+    });
+
+    test('converts Base64 text and rejects corrupt or oversized inputs', () {
+      final text = List.filled(
+        3,
+        'LZ4 compresses repeated data offline and fast.\n',
+      ).join();
+      final encoded = lz4CompressTextToBase64(text);
+      expect(encoded, isNot(contains(' ')));
+      expect(lz4DecompressBase64ToText(encoded), text);
+      expect(
+        lz4DecompressBase64ToText(
+          'data:application/octet-stream;base64,$encoded',
+        ),
+        text,
+      );
+      expect(
+        lz4DecompressBase64ToText(
+          '  ${encoded.substring(0, 4)}\n${encoded.substring(4)}  ',
+        ),
+        text,
+      );
+      expect(
+        () => lz4DecompressBase64ToText(
+          base64Encode(lz4Compress(const [0xFF, 0xFE, 0xFD])),
+        ),
+        throwsFormatException,
+      );
+      expect(() => lz4DecompressBase64ToText(''), throwsFormatException);
+      expect(
+        () => lz4DecompressBase64ToText('not base64!!'),
+        throwsFormatException,
+      );
+
+      expect(() => lz4Decompress(const [0xF0]), throwsFormatException);
+      expect(() => lz4Decompress(const [0xF0, 5, 0x41]), throwsFormatException);
+      expect(
+        () => lz4Decompress(const [0x10, 0x61, 0x01]),
+        throwsFormatException,
+      );
+      expect(
+        () => lz4Decompress(const [0x10, 0x61, 0x00, 0x00]),
+        throwsFormatException,
+      );
+      expect(
+        () => lz4Decompress(const [0x10, 0x61, 0x02, 0x00]),
+        throwsFormatException,
+      );
+      expect(
+        () => lz4Decompress(const [0x1F, 0x61, 0x01, 0x00]),
+        throwsFormatException,
+      );
+      expect(() => lz4Decompress(const [0x11, 0x61]), throwsFormatException);
+      expect(
+        () => lz4Decompress(const [
+          0x1F,
+          0x61,
+          0x01,
+          0x00,
+          0xFF,
+          0x01,
+        ], maxOutputBytes: 10),
+        throwsArgumentError,
+      );
+      expect(
+        () => lz4Decompress(const [
+          0x50,
+          0x61,
+          0x62,
+          0x63,
+          0x64,
+          0x65,
+        ], maxOutputBytes: 4),
+        throwsArgumentError,
+      );
+      expect(
+        () => lz4Decompress(const [0], maxOutputBytes: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => lz4Decompress(const [0], maxOutputBytes: 10000001),
+        throwsArgumentError,
+      );
+      expect(() => lz4Compress(const [-1]), throwsArgumentError);
+      expect(() => lz4Compress(const [256]), throwsArgumentError);
+      expect(() => lz4Decompress(const [-1]), throwsArgumentError);
+      expect(
+        () => lz4Compress(List<int>.filled(1000001, 0)),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('AIFF ↔ WAV Audio Converter', () {
+    const aiffFixture =
+        'Rk9STQAAAPZBSUZGQ09NTQAAABIAAQAAAGQAEEAL+gAAAAAAAABTU05EAAAA0AAAAAAAAAAAAAAK'
+        'lhPrGuYesh7eG2IUqguBAPv2WOzZ5Z3hgeD/5CjqnPOX/goIuBJeGdkeRR8cHEcWGQ1OAvH4Ou5v5rjh'
+        '/uDQ41LpOPHQ/BUG0RC/GLEduB88HQ4XcQ8OBOP6JfAY5+zimeDA4pnn7PAY+iUE4w8OF3EdDh88HbgY'
+        'sRC/BtH8FfHQ6TjjUuDQ4f7muO5v+DoC8Q1OFhkcRx8cHkUZ2RJeCLj+CvOX6pzkKOD/4YHlnezZ9lgA'
+        '+wuBFKobYh7eHrIa5hPrCpY=';
+    const wavFixture =
+        'UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YcgAAAAAAJYK6xPmGrIe3h5i'
+        'G6oUgQv7AFj22eyd5YHh/+Ao5Jzql/MK/rgIXhLZGUUeHB9HHBkWTg3xAjr4b+645v7h0OBS4zjp0PEV'
+        '/NEGvxCxGLgdPB8OHXEXDg/jBCX6GPDs55niwOCZ4uznGPAl+uMEDg9xFw4dPB+4HbEYvxDRBhX80PE4'
+        '6VLj0OD+4bjmb+46+PECTg0ZFkccHB9FHtkZXhK4CAr+l/Oc6ijk/+CB4Z3l2exY9vsAgQuqFGIb3h6y'
+        'HuYa6xOWCg==';
+
+    Uint8List makePcm(int bits, int channels, int frames) {
+      final length = frames * channels * (bits ~/ 8);
+      return Uint8List.fromList(
+        List<int>.generate(length, (index) => (index * 17 + 3) & 0xFF),
+      );
+    }
+
+    List<int> u32be(int value) => [
+      (value >> 24) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 8) & 0xFF,
+      value & 0xFF,
+    ];
+
+    List<int> chunk(String id, List<int> data) => [
+      ...utf8.encode(id),
+      ...u32be(data.length),
+      ...data,
+      if (data.length.isOdd) 0,
+    ];
+
+    List<int> aifc(List<int> comm, List<int> ssnd) {
+      final body = [
+        ...utf8.encode('AIFC'),
+        ...chunk('COMM', comm),
+        ...chunk('SSND', ssnd),
+      ];
+      return [...utf8.encode('FORM'), ...u32be(body.length), ...body];
+    }
+
+    test('matches known AIFF and WAV fixtures after conversion', () {
+      final aiff = base64Decode(aiffFixture);
+      final wav = base64Decode(wavFixture);
+      final decodedAiff = decodeAiffToPcm(aiff);
+      expect(decodedAiff.sampleRate, 8000);
+      expect(decodedAiff.channels, 1);
+      expect(decodedAiff.bitsPerSample, 16);
+      expect(decodedAiff.frameCount, 100);
+      expect(decodedAiff.durationSeconds, closeTo(0.0125, 1e-9));
+      expect(decodedAiff.summaryLabel, contains('8000 Hz'));
+      expect(decodedAiff.summaryLabel, contains('mono'));
+      expect(decodedAiff.summaryLabel, contains('16-bit PCM'));
+      expect(decodedAiff.summaryLabel, contains('100 frame'));
+
+      final fromWav = decodeWavToPcm(wav);
+      expect(fromWav.pcmBytes, decodedAiff.pcmBytes);
+      expect(encodeWavFromPcm(fromWav), wav);
+      expect(encodeAiffFromPcm(decodedAiff), aiff);
+
+      final toWav = convertAiffWav(aiff, sourceFormat: AiffWavFormat.aiff);
+      expect(toWav.sourceFormat, AiffWavFormat.aiff);
+      expect(toWav.targetFormat, AiffWavFormat.wav);
+      expect(toWav.bytes, wav);
+      final toAiff = convertAiffWav(wav, sourceFormat: AiffWavFormat.wav);
+      expect(toAiff.sourceFormat, AiffWavFormat.wav);
+      expect(toAiff.targetFormat, AiffWavFormat.aiff);
+      expect(toAiff.bytes, aiff);
+      expect(AiffWavFormat.aiff.label, 'AIFF');
+      expect(AiffWavFormat.wav.label, 'WAV');
+    });
+
+    test('encodes sample rates and header fields in big and little endian', () {
+      const expectedRates = {
+        44100: '400eac44000000000000',
+        48000: '400ebb80000000000000',
+        8000: '400bfa00000000000000',
+      };
+      for (final entry in expectedRates.entries) {
+        final audio = PcmAudioData(
+          sampleRate: entry.key,
+          channels: 2,
+          bitsPerSample: 16,
+          pcmBytes: Uint8List.fromList(const [1, 2, 3, 4, 5, 6, 7, 8]),
+        );
+        final aiff = encodeAiffFromPcm(audio);
+        final rateHex = aiff
+            .sublist(28, 38)
+            .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+            .join();
+        expect(rateHex, entry.value);
+        expect(aiff.sublist(20, 22), const [0, 2]);
+        expect(aiff.sublist(22, 26), const [0, 0, 0, 2]);
+        expect(aiff.sublist(26, 28), const [0, 16]);
+        final decoded = decodeAiffToPcm(aiff);
+        expect(decoded.sampleRate, entry.key);
+        expect(decoded.channels, 2);
+        expect(decoded.frameCount, 2);
+        expect(decoded.channelLabel, 'stereo');
+      }
+
+      final wav = encodeWavFromPcm(
+        PcmAudioData(
+          sampleRate: 44100,
+          channels: 2,
+          bitsPerSample: 16,
+          pcmBytes: Uint8List(8),
+        ),
+      );
+      expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+      expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+      expect(wav.sublist(20, 22), const [1, 0]);
+      expect(wav.sublist(22, 24), const [2, 0]);
+      expect(wav.sublist(24, 28), const [0x44, 0xAC, 0, 0]);
+      expect(wav.sublist(28, 32), const [0x10, 0xB1, 0x02, 0x00]);
+      expect(wav.sublist(32, 34), const [4, 0]);
+      expect(wav.sublist(34, 36), const [16, 0]);
+      expect(wav.length, 52);
+      final decodedWav = decodeWavToPcm(wav);
+      expect(decodedWav.sampleRate, 44100);
+      expect(decodedWav.channels, 2);
+      expect(decodedWav.frameCount, 2);
+      expect(decodedWav.pcmBytes, Uint8List(8));
+    });
+
+    test('round-trips all PCM bit depths, channels, and byte order', () {
+      for (final bits in [8, 16, 24, 32]) {
+        for (final channels in [1, 2]) {
+          final audio = PcmAudioData(
+            sampleRate: 22050,
+            channels: channels,
+            bitsPerSample: bits,
+            pcmBytes: makePcm(bits, channels, 5),
+          );
+          final wav = encodeWavFromPcm(audio);
+          final aiff = encodeAiffFromPcm(audio);
+          expect(decodeWavToPcm(wav).pcmBytes, audio.pcmBytes);
+          expect(decodeAiffToPcm(aiff).pcmBytes, audio.pcmBytes);
+          expect(
+            convertAiffWav(wav, sourceFormat: AiffWavFormat.wav).bytes,
+            aiff,
+          );
+          expect(
+            convertAiffWav(aiff, sourceFormat: AiffWavFormat.aiff).bytes,
+            wav,
+          );
+        }
+      }
+
+      final sample16 = PcmAudioData(
+        sampleRate: 8000,
+        channels: 1,
+        bitsPerSample: 16,
+        pcmBytes: Uint8List.fromList(const [0x34, 0x12, 0xFE, 0xFF]),
+      );
+      final aiff16 = encodeAiffFromPcm(sample16);
+      expect(aiff16.sublist(54, 58), const [0x12, 0x34, 0xFF, 0xFE]);
+
+      final sample8 = PcmAudioData(
+        sampleRate: 8000,
+        channels: 1,
+        bitsPerSample: 8,
+        pcmBytes: Uint8List.fromList(const [0x00, 0x80, 0xFF]),
+      );
+      final aiff8 = encodeAiffFromPcm(sample8);
+      expect(aiff8.sublist(54, 57), const [0x80, 0x00, 0x7F]);
+      expect(decodeAiffToPcm(aiff8).pcmBytes, sample8.pcmBytes);
+      final wav8 = encodeWavFromPcm(sample8);
+      expect(wav8.length, 48);
+      expect(decodeWavToPcm(wav8).pcmBytes, sample8.pcmBytes);
+    });
+
+    test('decodes AIFF-C uncompressed, sowt, SSND offsets, and padding', () {
+      final ext8000 = <int>[0x40, 0x0B, 0xFA, 0, 0, 0, 0, 0, 0, 0];
+      final little = <int>[0x34, 0x12, 0x78, 0x56];
+      final commSowt = <int>[
+        0,
+        1,
+        ...u32be(2),
+        0,
+        16,
+        ...ext8000,
+        ...utf8.encode('sowt'),
+        0,
+      ];
+      final ssnd = <int>[...u32be(0), ...u32be(0), ...little];
+      final sowt = decodeAiffToPcm(aifc(commSowt, ssnd));
+      expect(sowt.sampleRate, 8000);
+      expect(sowt.channels, 1);
+      expect(sowt.bitsPerSample, 16);
+      expect(sowt.pcmBytes, Uint8List.fromList(little));
+
+      final big = <int>[0x12, 0x34, 0x56, 0x78];
+      final commNone = <int>[
+        0,
+        1,
+        ...u32be(2),
+        0,
+        16,
+        ...ext8000,
+        ...utf8.encode('NONE'),
+        0,
+      ];
+      final offsetSsnd = <int>[
+        ...u32be(4),
+        ...u32be(0),
+        0xAA,
+        0xBB,
+        0xCC,
+        0xDD,
+        ...big,
+      ];
+      final none = decodeAiffToPcm(aifc(commNone, offsetSsnd));
+      expect(none.pcmBytes, Uint8List.fromList(little));
+      expect(none.durationSeconds, closeTo(2 / 8000, 1e-9));
+
+      final aiffWithUnknown = () {
+        final comm = <int>[0, 1, ...u32be(2), 0, 16, ...ext8000];
+        final body = [
+          ...utf8.encode('AIFF'),
+          ...utf8.encode('ANNO'),
+          ...u32be(3),
+          1,
+          2,
+          3,
+          0,
+          ...chunk('COMM', comm),
+          ...chunk('SSND', ssnd),
+        ];
+        return [...utf8.encode('FORM'), ...u32be(body.length), ...body];
+      }();
+      final parsed = decodeAiffToPcm(aiffWithUnknown);
+      expect(
+        parsed.pcmBytes,
+        Uint8List.fromList(const [0x12, 0x34, 0x56, 0x78]),
+      );
+    });
+
+    test('rejects malformed files and invalid PCM parameters', () {
+      expect(
+        () => decodeWavToPcm(utf8.encode('not wav')),
+        throwsFormatException,
+      );
+      expect(
+        () => decodeAiffToPcm(utf8.encode('not aiff')),
+        throwsFormatException,
+      );
+      final wav = base64Decode(wavFixture);
+      expect(() => decodeWavToPcm(wav.sublist(0, 20)), throwsFormatException);
+      final floatWav = List<int>.from(wav);
+      floatWav[20] = 3;
+      expect(() => decodeWavToPcm(floatWav), throwsFormatException);
+      final badAlign = List<int>.from(wav);
+      badAlign[32] = 99;
+      expect(() => decodeWavToPcm(badAlign), throwsFormatException);
+      expect(
+        () => decodeWavToPcm(wav.sublist(0, wav.length - 10)),
+        throwsFormatException,
+      );
+
+      final aiff = base64Decode(aiffFixture);
+      expect(
+        () => decodeAiffToPcm(aiff.sublist(0, aiff.length - 10)),
+        throwsFormatException,
+      );
+      final emptyForm = [
+        ...utf8.encode('FORM'),
+        ...u32be(4),
+        ...utf8.encode('AIFF'),
+      ];
+      expect(() => decodeAiffToPcm(emptyForm), throwsFormatException);
+      final badBits = List<int>.from(aiff);
+      badBits[26] = 0;
+      badBits[27] = 12;
+      expect(() => decodeAiffToPcm(badBits), throwsFormatException);
+      final badFrames = List<int>.from(aiff);
+      badFrames[25] = 99;
+      expect(() => decodeAiffToPcm(badFrames), throwsFormatException);
+
+      final ext8000 = <int>[0x40, 0x0B, 0xFA, 0, 0, 0, 0, 0, 0, 0];
+      final ssnd = <int>[...u32be(0), ...u32be(0), 1, 2, 3, 4];
+      final badComm = <int>[
+        0,
+        1,
+        ...u32be(2),
+        0,
+        16,
+        ...ext8000,
+        ...utf8.encode('ulaw'),
+        0,
+      ];
+      expect(() => decodeAiffToPcm(aifc(badComm, ssnd)), throwsFormatException);
+      final shortComm = <int>[0, 1, ...u32be(2), 0, 16, ...ext8000];
+      expect(
+        () => decodeAiffToPcm(aifc(shortComm, ssnd)),
+        throwsFormatException,
+      );
+      final badOffset = <int>[...u32be(64), ...u32be(0), 1, 2, 3, 4];
+      final goodComm = <int>[
+        0,
+        1,
+        ...u32be(2),
+        0,
+        16,
+        ...ext8000,
+        ...utf8.encode('NONE'),
+        0,
+      ];
+      expect(
+        () => decodeAiffToPcm(aifc(goodComm, badOffset)),
+        throwsFormatException,
+      );
+
+      expect(
+        () => encodeWavFromPcm(
+          PcmAudioData(
+            sampleRate: 8000,
+            channels: 1,
+            bitsPerSample: 12,
+            pcmBytes: Uint8List(4),
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeAiffFromPcm(
+          PcmAudioData(
+            sampleRate: 0,
+            channels: 1,
+            bitsPerSample: 16,
+            pcmBytes: Uint8List(4),
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeWavFromPcm(
+          PcmAudioData(
+            sampleRate: 8000,
+            channels: 0,
+            bitsPerSample: 16,
+            pcmBytes: Uint8List(4),
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => encodeWavFromPcm(
+          PcmAudioData(
+            sampleRate: 8000,
+            channels: 1,
+            bitsPerSample: 16,
+            pcmBytes: Uint8List(3),
+          ),
+        ),
+        throwsFormatException,
+      );
+
+      expect(() => decodeWavToPcm(const [-1]), throwsArgumentError);
+      expect(() => decodeAiffToPcm(const [256]), throwsArgumentError);
+      expect(parseAudioBase64(aiffFixture), aiff);
+      expect(parseAudioBase64('data:audio/aiff;base64,$aiffFixture'), aiff);
+      expect(
+        parseAudioBase64(
+          '  ${aiffFixture.substring(0, 20)}\n'
+          '${aiffFixture.substring(20)}  ',
+        ),
+        aiff,
+      );
+      expect(() => parseAudioBase64(''), throwsFormatException);
+      expect(() => parseAudioBase64('@@@@'), throwsFormatException);
+      expect(
+        () => parseAudioBase64('AAAA', maxInputBytes: 2),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('PNG Chunk Inspector', () {
+    const fixture =
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAABGdBTUEAALGPC/xhBQAAAAlwSFlz'
+        'AAALEwAACxMBAJqcGAAAAA50RVh0U29mdHdhcmUARGV4b3IPVb2qAAAAKnpUWHRDb21tZW50AAB4'
+        'nHNJrcgvUgjwc1dIzijNy1bIzCsuSE0uyS8CAHIKCTgQQ1tMAAAAF2lUWHRUaXRsZQAAAAAARGV4'
+        'b3IgRml4dHVyZU/1SI0AAAAHdElNRQfqAQIDBAX6IvytAAAAE0lEQVR4nGP4z8DwHwyBNAg0AABJ'
+        'SQl4KKDbdwAAAABJRU5ErkJggg==';
+
+    List<int> u32(int value) => [
+      (value >> 24) & 0xFF,
+      (value >> 16) & 0xFF,
+      (value >> 8) & 0xFF,
+      value & 0xFF,
+    ];
+
+    List<int> chunk(String type, List<int> data) {
+      final typeBytes = ascii.encode(type);
+      final crc = pngCrc32([...typeBytes, ...data]);
+      return [...u32(data.length), ...typeBytes, ...data, ...u32(crc)];
+    }
+
+    List<int> png(List<List<int>> chunks, {List<int> trailing = const []}) => [
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      for (final item in chunks) ...item,
+      ...trailing,
+    ];
+
+    List<int> ihdr({
+      int width = 1,
+      int height = 1,
+      int bitDepth = 8,
+      int colorType = 6,
+      int compression = 0,
+      int filter = 0,
+      int interlace = 0,
+    }) => chunk('IHDR', [
+      ...u32(width),
+      ...u32(height),
+      bitDepth,
+      colorType,
+      compression,
+      filter,
+      interlace,
+    ]);
+
+    test('inspects headers, chunks, CRCs, physical metadata, and text', () {
+      expect(pngCrc32(utf8.encode('123456789')), 0xCBF43926);
+      expect(pngCrc32(ascii.encode('IEND')), 0xAE426082);
+      expect(() => pngCrc32(const [1, 2], 1, 5), throwsArgumentError);
+
+      final result = inspectPngBase64(fixture);
+      expect(result.fileSize, 247);
+      expect(result.dimensionsLabel, '2 × 2');
+      expect(result.colorTypeLabel, 'Truecolor RGBA');
+      expect(result.interlaceLabel, 'Non-interlaced');
+      expect(result.validCrcCount, 9);
+      expect(result.warnings, isEmpty);
+      expect(
+        result.summaryLabel,
+        '2 × 2 · 8-bit · Truecolor RGBA · Non-interlaced · 9 chunk(s)',
+      );
+      expect(result.chunks.map((entry) => entry.type).toList(), [
+        'IHDR',
+        'gAMA',
+        'pHYs',
+        'tEXt',
+        'zTXt',
+        'iTXt',
+        'tIME',
+        'IDAT',
+        'IEND',
+      ]);
+      expect(result.chunks[0].line, 'IHDR · 13 byte(s) · CRC ok');
+      expect(result.chunks[0].crcHex.length, 8);
+      expect(result.chunks[1].summary, 'gamma 0.45455');
+      expect(result.chunks[2].summary, '72.0 × 72.0 DPI (2835 × 2835 px/m)');
+      expect(result.chunks[3].summary, 'Software: Dexor');
+      expect(result.chunks[4].summary, 'Comment: Dexor PNG chunk inspector');
+      expect(result.chunks[5].summary, 'Title: Dexor Fixture');
+      expect(result.chunks[6].summary, '2026-01-02 03:04:05 UTC');
+      expect(result.chunks[7].summary, 'zlib image data');
+      expect(result.chunks[8].summary, 'end of image');
+      expect(result.texts.length, 3);
+      expect(result.texts[0].kind, 'tEXt');
+      expect(result.texts[0].keyword, 'Software');
+      expect(result.texts[0].text, 'Dexor');
+      expect(result.texts[1].kind, 'zTXt');
+      expect(result.texts[1].text, 'Dexor PNG chunk inspector');
+      expect(result.texts[2].kind, 'iTXt');
+      expect(result.texts[2].text, 'Dexor Fixture');
+
+      expect(
+        inspectPngBase64('data:image/png;base64,$fixture').dimensionsLabel,
+        '2 × 2',
+      );
+      expect(
+        inspectPngBase64(
+          '  ${fixture.substring(0, 30)}\n'
+          '${fixture.substring(30)}  ',
+        ).chunks,
+        hasLength(9),
+      );
+
+      final bytes = base64Decode(fixture);
+      final corrupted = List<int>.from(bytes);
+      corrupted[41] ^= 0x01;
+      final mismatched = inspectPng(corrupted);
+      expect(mismatched.chunks[1].crcValid, isFalse);
+      expect(mismatched.validCrcCount, 8);
+      expect(mismatched.chunks[1].line, endsWith('CRC mismatch'));
+
+      final trailing = inspectPng([...bytes, 1, 2, 3]);
+      expect(
+        trailing.warnings.any((warning) => warning.contains('Trailing data')),
+        isTrue,
+      );
+      expect(trailing.validCrcCount, 9);
+    });
+
+    test(
+      'handles ancillary chunk summaries, warnings, and synthetic files',
+      () {
+        final varied = inspectPng(
+          png(
+            [
+              ihdr(bitDepth: 8, colorType: 6),
+              chunk('PLTE', const [1, 2, 3, 4, 5, 6]),
+              chunk('pHYs', [...u32(100), ...u32(200), 0]),
+              chunk('sRGB', const [1]),
+              chunk('cHRM', [
+                ...u32(31270),
+                ...u32(32900),
+                ...u32(64000),
+                ...u32(33000),
+                ...u32(30000),
+                ...u32(60000),
+                ...u32(15000),
+                ...u32(6000),
+              ]),
+              chunk('iCCP', [...ascii.encode('Profile'), 0, 0, 1, 2, 3]),
+              chunk('tEXt', [...ascii.encode('Key'), 0, 65, 66]),
+              chunk('tRNS', const [1, 2]),
+              chunk('bKGD', const [1, 2]),
+              chunk('sBIT', const [8, 8, 8]),
+              chunk('eXIf', const [1, 2, 3]),
+              chunk('cICP', const [1, 2, 3, 4]),
+              chunk('sPLT', [...ascii.encode('Palette'), 0, 8]),
+              chunk('dSIG', const [1, 2]),
+              chunk('abcd', const [1, 2, 3]),
+              chunk('IDAT', const []),
+              chunk('IEND', const []),
+            ],
+            trailing: const [9, 9],
+          ),
+        );
+        expect(varied.chunks, hasLength(17));
+        final summaries = varied.chunks.map((entry) => entry.summary).toList();
+        expect(summaries[1], '2 palette entries');
+        expect(summaries[2], '100 × 200 px (aspect ratio)');
+        expect(summaries[3], 'rendering intent: Relative colorimetric');
+        expect(summaries[4], 'white (0.3127, 0.3290)');
+        expect(summaries[5], 'Profile profile (3 compressed bytes)');
+        expect(summaries[6], 'Key: AB');
+        expect(summaries[7], 'transparency data (2 byte(s))');
+        expect(summaries[8], 'background colour (2 byte(s))');
+        expect(summaries[9], 'significant bits (3 byte(s))');
+        expect(summaries[10], 'Exif metadata (3 byte(s))');
+        expect(summaries[11], 'coding-independent code points (4 byte(s))');
+        expect(summaries[12], 'suggested palette Palette');
+        expect(summaries[13], 'digital signature');
+        expect(summaries[14], '3 byte(s)');
+        expect(summaries[15], 'empty image data');
+        expect(summaries[16], 'end of image');
+        expect(varied.warnings, hasLength(1));
+        expect(varied.warnings.single, contains('Trailing data'));
+
+        final noIdat = inspectPng(png([ihdr(), chunk('IEND', const [])]));
+        expect(
+          noIdat.warnings.any((warning) => warning.contains('no IDAT')),
+          isTrue,
+        );
+
+        final indexed = inspectPng(
+          png([
+            ihdr(bitDepth: 4, colorType: 3),
+            chunk('IDAT', const [1]),
+            chunk('IEND', const []),
+          ]),
+        );
+        expect(
+          indexed.warnings.any((warning) => warning.contains('no PLTE')),
+          isTrue,
+        );
+      },
+    );
+
+    test('rejects malformed PNG files and invalid Base64 input', () {
+      expect(() => inspectPng(const []), throwsFormatException);
+      expect(() => inspectPng(const [-1]), throwsArgumentError);
+      expect(() => inspectPng(const [256]), throwsArgumentError);
+      expect(
+        () => inspectPng(utf8.encode('not a png file')),
+        throwsFormatException,
+      );
+      expect(() => inspectPngBase64(''), throwsFormatException);
+      expect(() => inspectPngBase64('@@@@'), throwsFormatException);
+
+      expect(
+        () => inspectPng(png([ihdr(), ihdr(), chunk('IEND', const [])])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            chunk('IDAT', const [1]),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(png([ihdr(width: 0), chunk('IEND', const [])])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(png([ihdr(bitDepth: 3), chunk('IEND', const [])])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(png([ihdr(interlace: 2), chunk('IEND', const [])])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(png([ihdr(compression: 1), chunk('IEND', const [])])),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('IEND', const [1]),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('PLTE', const [1, 2, 3, 4]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('IDAT', const [1]),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('pHYs', const [1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('gAMA', const [1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('sRGB', const [1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('cHRM', const [1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('tIME', const [1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('tEXt', const [65, 66]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('zTXt', const [75, 0, 1, 1]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('zTXt', const [75, 0, 0, 1, 2]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('iTXt', const [75, 0, 2, 0, 0, 0]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('iCCP', const [75, 1, 0]),
+            chunk('IEND', const []),
+          ]),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(png([ihdr()]).sublist(0, 20)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectPng(
+          png([
+            ihdr(),
+            chunk('IDAT', const [1]),
+          ]).sublist(0, 34),
+        ),
+        throwsFormatException,
+      );
+      final badType = png([
+        ihdr(),
+        chunk('IDAT', const [1]),
+        chunk('IEND', const []),
+      ]);
+      badType[37] = 0x20;
+      expect(() => inspectPng(badType), throwsFormatException);
+    });
+  });
+
+  group('Argon2id Password Hasher', () {
+    String hex(List<int> bytes) =>
+        bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+
+    List<int> decodePhc(String value) {
+      final padding = (4 - value.length % 4) % 4;
+      return base64Decode(value.padRight(value.length + padding, '='));
+    }
+
+    test('matches the RFC 9106 Argon2id test vector', () {
+      final password = List<int>.filled(32, 1);
+      final salt = List<int>.filled(16, 2);
+      final secret = List<int>.filled(8, 3);
+      final associated = List<int>.filled(12, 4);
+      final result = computeArgon2id(
+        password: password,
+        salt: salt,
+        passes: 3,
+        memoryKib: 32,
+        parallelism: 4,
+        tagLength: 32,
+        secret: secret,
+        associatedData: associated,
+      );
+      expect(
+        hex(result.tag),
+        '0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659',
+      );
+      expect(
+        result.hex,
+        '0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659',
+      );
+      expect(result.memoryKib, 32);
+      expect(result.adjustedMemoryKib, 32);
+      expect(result.passes, 3);
+      expect(result.parallelism, 4);
+      expect(result.tagLength, 32);
+      expect(result.phc, startsWith(r'$argon2id$v=19$m=32,t=3,p=4$'));
+      final parts = result.phc.split(r'$');
+      expect(parts, hasLength(6));
+      expect(decodePhc(parts[4]), salt);
+      expect(decodePhc(parts[5]), result.tag);
+    });
+
+    test('derives deterministic hashes across parameters and output sizes', () {
+      final password = utf8.encode('password');
+      final salt = utf8.encode('12345678');
+      final short = computeArgon2id(
+        password: password,
+        salt: salt,
+        passes: 1,
+        memoryKib: 16,
+        tagLength: 16,
+      );
+      expect(short.tag, hasLength(16));
+      expect(short.hex, hasLength(32));
+      expect(short.phc, startsWith(r'$argon2id$v=19$m=16,t=1,p=1$'));
+      expect(short.adjustedMemoryKib, 16);
+
+      final again = computeArgon2id(
+        password: password,
+        salt: salt,
+        passes: 1,
+        memoryKib: 16,
+        tagLength: 16,
+      );
+      expect(again.tag, short.tag);
+      expect(again.phc, short.phc);
+      expect(
+        argon2idTag(
+          password: password,
+          salt: salt,
+          passes: 1,
+          memoryKib: 16,
+          tagLength: 16,
+        ),
+        short.tag,
+      );
+      expect(
+        argon2idHex(
+          password: password,
+          salt: salt,
+          passes: 1,
+          memoryKib: 16,
+          tagLength: 16,
+        ),
+        short.hex,
+      );
+      expect(
+        argon2idPhcString(
+          password: password,
+          salt: salt,
+          passes: 1,
+          memoryKib: 16,
+          tagLength: 16,
+        ),
+        short.phc,
+      );
+
+      expect(
+        computeArgon2id(
+          password: utf8.encode('passwore'),
+          salt: salt,
+          passes: 1,
+          memoryKib: 16,
+          tagLength: 16,
+        ).tag,
+        isNot(short.tag),
+      );
+      expect(
+        computeArgon2id(
+          password: password,
+          salt: utf8.encode('12345679'),
+          passes: 1,
+          memoryKib: 16,
+          tagLength: 16,
+        ).tag,
+        isNot(short.tag),
+      );
+      expect(
+        computeArgon2id(
+          password: password,
+          salt: salt,
+          passes: 2,
+          memoryKib: 16,
+          tagLength: 16,
+        ).tag,
+        isNot(short.tag),
+      );
+
+      final longTag = computeArgon2id(
+        password: password,
+        salt: salt,
+        passes: 1,
+        memoryKib: 16,
+        tagLength: 65,
+      );
+      expect(longTag.tag, hasLength(65));
+      expect(longTag.hex, hasLength(130));
+      final longParts = longTag.phc.split(r'$');
+      expect(decodePhc(longParts[5]), longTag.tag);
+      expect(decodePhc(longParts[4]), salt);
+
+      final adjusted = computeArgon2id(
+        password: password,
+        salt: salt,
+        passes: 1,
+        memoryKib: 37,
+        parallelism: 4,
+        tagLength: 32,
+      );
+      expect(adjusted.adjustedMemoryKib, 32);
+      expect(adjusted.phc, contains('m=37,t=1,p=4'));
+      expect(adjusted.tag, hasLength(32));
+    });
+
+    test('rejects invalid parameters, salts, and byte values', () {
+      final validSalt = List<int>.filled(8, 0);
+      expect(
+        () => computeArgon2id(password: const [], salt: List<int>.filled(7, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          parallelism: 0,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          parallelism: argon2MaxParallelism + 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(password: const [], salt: validSalt, passes: 0),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          passes: argon2MaxPasses + 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            computeArgon2id(password: const [], salt: validSalt, memoryKib: 7),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          memoryKib: 16,
+          parallelism: 3,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          memoryKib: argon2MaxMemoryKib + 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            computeArgon2id(password: const [], salt: validSalt, tagLength: 3),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          tagLength: argon2MaxTagLength + 1,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: List<int>.filled(argon2MaxPasswordBytes + 1, 0),
+          salt: validSalt,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: List<int>.filled(argon2MaxSaltBytes + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          secret: List<int>.filled(argon2MaxSecretBytes + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: validSalt,
+          associatedData: List<int>.filled(argon2MaxAssociatedDataBytes + 1, 0),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(
+          password: const [],
+          salt: const [-1, 0, 0, 0, 0, 0, 0, 0],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => computeArgon2id(password: const [256], salt: validSalt),
         throwsArgumentError,
       );
     });
