@@ -578,6 +578,11 @@ import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
 import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
 import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
+import 'package:dexor/features/security_tools/x25519/x25519_screen.dart';
+import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
+import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
+import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
 
 void main() {
   testWidgets('App smoke test', (WidgetTester tester) async {
@@ -8593,6 +8598,140 @@ void main() {
     expect(find.text('Entries (2)'), findsOneWidget);
     expect(find.textContaining('hello.txt'), findsAtLeastNWidgets(1));
     expect(find.textContaining('docs/'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('X25519, Ogg, TIFF, ZIP, and front matter screens work', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: X25519Screen()));
+    expect(find.text('X25519 Key Exchange'), findsAtLeastNWidgets(1));
+    expect(find.text('Private scalar (hex)'), findsOneWidget);
+    expect(find.text('Peer public key (hex)'), findsOneWidget);
+    expect(find.text('Generate random scalar'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('X25519 output'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining(
+        '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a',
+      ),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining(
+        '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742',
+      ),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: OggInspectorScreen()));
+    expect(find.text('Ogg Container Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('Ogg Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ogg summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Opus'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('2 ch'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('48000 Hz'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('pre-skip 312'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('duration 1.000 s'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('TITLE=Dexor Demo'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Pages (3)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Pages (3)'), findsOneWidget);
+    expect(find.textContaining('#1 @0 · 47 bytes'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: TiffInspectorScreen()));
+    expect(find.text('TIFF IFD Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('TIFF Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('TIFF summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Little-endian (II)'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('640x480'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('RGB'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Uncompressed'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Dexor TIFF sample'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('IFDs (2)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('IFDs (2)'), findsOneWidget);
+    expect(
+      find.textContaining('Tag 256 ImageWidth · LONG ×1 · 640'),
+      findsAtLeastNWidgets(1),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: ZipInspectorScreen()));
+    expect(find.text('ZIP Archive Inspector'), findsAtLeastNWidgets(1));
+    expect(find.text('ZIP Base64'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('ZIP summary'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Entries: 4'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Files: 3'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Directories: 1'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Dexor ZIP sample'), findsAtLeastNWidgets(1));
+    await tester.scrollUntilVisible(
+      find.text('Entries (4)'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Entries (4)'), findsOneWidget);
+    expect(find.textContaining('hello.txt'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Deflated'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('docs/notes.txt'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('café.txt'), findsAtLeastNWidgets(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: FrontMatterScreen()));
+    expect(
+      find.text('Markdown Front Matter Converter'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.text('Markdown input'), findsOneWidget);
+    expect(find.text('TOML front matter'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('TOML front matter'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('+++'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('title = "Dexor Release Notes"'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.textContaining('# Batch 21'), findsAtLeastNWidgets(1));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: FrontMatterScreen()));
+    await tester.tap(find.text('Strip'));
+    await tester.pump();
+    expect(find.text('Markdown body'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Markdown body'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('This body stays untouched.'),
+      findsAtLeastNWidgets(1),
+    );
   });
   testWidgets('Implemented tool screens keep registry title consistency', (
     WidgetTester tester,

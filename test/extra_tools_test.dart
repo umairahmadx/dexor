@@ -520,6 +520,11 @@ import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
 import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
 import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
+import 'package:dexor/features/security_tools/x25519/x25519_screen.dart';
+import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
+import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
+import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
 
 void main() {
   group('CSV ↔ JSON', () {
@@ -60881,6 +60886,948 @@ continued
       );
       expect(() => decodeTarBase64(''), throwsFormatException);
       expect(() => decodeTarBase64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('X25519 key exchange', () {
+    test('matches RFC 7748 scalar multiplication vectors', () {
+      expect(
+        formatX25519Hex(
+          x25519ScalarMult(
+            parseX25519Hex(
+              'a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4',
+            ),
+            parseX25519Hex(
+              'e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c',
+            ),
+          ),
+        ),
+        'c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552',
+      );
+      expect(
+        formatX25519Hex(
+          x25519ScalarMult(
+            parseX25519Hex(
+              '4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d',
+            ),
+            parseX25519Hex(
+              'e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493',
+            ),
+          ),
+        ),
+        '95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957',
+      );
+    });
+
+    test('derives RFC 7748 Alice and Bob public keys and shared secret', () {
+      final alicePrivate = parseX25519Hex(
+        '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a',
+      );
+      final bobPrivate = parseX25519Hex(
+        '5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb',
+      );
+      final alicePublic = x25519PublicKey(alicePrivate);
+      final bobPublic = x25519PublicKey(bobPrivate);
+      expect(
+        formatX25519Hex(alicePublic),
+        '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a',
+      );
+      expect(
+        formatX25519Hex(bobPublic),
+        'de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f',
+      );
+      final sharedAB = x25519SharedSecret(alicePrivate, bobPublic);
+      final sharedBA = x25519SharedSecret(bobPrivate, alicePublic);
+      expect(
+        formatX25519Hex(sharedAB),
+        '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742',
+      );
+      expect(sharedBA, sharedAB);
+    });
+
+    test('rejects low-order points and invalid inputs', () {
+      final scalar = parseX25519Hex(
+        '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a',
+      );
+      final zeroPoint = List<int>.filled(32, 0);
+      expect(x25519ScalarMult(scalar, zeroPoint), zeroPoint);
+      expect(
+        () => x25519SharedSecret(scalar, zeroPoint),
+        throwsFormatException,
+      );
+      final onePoint = List<int>.filled(32, 0)..[0] = 1;
+      expect(() => x25519SharedSecret(scalar, onePoint), throwsFormatException);
+      expect(
+        () => x25519PublicKey(List<int>.filled(31, 0)),
+        throwsArgumentError,
+      );
+      expect(
+        () => x25519PublicKey(List<int>.filled(32, 256)),
+        throwsArgumentError,
+      );
+      expect(
+        () => x25519ScalarMult(scalar, List<int>.filled(31, 0)),
+        throwsArgumentError,
+      );
+      expect(() => parseX25519Hex(''), throwsFormatException);
+      expect(
+        () => parseX25519Hex('0x${List.filled(31, '00').join()}'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseX25519Hex('0x${List.filled(32, '00').join()}'),
+        returnsNormally,
+      );
+      expect(
+        () => parseX25519Hex(List.filled(32, 'zz').join()),
+        throwsFormatException,
+      );
+      expect(
+        () => parseX25519Hex(List.filled(63, '0').join()),
+        throwsFormatException,
+      );
+      expect(
+        formatX25519Hex(parseX25519Hex('0x${List.filled(32, "AB").join()}')),
+        List.filled(32, 'ab').join(),
+      );
+      final spaced = parseX25519Hex(
+        '7707 6d0a:7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a',
+      );
+      expect(spaced, hasLength(32));
+    });
+  });
+
+  group('Ogg container inspector', () {
+    test('inspects ID3-free Opus fixture and pages', () {
+      const sample =
+          'T2dnUwACAAAAAAAAAAB4VjQSAAAAACPssD4BE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAHhWNBIBAAAAFdoAfwFHT3B1c1RhZ3MTAAAARGV4b3IgT2dnIEluc3BlY3RvcgIAAAAQAAAAVElUTEU9RGV4b3IgRGVtbwwAAABBUlRJU1Q9RGV4b3JPZ2dTAAS4vAAAAAAAAHhWNBICAAAAo8T+8QED+P/+';
+      final info = inspectOggBase64(sample);
+      expect(info.allCrcValid, isTrue);
+      expect(info.warnings, isEmpty);
+      expect(info.pages, hasLength(3));
+      expect(info.streams, hasLength(1));
+      final page0 = info.pages[0];
+      expect(page0.offset, 0);
+      expect(page0.size, 47);
+      expect(page0.version, 0);
+      expect(page0.bos, isTrue);
+      expect(page0.continued, isFalse);
+      expect(page0.eos, isFalse);
+      expect(page0.serialNumber, 0x12345678);
+      expect(page0.sequenceNumber, 0);
+      expect(page0.granulePosition, 0);
+      expect(page0.segmentCount, 1);
+      expect(page0.payloadSize, 19);
+      expect(page0.crcValid, isTrue);
+      final page2 = info.pages[2];
+      expect(page2.eos, isTrue);
+      expect(page2.sequenceNumber, 2);
+      expect(page2.granulePosition, 48312);
+      expect(page2.payloadSize, 3);
+      expect(page2.size, 31);
+      final stream = info.streams.single;
+      expect(stream.serialNumber, 0x12345678);
+      expect(stream.firstPageIndex, 0);
+      expect(stream.pageCount, 3);
+      expect(stream.packetCount, 3);
+      expect(stream.codec, 'Opus');
+      expect(stream.channels, 2);
+      expect(stream.sampleRate, 48000);
+      expect(stream.preSkip, 312);
+      expect(stream.outputGainDb, 0.0);
+      expect(stream.vendor, 'Dexor Ogg Inspector');
+      expect(stream.comments, ['TITLE=Dexor Demo', 'ARTIST=Dexor']);
+      expect(stream.lastGranulePosition, 48312);
+      expect(stream.hasEos, isTrue);
+      expect(stream.durationSeconds, closeTo(1.0, 1e-9));
+      final dataUrl = inspectOggBase64('data:audio/ogg;base64,$sample');
+      expect(dataUrl.streams.single.codec, 'Opus');
+    });
+
+    test('inspects Vorbis stream headers', () {
+      const sample =
+          'T2dnUwACAAAAAAAAAAAEAwIBAAAAAPM9fOsBHgF2b3JiaXMAAAAAAkSsAAAAAAAAAPQBAAAAAAC4AU9nZ1MAAAAAAAAAAAAABAMCAQEAAAC1af8gAUcDdm9yYmlzEwAAAERleG9yIE9nZyBJbnNwZWN0b3ICAAAAEAAAAFRJVExFPURleG9yIERlbW8MAAAAQVJUSVNUPURleG9yAU9nZ1MABESsAAAAAAAABAMCAQIAAABrFtEwAQQAAAAA';
+      final info = inspectOggBase64(sample);
+      expect(info.allCrcValid, isTrue);
+      expect(info.warnings, isEmpty);
+      expect(info.pages, hasLength(3));
+      final stream = info.streams.single;
+      expect(stream.codec, 'Vorbis');
+      expect(stream.channels, 2);
+      expect(stream.sampleRate, 44100);
+      expect(stream.bitrateNominal, 128000);
+      expect(stream.blocksize0, 256);
+      expect(stream.blocksize1, 2048);
+      expect(stream.preSkip, isNull);
+      expect(stream.vendor, 'Dexor Ogg Inspector');
+      expect(stream.comments, ['TITLE=Dexor Demo', 'ARTIST=Dexor']);
+      expect(stream.lastGranulePosition, 44100);
+      expect(stream.durationSeconds, closeTo(1.0, 1e-9));
+      expect(stream.pageCount, 3);
+      expect(stream.packetCount, 3);
+    });
+
+    test('reassembles packets spanning Ogg pages', () {
+      const sample =
+          'T2dnUwACAAAAAAAAAAB4VjQSAAAAACPssD4BE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAHhWNBIBAAAAzFcJXgH/T3B1c1RhZ3MQAQAATG9uZyBWZW5kb3IgVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWT2dnUwABAAAAAAAAAAB4VjQSAgAAAPWPAHEBRVZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWAgAAABAAAABUSVRMRT1EZXhvciBEZW1vDAAAAEFSVElTVD1EZXhvck9nZ1MABLi8AAAAAAAAeFY0EgMAAACmkloZAQP4//4=';
+      final info = inspectOggBase64(sample);
+      expect(info.allCrcValid, isTrue);
+      expect(info.warnings, isEmpty);
+      expect(info.pages, hasLength(4));
+      expect(info.pages[1].payloadSize, 255);
+      expect(info.pages[1].continued, isFalse);
+      expect(info.pages[2].continued, isTrue);
+      final stream = info.streams.single;
+      expect(stream.vendor, isNotNull);
+      expect(stream.vendor!.startsWith('Long Vendor '), isTrue);
+      expect(stream.vendor!.length, 272);
+      expect(stream.comments, ['TITLE=Dexor Demo', 'ARTIST=Dexor']);
+      expect(stream.packetCount, 3);
+      expect(stream.pageCount, 4);
+      expect(stream.durationSeconds, closeTo(1.0, 1e-9));
+    });
+
+    test('reports CRC corruption, unknown codecs, and malformed headers', () {
+      final bytes = base64Decode(
+        'T2dnUwACAAAAAAAAAAB4VjQSAAAAACPssD4BE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAHhWNBIBAAAAFdoAfwFHT3B1c1RhZ3MTAAAARGV4b3IgT2dnIEluc3BlY3RvcgIAAAAQAAAAVElUTEU9RGV4b3IgRGVtbwwAAABBUlRJU1Q9RGV4b3JPZ2dTAAS4vAAAAAAAAHhWNBICAAAAo8T+8QED+P/+',
+      );
+      final corrupted = List<int>.from(bytes);
+      corrupted[22] ^= 0xFF;
+      final badCrc = inspectOggBytes(corrupted);
+      expect(badCrc.allCrcValid, isFalse);
+      expect(badCrc.warnings.single, contains('invalid CRC'));
+      expect(badCrc.streams.single.codec, 'Opus');
+
+      final unknown = List<int>.from(bytes);
+      unknown[28] = 0x58;
+      final unknownInfo = inspectOggBytes(unknown);
+      expect(unknownInfo.streams.single.codec, 'Unknown');
+
+      final badVersion = List<int>.from(bytes);
+      badVersion[36] = 0xF1;
+      final badVersionInfo = inspectOggBytes(badVersion);
+      expect(
+        badVersionInfo.warnings.any((w) => w.contains('invalid OpusHead')),
+        isTrue,
+      );
+      expect(() => inspectOggBytes(const []), throwsFormatException);
+      expect(
+        () => inspectOggBytes(List<int>.filled(20, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () => inspectOggBytes(
+          base64Decode(
+            'T2dnUwACAAAAAAAAAAB4VjQSAAAAACPssD4BE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAHhWNBIBAAAAFdoAfwFHT3B1c1RhZ3MTAAAARGV4b3IgT2dnIEluc3BlY3RvcgIAAAAQAAAAVElUTEU9RGV4b3IgRGVtbwwAAABBUlRJU1Q9RGV4b3JPZ2dTAAS4vAAAAAAAAHhWNBICAAAAo8T+8QED+P/+',
+          ).sublist(0, 40),
+        ),
+        throwsFormatException,
+      );
+      final badCapture = List<int>.from(bytes)..[0] = 0;
+      expect(() => inspectOggBytes(badCapture), throwsFormatException);
+      final badPageVersion = List<int>.from(bytes)..[4] = 1;
+      expect(() => inspectOggBytes(badPageVersion), throwsFormatException);
+      final badTrailing = [...bytes, 1];
+      expect(() => inspectOggBytes(badTrailing), throwsFormatException);
+      expect(() => decodeOggBase64(''), throwsFormatException);
+      expect(() => decodeOggBase64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('TIFF IFD inspector', () {
+    List<int> tiffSingleTag(
+      int tagId,
+      int type,
+      int count,
+      List<int> raw, {
+      bool little = true,
+    }) {
+      final bytes = <int>[];
+      void u16(int value) {
+        if (little) {
+          bytes.addAll([value & 0xFF, (value >> 8) & 0xFF]);
+        } else {
+          bytes.addAll([(value >> 8) & 0xFF, value & 0xFF]);
+        }
+      }
+
+      void u32(int value) {
+        if (little) {
+          bytes.addAll([
+            value & 0xFF,
+            (value >> 8) & 0xFF,
+            (value >> 16) & 0xFF,
+            (value >> 24) & 0xFF,
+          ]);
+        } else {
+          bytes.addAll([
+            (value >> 24) & 0xFF,
+            (value >> 16) & 0xFF,
+            (value >> 8) & 0xFF,
+            value & 0xFF,
+          ]);
+        }
+      }
+
+      bytes.addAll(little ? [0x49, 0x49] : [0x4D, 0x4D]);
+      u16(42);
+      u32(8);
+      u16(1);
+      u16(tagId);
+      u16(type);
+      u32(count);
+      if (raw.length <= 4) {
+        bytes.addAll(raw);
+        if (raw.length < 4) bytes.addAll(List<int>.filled(4 - raw.length, 0));
+      } else {
+        u32(8 + 2 + 12 + 4);
+      }
+      u32(0);
+      if (raw.length > 4) bytes.addAll(raw);
+      return bytes;
+    }
+
+    test('inspects little-endian and big-endian TIFF fixtures', () {
+      for (final entry in [
+        (
+          'SUkqAAgAAAARAAABBAABAAAAgAIAAAEBBAABAAAA4AEAAAIBAwADAAAA2gAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAA4BAgASAAAA4AAAAA8BAgAJAAAA8gAAABABAgAFAAAA/AAAABEBBAABAAAAwgEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABcBBAABAAAAGAAAABoBBQABAAAAAgEAABsBBQABAAAACgEAACgBAwABAAAAAgAAADEBAgAGAAAAEgEAADIBAgAUAAAAGAEAACwBAAAIAAgACABEZXhvciBUSUZGIHNhbXBsZQBEZXhvckNhbQAARFgtMQAASAAAAAEAAABIAAAAAQAAAERleG9yADIwMjU6MDY6MTAgMTI6MDA6MDAACwD+AAQAAQAAAAEAAAAAAQQAAQAAAEABAAABAQQAAQAAAPAAAAACAQMAAwAAALYBAAADAQMAAQAAAAEAAAAGAQMAAQAAAAIAAAARAQQAAQAAAMIBAAASAQMAAQAAAAEAAAAVAQMAAQAAAAMAAAAXAQQAAQAAABgAAAAxAQIABgAAALwBAAAAAAAACAAIAAgARGV4b3IAAAECAwQFBgcICQoLDA0ODxAREhMUFRYX',
+          true,
+          'Little-endian (II)',
+        ),
+        (
+          'TU0AKgAAAAgAEQEAAAQAAAABAAACgAEBAAQAAAABAAAB4AECAAMAAAADAAAA2gEDAAMAAAABAAEAAAEGAAMAAAABAAIAAAEOAAIAAAASAAAA4AEPAAIAAAAJAAAA8gEQAAIAAAAFAAAA/AERAAQAAAABAAABwgESAAMAAAABAAEAAAEVAAMAAAABAAMAAAEXAAQAAAABAAAAGAEaAAUAAAABAAABAgEbAAUAAAABAAABCgEoAAMAAAABAAIAAAExAAIAAAAGAAABEgEyAAIAAAAUAAABGAAAASwACAAIAAhEZXhvciBUSUZGIHNhbXBsZQBEZXhvckNhbQAARFgtMQAAAAAASAAAAAEAAABIAAAAAURleG9yADIwMjU6MDY6MTAgMTI6MDA6MDAAAAsA/gAEAAAAAQAAAAEBAAAEAAAAAQAAAUABAQAEAAAAAQAAAPABAgADAAAAAwAAAbYBAwADAAAAAQABAAABBgADAAAAAQACAAABEQAEAAAAAQAAAcIBEgADAAAAAQABAAABFQADAAAAAQADAAABFwAEAAAAAQAAABgBMQACAAAABgAAAbwAAAAAAAgACAAIRGV4b3IAAAECAwQFBgcICQoLDA0ODxAREhMUFRYX',
+          false,
+          'Big-endian (MM)',
+        ),
+      ]) {
+        final info = inspectTiffBase64(entry.$1);
+        expect(info.littleEndian, entry.$2);
+        expect(info.byteOrderLabel, entry.$3);
+        expect(info.fileSize, 474);
+        expect(info.firstIfdOffset, 8);
+        expect(info.warnings, isEmpty);
+        expect(info.ifds, hasLength(2));
+        expect(info.primaryIfd!.index, 1);
+        expect(info.primaryIfd!.offset, 8);
+        expect(info.primaryIfd!.nextOffset, 300);
+        expect(info.primaryIfd!.tags, hasLength(17));
+        expect(info.width, 640);
+        expect(info.height, 480);
+        expect(info.compression, 1);
+        expect(info.compressionLabel, 'Uncompressed');
+        expect(info.photometric, 2);
+        expect(info.photometricLabel, 'RGB');
+        expect(info.orientation, 1);
+        expect(info.samplesPerPixel, 3);
+        expect(info.resolutionUnit, 2);
+        expect(info.xResolution, 72.0);
+        expect(info.yResolution, 72.0);
+        expect(info.make, 'DexorCam');
+        expect(info.model, 'DX-1');
+        expect(info.software, 'Dexor');
+        expect(info.dateTime, '2025:06:10 12:00:00');
+        expect(info.imageDescription, 'Dexor TIFF sample');
+        final widthTag = info.primaryTag(256)!;
+        expect(widthTag.name, 'ImageWidth');
+        expect(widthTag.type, 4);
+        expect(widthTag.typeName, 'LONG');
+        expect(widthTag.count, 1);
+        expect(widthTag.values, [640]);
+        expect(widthTag.valueOffset, isNull);
+        expect(widthTag.displayValue, '640');
+        final bitsTag = info.primaryTag(258)!;
+        expect(bitsTag.values, [8, 8, 8]);
+        expect(bitsTag.valueOffset, isNotNull);
+        expect(bitsTag.displayValue, '8, 8, 8');
+        final xResTag = info.primaryTag(282)!;
+        expect(xResTag.typeName, 'RATIONAL');
+        expect(xResTag.values, [72.0]);
+        expect(xResTag.displayValue, '72');
+        expect(info.primaryTag(270)!.values, ['Dexor TIFF sample']);
+        expect(info.primaryTag(9999), isNull);
+        final second = info.ifds[1];
+        expect(second.index, 2);
+        expect(second.offset, 300);
+        expect(second.nextOffset, 0);
+        expect(second.tags, hasLength(11));
+        expect(second.findTag(256)!.values, [320]);
+        expect(second.findTag(257)!.values, [240]);
+        expect(second.findTag(254)!.name, 'NewSubfileType');
+      }
+      final dataUrl = inspectTiffBase64(
+        'data:image/tiff;base64,SUkqAAgAAAARAAABBAABAAAAgAIAAAEBBAABAAAA4AEAAAIBAwADAAAA2gAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAA4BAgASAAAA4AAAAA8BAgAJAAAA8gAAABABAgAFAAAA/AAAABEBBAABAAAAwgEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABcBBAABAAAAGAAAABoBBQABAAAAAgEAABsBBQABAAAACgEAACgBAwABAAAAAgAAADEBAgAGAAAAEgEAADIBAgAUAAAAGAEAACwBAAAIAAgACABEZXhvciBUSUZGIHNhbXBsZQBEZXhvckNhbQAARFgtMQAASAAAAAEAAABIAAAAAQAAAERleG9yADIwMjU6MDY6MTAgMTI6MDA6MDAACwD+AAQAAQAAAAEAAAAAAQQAAQAAAEABAAABAQQAAQAAAPAAAAACAQMAAwAAALYBAAADAQMAAQAAAAEAAAAGAQMAAQAAAAIAAAARAQQAAQAAAMIBAAASAQMAAQAAAAEAAAAVAQMAAQAAAAMAAAAXAQQAAQAAABgAAAAxAQIABgAAALwBAAAAAAAACAAIAAgARGV4b3IAAAECAwQFBgcICQoLDA0ODxAREhMUFRYX',
+      );
+      expect(dataUrl.ifds, hasLength(2));
+    });
+
+    test('parses all classic TIFF field types', () {
+      final byteTag = parseTiffBytes(tiffSingleTag(1, 1, 2, [0, 255]));
+      expect(byteTag.primaryTag(1)!.values, [0, 255]);
+      final sbyteTag = parseTiffBytes(tiffSingleTag(1, 6, 1, [0xFE]));
+      expect(sbyteTag.primaryTag(1)!.values, [-2]);
+      final shortTag = parseTiffBytes(tiffSingleTag(1, 3, 1, [0x34, 0x12]));
+      expect(shortTag.primaryTag(1)!.values, [0x1234]);
+      final longTag = parseTiffBytes(
+        tiffSingleTag(1, 4, 2, [1, 0, 0, 0, 2, 0, 0, 0]),
+      );
+      expect(longTag.primaryTag(1)!.values, [1, 2]);
+      final sshortTag = parseTiffBytes(tiffSingleTag(1, 8, 1, [0xFE, 0xFF]));
+      expect(sshortTag.primaryTag(1)!.values, [-2]);
+      final slongTag = parseTiffBytes(
+        tiffSingleTag(1, 9, 1, [0xFE, 0xFF, 0xFF, 0xFF]),
+      );
+      expect(slongTag.primaryTag(1)!.values, [-2]);
+      final undefTag = parseTiffBytes(
+        tiffSingleTag(1, 7, 3, [0x0A, 0x0B, 0x0C]),
+      );
+      expect(undefTag.primaryTag(1)!.values, [10, 11, 12]);
+      expect(undefTag.primaryTag(1)!.displayValue, '0a 0b 0c');
+      final rationalTag = parseTiffBytes(
+        tiffSingleTag(1, 5, 1, [72, 0, 0, 0, 1, 0, 0, 0]),
+      );
+      expect(rationalTag.primaryTag(1)!.values, [72.0]);
+      final srationalTag = parseTiffBytes(
+        tiffSingleTag(1, 10, 1, [0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 0, 0]),
+      );
+      expect(srationalTag.primaryTag(1)!.values, [-0.5]);
+      final asciiTag = parseTiffBytes(
+        tiffSingleTag(1, 2, 5, [0x48, 0x69, 0, 0x42, 0]),
+      );
+      expect(asciiTag.primaryTag(1)!.values, ['Hi / B']);
+      final floatTag = parseTiffBytes(
+        tiffSingleTag(1, 11, 1, [0, 0, 0xC0, 0x3F]),
+      );
+      expect(floatTag.primaryTag(1)!.values.single, closeTo(1.5, 1e-6));
+      final doubleTag = parseTiffBytes(
+        tiffSingleTag(1, 12, 1, [0, 0, 0, 0, 0, 0, 0xF8, 0x3F]),
+      );
+      expect(doubleTag.primaryTag(1)!.values.single, closeTo(1.5, 1e-9));
+      final bigEndian = parseTiffBytes(
+        tiffSingleTag(1, 3, 1, [0x12, 0x34], little: false),
+      );
+      expect(bigEndian.primaryTag(1)!.values, [0x1234]);
+      final ifdTag = parseTiffBytes(tiffSingleTag(1, 13, 1, [8, 0, 0, 0]));
+      expect(ifdTag.primaryTag(1)!.typeName, 'IFD');
+      expect(ifdTag.primaryTag(1)!.values, [8]);
+    });
+
+    test('rejects malformed TIFF headers, IFDs, tags, and Base64', () {
+      expect(() => parseTiffBytes(const []), throwsFormatException);
+      expect(() => parseTiffBytes([1, 2, 3]), throwsFormatException);
+      expect(
+        () => parseTiffBytes([0x58, 0x58, 42, 0, 8, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTiffBytes([0x49, 0x49, 43, 0, 8, 0, 0, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTiffBytes([0x49, 0x49, 41, 0, 8, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTiffBytes([0x49, 0x49, 42, 0, 0, 0, 0, 0]),
+        throwsFormatException,
+      );
+      expect(
+        () => parseTiffBytes([0x49, 0x49, 42, 0, 8, 0, 0, 0, 5, 0]),
+        throwsFormatException,
+      );
+      final cycle = [
+        0x49,
+        0x49,
+        42,
+        0,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        4,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0x80,
+        0x02,
+        0,
+        0,
+        8,
+        0,
+        0,
+        0,
+      ];
+      expect(() => parseTiffBytes(cycle), throwsFormatException);
+      final invalidType = [
+        0x49,
+        0x49,
+        42,
+        0,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        99,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+      expect(() => parseTiffBytes(invalidType), throwsFormatException);
+      final badOffset = [
+        0x49,
+        0x49,
+        42,
+        0,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        14,
+        1,
+        2,
+        0,
+        10,
+        0,
+        0,
+        0,
+        100,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+      expect(() => parseTiffBytes(badOffset), throwsFormatException);
+      final zeroDenominator = [
+        0x49,
+        0x49,
+        42,
+        0,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0x1A,
+        1,
+        5,
+        0,
+        1,
+        0,
+        0,
+        0,
+        26,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        72,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+      expect(() => parseTiffBytes(zeroDenominator), throwsFormatException);
+      final badNext = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 0, 0, 0xE7, 0x03, 0, 0];
+      expect(() => parseTiffBytes(badNext), throwsFormatException);
+      expect(() => decodeTiffBase64(''), throwsFormatException);
+      expect(() => decodeTiffBase64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('ZIP archive inspector', () {
+    test('inspects the standard ZIP fixture', () {
+      const sample =
+          'UEsDBBQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAAaGVsbG8udHh0SGVsbG8gZnJvbSBaSVAhClBLAwQUAAAAAACqsW5XAAAAAAAAAAAAAAAABQAAAGRvY3MvUEsDBBQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAZG9jcy9ub3Rlcy50eHTzycxLVcjPS+XyATFKyvMhDCqIAABQSwMEFAAACAAAqrFuV3RygpwLAAAACwAAAAkAAABjYWbDqS50eHRVVEYtOCBuYW1lClBLAQIUAxQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAACAAAAAAAAACkAQAAAABoZWxsby50eHRncmVldGluZ1BLAQIUAxQAAAAAAKqxblcAAAAAAAAAAAAAAAAFAAAAAAAAAAAAEADtQTcAAABkb2NzL1BLAQIUAxQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAAAAAAAAAAACkAVoAAABkb2NzL25vdGVzLnR4dFBLAQIUAxQAAAgAAKqxbld0coKcCwAAAAsAAAAJAAAAAAAAAAAAAACkAZsAAABjYWbDqS50eHRQSwUGAAAAAAQABADlAAAAzQAAABAARGV4b3IgWklQIHNhbXBsZQ==';
+      final archive = inspectZipBase64(sample);
+      expect(archive.isZip64, isFalse);
+      expect(archive.entryCount, 4);
+      expect(archive.entries, hasLength(4));
+      expect(archive.fileCount, 3);
+      expect(archive.directoryCount, 1);
+      expect(archive.comment, 'Dexor ZIP sample');
+      expect(archive.totalCompressedBytes, 48);
+      expect(archive.totalUncompressedBytes, 117);
+      expect(archive.compressionRatio, closeTo(48 / 117, 1e-9));
+      expect(archive.warnings, isEmpty);
+      final hello = archive.entries[0];
+      expect(hello.index, 1);
+      expect(hello.name, 'hello.txt');
+      expect(hello.methodName, 'Stored');
+      expect(hello.compressionMethod, 0);
+      expect(hello.compressedSize, 16);
+      expect(hello.uncompressedSize, 16);
+      expect(hello.crc32Hex, '5cb7cf77');
+      expect(hello.localHeaderOffset, 0);
+      expect(hello.localHeaderValid, isTrue);
+      expect(hello.modified, DateTime(2023, 11, 14, 22, 13, 20));
+      expect(hello.comment, 'greeting');
+      expect(hello.isDirectory, isFalse);
+      expect(hello.isEncrypted, isFalse);
+      expect(hello.isUtf8, isFalse);
+      expect(hello.extraFields, isEmpty);
+      final dir = archive.entries[1];
+      expect(dir.name, 'docs/');
+      expect(dir.isDirectory, isTrue);
+      expect(dir.uncompressedSize, 0);
+      expect(dir.localHeaderOffset, 55);
+      final notes = archive.entries[2];
+      expect(notes.name, 'docs/notes.txt');
+      expect(notes.methodName, 'Deflated');
+      expect(notes.compressionMethod, 8);
+      expect(notes.compressedSize, 21);
+      expect(notes.uncompressedSize, 90);
+      expect(notes.crc32Hex, '296b6c45');
+      expect(notes.modified, DateTime(2024, 1, 2, 3, 4, 6));
+      expect(notes.localHeaderOffset, 90);
+      final unicode = archive.entries[3];
+      expect(unicode.name, 'café.txt');
+      expect(unicode.isUtf8, isTrue);
+      expect(unicode.flags & 0x800, isNot(0));
+      expect(unicode.compressedSize, 11);
+      expect(unicode.uncompressedSize, 11);
+      expect(unicode.crc32Hex, '9c827274');
+      expect(unicode.localHeaderOffset, 155);
+      final dataUrl = inspectZipBase64('data:application/zip;base64,$sample');
+      expect(dataUrl.entries, hasLength(4));
+    });
+
+    test('inspects ZIP64 archives', () {
+      const sample =
+          'UEsDBC0AAAAAAIMYIlhqujfPBQAAAAUAAAAHAAAAejY0LnR4dHppcDY0UEsBAi0ALQAAAAAAgxgiWGq6N8///////////wcAFAAAAAAAAAAAAAAAAAAAAHo2NC50eHQBABAABQAAAAAAAAAFAAAAAAAAAFBLBgYsAAAAAAAAAC0ALQAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAABJAAAAAAAAACoAAAAAAAAAUEsGBwAAAABzAAAAAAAAAAEAAABQSwUGAAAAAP///////////////wAA';
+      final archive = inspectZipBase64(sample);
+      expect(archive.isZip64, isTrue);
+      expect(archive.entryCount, 1);
+      expect(archive.comment, '');
+      expect(archive.warnings, isEmpty);
+      expect(archive.centralDirectoryOffset, 42);
+      expect(archive.centralDirectorySize, 73);
+      final entry = archive.entries.single;
+      expect(entry.name, 'z64.txt');
+      expect(entry.methodName, 'Stored');
+      expect(entry.compressedSize, 5);
+      expect(entry.uncompressedSize, 5);
+      expect(entry.crc32Hex, 'cf37ba6a');
+      expect(entry.localHeaderOffset, 0);
+      expect(entry.extraFields, hasLength(1));
+      expect(entry.extraFields.single.id, 0x0001);
+      expect(entry.extraFields.single.size, 16);
+      expect(entry.localHeaderValid, isTrue);
+      expect(entry.modified, DateTime(2024, 1, 2, 3, 4, 6));
+    });
+
+    test('reports local header mismatches and trailing data warnings', () {
+      final bytes = base64Decode(
+        'UEsDBBQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAAaGVsbG8udHh0SGVsbG8gZnJvbSBaSVAhClBLAwQUAAAAAACqsW5XAAAAAAAAAAAAAAAABQAAAGRvY3MvUEsDBBQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAZG9jcy9ub3Rlcy50eHTzycxLVcjPS+XyATFKyvMhDCqIAABQSwMEFAAACAAAqrFuV3RygpwLAAAACwAAAAkAAABjYWbDqS50eHRVVEYtOCBuYW1lClBLAQIUAxQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAACAAAAAAAAACkAQAAAABoZWxsby50eHRncmVldGluZ1BLAQIUAxQAAAAAAKqxblcAAAAAAAAAAAAAAAAFAAAAAAAAAAAAEADtQTcAAABkb2NzL1BLAQIUAxQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAAAAAAAAAAACkAVoAAABkb2NzL25vdGVzLnR4dFBLAQIUAxQAAAgAAKqxbld0coKcCwAAAAsAAAAJAAAAAAAAAAAAAACkAZsAAABjYWbDqS50eHRQSwUGAAAAAAQABADlAAAAzQAAABAARGV4b3IgWklQIHNhbXBsZQ==',
+      );
+      final badLocal = List<int>.from(bytes)..[0] = 0;
+      final badLocalInfo = inspectZipBytes(badLocal);
+      expect(badLocalInfo.entries.first.localHeaderValid, isFalse);
+      expect(
+        badLocalInfo.warnings,
+        contains('Local header signature for "hello.txt" is invalid.'),
+      );
+      final badCrc = List<int>.from(bytes)..[17] = 0;
+      final badCrcInfo = inspectZipBytes(badCrc);
+      expect(
+        badCrcInfo.warnings,
+        contains('Local header CRC differs for "hello.txt".'),
+      );
+      final trailing = inspectZipBytes([...bytes, 1, 2, 3]);
+      expect(trailing.entries, hasLength(4));
+      expect(
+        trailing.warnings,
+        contains('Skipped 3 trailing byte(s) after EOCD.'),
+      );
+      final localName = List<int>.from(bytes)..[30] = 0x58;
+      final localNameInfo = inspectZipBytes(localName);
+      expect(
+        localNameInfo.warnings,
+        contains(
+          'Local header filename differs from central directory for "hello.txt".',
+        ),
+      );
+    });
+
+    test('rejects malformed ZIP structures and Base64', () {
+      final bytes = base64Decode(
+        'UEsDBBQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAAaGVsbG8udHh0SGVsbG8gZnJvbSBaSVAhClBLAwQUAAAAAACqsW5XAAAAAAAAAAAAAAAABQAAAGRvY3MvUEsDBBQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAZG9jcy9ub3Rlcy50eHTzycxLVcjPS+XyATFKyvMhDCqIAABQSwMEFAAACAAAqrFuV3RygpwLAAAACwAAAAkAAABjYWbDqS50eHRVVEYtOCBuYW1lClBLAQIUAxQAAAAAAKqxbld3z7dcEAAAABAAAAAJAAAACAAAAAAAAACkAQAAAABoZWxsby50eHRncmVldGluZ1BLAQIUAxQAAAAAAKqxblcAAAAAAAAAAAAAAAAFAAAAAAAAAAAAEADtQTcAAABkb2NzL1BLAQIUAxQAAAAIAIMYIlhFbGspFQAAAFoAAAAOAAAAAAAAAAAAAACkAVoAAABkb2NzL25vdGVzLnR4dFBLAQIUAxQAAAgAAKqxbld0coKcCwAAAAsAAAAJAAAAAAAAAAAAAACkAZsAAABjYWbDqS50eHRQSwUGAAAAAAQABADlAAAAzQAAABAARGV4b3IgWklQIHNhbXBsZQ==',
+      );
+      expect(() => parseZipBytes(const []), throwsFormatException);
+      expect(
+        () => parseZipBytes(List<int>.filled(10, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () => parseZipBytes(List<int>.filled(30, 0)),
+        throwsFormatException,
+      );
+      expect(
+        () => parseZipBytes(bytes.sublist(0, bytes.length - 5)),
+        throwsFormatException,
+      );
+      final eocd = () {
+        for (var i = bytes.length - 22; i >= 0; i--) {
+          if (bytes[i] == 0x50 &&
+              bytes[i + 1] == 0x4B &&
+              bytes[i + 2] == 0x05 &&
+              bytes[i + 3] == 0x06) {
+            return i;
+          }
+        }
+        return -1;
+      }();
+      expect(eocd, greaterThan(0));
+      final centralStart =
+          bytes[eocd + 16] |
+          (bytes[eocd + 17] << 8) |
+          (bytes[eocd + 18] << 16) |
+          (bytes[eocd + 19] << 24);
+      final badCentral = List<int>.from(bytes)..[centralStart] = 0;
+      expect(() => parseZipBytes(badCentral), throwsFormatException);
+      final multiDisk = List<int>.from(bytes)..[eocd + 4] = 1;
+      expect(() => parseZipBytes(multiDisk), throwsFormatException);
+      final missingLocator = List<int>.from(bytes)..[eocd + 10] = 0xFF;
+      expect(() => parseZipBytes(missingLocator), throwsFormatException);
+      final overlapping = List<int>.from(bytes);
+      final cdOffset =
+          overlapping[eocd + 16] |
+          (overlapping[eocd + 17] << 8) |
+          (overlapping[eocd + 18] << 16) |
+          (overlapping[eocd + 19] << 24);
+      final newSize = eocd - cdOffset + 1;
+      overlapping[eocd + 12] = newSize & 0xFF;
+      overlapping[eocd + 13] = (newSize >> 8) & 0xFF;
+      overlapping[eocd + 14] = (newSize >> 16) & 0xFF;
+      overlapping[eocd + 15] = (newSize >> 24) & 0xFF;
+      expect(() => parseZipBytes(overlapping), throwsFormatException);
+
+      final z64 = base64Decode(
+        'UEsDBC0AAAAAAIMYIlhqujfPBQAAAAUAAAAHAAAAejY0LnR4dHppcDY0UEsBAi0ALQAAAAAAgxgiWGq6N8///////////wcAFAAAAAAAAAAAAAAAAAAAAHo2NC50eHQBABAABQAAAAAAAAAFAAAAAAAAAFBLBgYsAAAAAAAAAC0ALQAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAABJAAAAAAAAACoAAAAAAAAAUEsGBwAAAABzAAAAAAAAAAEAAABQSwUGAAAAAP///////////////wAA',
+      );
+      final badZip64Extra = List<int>.from(z64);
+      badZip64Extra[95] = 0x02;
+      badZip64Extra[96] = 0x00;
+      expect(() => parseZipBytes(badZip64Extra), throwsFormatException);
+      final badZip64Locator = List<int>.from(z64);
+      badZip64Locator[z64.length - 22 - 20] = 0;
+      expect(() => parseZipBytes(badZip64Locator), throwsFormatException);
+      expect(() => decodeZipBase64(''), throwsFormatException);
+      expect(() => decodeZipBase64('!!!!'), throwsFormatException);
+    });
+  });
+
+  group('Markdown front matter converter', () {
+    const yamlMd = '''
+---
+title: Dexor Release Notes
+date: 2025-06-10
+draft: false
+count: 3
+tags:
+  - tools
+  - offline
+nested:
+  author: Dexor
+---
+
+# Batch 21
+
+Body text.
+''';
+
+    test('parses YAML front matter and strips body', () {
+      final document = parseFrontMatter(yamlMd);
+      expect(document.format, FrontMatterFormat.yaml);
+      expect(document.data['title'], 'Dexor Release Notes');
+      expect(document.data['date'], '2025-06-10');
+      expect(document.data['draft'], isFalse);
+      expect(document.data['count'], 3);
+      expect(document.data['tags'], ['tools', 'offline']);
+      expect((document.data['nested'] as Map)['author'], 'Dexor');
+      expect(document.body, '\n# Batch 21\n\nBody text.\n');
+      expect(stripFrontMatter(yamlMd), document.body);
+      expect(document.raw, contains('title: Dexor Release Notes'));
+    });
+
+    test('converts YAML front matter to TOML and JSON and back', () {
+      final tomlMd = convertFrontMatter(yamlMd, FrontMatterFormat.toml);
+      expect(tomlMd, startsWith('+++\n'));
+      expect(tomlMd, contains('title = "Dexor Release Notes"'));
+      expect(tomlMd, contains('date = "2025-06-10"'));
+      expect(tomlMd, contains('draft = false'));
+      expect(tomlMd, contains('count = 3'));
+      expect(tomlMd, contains('tags = ["tools", "offline"]'));
+      expect(tomlMd, contains('[nested]\nauthor = "Dexor"'));
+      expect(tomlMd, endsWith('+++\n\n# Batch 21\n\nBody text.\n'));
+      final tomlDoc = parseFrontMatter(tomlMd);
+      expect(tomlDoc.format, FrontMatterFormat.toml);
+      expect(tomlDoc.data['title'], 'Dexor Release Notes');
+      expect(tomlDoc.data['draft'], isFalse);
+      expect(tomlDoc.data['count'], 3);
+      expect(tomlDoc.data['tags'], ['tools', 'offline']);
+      expect((tomlDoc.data['nested'] as Map)['author'], 'Dexor');
+      expect(tomlDoc.body, '\n# Batch 21\n\nBody text.\n');
+
+      final jsonMd = convertFrontMatter(yamlMd, FrontMatterFormat.json);
+      expect(jsonMd, startsWith('{\n  "title": "Dexor Release Notes",'));
+      expect(jsonMd, contains('"tags": [\n    "tools",\n    "offline"\n  ]'));
+      expect(jsonMd, endsWith('\n\n# Batch 21\n\nBody text.\n'));
+      final jsonDoc = parseFrontMatter(jsonMd);
+      expect(jsonDoc.format, FrontMatterFormat.json);
+      expect(jsonDoc.data['title'], 'Dexor Release Notes');
+      expect(jsonDoc.data['tags'], ['tools', 'offline']);
+      expect(jsonDoc.body, '\n# Batch 21\n\nBody text.\n');
+
+      final yamlAgain = convertFrontMatter(jsonMd, FrontMatterFormat.yaml);
+      expect(yamlAgain, startsWith('---\n'));
+      expect(yamlAgain, contains('title: Dexor Release Notes'));
+      expect(yamlAgain, endsWith('---\n\n# Batch 21\n\nBody text.\n'));
+      expect(parseFrontMatter(yamlAgain).data['nested'], {'author': 'Dexor'});
+    });
+
+    test('parse TOML and JSON front matter and handles CRLF/empty blocks', () {
+      const tomlInput = '''
++++
+title = "TOML Post"
+tags = ["a", "b"]
++++
+Body line
+''';
+      final tomlDoc = parseFrontMatter(tomlInput);
+      expect(tomlDoc.format, FrontMatterFormat.toml);
+      expect(tomlDoc.data['title'], 'TOML Post');
+      expect(tomlDoc.body, 'Body line\n');
+      final yamlFromToml = convertFrontMatter(
+        tomlInput,
+        FrontMatterFormat.yaml,
+      );
+      expect(yamlFromToml, startsWith('---\ntitle: TOML Post'));
+      expect(yamlFromToml, contains('tags:\n  - a\n  - b'));
+      expect(yamlFromToml, endsWith('---\nBody line\n'));
+
+      const jsonInput =
+          '{"title":"JSON Post","tags":["x","y"],"count":2}\n# Body\n';
+      final jsonDoc = parseFrontMatter(jsonInput);
+      expect(jsonDoc.format, FrontMatterFormat.json);
+      expect(jsonDoc.data['title'], 'JSON Post');
+      expect(jsonDoc.data['tags'], ['x', 'y']);
+      expect(jsonDoc.data['count'], 2);
+      expect(jsonDoc.body, '# Body\n');
+      expect(stripFrontMatter(jsonInput), '# Body\n');
+      final tomlFromJson = convertFrontMatter(
+        jsonInput,
+        FrontMatterFormat.toml,
+      );
+      expect(tomlFromJson, startsWith('+++\n'));
+      expect(tomlFromJson, contains('title = "JSON Post"'));
+      expect(tomlFromJson, endsWith('+++\n# Body\n'));
+
+      const escapedJson =
+          '{"title":"A } brace","quote":"say \\"hi\\""}\nBody\n';
+      final escapedDoc = parseFrontMatter(escapedJson);
+      expect(escapedDoc.data['title'], 'A } brace');
+      expect(escapedDoc.data['quote'], 'say "hi"');
+      expect(escapedDoc.body, 'Body\n');
+
+      const empty = '---\n---\nBody';
+      final emptyDoc = parseFrontMatter(empty);
+      expect(emptyDoc.format, FrontMatterFormat.yaml);
+      expect(emptyDoc.data, isEmpty);
+      expect(emptyDoc.body, 'Body');
+      expect(stripFrontMatter(empty), 'Body');
+      expect(
+        convertFrontMatter(empty, FrontMatterFormat.yaml),
+        '---\n{}\n---\nBody',
+      );
+      expect(
+        convertFrontMatter(empty, FrontMatterFormat.toml),
+        '+++\n+++\nBody',
+      );
+      expect(convertFrontMatter(empty, FrontMatterFormat.json), '{}\nBody');
+
+      const crlf = '\uFEFF---   \r\ntitle: CRLF\r\n---   \r\nBody\r\n';
+      final crlfDoc = parseFrontMatter(crlf);
+      expect(crlfDoc.format, FrontMatterFormat.yaml);
+      expect(crlfDoc.data['title'], 'CRLF');
+      expect(crlfDoc.body, 'Body\n');
+      const noFrontMatter = 'Just Markdown\n';
+      final none = parseFrontMatter(noFrontMatter);
+      expect(none.format, isNull);
+      expect(none.data, isEmpty);
+      expect(stripFrontMatter(noFrontMatter), noFrontMatter);
+      expect(parseFrontMatter('').format, isNull);
+    });
+
+    test('rejects malformed front matter and invalid conversions', () {
+      expect(
+        () => convertFrontMatter('No front matter', FrontMatterFormat.yaml),
+        throwsFormatException,
+      );
+      expect(() => parseFrontMatter('---\ntitle: X\n'), throwsFormatException);
+      expect(
+        () => parseFrontMatter('+++\ntitle = "X"\n'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter('---\n- a\n- b\n---\nBody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter('---\nhello\n---\nBody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter('---\nkey: {bad}\n---\nBody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter('+++\ntitle = [\n+++\nBody'),
+        throwsFormatException,
+      );
+      expect(() => parseFrontMatter('{bad}\nBody'), throwsFormatException);
+      expect(
+        () => parseFrontMatter('{"title": "x"\nBody'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter('{"title":"x"}Body'),
+        throwsFormatException,
+      );
+      expect(
+        () => parseFrontMatter(List.filled(300001, 'a').join()),
+        throwsArgumentError,
+      );
     });
   });
 }

@@ -629,6 +629,11 @@ import 'package:dexor/features/text_data/ass_srt/ass_srt_screen.dart';
 import 'package:dexor/features/image/webp_inspector/webp_inspector_screen.dart';
 import 'package:dexor/features/audio/adts_inspector/adts_inspector_screen.dart';
 import 'package:dexor/features/developer_tools/tar_inspector/tar_inspector_screen.dart';
+import 'package:dexor/features/security_tools/x25519/x25519_screen.dart';
+import 'package:dexor/features/audio/ogg_inspector/ogg_inspector_screen.dart';
+import 'package:dexor/features/image/tiff_inspector/tiff_inspector_screen.dart';
+import 'package:dexor/features/developer_tools/zip_inspector/zip_inspector_screen.dart';
+import 'package:dexor/features/text_data/front_matter/front_matter_screen.dart';
 
 class AppRouter {
   const AppRouter._();
@@ -5053,6 +5058,41 @@ class AppRouter {
       return MaterialPageRoute<void>(
         settings: settings,
         builder: (_) => const TarInspectorScreen(),
+      );
+    }
+
+    if (name == '/security/x25519') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const X25519Screen(),
+      );
+    }
+
+    if (name == '/audio/ogg-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const OggInspectorScreen(),
+      );
+    }
+
+    if (name == '/image/tiff-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const TiffInspectorScreen(),
+      );
+    }
+
+    if (name == '/developer/zip-inspector') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const ZipInspectorScreen(),
+      );
+    }
+
+    if (name == '/text/front-matter') {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const FrontMatterScreen(),
       );
     }
 
